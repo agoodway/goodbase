@@ -223,6 +223,112 @@ in the config.
 
 Roles that users created themselves are left alone.
 
+## Notifications
+
+Notifications tell a member about something that happened in an account. Each
+one is delivered on two channels: in the app (the bell in the dashboard header
+and the Notifications page) and by email. Every kind has a default for each
+channel, and each member changes those defaults for themselves, per account, at
+`/dashboard/accounts/<slug>/settings/notifications`. Every notification email
+links to that page and carries a one-click unsubscribe link for its kind.
+
+* In app is on or off.
+* Email is immediately, digest or off. Digest emails are not sent yet: a
+  digest kind shows only in the app until they ship.
+
+Upstream sends three kinds about members: `members:added` (to the person
+added), `members:joined` (to members who hold `members:invite`) and
+`members:roles_changed` (to the member whose roles changed). Notifications are
+kept for 90 days (`retention_days`).
+
+### Adding notifications in your app
+
+A source module declares the kinds of one area of your product and renders
+them. It implements `GoodBase.Notifications.Source`. Every kind name starts
+with the source's `key()` and a colon. `permission`, when set, is a permission
+a member must hold to receive the kind, and the settings page shows the kind
+locked to anyone without it.
+
+    defmodule MyApp.Billing.Notifications do
+      @behaviour GoodBase.Notifications.Source
+
+      alias GoodBase.Notifications.Kind
+
+      @impl true
+      def key, do: "billing"
+
+      @impl true
+      def name, do: "Billing"
+
+      @impl true
+      def kinds do
+        [
+          %Kind{
+            name: "billing:refunded",
+            label: "Payment refunded",
+            description: "Someone refunded a payment.",
+            permission: "billing:view",
+            defaults: %{in_app: :immediate, email: :immediate}
+          }
+        ]
+      end
+
+      @impl true
+      def render(%{kind: "billing:refunded", subject_id: id, params: params}, scope) do
+        %{
+          title: "Invoice #{params["number"]} was refunded",
+          body: nil,
+          path: "/dashboard/accounts/#{scope.account.slug}/invoices/#{id}"
+        }
+      end
+    end
+
+List the module under `sources:` in your config. The Members source is always
+present and must not be listed.
+
+    config :goodbase, GoodBase.Notifications,
+      sources: [MyApp.Billing.Notifications]
+
+When the `:goodbase` app starts, the catalog is checked: a duplicate kind, a
+name without its source's prefix, a permission that is not in the permission
+catalog or an invalid default raises `ArgumentError`.
+
+`render/2` runs every time a notification is listed or emailed, with the
+reader's scope, so it shows current names and can re-check access: return
+`path: nil` when the reader may no longer open the subject. It must not raise
+on `params` an older version of your code stored; if it does, the reader sees
+the kind's label. Add `render_email/2` to write the email yourself.
+
+### Sending one
+
+Call `GoodBase.Notifications.notify/4` inside the transaction of the change it
+reports, so the notification and its delivery commit or roll back with it.
+
+    Authorization.permission_transaction(scope, "billing:refund", fn resolved ->
+      account_id = resolved.account_user.account_id
+
+      with {:ok, invoice} <- MyApp.Billing.refund(account_id, id) do
+        # Offer it to everyone; notify/4 keeps those who hold billing:view.
+        user_ids = MyApp.Billing.member_user_ids(account_id)
+
+        {:ok, _count} =
+          GoodBase.Notifications.notify(account_id, "billing:refunded", user_ids,
+            subject: {"invoice", invoice.id},
+            params: %{"number" => invoice.number},
+            actor_user_id: scope.user.id,
+            dedupe_key: "refunded:#{invoice.id}"
+          )
+
+        {:ok, invoice}
+      end
+    end)
+
+`notify/4` skips the actor, users who are not members of the account, users
+without the kind's permission and users who turned both channels off. A second
+call with the same `dedupe_key` creates nothing for a user who already has
+one. `params` are stored as JSON, so use string keys. Each notification keeps
+the deliveries its recipient had chosen when it was sent.
+
 ## OAuth and MCP
 
 Goodbase ships an OAuth 2.1 authorization server and an MCP endpoint, one per

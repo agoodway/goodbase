@@ -91,6 +91,19 @@ A membership (`AccountUser`) holds roles, and roles grant permissions. Every acc
 - `GoodBaseWeb.AccountUsersLive` (`/dashboard/accounts/:account_slug/users`) and `GoodBaseWeb.AccountRolesLive` (`/dashboard/accounts/:account_slug/roles`) are the reference pages. A LiveView may export `permissions_changed(socket)` to reload data when roles change.
 - The README's "Roles and permissions" section has a worked example.
 
+## Notifications
+
+Kinds come from sources: the upstream Members source in code, followed by the user app's `GoodBase.Notifications.Source` modules listed under `config :goodbase, GoodBase.Notifications, sources: [...]`. Each kind has defaults for two channels, `in_app` (`:immediate | :off`) and `email` (`:immediate | :digest | :off`); members override them per account on `GoodBaseWeb.NotificationSettingsLive`. The README's "Notifications" section has a worked example.
+
+- Send with `GoodBase.Notifications.notify/4` inside the transaction of the change it reports. Pass candidate user ids; it drops the actor, non-members, users without the kind's `permission` and users with both channels off. Never insert `notifications` rows yourself.
+- Kind names are `"<source key>:<name>"` in lowercase. A kind's `permission` must be in the permission catalog. The catalog is checked at start and raises `ArgumentError`; listing the Members source raises too.
+- `render/2` runs on every read with the reader's scope. Keep it cheap, re-check access there (return `path: nil`), and never raise on old `params`. Store `params` with string keys.
+- Do not send a product email and an immediate notification email for the same event: default that kind's email to `:off`, as `members:added` does.
+- `:digest` is stored but not sent yet. Do not build features that rely on digests until they ship.
+- Email links come from the `GoodBase.Notifications.Links` behaviour (`GoodBaseWeb.NotificationLinks`). Unsubscribe links are signed tokens; their GET only asks, their POST turns the kind's email off.
+- `GoodBaseWeb.NotificationBell` (the header bell, kept live by `GoodBaseWeb.NotificationHook`), `GoodBaseWeb.NotificationsLive` and `NotificationSettingsLive` are the reference UI. Render a notification with `GoodBaseWeb.Components.Notifications.notification_item/1`.
+- Tests: `GoodBase.NotificationsFixtures` (`apps/goodbase/test/support/fixtures/notifications_fixtures.ex`) has `notification_fixture/3` and a `fixture:` source that both test helpers install.
+
 ## MCP tools
 
 An MCP endpoint serves each account at `/accounts/:account_slug/mcp`. The upstream apps own the OAuth server, the endpoint and one tool, `whoami`. Your tools are yours. The README's "OAuth and MCP" section has a worked example.
