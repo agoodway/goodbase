@@ -60,18 +60,22 @@
                   "name": {
                     "type": "string"
                   },
-                  "type": {
-                    "enum": [
-                      "public",
-                      "private"
-                    ],
-                    "type": "string"
+                  "scopes": {
+                    "description": "What the key may do: `api:read`, `api:write`, or both",
+                    "items": {
+                      "enum": [
+                        "api:read",
+                        "api:write"
+                      ],
+                      "type": "string"
+                    },
+                    "type": "array"
                   }
                 },
                 "required": [
                   "id",
                   "name",
-                  "type"
+                  "scopes"
                 ],
                 "type": "object"
               },
@@ -124,14 +128,14 @@
     "securitySchemes": {
       "bearerAuth": {
         "bearerFormat": "API key",
-        "description": "An API key: `pk_...` (read) or `sk_...` (read and write).",
+        "description": "An API key, with the scopes `api:read`, `api:write` or both.",
         "scheme": "bearer",
         "type": "http"
       }
     }
   },
   "info": {
-    "description": "## Authentication\n\nEvery endpoint needs an API key, sent as `Authorization: Bearer <key>`.\n\n- **Public keys** (`pk_...`) read.\n- **Private keys** (`sk_...`) read and write.\n\nA key belongs to one user's membership in one account, and acts as\nthat user in that account. To reach another account, use a key\ncreated there.\n",
+    "description": "## Authentication\n\nEvery endpoint needs an API key, sent as `Authorization: Bearer <key>`.\n\nA key belongs to one user's membership in one account, and acts as\nthat user in that account. To reach another account, use a key\ncreated there.\n\nEach operation lists what it needs under `x-access`:\n\n- `scope`: the key must hold it. `api:read` and `api:write` are\n  separate; a key may hold either or both. A key without the scope\n  gets 403 with `WWW-Authenticate: Bearer error=\"insufficient_scope\"`.\n- `permission`: the user's roles in the account must grant it. With no\n  `permission`, any member who may use the API can call it. A user\n  without it gets 403.\n",
     "title": "GoodBase API",
     "version": "1.0.0"
   },
@@ -168,7 +172,10 @@
         "summary": "Who this API key acts as",
         "tags": [
           "Identity"
-        ]
+        ],
+        "x-access": {
+          "scope": "api:read"
+        }
       }
     }
   },

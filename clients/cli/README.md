@@ -56,7 +56,10 @@ Each variable overrides its own value only, and an empty one counts as unset. Wi
 GOODBASE_URL=https://app.example.com GOODBASE_API_KEY="$API_KEY" goodbase me
 ```
 
-A public key (`pk_...`) reads. A private key (`sk_...`) reads and writes.
+A key holds the scopes `api:read`, `api:write` or both, chosen when it is
+created; `goodbase me` shows them. An endpoint also needs whatever permission
+it names, from the user's roles in the account. `openapi.json` lists both for
+each operation under `x-access`.
 
 ## Adding a command
 

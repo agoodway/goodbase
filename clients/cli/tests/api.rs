@@ -4,7 +4,7 @@ use std::process::Output;
 use tempfile::TempDir;
 
 const JSON: &str = "application/json";
-const ME: &str = r#"{"data":{"user":{"id":"u1","email":"user@example.com"},"account":{"id":"a1","name":"Acme Corp","slug":"acme-corp"},"api_key":{"id":"k1","name":"verify","type":"private","expires_at":null},"owner":true,"permissions":["api_keys:manage","members:view"]}}"#;
+const ME: &str = r#"{"data":{"user":{"id":"u1","email":"user@example.com"},"account":{"id":"a1","name":"Acme Corp","slug":"acme-corp"},"api_key":{"id":"k1","name":"verify","scopes":["api:read","api:write"],"expires_at":null},"owner":true,"permissions":["api_keys:use","members:view"]}}"#;
 
 /// Runs the CLI against a server giving one response, with the URL and key
 /// in the environment variables. Returns the output and the raw request.
@@ -49,10 +49,10 @@ fn me_sends_the_key_and_prints_the_view() {
         "\
 User:        user@example.com
 Account:     Acme Corp (acme-corp)
-API key:     verify (private)
+API key:     verify (api:read, api:write)
 Expires:     never
 Owner:       yes
-Permissions: api_keys:manage, members:view
+Permissions: api_keys:use, members:view
 "
     );
     assert!(out.status.success());
@@ -66,14 +66,14 @@ fn me_json_prints_the_body_unchanged() {
 
 #[test]
 fn me_shows_an_expiry_and_copes_with_missing_fields() {
-    let body = r#"{"data":{"user":{"email":"a@b.c"},"api_key":{"name":"ci","type":"public","expires_at":"2027-01-01T00:00:00Z"},"owner":false,"permissions":[]}}"#;
+    let body = r#"{"data":{"user":{"email":"a@b.c"},"api_key":{"name":"ci","scopes":["api:read"],"expires_at":"2027-01-01T00:00:00Z"},"owner":false,"permissions":[]}}"#;
     let (out, _) = run(&["me", "get"], 200, JSON, body);
     assert_eq!(
         stdout(&out),
         "\
 User:        a@b.c
 Account:     - (-)
-API key:     ci (public)
+API key:     ci (api:read)
 Expires:     2027-01-01T00:00:00Z
 Owner:       no
 Permissions: -

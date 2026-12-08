@@ -33,18 +33,23 @@ fn text<'a>(value: &'a Value, path: &[&str]) -> &'a str {
         .unwrap_or("-")
 }
 
-/// `me`: who the API key acts as.
-pub fn me(response: &Value) -> String {
-    let data = &response["data"];
-    let permissions: Vec<&str> = data["permissions"]
+/// The strings in a JSON array, joined with ", ", or "-" when there are none.
+fn list(value: &Value) -> String {
+    let items: Vec<&str> = value
         .as_array()
         .map(|list| list.iter().filter_map(Value::as_str).collect())
         .unwrap_or_default();
-    let permissions = if permissions.is_empty() {
+    if items.is_empty() {
         "-".into()
     } else {
-        permissions.join(", ")
-    };
+        items.join(", ")
+    }
+}
+
+/// `me`: who the API key acts as.
+pub fn me(response: &Value) -> String {
+    let data = &response["data"];
+    let permissions = list(&data["permissions"]);
     format!(
         "User:        {}\n\
          Account:     {} ({})\n\
@@ -56,7 +61,7 @@ pub fn me(response: &Value) -> String {
         text(data, &["account", "name"]),
         text(data, &["account", "slug"]),
         text(data, &["api_key", "name"]),
-        text(data, &["api_key", "type"]),
+        list(&data["api_key"]["scopes"]),
         data["api_key"]["expires_at"].as_str().unwrap_or("never"),
         if data["owner"].as_bool() == Some(true) {
             "yes"
