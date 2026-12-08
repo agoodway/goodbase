@@ -4,8 +4,8 @@ defmodule GoodBase.MCP.SupervisorTest do
 
   import GoodBase.MCPEnv
 
+  alias GoodBase.Authorization.Rule
   alias GoodBase.MCP.Policy
-  alias GoodBase.MCP.Policy.Rule
 
   test "with no override the test env serves the default server" do
     assert GoodBase.MCP.server() == GoodBase.MCP.DefaultServer

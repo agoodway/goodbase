@@ -2,8 +2,8 @@ defmodule GoodBase.MCP.PolicyTest do
   use ExUnit.Case, async: true
 
   alias GoodBase.Accounts.Scope
+  alias GoodBase.Authorization.Rule
   alias GoodBase.MCP.Policy
-  alias GoodBase.MCP.Policy.Rule
 
   alias GoodBase.MCPFixtures.{
     BadPermissionServer,

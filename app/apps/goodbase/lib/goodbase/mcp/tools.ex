@@ -17,7 +17,7 @@ defmodule GoodBase.MCP.Tools do
   that when the MCP server starts.
   """
 
-  @scopes [:read, :write]
+  alias GoodBase.Authorization.Rule
 
   @doc false
   defmacro __using__(_opts) do
@@ -81,37 +81,7 @@ defmodule GoodBase.MCP.Tools do
               ~s|access "list_things", scope: :read, permission: "things:view"|
     end
 
-    {tool, fetch_scope!(tool, opts), fetch_permission!(tool, opts)}
-  end
-
-  defp fetch_scope!(tool, opts) do
-    case Keyword.fetch(opts, :scope) do
-      {:ok, scope} when scope in @scopes ->
-        scope
-
-      {:ok, other} ->
-        raise ArgumentError,
-              "access #{inspect(tool)}: scope: must be :read or :write, got: #{Macro.to_string(other)}"
-
-      :error ->
-        raise ArgumentError, "access #{inspect(tool)}: scope: is required (:read or :write)"
-    end
-  end
-
-  defp fetch_permission!(tool, opts) do
-    case Keyword.fetch(opts, :permission) do
-      {:ok, permission} when is_binary(permission) or is_nil(permission) ->
-        permission
-
-      {:ok, other} ->
-        raise ArgumentError,
-              "access #{inspect(tool)}: permission: must be a literal permission name or nil, " <>
-                "got: #{Macro.to_string(other)}"
-
-      :error ->
-        raise ArgumentError,
-              "access #{inspect(tool)}: permission: is required; " <>
-                "write permission: nil to allow any member who may connect"
-    end
+    {scope, permission} = Rule.validate!("access #{inspect(tool)}", opts)
+    {tool, scope, permission}
   end
 end

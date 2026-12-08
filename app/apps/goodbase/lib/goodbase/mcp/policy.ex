@@ -11,8 +11,7 @@ defmodule GoodBase.MCP.Policy do
   """
 
   alias GoodBase.Accounts.Scope
-  alias GoodBase.Authorization.Catalog
-  alias GoodBase.MCP.Policy.Rule
+  alias GoodBase.Authorization.Rule
 
   @type rules :: %{String.t() => Rule.t()}
   @type refusal :: %{id: term(), tool: String.t(), permission: String.t()}
@@ -23,8 +22,9 @@ defmodule GoodBase.MCP.Policy do
   @method_not_found -32_601
   @refused_method_prefixes ["resources/", "prompts/", "tasks/"]
 
-  @read "mcp:read"
-  @write "mcp:write"
+  @channel "mcp"
+  @read Rule.scope_name(@channel, :read)
+  @write Rule.scope_name(@channel, :write)
   @unsupported [resource_templates: "resource template", resources: "resource", prompts: "prompt"]
 
   @rules_key {__MODULE__, :rules}
@@ -122,9 +122,8 @@ defmodule GoodBase.MCP.Policy do
   def authorize_permissions(rules, body, %Scope{} = scope) do
     refusals =
       for request <- requests(body),
-          {name, %Rule{permission: permission}} <- [rule_for(rules, request)],
-          is_binary(permission),
-          not holds?(scope, permission) do
+          {name, %Rule{permission: permission} = rule} <- [rule_for(rules, request)],
+          not Rule.permitted?(rule, scope) do
         %{id: Map.get(request, "id"), tool: name, permission: permission}
       end
 
@@ -208,11 +207,6 @@ defmodule GoodBase.MCP.Policy do
 
   defp rule_for(_rules, _body), do: nil
 
-  defp holds?(%Scope{owner?: true}, _permission), do: true
-
-  defp holds?(%Scope{permissions: permissions}, permission),
-    do: MapSet.member?(permissions, permission)
-
   defp ensure_server(server) do
     if is_atom(server) and Code.ensure_loaded?(server) and
          function_exported?(server, :__goodbase_mcp_server__, 0) do
@@ -257,12 +251,9 @@ defmodule GoodBase.MCP.Policy do
         Code.ensure_loaded?(module),
         function_exported?(module, :__mcp_access__, 0),
         {tool, scope, permission} <- module.__mcp_access__() do
-      {module, tool, %Rule{scope: scope_name(scope), permission: permission}}
+      {module, tool, Rule.new(@channel, scope, permission)}
     end
   end
-
-  defp scope_name(:read), do: @read
-  defp scope_name(:write), do: @write
 
   defp every_tool_ruled(tools, declared) do
     ruled = MapSet.new(declared, fn {module, tool, _rule} -> {module, tool} end)
@@ -294,11 +285,7 @@ defmodule GoodBase.MCP.Policy do
   end
 
   defp known_permissions(declared) do
-    names = Catalog.names()
-
-    case Enum.find(declared, fn {_module, _tool, %Rule{permission: permission}} ->
-           is_binary(permission) and not MapSet.member?(names, permission)
-         end) do
+    case Enum.find(declared, fn {_module, _tool, rule} -> Rule.unknown_permission?(rule) end) do
       nil ->
         :ok
 
