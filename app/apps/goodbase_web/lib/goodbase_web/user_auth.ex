@@ -303,7 +303,10 @@ defmodule GoodBaseWeb.UserAuth do
         |> Phoenix.Component.assign(:current_scope, scope)
         |> Phoenix.Component.assign(:current_account, account)
 
-      {:cont, attach_permissions_refresh(socket)}
+      {:cont,
+       socket
+       |> attach_permissions_refresh()
+       |> GoodBaseWeb.NotificationHook.attach(scope)}
     else
       _ ->
         socket =

@@ -36,6 +36,12 @@
       </div>
 
       <div class="flex shrink-0 items-center gap-3">
+        <.live_component
+          :if={assigns[:current_account]}
+          module={GoodBaseWeb.NotificationBell}
+          id="notification-bell"
+          current_scope={@current_scope}
+        />
         <.theme_toggle />
 
         <.menu
@@ -55,6 +61,15 @@
           <li :if={GoodBase.Accounts.Scope.superadmin?(@current_scope)}>
             <.link id="dashboard-debug-log-link" href={~p"/admin/debug-log"} class="menu-item">
               <.icon name="hero-bug-ant-mini" class="size-4 text-muted" /> Debug log
+            </.link>
+          </li>
+          <li :if={assigns[:current_account]}>
+            <.link
+              id="dashboard-notification-settings-link"
+              navigate={~p"/dashboard/accounts/#{@current_account.slug}/settings/notifications"}
+              class="menu-item"
+            >
+              <.icon name="hero-bell-mini" class="size-4 text-muted" /> Notifications
             </.link>
           </li>
           <li>

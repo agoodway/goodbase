@@ -1,0 +1,49 @@
+defmodule GoodBaseWeb.NotificationLinks do
+  @moduledoc """
+  The absolute links in notification emails (`GoodBase.Notifications.Links`),
+  built on `GoodBaseWeb.Endpoint`'s URL, and the signed unsubscribe token.
+
+  An unsubscribe token binds one user, account and kind, so it cannot be
+  used for anyone or anything else. It is valid for a year.
+  """
+  use GoodBaseWeb, :verified_routes
+
+  @behaviour GoodBase.Notifications.Links
+
+  @salt "notification unsubscribe"
+  @max_age 365 * 86_400
+
+  @impl true
+  def absolute_url(path), do: GoodBaseWeb.Endpoint.url() <> path
+
+  @impl true
+  def settings_url(account),
+    do: absolute_url(~p"/dashboard/accounts/#{account.slug}/settings/notifications")
+
+  @impl true
+  def unsubscribe_url(user_id, account_id, kind),
+    do: absolute_url(~p"/notifications/unsubscribe/#{sign(user_id, account_id, kind)}")
+
+  @doc "Signs an unsubscribe token for one user, account and kind."
+  @spec sign(String.t(), String.t(), String.t()) :: String.t()
+  def sign(user_id, account_id, kind) do
+    Phoenix.Token.sign(GoodBaseWeb.Endpoint, @salt, %{
+      "u" => user_id,
+      "a" => account_id,
+      "k" => kind
+    })
+  end
+
+  @doc "Verifies an unsubscribe token. Returns `{:ok, {user_id, account_id, kind}}` or `:error`."
+  @spec verify(String.t()) :: {:ok, {String.t(), String.t(), String.t()}} | :error
+  def verify(token) do
+    case Phoenix.Token.verify(GoodBaseWeb.Endpoint, @salt, token, max_age: @max_age) do
+      {:ok, %{"u" => u, "a" => a, "k" => k}}
+      when is_binary(u) and is_binary(a) and is_binary(k) ->
+        {:ok, {u, a, k}}
+
+      _ ->
+        :error
+    end
+  end
+end

@@ -1,0 +1,31 @@
+<Layouts.app flash={@flash} current_scope={@current_scope}>
+  <section id="notification-unsubscribe" class="mx-auto max-w-md space-y-4 py-4 sm:py-8">
+    <%= case @state do %>
+      <% :confirm -> %>
+        <.header>Stop these emails?</.header>
+        <p class="text-muted">
+          You'll stop getting “{@kind.label}” emails from {@account.name}.
+          They will still show in your notifications in the app.
+        </p>
+        <.form for={%{}} id="unsubscribe-form" action={~p"/notifications/unsubscribe/#{@token}"}>
+          <.button id="unsubscribe-confirm" type="submit" variant="primary">
+            Unsubscribe
+          </.button>
+        </.form>
+      <% :done -> %>
+        <.header>You're unsubscribed</.header>
+        <p class="text-muted">
+          You won't get “{@kind.label}” emails from {@account.name} any more.
+        </p>
+        <.button id="unsubscribe-settings-link" href={@settings_url}>
+          Notification settings
+        </.button>
+      <% :expired -> %>
+        <.header>This link has expired</.header>
+        <p class="text-muted">
+          Change your notification settings from the dashboard.
+        </p>
+        <.button id="unsubscribe-dashboard-link" href={~p"/dashboard"}>Go to dashboard</.button>
+    <% end %>
+  </section>
+</Layouts.app>

@@ -29,6 +29,20 @@ defmodule GoodBaseWeb.Router do
   require GoodBaseWeb.ApiRouter
   GoodBaseWeb.ApiRouter.pipelines()
 
+  # The unsubscribe link in notification emails. :browser without CSRF
+  # protection: a mail client's one-click POST carries no CSRF token, and the
+  # signed token in the path is what authorizes it. .sobelow-skips holds
+  # Sobelow's CSRF finding for this pipeline by line number; after moving it,
+  # empty that file and run `mix sobelow --root apps/goodbase_web --config --mark-skip-all`.
+  pipeline :notification_unsubscribe do
+    plug :accepts, ["html"]
+    plug :fetch_session
+    plug :fetch_live_flash
+    plug :put_root_layout, html: {GoodBaseWeb.Layouts, :root}
+    plug :put_secure_browser_headers
+    plug :fetch_current_scope_for_user
+  end
+
   pipeline :load_account do
     plug GoodBaseWeb.Plugs.LoadAccount
   end
@@ -61,6 +75,13 @@ defmodule GoodBaseWeb.Router do
     pipe_through :browser
 
     get "/", PageController, :home
+  end
+
+  scope "/notifications/unsubscribe", GoodBaseWeb do
+    pipe_through :notification_unsubscribe
+
+    get "/:token", NotificationUnsubscribeController, :show
+    post "/:token", NotificationUnsubscribeController, :create
   end
 
   ## MCP and OAuth for MCP clients. Switched off with `config :goodbase, GoodBase.MCP, enabled: false`.
@@ -188,6 +209,9 @@ defmodule GoodBaseWeb.Router do
       live "/roles/:id/edit", AccountRolesLive, :edit
       live "/api-keys", ApiKeysLive, :index
       live "/api-keys/new", ApiKeysLive, :new
+      live "/notifications", NotificationsLive, :index
+      live "/notifications/:id/open", NotificationsLive, :open
+      live "/settings/notifications", NotificationSettingsLive, :index
     end
   end
 
