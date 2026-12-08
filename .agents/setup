@@ -83,14 +83,7 @@ mix_tools() {
 
 mix_setup() {
   cd "$repo_root/app"
-  # `mix setup` runs in each child app, so the umbrella root's own deps
-  # (credo, dialyxir and the other `mix check` tools) need their own fetch.
-  # Compile from the root first: built from apps/goodbase alone, sentry
-  # misses phoenix_live_view and leaves out Sentry.LiveViewHook, and every
-  # LiveView page then fails with a 500.
-  mix deps.get
-  mix compile
-  # deps, database (create, migrate, idempotent seeds) and assets
+  # deps, compile, database (create, migrate, idempotent seeds) and assets
   mix setup
   MIX_ENV=test mix compile
 }

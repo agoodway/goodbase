@@ -61,8 +61,11 @@ defmodule GoodBase.Umbrella.MixProject do
   # and cannot be accessed from applications inside the apps/ folder.
   defp aliases do
     [
-      # run `mix setup` in all child apps
-      setup: ["cmd mix setup"],
+      # Fetch and compile from the root first, then run `mix setup` in each
+      # child app. The root has deps of its own (the `check` tools), and deps
+      # built from apps/goodbase alone miss phoenix_live_view, which leaves
+      # Sentry.LiveViewHook out.
+      setup: ["deps.get", "compile", "cmd mix setup"],
       check: [
         "compile --warnings-as-errors",
         "deps.unlock --unused",
