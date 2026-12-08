@@ -123,6 +123,342 @@
         ],
         "title": "MeResponse",
         "type": "object"
+      },
+      "Notification": {
+        "properties": {
+          "actor_user_id": {
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "body": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "kind": {
+            "description": "The kind's name, such as `members:added`",
+            "type": "string"
+          },
+          "kind_label": {
+            "type": "string"
+          },
+          "path": {
+            "description": "Where the notification links to, as an absolute URL",
+            "nullable": true,
+            "type": "string"
+          },
+          "read_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "subject": {
+            "nullable": true,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "type": "object"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "kind_label",
+          "title",
+          "read_at",
+          "inserted_at"
+        ],
+        "title": "Notification",
+        "type": "object"
+      },
+      "NotificationKindListResponse": {
+        "properties": {
+          "data": {
+            "items": {
+              "properties": {
+                "allowed": {
+                  "description": "Whether the caller's roles let them receive the kind",
+                  "type": "boolean"
+                },
+                "defaults": {
+                  "properties": {
+                    "email": {
+                      "enum": [
+                        "immediate",
+                        "digest",
+                        "off"
+                      ],
+                      "type": "string"
+                    },
+                    "in_app": {
+                      "enum": [
+                        "immediate",
+                        "off"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "in_app",
+                    "email"
+                  ],
+                  "type": "object"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "permission": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "source": {
+                  "description": "The group the kind belongs to",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "label",
+                "description",
+                "source",
+                "permission",
+                "defaults",
+                "allowed"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "NotificationKindListResponse",
+        "type": "object"
+      },
+      "NotificationListResponse": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/Notification"
+            },
+            "type": "array"
+          },
+          "next_after": {
+            "description": "Pass as `after` for the next page; null on the last page",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "next_after"
+        ],
+        "title": "NotificationListResponse",
+        "type": "object"
+      },
+      "NotificationPreferencesResponse": {
+        "properties": {
+          "data": {
+            "items": {
+              "properties": {
+                "allowed": {
+                  "type": "boolean"
+                },
+                "email": {
+                  "properties": {
+                    "delivery": {
+                      "enum": [
+                        "immediate",
+                        "digest",
+                        "off"
+                      ],
+                      "type": "string"
+                    },
+                    "source": {
+                      "enum": [
+                        "default",
+                        "override"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "delivery",
+                    "source"
+                  ],
+                  "type": "object"
+                },
+                "in_app": {
+                  "properties": {
+                    "delivery": {
+                      "enum": [
+                        "immediate",
+                        "digest",
+                        "off"
+                      ],
+                      "type": "string"
+                    },
+                    "source": {
+                      "enum": [
+                        "default",
+                        "override"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "delivery",
+                    "source"
+                  ],
+                  "type": "object"
+                },
+                "kind": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "allowed",
+                "in_app",
+                "email"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "NotificationPreferencesResponse",
+        "type": "object"
+      },
+      "NotificationPreferencesUpdateRequest": {
+        "properties": {
+          "entries": {
+            "items": {
+              "properties": {
+                "channel": {
+                  "enum": [
+                    "in_app",
+                    "email"
+                  ],
+                  "type": "string"
+                },
+                "delivery": {
+                  "description": "`in_app` takes immediate or off; null removes the override",
+                  "enum": [
+                    "immediate",
+                    "digest",
+                    "off"
+                  ],
+                  "nullable": true,
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "channel",
+                "delivery"
+              ],
+              "type": "object"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "entries"
+        ],
+        "title": "NotificationPreferencesUpdateRequest",
+        "type": "object"
+      },
+      "NotificationReadRequest": {
+        "properties": {
+          "all": {
+            "enum": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "title": "NotificationReadRequest",
+        "type": "object"
+      },
+      "NotificationReadResponse": {
+        "properties": {
+          "data": {
+            "properties": {
+              "read_count": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "read_count"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "NotificationReadResponse",
+        "type": "object"
+      },
+      "ValidationErrorResponse": {
+        "properties": {
+          "errors": {
+            "additionalProperties": true,
+            "description": "Field name to messages, or `entries`: a list of `{index, field, message}`",
+            "type": "object"
+          }
+        },
+        "required": [
+          "errors"
+        ],
+        "title": "ValidationErrorResponse",
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -172,6 +508,288 @@
         "summary": "Who this API key acts as",
         "tags": [
           "Identity"
+        ],
+        "x-access": {
+          "scope": "api:read"
+        }
+      }
+    },
+    "/api/v1/me/notification-preferences": {
+      "get": {
+        "callbacks": {},
+        "description": "For every kind and channel: the delivery, whether it is the default or your override, and whether your roles let you receive the kind.",
+        "operationId": "GoodBaseWeb.Api.V1.NotificationPreferenceController.show",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPreferencesResponse"
+                }
+              }
+            },
+            "description": "Preferences"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid API key"
+          }
+        },
+        "summary": "Get your notification preferences",
+        "tags": [
+          "Notifications"
+        ],
+        "x-access": {
+          "scope": "api:read"
+        }
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Applies every entry or none. A null delivery resets the kind's channel to its default.",
+        "operationId": "GoodBaseWeb.Api.V1.NotificationPreferenceController.update",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationPreferencesUpdateRequest"
+              }
+            }
+          },
+          "description": "Changes",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPreferencesResponse"
+                }
+              }
+            },
+            "description": "Preferences after the change"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid API key"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "An invalid entry"
+          }
+        },
+        "summary": "Change your notification preferences",
+        "tags": [
+          "Notifications"
+        ],
+        "x-access": {
+          "scope": "api:write"
+        }
+      }
+    },
+    "/api/v1/me/notifications": {
+      "get": {
+        "callbacks": {},
+        "description": "Your in-app notifications in the key's account, newest first.",
+        "operationId": "GoodBaseWeb.Api.V1.NotificationController.index",
+        "parameters": [
+          {
+            "description": "Only unread notifications",
+            "in": "query",
+            "name": "unread",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only this kind, such as `members:added`",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "1 to 500, default 100",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The `next_after` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationListResponse"
+                }
+              }
+            },
+            "description": "Notifications"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid API key"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`after` is not in your inbox"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "A malformed parameter"
+          }
+        },
+        "summary": "List your notifications",
+        "tags": [
+          "Notifications"
+        ],
+        "x-access": {
+          "scope": "api:read"
+        }
+      }
+    },
+    "/api/v1/me/notifications/read": {
+      "post": {
+        "callbacks": {},
+        "description": "Marks the given notifications, or all of them, read. Other ids are ignored.",
+        "operationId": "GoodBaseWeb.Api.V1.NotificationController.read",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationReadRequest"
+              }
+            }
+          },
+          "description": "Which notifications",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationReadResponse"
+                }
+              }
+            },
+            "description": "How many were marked"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid API key"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Neither or both of ids and all"
+          }
+        },
+        "summary": "Mark notifications read",
+        "tags": [
+          "Notifications"
+        ],
+        "x-access": {
+          "scope": "api:write"
+        }
+      }
+    },
+    "/api/v1/notification-kinds": {
+      "get": {
+        "callbacks": {},
+        "description": "Every kind of notification, its default deliveries, and whether you may receive it.",
+        "operationId": "GoodBaseWeb.Api.V1.NotificationKindController.index",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationKindListResponse"
+                }
+              }
+            },
+            "description": "Kinds"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid API key"
+          }
+        },
+        "summary": "List notification kinds",
+        "tags": [
+          "Notifications"
         ],
         "x-access": {
           "scope": "api:read"

@@ -1,0 +1,26 @@
+{bin} notification-preferences — How each kind of notification reaches you.
+
+Usage:
+  {bin} notification-preferences get [--json] [--env <name>]
+  {bin} notification-preferences set --body <json> [--json] [--env <name>]
+
+Subcommands:
+  get        Each kind's delivery in the app and by email; your own
+             settings are marked * (default if no subcommand given)
+  set        Change deliveries, all or none
+
+Options:
+  --body <json>      {"entries": [{"kind": ..., "channel": ..., "delivery": ...}]}
+                     channel is in_app (immediate, off) or email (immediate,
+                     digest, off); a null delivery goes back to the default
+  --json             Print the API response unchanged
+  --env <name>       Use a named environment
+
+Exit Codes:
+  0    Success
+  1    Error (invalid arguments, missing configuration, or an API error)
+
+Examples:
+  {bin} notification-preferences
+  {bin} notification-preferences set --body '{"entries": [{"kind": "members:joined", "channel": "email", "delivery": "off"}]}'
+  {bin} notification-preferences set --body '{"entries": [{"kind": "members:joined", "channel": "email", "delivery": null}]}'

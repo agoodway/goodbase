@@ -71,6 +71,122 @@ pub fn me(response: &Value) -> String {
     )
 }
 
+/// Rows under a header, each column as wide as its widest cell, two spaces
+/// apart. The last column is not padded.
+fn table(header: &[&str], rows: &[Vec<String>]) -> String {
+    let mut widths: Vec<usize> = header.iter().map(|h| h.chars().count()).collect();
+    for row in rows {
+        for (width, cell) in widths.iter_mut().zip(row) {
+            *width = (*width).max(cell.chars().count());
+        }
+    }
+    let line = |cells: Vec<&str>| {
+        let last = cells.len() - 1;
+        let mut out = String::new();
+        for (i, cell) in cells.into_iter().enumerate() {
+            if i == last {
+                out.push_str(cell);
+            } else {
+                out.push_str(&format!("{cell:<width$}  ", width = widths[i]));
+            }
+        }
+        out.truncate(out.trim_end().len());
+        out.push('\n');
+        out
+    };
+    let mut out = line(header.to_vec());
+    for row in rows {
+        out.push_str(&line(row.iter().map(String::as_str).collect()));
+    }
+    out
+}
+
+/// `notifications list`: one line each, unread marked with `*`.
+pub fn notifications(response: &Value) -> String {
+    let items = response["data"].as_array().cloned().unwrap_or_default();
+    if items.is_empty() {
+        return "No notifications.\n".into();
+    }
+    let rows: Vec<Vec<String>> = items
+        .iter()
+        .map(|n| {
+            vec![
+                if n["read_at"].is_null() { "*" } else { "" }.into(),
+                text(n, &["inserted_at"]).into(),
+                text(n, &["kind"]).into(),
+                text(n, &["title"]).into(),
+            ]
+        })
+        .collect();
+    let mut out = table(&["", "TIME", "KIND", "TITLE"], &rows);
+    if let Some(after) = response["next_after"].as_str() {
+        out.push_str(&format!("\nMore: --query 'after={after}'\n"));
+    }
+    out
+}
+
+/// `notification-kinds list`: each kind, whether you receive it, and its defaults.
+pub fn notification_kinds(response: &Value) -> String {
+    let rows: Vec<Vec<String>> = response["data"]
+        .as_array()
+        .map(|kinds| {
+            kinds
+                .iter()
+                .map(|k| {
+                    vec![
+                        text(k, &["name"]).into(),
+                        yes_no(&k["allowed"]).into(),
+                        text(k, &["defaults", "in_app"]).into(),
+                        text(k, &["defaults", "email"]).into(),
+                        text(k, &["label"]).into(),
+                    ]
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    table(&["KIND", "ALLOWED", "IN APP", "EMAIL", "LABEL"], &rows)
+}
+
+/// `notification-preferences get|set`: each kind's delivery per channel;
+/// an override of the default is marked with `*`.
+pub fn notification_preferences(response: &Value) -> String {
+    let delivery = |entry: &Value| {
+        let marker = if entry["source"].as_str() == Some("override") {
+            "*"
+        } else {
+            ""
+        };
+        format!("{}{marker}", text(entry, &["delivery"]))
+    };
+    let rows: Vec<Vec<String>> = response["data"]
+        .as_array()
+        .map(|prefs| {
+            prefs
+                .iter()
+                .map(|p| {
+                    vec![
+                        text(p, &["kind"]).into(),
+                        yes_no(&p["allowed"]).into(),
+                        delivery(&p["in_app"]),
+                        delivery(&p["email"]),
+                    ]
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let mut out = table(&["KIND", "ALLOWED", "IN APP", "EMAIL"], &rows);
+    out.push_str("\n* your setting; the rest are defaults\n");
+    out
+}
+
+fn yes_no(value: &Value) -> &'static str {
+    if value.as_bool() == Some(true) {
+        "yes"
+    } else {
+        "no"
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

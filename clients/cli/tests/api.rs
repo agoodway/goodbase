@@ -418,3 +418,94 @@ fn an_id_starting_with_a_dash_goes_after_a_double_dash() {
     assert!(out.status.success(), "{}", stderr(&out));
     assert!(request.starts_with("GET /api/v1/widgets/-5 "), "{request}");
 }
+
+const NOTIFICATIONS: &str = r#"{"data":[{"id":"n2","kind":"members:joined","kind_label":"Someone joined the account","title":"bo@example.com joined Acme","read_at":null,"inserted_at":"2026-12-08T10:00:00Z"},{"id":"n1","kind":"members:added","kind_label":"You were added to an account","title":"You were added to Acme","read_at":"2026-12-08T09:30:00Z","inserted_at":"2026-12-08T09:00:00Z"}],"next_after":"n1"}"#;
+
+#[test]
+fn notifications_list_sends_the_query_and_prints_a_table() {
+    let args = ["notifications", "--query", "unread=true&limit=2"];
+    let (out, request) = run(&args, 200, JSON, NOTIFICATIONS);
+    assert!(
+        request.starts_with("GET /api/v1/me/notifications?unread=true&limit=2 HTTP/1.1\r\n"),
+        "{request}"
+    );
+    assert_eq!(
+        stdout(&out),
+        "   TIME                  KIND            TITLE
+*  2026-12-08T10:00:00Z  members:joined  bo@example.com joined Acme
+   2026-12-08T09:00:00Z  members:added   You were added to Acme
+
+More: --query 'after=n1'
+"
+    );
+    assert!(out.status.success());
+}
+
+#[test]
+fn notifications_list_says_when_there_are_none() {
+    let (out, _) = run(
+        &["notifications", "list"],
+        200,
+        JSON,
+        r#"{"data":[],"next_after":null}"#,
+    );
+    assert_eq!(stdout(&out), "No notifications.\n");
+}
+
+#[test]
+fn notifications_read_posts_the_body() {
+    let args = ["notifications", "read", "--body", r#"{"all":true}"#];
+    let (out, request) = run(&args, 200, JSON, r#"{"data":{"read_count":3}}"#);
+    assert!(
+        request.starts_with("POST /api/v1/me/notifications/read HTTP/1.1\r\n"),
+        "{request}"
+    );
+    assert!(request.ends_with(r#"{"all":true}"#), "{request}");
+    assert!(
+        stdout(&out).contains("\"read_count\": 3"),
+        "{}",
+        stdout(&out)
+    );
+}
+
+#[test]
+fn notification_kinds_prints_who_may_receive_each() {
+    let body = r#"{"data":[{"name":"members:added","label":"You were added to an account","allowed":true,"defaults":{"in_app":"immediate","email":"off"}},{"name":"members:joined","label":"Someone joined the account","allowed":false,"defaults":{"in_app":"immediate","email":"digest"}}]}"#;
+    let (out, request) = run(&["notification-kinds"], 200, JSON, body);
+    assert!(
+        request.starts_with("GET /api/v1/notification-kinds HTTP/1.1\r\n"),
+        "{request}"
+    );
+    assert_eq!(
+        stdout(&out),
+        "KIND            ALLOWED  IN APP     EMAIL   LABEL
+members:added   yes      immediate  off     You were added to an account
+members:joined  no       immediate  digest  Someone joined the account
+"
+    );
+}
+
+#[test]
+fn notification_preferences_set_patches_and_marks_overrides() {
+    let entries = r#"{"entries":[{"kind":"members:joined","channel":"email","delivery":"off"}]}"#;
+    let body = r#"{"data":[{"kind":"members:joined","allowed":true,"in_app":{"delivery":"immediate","source":"default"},"email":{"delivery":"off","source":"override"}}]}"#;
+    let (out, request) = run(
+        &["notification-preferences", "set", "--body", entries],
+        200,
+        JSON,
+        body,
+    );
+    assert!(
+        request.starts_with("PATCH /api/v1/me/notification-preferences HTTP/1.1\r\n"),
+        "{request}"
+    );
+    assert!(request.ends_with(entries), "{request}");
+    assert_eq!(
+        stdout(&out),
+        "KIND            ALLOWED  IN APP     EMAIL
+members:joined  yes      immediate  off*
+
+* your setting; the rest are defaults
+"
+    );
+}

@@ -1,7 +1,10 @@
 //! The commands that come with the starter. Upstream maintains this file:
 //! put your own commands in `app.rs`, so a rebase on upstream stays clean.
 
-use super::{Method::Get, Resource, op};
+use super::{
+    Method::{Get, Patch, Post},
+    Resource, op,
+};
 
 pub const RESOURCES: &[Resource] = &[
     Resource {
@@ -10,6 +13,40 @@ pub const RESOURCES: &[Resource] = &[
         default: "get",
         help: include_str!("../../help/me.txt"),
         operations: &[op("get", Get, "/me").view(crate::format::me)],
+    },
+    Resource {
+        name: "notifications",
+        summary: "Your notifications in the account",
+        default: "list",
+        help: include_str!("../../help/notifications.txt"),
+        operations: &[
+            op("list", Get, "/me/notifications")
+                .query()
+                .view(crate::format::notifications),
+            op("read", Post, "/me/notifications/read").body(),
+        ],
+    },
+    Resource {
+        name: "notification-kinds",
+        summary: "The kinds of notification and which you receive",
+        default: "list",
+        help: include_str!("../../help/notification-kinds.txt"),
+        operations: &[
+            op("list", Get, "/notification-kinds").view(crate::format::notification_kinds)
+        ],
+    },
+    Resource {
+        name: "notification-preferences",
+        summary: "How each kind of notification reaches you",
+        default: "get",
+        help: include_str!("../../help/notification-preferences.txt"),
+        operations: &[
+            op("get", Get, "/me/notification-preferences")
+                .view(crate::format::notification_preferences),
+            op("set", Patch, "/me/notification-preferences")
+                .body()
+                .view(crate::format::notification_preferences),
+        ],
     },
     Resource {
         name: "openapi",

@@ -94,17 +94,11 @@ pub const fn op(name: &'static str, method: Method, path: &'static str) -> Opera
 }
 impl Operation {
     /// Accept `--query`.
-    // No starter command uses this yet; yours will. `allow` rather than
-    // `expect`, so the lint stays quiet once one does.
-    #[allow(dead_code)]
     pub const fn query(mut self) -> Self {
         self.query = true;
         self
     }
     /// Require `--body`.
-    // No starter command uses this yet; yours will. `allow` rather than
-    // `expect`, so the lint stays quiet once one does.
-    #[allow(dead_code)]
     pub const fn body(mut self) -> Self {
         self.body = Body::Required;
         self

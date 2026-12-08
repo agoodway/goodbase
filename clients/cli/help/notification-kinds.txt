@@ -1,0 +1,21 @@
+{bin} notification-kinds — The kinds of notification and which you receive.
+
+Usage:
+  {bin} notification-kinds list [--json] [--env <name>]
+
+Subcommands:
+  list       Every kind, whether your roles let you receive it, and its
+             default delivery in the app and by email
+             (default if no subcommand given)
+
+Options:
+  --json             Print the API response unchanged
+  --env <name>       Use a named environment
+
+Exit Codes:
+  0    Success
+  1    Error (invalid arguments, missing configuration, or an API error)
+
+Examples:
+  {bin} notification-kinds
+  {bin} notification-kinds --json
