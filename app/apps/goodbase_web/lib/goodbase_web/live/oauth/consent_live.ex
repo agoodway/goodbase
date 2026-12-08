@@ -124,103 +124,80 @@ defmodule GoodBaseWeb.Oauth.ConsentLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope}>
-      <article
-        id="oauth-consent"
-        class="rounded-xl border border-base-300/60 bg-base-100"
-        aria-labelledby="oauth-consent-title"
-      >
-        <header class="border-b border-base-300/40 px-5 py-4">
-          <p class="text-xs font-medium uppercase tracking-wide text-base-content/50">
-            Authorization request
-          </p>
-          <h1
-            id="oauth-consent-title"
-            class="mt-1 text-xl font-bold tracking-tight text-base-content"
-          >
-            Allow {@client_name} to access {@account.name}?
-          </h1>
-          <p id="oauth-consent-identity" class="mt-0.5 text-sm text-base-content/50">
-            Signed in as <span class="font-medium text-base-content">{@handle}</span>
-          </p>
-        </header>
+      <article id="oauth-consent" class="space-y-4" aria-labelledby="oauth-consent-title">
+        <.header icon="hero-shield-check">
+          <span id="oauth-consent-title">Allow {@client_name} to access {@account.name}?</span>
+          <:subtitle>
+            <span id="oauth-consent-identity">
+              Signed in as <span class="font-medium text-base-content">{@handle}</span>
+            </span>
+          </:subtitle>
+        </.header>
 
-        <section id="oauth-consent-permissions" class="border-b border-base-300/40 px-5 py-4">
-          <h2 class="text-xs font-medium uppercase tracking-wide text-base-content/50">
-            Requested permissions
-          </h2>
-          <ul class="mt-3 space-y-3">
+        <.panel id="oauth-consent-permissions" title="Requested permissions" icon="hero-key">
+          <ul class="space-y-4">
             <li
               :for={scope <- @scopes}
               id={"oauth-consent-permission-#{scope_dom_id(scope)}"}
               class="flex items-start gap-3"
             >
-              <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/10">
-                <.icon name={scope_icon(scope)} class="size-4 text-primary" />
+              <span class="ui-header-icon size-7 sm:size-7">
+                <.icon name={scope_icon(scope)} class="size-4" />
               </span>
-              <div class="min-w-0">
-                <p class="text-sm font-semibold text-base-content">{scope_title(scope)}</p>
-                <p class="text-sm text-base-content/60">{scope_description(scope)}</p>
-                <code class="text-xs text-base-content/40">{scope}</code>
+              <div class="min-w-0 space-y-1">
+                <p class="text-sm font-semibold">{scope_title(scope)}</p>
+                <p class="text-sm text-muted">{scope_description(scope)}</p>
+                <.tag>{scope}</.tag>
               </div>
             </li>
           </ul>
-        </section>
+        </.panel>
 
-        <section id="oauth-consent-details" class="border-b border-base-300/40 px-5 py-4">
-          <h2 class="text-xs font-medium uppercase tracking-wide text-base-content/50">
-            Connection details
-          </h2>
-          <dl class="mt-3 space-y-2 text-sm">
-            <div id="oauth-consent-account" class="flex flex-wrap justify-between gap-x-4">
-              <dt class="text-base-content/50">Account</dt>
-              <dd class="font-medium text-base-content">{@account.name}</dd>
-            </div>
-            <div id="oauth-consent-resource" class="flex flex-wrap justify-between gap-x-4">
-              <dt class="text-base-content/50">MCP destination</dt>
-              <dd class="min-w-0 break-all"><code class="text-xs">{@resource}</code></dd>
-            </div>
-            <div
-              :if={@hostname}
-              id="oauth-consent-hostname"
-              class="flex flex-wrap justify-between gap-x-4"
-            >
-              <dt class="text-base-content/50">Sends you back to</dt>
-              <dd class="min-w-0 break-all"><code class="text-xs">{@hostname}</code></dd>
-            </div>
-          </dl>
-        </section>
+        <.panel id="oauth-consent-details" title="Connection details" icon="hero-link">
+          <.list>
+            <:item title="Account">
+              <span id="oauth-consent-account" class="font-medium">{@account.name}</span>
+            </:item>
+            <:item title="MCP destination">
+              <code id="oauth-consent-resource" class="break-all">{@resource}</code>
+            </:item>
+            <:item :if={@hostname} title="Sends you back to">
+              <code id="oauth-consent-hostname" class="break-all">{@hostname}</code>
+            </:item>
+          </.list>
+        </.panel>
 
-        <aside
+        <.notice
           :if={@loopback_only?}
           id="oauth-consent-loopback-warning"
-          class="flex items-start gap-3 border-b border-base-300/40 bg-warning/10 px-5 py-3"
+          kind="warning"
           role="note"
         >
-          <.icon name="hero-computer-desktop" class="mt-0.5 size-4 shrink-0 text-warning" />
-          <p class="text-sm text-base-content/70">
-            This is an application running on this computer. Only allow it if you started it.
-          </p>
-        </aside>
+          This is an application running on this computer. Only allow it if you started it.
+        </.notice>
 
-        <footer id="oauth-consent-actions" class="flex items-center justify-end gap-3 px-5 py-4">
-          <button
-            id="oauth-consent-deny"
-            type="button"
-            class="rounded-lg px-3.5 py-2 text-sm font-medium text-base-content/70 transition-colors hover:bg-base-200 hover:text-base-content"
-            phx-click={JS.push("deny", loading: "#oauth-consent-actions button")}
-            phx-disable-with="Denying..."
-          >
-            Deny
-          </button>
-          <.button
-            id="oauth-consent-allow"
-            variant="primary"
-            phx-click={JS.push("allow", loading: "#oauth-consent-actions button")}
-            phx-disable-with="Allowing..."
-          >
-            Allow access <.icon name="hero-arrow-right-mini" class="size-4" />
-          </.button>
-        </footer>
+        <div id="oauth-consent-actions">
+          <.form_actions>
+            <.button
+              id="oauth-consent-deny"
+              type="button"
+              variant="ghost"
+              phx-click={JS.push("deny", loading: "#oauth-consent-actions button")}
+              phx-disable-with="Denying..."
+            >
+              Deny
+            </.button>
+            <.button
+              id="oauth-consent-allow"
+              type="button"
+              variant="primary"
+              phx-click={JS.push("allow", loading: "#oauth-consent-actions button")}
+              phx-disable-with="Allowing..."
+            >
+              Allow access <.icon name="hero-arrow-right-mini" class="size-4" />
+            </.button>
+          </.form_actions>
+        </div>
       </article>
     </Layouts.app>
     """

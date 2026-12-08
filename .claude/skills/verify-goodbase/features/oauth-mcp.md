@@ -54,5 +54,5 @@ Preconditions:
 - An unknown account slug answers 404, not 401, whatever the token.
 - Asking again for the same or fewer scopes for a client the user already allowed skips the consent screen. Register a new client to see the screen again.
 - `Deny` stores nothing, so the next authorize shows the screen again.
-- The consent screen renders inside the stock Phoenix page layout for now, banner and top menu included.
+- The consent screen renders in `Layouts.app`, under the site-wide top bar.
 - The upstream server offers one tool, `whoami`. Tools that need a write scope or a role permission come from a user app and are not in a fresh instance.

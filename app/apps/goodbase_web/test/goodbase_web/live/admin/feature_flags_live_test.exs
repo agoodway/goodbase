@@ -40,6 +40,7 @@ defmodule GoodBaseWeb.Admin.FeatureFlagsLiveTest do
       refute FeatureFlags.enabled?(:new_checkout)
 
       view |> element("#delete-feature-flag-#{flag.id}") |> render_click()
+      view |> element("#delete-feature-flag-confirm") |> render_click()
       assert FeatureFlags.list_flags() == []
       assert has_element?(view, "#feature-flags-empty")
     end

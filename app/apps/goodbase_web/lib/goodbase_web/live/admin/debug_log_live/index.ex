@@ -239,81 +239,54 @@ defmodule GoodBaseWeb.Admin.DebugLogLive.Index do
       title="Debug log"
       active={:debug_log}
     >
-      <p class="text-sm text-base-content/70">
+      <p class="text-sm text-muted">
         Telemetry events this installation chose to keep. Times are UTC.
       </p>
 
-      <div
-        :if={not @capture_enabled?}
-        id="capture-off-notice"
-        class="flex items-center gap-2 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-sm"
-      >
-        <.icon name="hero-pause-circle" class="size-5 shrink-0 text-warning" />
+      <.notice :if={not @capture_enabled?} id="capture-off-notice" kind="warning">
         Capture is off. Entries stored earlier are still shown.
-      </div>
+      </.notice>
 
-      <div
-        id="debug-log-filters"
-        class="flex flex-wrap items-center gap-2 rounded-xl border border-base-300/60 bg-base-100 px-4 py-3"
-      >
+      <div id="debug-log-filters" class="flex flex-wrap items-center gap-2">
         <LiveFilter.bar filter={@livefilter} theme={:neutral} variant={:neutral} />
       </div>
 
-      <div class="overflow-x-auto rounded-xl border border-base-300/60 bg-base-100">
-        <table class="w-full text-left text-sm">
-          <thead class="border-b border-base-300/60 text-xs uppercase tracking-wide text-base-content/50">
-            <tr>
-              <th class="px-4 py-2.5 font-medium">Time (UTC)</th>
-              <th class="px-4 py-2.5 font-medium">Level</th>
-              <th class="px-4 py-2.5 font-medium">Event</th>
-              <th class="px-4 py-2.5 font-medium">Account</th>
-              <th class="px-4 py-2.5 font-medium">Correlation</th>
-            </tr>
-          </thead>
-          <tbody id="debug-log-entries" phx-update="stream" class="divide-y divide-base-300/40">
-            <tr
-              :for={{dom_id, entry} <- @streams.entries}
-              id={dom_id}
-              class="transition-colors hover:bg-base-200/60"
-            >
-              <td class="whitespace-nowrap px-4 py-2 font-mono text-xs tabular-nums">
-                <.link navigate={~p"/admin/debug-log/#{entry.id}"} class="hover:underline">
-                  {format_time(entry.occurred_at)}
-                </.link>
-              </td>
-              <td class="px-4 py-2"><.level level={entry.level} /></td>
-              <td class="max-w-xs truncate px-4 py-2 font-mono text-xs" title={entry.event}>
-                {entry.event}
-              </td>
-              <td
-                data-role="account"
-                class="max-w-[12rem] truncate px-4 py-2"
-                title={entry.account}
-              >
-                {entry.account || "—"}
-              </td>
-              <td
-                class="max-w-[10rem] truncate px-4 py-2 font-mono text-xs text-base-content/70"
-                title={entry.correlation_id}
-              >
-                {entry.correlation_id || "—"}
-              </td>
-            </tr>
-          </tbody>
-        </table>
+      <.table id="debug-log-entries" rows={@streams.entries}>
+        <:col :let={{_id, entry}} label="Time (UTC)">
+          <.link
+            navigate={~p"/admin/debug-log/#{entry.id}"}
+            class="ui-link whitespace-nowrap font-mono text-xs tabular-nums"
+          >
+            {format_time(entry.occurred_at)}
+          </.link>
+        </:col>
+        <:col :let={{_id, entry}} label="Level"><.level level={entry.level} /></:col>
+        <:col :let={{_id, entry}} label="Event">
+          <span class="block max-w-xs truncate font-mono text-xs" title={entry.event}>
+            {entry.event}
+          </span>
+        </:col>
+        <:col :let={{_id, entry}} label="Account">
+          <span data-role="account" class="block max-w-[12rem] truncate" title={entry.account}>
+            {entry.account || "—"}
+          </span>
+        </:col>
+        <:col :let={{_id, entry}} label="Correlation">
+          <span
+            class="block max-w-[10rem] truncate font-mono text-xs text-muted"
+            title={entry.correlation_id}
+          >
+            {entry.correlation_id || "—"}
+          </span>
+        </:col>
+      </.table>
 
-        <div
-          :if={@empty?}
-          id="debug-log-empty"
-          class="px-4 py-12 text-center text-sm text-base-content/60"
-        >
-          <.icon name="hero-inbox" class="mx-auto mb-2 size-8 text-base-content/30" />
-          <p>No entries match.</p>
-        </div>
-      </div>
+      <.empty_state :if={@empty?} id="debug-log-empty" icon="hero-inbox" title="No entries match">
+        Change or clear the filters to see more entries.
+      </.empty_state>
 
       <div :if={@cursor} class="flex justify-center">
-        <.button id="load-more" phx-click="load-more" phx-disable-with="Loading...">
+        <.button id="load-more" variant="outline" phx-click="load-more" phx-disable-with="Loading...">
           Load more
         </.button>
       </div>
@@ -324,19 +297,11 @@ defmodule GoodBaseWeb.Admin.DebugLogLive.Index do
   attr :level, :string, required: true
 
   @doc """
-  A small badge for an entry's level, coloured by severity.
+  A badge for an entry's level; errors stand out.
   """
   def level(assigns) do
     ~H"""
-    <span class={[
-      "inline-block rounded-full px-2 py-0.5 text-xs font-medium",
-      @level == "error" && "bg-error/15 text-error",
-      @level == "warning" && "bg-warning/15 text-warning",
-      @level == "info" && "bg-info/15 text-info",
-      @level not in ~w(error warning info) && "bg-base-300/60 text-base-content/70"
-    ]}>
-      {@level}
-    </span>
+    <.status_badge kind={if @level == "error", do: "error", else: "neutral"}>{@level}</.status_badge>
     """
   end
 

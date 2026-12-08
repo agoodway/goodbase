@@ -11,11 +11,9 @@ defmodule GoodBaseWeb.Layouts do
   embed_templates "layouts/*"
 
   @doc """
-  Renders your app layout.
-
-  This function is typically invoked from every template,
-  and it often contains your application menu, sidebar,
-  or similar.
+  Renders the public layout: one content column on the grid background,
+  `max-w-2xl` by default. The site-wide top bar above it is in
+  `root.html.heex`; dashboard pages use the `dashboard` layout instead.
 
   ## Examples
 
@@ -38,35 +36,12 @@ defmodule GoodBaseWeb.Layouts do
 
   def app(assigns) do
     ~H"""
-    <header class="navbar px-4 sm:px-6 lg:px-8">
-      <div class="flex-1">
-        <a href="/" class="flex-1 flex w-fit items-center gap-2">
-          <img src={~p"/images/logo.svg"} width="36" />
-          <span class="text-sm font-semibold">v{Application.spec(:phoenix, :vsn)}</span>
-        </a>
-      </div>
-      <div class="flex-none">
-        <ul class="flex px-1 space-x-4 items-center">
-          <li>
-            <a href="https://phoenixframework.org/" class="btn btn-ghost">Website</a>
-          </li>
-          <li>
-            <a href="https://github.com/phoenixframework/phoenix" class="btn btn-ghost">GitHub</a>
-          </li>
-          <li>
-            <.theme_toggle />
-          </li>
-          <li>
-            <a href="https://phoenix.hexdocs.pm/overview.html" class="btn btn-primary">
-              Get Started <span aria-hidden="true">&rarr;</span>
-            </a>
-          </li>
-        </ul>
-      </div>
-    </header>
-
-    <main class="px-4 py-20 sm:px-6 lg:px-8">
-      <div class={["mx-auto space-y-4", if(@wide, do: "max-w-6xl", else: "max-w-2xl")]}>
+    <main
+      id="main"
+      tabindex="-1"
+      class="bg-grid min-h-[calc(100vh-3.5rem)] px-4 py-8 sm:px-6 sm:py-12 lg:px-8"
+    >
+      <div class={["mx-auto space-y-4", if(@wide, do: "max-w-5xl", else: "max-w-2xl")]}>
         {render_slot(@inner_block)}
       </div>
     </main>
@@ -76,7 +51,7 @@ defmodule GoodBaseWeb.Layouts do
   end
 
   @doc """
-  Renders the admin layout: a dark top nav, a title band and the content.
+  Renders the admin layout: a top nav, the page title and the content.
 
   Nav items come from `config :goodbase_web, :admin_nav`, a keyword list of
   `key: [label: "...", path: "..."]`. A user app adds an item under its own
@@ -117,148 +92,132 @@ defmodule GoodBaseWeb.Layouts do
       )
 
     ~H"""
-    <div class="min-h-screen bg-base-200/40">
-      <nav id="admin-nav" class="sidebar-panel">
+    <div class="min-h-screen bg-base-100">
+      <nav id="admin-nav" aria-label="Admin" class="border-b border-base-300 bg-base-200">
         <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div class="flex h-16 items-center justify-between">
-            <div class="flex items-center">
-              <.link href={@home} class="flex shrink-0 items-baseline gap-2">
-                <span class="text-sm font-bold tracking-tight text-white/90">GoodBase</span>
-                <span class="text-[0.65rem] font-semibold uppercase tracking-widest text-white/40">
-                  Admin
+          <div class="flex h-14 items-center justify-between gap-4">
+            <div class="flex min-w-0 items-center gap-8">
+              <.link href={@home} class="flex shrink-0 items-center gap-3">
+                <span class="brand-mark" aria-hidden="true">GB</span>
+                <span class="flex flex-col">
+                  <span class="text-sm font-semibold tracking-tight">GoodBase</span>
+                  <span class="font-mono text-[10px] uppercase tracking-wider text-muted">
+                    Admin
+                  </span>
                 </span>
               </.link>
-              <div class="hidden md:block">
-                <div class="ml-10 flex items-baseline space-x-4">
-                  <.link
-                    :for={{key, item} <- @items}
-                    id={"admin-nav-#{key}"}
-                    navigate={item[:path]}
-                    aria-current={key == @active && "page"}
-                    class={["text-sm", admin_nav_class(key == @active)]}
-                  >
-                    {item[:label]}
-                  </.link>
-                </div>
-              </div>
-            </div>
-
-            <div class="hidden md:block">
-              <div class="ml-4 flex items-center gap-x-4 md:ml-6">
+              <div class="hidden items-center gap-1 md:flex">
                 <.link
-                  id="admin-back-to-app"
-                  href={~p"/dashboard"}
-                  class="flex items-center gap-1.5 text-sm font-medium text-white/60 transition-colors hover:text-white"
+                  :for={{key, item} <- @items}
+                  id={"admin-nav-#{key}"}
+                  navigate={item[:path]}
+                  aria-current={key == @active && "page"}
+                  class={["nav-item py-1.5", key == @active && "active"]}
                 >
-                  <.icon name="hero-arrow-uturn-left-mini" class="size-4" /> Back to app
+                  {item[:label]}
                 </.link>
-
-                <.theme_toggle />
-
-                <div id="admin-user-menu" class="dropdown dropdown-end">
-                  <div
-                    tabindex="0"
-                    role="button"
-                    class="flex size-8 items-center justify-center rounded-full bg-white/10 text-xs font-bold text-white/80 outline -outline-offset-1 outline-white/10 transition-colors hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                  >
-                    <span class="sr-only">Open user menu</span>
-                    <span aria-hidden="true">{@initial}</span>
-                  </div>
-                  <ul
-                    tabindex="0"
-                    class="dropdown-content menu z-10 mt-2 w-56 rounded-lg bg-base-100 p-1 text-base-content shadow-xl ring-1 ring-base-300/50"
-                  >
-                    <li class="menu-title max-w-full">
-                      <span class="block truncate text-xs font-medium">{@email}</span>
-                    </li>
-                    <li>
-                      <.link href={~p"/users/settings"} class="text-sm">
-                        <.icon name="hero-cog-6-tooth-mini" class="size-4" /> Settings
-                      </.link>
-                    </li>
-                    <li>
-                      <.link href={~p"/users/log-out"} method="delete" class="text-sm">
-                        <.icon name="hero-arrow-right-start-on-rectangle-mini" class="size-4" />
-                        Sign out
-                      </.link>
-                    </li>
-                  </ul>
-                </div>
               </div>
             </div>
 
-            <div class="-mr-2 flex md:hidden">
-              <button
-                id="admin-mobile-menu-button"
-                type="button"
-                aria-controls="admin-mobile-menu"
-                phx-click={toggle_admin_menu()}
-                class="inline-flex items-center justify-center rounded-md p-2 text-white/60 hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            <div class="hidden items-center gap-3 md:flex">
+              <.button
+                id="admin-back-to-app"
+                href={~p"/dashboard"}
+                variant="ghost"
+                size="sm"
+                icon="hero-arrow-uturn-left-mini"
               >
-                <span class="sr-only">Toggle main menu</span>
-                <span id="admin-mobile-menu-open-icon">
-                  <.icon name="hero-bars-3" class="size-6" />
-                </span>
-                <span id="admin-mobile-menu-close-icon" class="hidden">
-                  <.icon name="hero-x-mark" class="size-6" />
-                </span>
-              </button>
+                Back to app
+              </.button>
+
+              <.theme_toggle />
+
+              <div id="admin-user-menu">
+                <.menu
+                  label="Your account"
+                  position="end"
+                  trigger_class="gap-1.5 px-1.5 py-1 font-mono text-xs text-muted hover:text-base-content"
+                  panel_class="z-20 mt-1 w-56"
+                >
+                  <:trigger>
+                    <span
+                      aria-hidden="true"
+                      class="flex size-6 items-center justify-center rounded-sm border border-primary/25 bg-primary/15 font-bold text-primary"
+                    >
+                      {@initial}
+                    </span>
+                    <.icon name="hero-chevron-down-micro" class="size-3.5" />
+                  </:trigger>
+                  <li class="block truncate px-2.5 py-2 font-mono text-xs text-muted">{@email}</li>
+                  <li>
+                    <.link href={~p"/users/settings"} class="menu-item">
+                      <.icon name="hero-cog-6-tooth-mini" class="size-4 text-muted" /> Settings
+                    </.link>
+                  </li>
+                  <li>
+                    <.link href={~p"/users/log-out"} method="delete" class="menu-item">
+                      <.icon
+                        name="hero-arrow-right-start-on-rectangle-mini"
+                        class="size-4 text-muted"
+                      /> Log out
+                    </.link>
+                  </li>
+                </.menu>
+              </div>
             </div>
+
+            <button
+              id="admin-mobile-menu-button"
+              type="button"
+              aria-controls="admin-mobile-menu"
+              aria-label="Toggle main menu"
+              phx-click={toggle_admin_menu()}
+              class="-mr-2 rounded-sm p-2 text-muted hover:bg-base-300 hover:text-base-content md:hidden"
+            >
+              <span id="admin-mobile-menu-open-icon">
+                <.icon name="hero-bars-3" class="size-6" />
+              </span>
+              <span id="admin-mobile-menu-close-icon" class="hidden">
+                <.icon name="hero-x-mark" class="size-6" />
+              </span>
+            </button>
           </div>
         </div>
 
-        <div id="admin-mobile-menu" class="hidden md:hidden">
-          <div :if={@items != []} class="space-y-1 px-2 pt-2 pb-3 sm:px-3">
+        <div id="admin-mobile-menu" class="hidden border-t border-base-300 md:hidden">
+          <div :if={@items != []} class="space-y-1 px-2 py-2">
             <.link
               :for={{key, item} <- @items}
               id={"admin-mobile-nav-#{key}"}
               navigate={item[:path]}
               aria-current={key == @active && "page"}
-              class={["block text-base", admin_nav_class(key == @active)]}
+              class={["nav-item", key == @active && "active"]}
             >
               {item[:label]}
             </.link>
           </div>
-          <div class="border-t border-white/10 pt-4 pb-3">
-            <div class="flex items-center gap-3 px-5">
-              <div class="flex size-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-sm font-bold text-white/80">
-                {@initial}
-              </div>
-              <div class="min-w-0 flex-1 truncate text-sm font-medium text-white/70">{@email}</div>
+          <div class="border-t border-base-300 px-2 py-3">
+            <div class="flex items-center gap-3 px-3 pb-2">
+              <span class="min-w-0 flex-1 truncate font-mono text-xs text-muted">{@email}</span>
               <.theme_toggle />
             </div>
-            <div class="mt-3 space-y-1 px-2">
-              <.link href={~p"/dashboard"} class={["block text-base", admin_nav_class(false)]}>
-                Back to app
-              </.link>
-              <.link href={~p"/users/settings"} class={["block text-base", admin_nav_class(false)]}>
-                Settings
-              </.link>
-              <.link
-                href={~p"/users/log-out"}
-                method="delete"
-                class={["block text-base", admin_nav_class(false)]}
-              >
-                Sign out
-              </.link>
-            </div>
+            <.link href={~p"/dashboard"} class="nav-item">Back to app</.link>
+            <.link href={~p"/users/settings"} class="nav-item">Settings</.link>
+            <.link href={~p"/users/log-out"} method="delete" class="nav-item">Log out</.link>
           </div>
         </div>
       </nav>
 
-      <header class="border-b border-base-300/60 bg-base-100">
-        <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-6 sm:px-6 lg:px-8">
-          <h1 id="admin-title" class="text-3xl font-bold tracking-tight text-base-content">
-            {@title}
-          </h1>
-          <div :if={@actions != []} id="admin-actions" class="flex items-center gap-2">
-            {render_slot(@actions)}
-          </div>
-        </div>
-      </header>
-
-      <main>
+      <main id="main" tabindex="-1" class="bg-grid min-h-[calc(100vh-3.5rem)]">
         <div class="mx-auto max-w-7xl space-y-4 px-4 py-6 sm:px-6 lg:px-8">
+          <.header>
+            <span id="admin-title">{@title}</span>
+            <:actions :if={@actions != []}>
+              <div id="admin-actions" class="flex items-center gap-2">
+                {render_slot(@actions)}
+              </div>
+            </:actions>
+          </.header>
           {render_slot(@inner_block)}
         </div>
       </main>
@@ -282,13 +241,6 @@ defmodule GoodBaseWeb.Layouts do
         []
     end
   end
-
-  defp admin_nav_class(true = _active?),
-    do: "rounded-md px-3 py-2 font-medium bg-black/30 text-white"
-
-  defp admin_nav_class(false),
-    do:
-      "rounded-md px-3 py-2 font-medium text-white/70 transition-colors hover:bg-white/5 hover:text-white"
 
   defp toggle_admin_menu do
     %JS{}
@@ -347,37 +299,34 @@ defmodule GoodBaseWeb.Layouts do
   end
 
   @doc """
-  Provides dark vs light theme toggle based on themes defined in app.css.
+  Provides the system, light and dark theme toggle.
 
-  See <head> in root.html.heex which applies the theme before page load.
+  See <head> in root.html.heex, which applies the theme before page load and
+  keeps the choice in `data-theme-preference`.
   """
   def theme_toggle(assigns) do
     ~H"""
-    <div class="theme-toggle card relative flex flex-row items-center border-2 border-base-300 bg-base-300 rounded-full">
-      <div class="theme-toggle-thumb absolute w-1/3 h-full rounded-full border-1 border-base-200 bg-base-100 brightness-200 left-0 [[data-theme=light]_&]:left-1/3 [[data-theme=dark]_&]:left-2/3 [[data-theme-source=system]_&]:!left-0 transition-[left]" />
-
+    <div
+      role="group"
+      aria-label="Theme"
+      class="flex items-center gap-px rounded border border-base-300 bg-base-300/50 p-px"
+    >
       <button
-        class="flex p-2 cursor-pointer w-1/3"
+        :for={
+          {theme, label, icon} <- [
+            {"system", "System theme", "hero-computer-desktop-micro"},
+            {"light", "Light theme", "hero-sun-micro"},
+            {"dark", "Dark theme", "hero-moon-micro"}
+          ]
+        }
+        type="button"
+        class="theme-toggle-btn flex rounded-sm p-1 text-muted transition-colors hover:bg-base-200 hover:text-base-content"
         phx-click={JS.dispatch("phx:set-theme")}
-        data-phx-theme="system"
+        data-phx-theme={theme}
+        aria-label={label}
+        title={label}
       >
-        <.icon name="hero-computer-desktop-micro" class="size-4 opacity-75 hover:opacity-100" />
-      </button>
-
-      <button
-        class="flex p-2 cursor-pointer w-1/3"
-        phx-click={JS.dispatch("phx:set-theme")}
-        data-phx-theme="light"
-      >
-        <.icon name="hero-sun-micro" class="size-4 opacity-75 hover:opacity-100" />
-      </button>
-
-      <button
-        class="flex p-2 cursor-pointer w-1/3"
-        phx-click={JS.dispatch("phx:set-theme")}
-        data-phx-theme="dark"
-      >
-        <.icon name="hero-moon-micro" class="size-4 opacity-75 hover:opacity-100" />
+        <.icon name={icon} class="size-3" />
       </button>
     </div>
     """
@@ -386,117 +335,91 @@ defmodule GoodBaseWeb.Layouts do
   # --- Sidebar ---
 
   @doc """
-  Renders the dashboard sidebar: logo, navigation and the signed-in user.
+  Renders the dashboard sidebar: brand, navigation grouped under `// `
+  labels, and the account switcher at its foot.
   """
-  attr :active_nav, :atom, required: true
+  attr :active_nav, :atom, default: nil
   attr :current_scope, :map, required: true
   attr :current_account, :map, default: nil
-  attr :id_prefix, :string, default: "sidebar", doc: "Keeps item ids unique when rendered twice."
 
   def sidebar_content(assigns) do
     assigns = assign(assigns, :account_base, account_dashboard_path(assigns[:current_account]))
 
     ~H"""
-    <%!-- Logo --%>
-    <div class="flex h-14 shrink-0 items-center px-5 border-b border-white/[0.06]">
-      <.link href={~p"/dashboard"} class="flex items-center gap-2.5">
-        <span class="text-sm font-bold tracking-tight text-white/90">GoodBase</span>
+    <div class="relative flex items-center justify-between border-b border-base-300/50 p-4">
+      <.link href={@account_base} class="flex items-center gap-3">
+        <span class="brand-mark" aria-hidden="true">GB</span>
+        <span class="flex flex-col">
+          <span class="text-sm font-semibold tracking-tight text-base-content">GoodBase</span>
+          <span class="font-mono text-[10px] uppercase tracking-wider text-muted">Dashboard</span>
+        </span>
       </.link>
+      <button
+        type="button"
+        class="-mr-2 rounded-sm p-2 text-muted hover:bg-base-300/50 lg:hidden"
+        phx-click={hide_mobile_sidebar()}
+        aria-label="Close menu"
+      >
+        <.icon name="hero-x-mark" class="size-5" />
+      </button>
     </div>
 
-    <%!-- Navigation --%>
-    <nav class="flex flex-1 flex-col px-3 py-4">
-      <ul role="list" class="flex flex-1 flex-col gap-y-5">
-        <li>
-          <p class="px-2 mb-2 text-[0.65rem] font-semibold uppercase tracking-widest text-white/30">
-            Overview
-          </p>
-          <ul role="list" class="space-y-0.5">
-            <.sidebar_nav_item
-              href={@account_base}
-              icon="hero-squares-2x2"
-              label="Dashboard"
-              active={@active_nav == :dashboard}
-            />
-          </ul>
-        </li>
+    <nav aria-label="Main" class="relative flex-1 space-y-1 overflow-y-auto px-2 py-1">
+      <div class="nav-section-header">// Overview</div>
+      <.sidebar_nav_item
+        id="sidebar-dashboard"
+        href={@account_base}
+        icon="hero-squares-2x2"
+        label="Dashboard"
+        active={@active_nav == :dashboard}
+      />
 
-        <li :if={@current_account}>
-          <p class="px-2 mb-2 text-[0.65rem] font-semibold uppercase tracking-widest text-white/30">
-            Account
-          </p>
-          <ul role="list" class="space-y-0.5">
-            <.sidebar_nav_item
-              :if={GoodBase.Authorization.can?(@current_scope, "members:view")}
-              id={"#{@id_prefix}-account-users"}
-              href={"#{@account_base}/users"}
-              icon="hero-users"
-              label="Users"
-              active={@active_nav == :account_users}
-            />
-            <.sidebar_nav_item
-              :if={GoodBase.Authorization.can?(@current_scope, "roles:view")}
-              id={"#{@id_prefix}-account-roles"}
-              href={"#{@account_base}/roles"}
-              icon="hero-shield-check"
-              label="Roles"
-              active={@active_nav == :account_roles}
-            />
-            <.sidebar_nav_item
-              :if={GoodBase.Authorization.can?(@current_scope, "api_keys:use")}
-              id={"#{@id_prefix}-api-keys"}
-              href={"#{@account_base}/api-keys"}
-              icon="hero-key"
-              label="API keys"
-              active={@active_nav == :api_keys}
-            />
-          </ul>
-        </li>
+      <%= if @current_account do %>
+        <div class="nav-section-header">// Account</div>
+        <.sidebar_nav_item
+          :if={GoodBase.Authorization.can?(@current_scope, "members:view")}
+          id="sidebar-account-users"
+          href={"#{@account_base}/users"}
+          icon="hero-users"
+          label="Users"
+          active={@active_nav == :account_users}
+        />
+        <.sidebar_nav_item
+          :if={GoodBase.Authorization.can?(@current_scope, "roles:view")}
+          id="sidebar-account-roles"
+          href={"#{@account_base}/roles"}
+          icon="hero-shield-check"
+          label="Roles"
+          active={@active_nav == :account_roles}
+        />
+        <.sidebar_nav_item
+          :if={GoodBase.Authorization.can?(@current_scope, "api_keys:use")}
+          id="sidebar-api-keys"
+          href={"#{@account_base}/api-keys"}
+          icon="hero-key"
+          label="API keys"
+          active={@active_nav == :api_keys}
+        />
+      <% end %>
 
-        <%!-- Add more nav groups here --%>
-        <%!--
-        <li>
-          <p class="px-2 mb-2 text-[0.65rem] font-semibold uppercase tracking-widest text-white/30">
-            Management
-          </p>
-          <ul role="list" class="space-y-0.5">
-            <.sidebar_nav_item
-              href={"#{@account_base}/resources"}
-              icon="hero-folder"
-              label="Resources"
-              active={@active_nav == :resources}
-            />
-          </ul>
-        </li>
-        --%>
-
-        <%!-- Bottom section --%>
-        <li class="mt-auto">
-          <ul role="list" class="space-y-0.5">
-            <.sidebar_nav_item
-              href={~p"/users/settings"}
-              icon="hero-cog-6-tooth"
-              label="Settings"
-              active={@active_nav == :settings}
-            />
-          </ul>
-
-          <%!-- User info --%>
-          <div class="mt-3 pt-3 border-t border-white/[0.06]">
-            <div class="flex items-center gap-2.5 px-2 py-1.5">
-              <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/10 text-xs font-bold text-white/70">
-                {@current_scope.user.email |> String.first() |> String.upcase()}
-              </div>
-              <div class="min-w-0 flex-1">
-                <p class="truncate text-xs font-medium text-white/70">
-                  {@current_scope.user.email}
-                </p>
-              </div>
-            </div>
-          </div>
-        </li>
-      </ul>
+      <div class="nav-section-header">// You</div>
+      <.sidebar_nav_item
+        id="sidebar-settings"
+        href={~p"/users/settings"}
+        icon="hero-cog-6-tooth"
+        label="Settings"
+        active={@active_nav == :settings}
+      />
     </nav>
+
+    <div :if={@current_account} class="relative border-t border-base-300/50 p-3">
+      <.live_component
+        module={GoodBaseWeb.Components.AccountSwitcher}
+        id="account-switcher"
+        current_scope={@current_scope}
+        current_account={@current_account}
+      />
+    </div>
     """
   end
 
@@ -511,76 +434,29 @@ defmodule GoodBaseWeb.Layouts do
 
   def sidebar_nav_item(assigns) do
     ~H"""
-    <li>
-      <.link
-        id={@id}
-        href={@href}
-        class={[
-          "group flex items-center gap-x-2.5 rounded-md px-2 py-1.5 text-[0.8125rem] font-medium transition-colors",
-          if(@active,
-            do: "bg-white/10 text-white",
-            else: "text-white/60 hover:bg-white/[0.06] hover:text-white/80"
-          )
-        ]}
-      >
-        <.icon
-          name={@icon}
-          class={[
-            "size-[1.125rem] shrink-0",
-            if(@active,
-              do: "text-primary",
-              else: "text-white/30 group-hover:text-white/60"
-            )
-          ]}
-        />
-        {@label}
-      </.link>
-    </li>
+    <.link
+      id={@id}
+      href={@href}
+      class={["nav-item", @active && "active"]}
+      aria-current={@active && "page"}
+    >
+      <.icon name={@icon} class="size-5 shrink-0" />
+      <span>{@label}</span>
+    </.link>
     """
   end
 
   # --- Mobile Sidebar JS ---
 
-  @doc """
-  Slides the mobile sidebar in.
-  """
+  @doc "Opens the sidebar drawer below the `lg` breakpoint and focuses its first link."
   def show_mobile_sidebar do
-    %JS{}
-    |> JS.show(
-      to: "#mobile-sidebar-backdrop",
-      transition: {"transition-opacity ease-linear duration-300", "opacity-0", "opacity-100"}
-    )
-    |> JS.show(
-      to: "#mobile-sidebar-overlay",
-      transition: {"transition-opacity ease-linear duration-300", "opacity-0", "opacity-100"}
-    )
-    |> JS.show(
-      to: "#mobile-sidebar-panel",
-      transition:
-        {"transition ease-in-out duration-300 transform", "-translate-x-full", "translate-x-0"}
-    )
-    |> JS.focus_first(to: "#mobile-sidebar-panel")
+    JS.add_class("sidebar-open", to: "#sidebar")
+    |> JS.focus_first(to: "#sidebar")
   end
 
-  @doc """
-  Slides the mobile sidebar out.
-  """
+  @doc "Closes the sidebar drawer."
   def hide_mobile_sidebar do
-    %JS{}
-    |> JS.hide(
-      to: "#mobile-sidebar-panel",
-      transition:
-        {"transition ease-in-out duration-300 transform", "translate-x-0", "-translate-x-full"}
-    )
-    |> JS.hide(
-      to: "#mobile-sidebar-overlay",
-      transition: {"transition-opacity ease-linear duration-300", "opacity-100", "opacity-0"}
-    )
-    |> JS.hide(
-      to: "#mobile-sidebar-backdrop",
-      transition: {"transition-opacity ease-linear duration-300", "opacity-100", "opacity-0"},
-      time: 300
-    )
+    JS.remove_class("sidebar-open", to: "#sidebar")
   end
 
   defp account_dashboard_path(nil), do: ~p"/dashboard"

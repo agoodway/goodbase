@@ -255,7 +255,8 @@ defmodule GoodBaseWeb.AccountUsersLiveTest do
       other = member_of(ctx.account, :member)
       {:ok, view, _html} = live(conn, users_path(ctx.account))
 
-      html = view |> element("#remove-#{other.membership.id}") |> render_click()
+      view |> element("#remove-#{other.membership.id}") |> render_click()
+      html = view |> element("#confirm-remove-user-confirm") |> render_click()
 
       assert html =~ "User removed from account."
       refute has_element?(view, "#account-users", other.user.email)

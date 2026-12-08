@@ -15,6 +15,10 @@ Every change to an upstream app must keep a user's rebase clean:
 - When a user app needs to change upstream behaviour, give it an extension point in the upstream app (config, a behaviour, a plug, a router hook) and have the user app use that.
 - Upstream apps never depend on a user app. The dependency runs from the user app to the upstream apps.
 
+## UI
+
+Before designing or changing any page or component, read [DESIGN.md](DESIGN.md). Place a shared component by its placement order: the page, then a UI pattern module, and a feature module only for UI truly specific to a feature.
+
 ## Verification drivers
 
 Drive verification runs in the agent's own session.

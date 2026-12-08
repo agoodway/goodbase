@@ -31,7 +31,7 @@ defmodule GoodBaseWeb.ApiKeysLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    {:ok, assign(socket, active_nav: :api_keys, new_token: nil)}
+    {:ok, assign(socket, active_nav: :api_keys, new_token: nil, revoke_key: nil)}
   end
 
   @impl true
@@ -93,7 +93,18 @@ defmodule GoodBaseWeb.ApiKeysLive do
     {:noreply, assign(socket, :new_token, nil)}
   end
 
+  def handle_event("ask_revoke", %{"id" => id}, socket) when is_binary(id) do
+    keys = socket.assigns.api_keys ++ (socket.assigns.account_api_keys || [])
+    {:noreply, assign(socket, :revoke_key, Enum.find(keys, &(&1.id == id)))}
+  end
+
+  def handle_event("cancel_revoke", _params, socket) do
+    {:noreply, assign(socket, :revoke_key, nil)}
+  end
+
   def handle_event("revoke", %{"id" => id}, socket) do
+    socket = assign(socket, :revoke_key, nil)
+
     with {:ok, api_key} <- fetch_revocable(socket, id),
          {:ok, _api_key} <- Accounts.revoke_api_key(api_key) do
       {:noreply, socket |> load_keys() |> put_flash(:info, "API key revoked.")}
@@ -158,262 +169,212 @@ defmodule GoodBaseWeb.ApiKeysLive do
 
     ~H"""
     <div id="api-keys-page" class="space-y-6">
-      <div class="flex items-end justify-between gap-4">
-        <div>
-          <h1 class="text-xl font-bold tracking-tight text-base-content">API keys</h1>
-          <p class="mt-0.5 text-sm text-base-content/50">
-            Your keys for calling the API as yourself in this account.
-            <.link id="api-docs-link" href={~p"/api/v1/docs"} class="link">API reference</.link>
-          </p>
-        </div>
-        <.button id="new-api-key" patch={"#{@keys_path}/new"}>
-          <.icon name="hero-plus-mini" class="size-4" /> New key
-        </.button>
-      </div>
+      <.header icon="hero-key">
+        API keys
+        <:subtitle>
+          Your keys for calling the API as yourself in this account.
+          <.text_link id="api-docs-link" href={~p"/api/v1/docs"}>API reference</.text_link>
+        </:subtitle>
+        <:actions>
+          <.button
+            id="new-api-key"
+            patch={"#{@keys_path}/new"}
+            variant="primary"
+            size="sm"
+            icon="hero-plus-mini"
+          >
+            New key
+          </.button>
+        </:actions>
+      </.header>
 
-      <div
-        :if={@api_keys == []}
-        id="api-keys-empty"
-        class="rounded-xl border border-base-300/60 bg-base-100 px-4 py-12 text-center"
+      <.table
+        id="api-keys"
+        rows={@api_keys}
+        row_id={&"api-keys-#{&1.id}"}
+        empty={@api_keys == []}
       >
-        <.icon name="hero-key" class="mx-auto mb-2 size-8 text-base-content/30" />
-        <p class="text-sm text-base-content/60">You have no API keys in this account yet.</p>
-      </div>
+        <:empty_state>
+          <.empty_state id="api-keys-empty" icon="hero-key" title="No API keys yet">
+            Create a key to call the API from scripts and services as yourself.
+            <:actions>
+              <.button patch={"#{@keys_path}/new"} variant="primary" size="sm">New key</.button>
+            </:actions>
+          </.empty_state>
+        </:empty_state>
+        <:col :let={key} label="Name"><span class="font-medium">{key.name}</span></:col>
+        <:col :let={key} label="Access">{access_label(key.scopes)}</:col>
+        <:col :let={key} label="Key">
+          <.tag>{key.token_prefix}…</.tag>
+        </:col>
+        <:col :let={key} label="Status">
+          <.status_badge id={"api-key-status-#{key.id}"} kind={status_kind(status(key))}>
+            {status_label(status(key))}
+          </.status_badge>
+        </:col>
+        <:col :let={key} label="Last used">
+          <span class="font-mono text-xs">{format_time(key.last_used_at)}</span>
+        </:col>
+        <:col :let={key} label="Expires">
+          <span class="font-mono text-xs">{format_time(key.expires_at)}</span>
+        </:col>
+        <:action :let={key}>
+          <.button
+            :if={status(key) == :active}
+            id={"revoke-#{key.id}"}
+            type="button"
+            variant="ghost"
+            size="sm"
+            icon="hero-no-symbol-mini"
+            phx-click="ask_revoke"
+            phx-value-id={key.id}
+            aria-label={"Revoke #{key.name}"}
+          >
+            Revoke
+          </.button>
+        </:action>
+      </.table>
 
-      <div
-        :if={@api_keys != []}
-        class="overflow-x-auto rounded-xl border border-base-300/60 bg-base-100"
-      >
-        <.table id="api-keys" rows={@api_keys} row_id={&"api-keys-#{&1.id}"}>
-          <:col :let={key} label="Name"><span class="font-medium">{key.name}</span></:col>
-          <:col :let={key} label="Access">
-            {access_label(key.scopes)}
-          </:col>
-          <:col :let={key} label="Key">
-            <code class="rounded bg-base-200 px-1.5 py-0.5 text-xs">{key.token_prefix}…</code>
-          </:col>
-          <:col :let={key} label="Status">
-            <.status_badge id={"api-key-status-#{key.id}"} status={status(key)} />
-          </:col>
-          <:col :let={key} label="Last used">
-            <span class="text-xs">{format_time(key.last_used_at)}</span>
-          </:col>
-          <:col :let={key} label="Expires">
-            <span class="text-xs">{format_time(key.expires_at)}</span>
-          </:col>
-          <:action :let={key}>
-            <.link
-              :if={status(key) == :active}
-              id={"revoke-#{key.id}"}
-              phx-click="revoke"
-              phx-value-id={key.id}
-              data-confirm="Revoke this key? Anything using it stops working at once. This cannot be undone."
-              class="inline-flex items-center gap-1.5 text-sm text-base-content/60 transition-colors hover:text-error"
-            >
-              <.icon name="hero-no-symbol-mini" class="size-3.5" /> Revoke
-            </.link>
-          </:action>
-        </.table>
-      </div>
-    </div>
-
-    <section :if={@account_api_keys} id="account-api-keys-section" class="mt-10 space-y-3">
-      <div>
-        <h2 class="text-base font-semibold tracking-tight text-base-content">
+      <section :if={@account_api_keys} id="account-api-keys-section" class="space-y-3 pt-4">
+        <.header>
           Every key in this account
-        </h2>
-        <p class="mt-0.5 text-sm text-base-content/50">
-          Keys made by any member. Revoking one stops it at once; its member is not asked.
-        </p>
-      </div>
-      <div
-        :if={@account_api_keys == []}
-        id="account-api-keys-empty"
-        class="rounded-xl border border-base-300/60 bg-base-100 px-4 py-8 text-center text-sm text-base-content/60"
-      >
-        No member has an API key in this account.
-      </div>
-      <div
-        :if={@account_api_keys != []}
-        class="overflow-x-auto rounded-xl border border-base-300/60 bg-base-100"
-      >
+          <:subtitle>
+            Keys made by any member. Revoking one stops it at once; its member is not asked.
+          </:subtitle>
+        </.header>
         <.table
           id="account-api-keys"
           rows={@account_api_keys}
           row_id={&"account-api-keys-#{&1.id}"}
+          empty={@account_api_keys == []}
         >
-          <:col :let={key} label="Member">
-            <span class="text-sm">{key.account_user.user.email}</span>
-          </:col>
+          <:empty_state>
+            <.empty_state id="account-api-keys-empty" icon="hero-key" title="No keys yet">
+              No member has an API key in this account.
+            </.empty_state>
+          </:empty_state>
+          <:col :let={key} label="Member">{key.account_user.user.email}</:col>
           <:col :let={key} label="Name"><span class="font-medium">{key.name}</span></:col>
           <:col :let={key} label="Access">{access_label(key.scopes)}</:col>
           <:col :let={key} label="Key">
-            <code class="rounded bg-base-200 px-1.5 py-0.5 text-xs">{key.token_prefix}…</code>
+            <.tag>{key.token_prefix}…</.tag>
           </:col>
           <:col :let={key} label="Status">
-            <.status_badge id={"account-api-key-status-#{key.id}"} status={status(key)} />
+            <.status_badge id={"account-api-key-status-#{key.id}"} kind={status_kind(status(key))}>
+              {status_label(status(key))}
+            </.status_badge>
           </:col>
           <:col :let={key} label="Last used">
-            <span class="text-xs">{format_time(key.last_used_at)}</span>
+            <span class="font-mono text-xs">{format_time(key.last_used_at)}</span>
           </:col>
           <:action :let={key}>
-            <.link
+            <.button
               :if={status(key) == :active}
               id={"revoke-any-#{key.id}"}
-              phx-click="revoke"
+              type="button"
+              variant="ghost"
+              size="sm"
+              icon="hero-no-symbol-mini"
+              phx-click="ask_revoke"
               phx-value-id={key.id}
-              data-confirm="Revoke this member's key? Anything using it stops working at once. This cannot be undone."
-              class="inline-flex items-center gap-1.5 text-sm text-base-content/60 transition-colors hover:text-error"
+              aria-label={"Revoke #{key.name}"}
             >
-              <.icon name="hero-no-symbol-mini" class="size-3.5" /> Revoke
-            </.link>
+              Revoke
+            </.button>
           </:action>
         </.table>
-      </div>
-    </section>
-
-    <div
-      :if={@live_action == :new}
-      id="api-key-modal"
-      class="modal modal-open"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="api-key-modal-title"
-      phx-window-keydown={JS.patch(@keys_path)}
-      phx-key="escape"
-    >
-      <div class="modal-box max-w-md rounded-xl border border-base-300/60 bg-base-100 shadow-xl">
-        <h2 id="api-key-modal-title" class="text-lg font-bold">New API key</h2>
-        <.form for={@form} id="api-key-form" phx-submit="save" class="mt-4">
-          <.input field={@form[:name]} type="text" label="Name" placeholder="Deploy script" required />
-          <fieldset id="api-key-scopes" class="fieldset mb-2">
-            <legend class="fieldset-legend">Access</legend>
-            <input type="hidden" name="api_key[scopes][]" value="" />
-            <label
-              :for={{value, label, hint} <- @scope_options}
-              class="label cursor-pointer gap-3 py-1"
-            >
-              <input
-                type="checkbox"
-                id={"api_key_scopes_#{String.replace(value, ":", "_")}"}
-                name="api_key[scopes][]"
-                value={value}
-                checked={value in @scopes}
-                class="checkbox checkbox-sm"
-              />
-              <span>
-                <span class="font-medium text-base-content">{label}</span>
-                <span class="text-base-content/50">- {hint}</span>
-              </span>
-            </label>
-            <p
-              :for={msg <- Enum.map(@form[:scopes].errors, &translate_error/1)}
-              class="mt-1 flex items-center gap-2 text-sm text-error"
-            >
-              <.icon name="hero-exclamation-circle" class="size-5" /> Access {msg}
-            </p>
-            <p class="label text-xs">
-              The key also needs the permissions an endpoint asks for, which come from your roles.
-            </p>
-          </fieldset>
-          <.input
-            type="select"
-            id="api_key_expires_in"
-            name="api_key[expires_in]"
-            label="Expires"
-            options={@expiry_options}
-            value={@expires_in}
-          />
-          <div class="modal-action">
-            <.link patch={@keys_path} class="btn btn-ghost">Cancel</.link>
-            <.button variant="primary" phx-disable-with="Creating...">Create key</.button>
-          </div>
-        </.form>
-      </div>
-      <.link patch={@keys_path} class="modal-backdrop" aria-label="close">close</.link>
+      </section>
     </div>
 
-    <div
+    <.confirm_dialog
+      :if={@revoke_key}
+      id="revoke-key"
+      title="Revoke API key"
+      confirm_label="Revoke key"
+      on_confirm={JS.push("revoke", value: %{id: @revoke_key.id})}
+      on_cancel="cancel_revoke"
+    >
+      Anything using <strong>{@revoke_key.name}</strong> stops working at once. This cannot be undone.
+    </.confirm_dialog>
+
+    <.editor_dialog
+      :if={@live_action == :new}
+      id="api-key-modal"
+      title="New API key"
+      on_cancel={JS.patch(@keys_path)}
+    >
+      <.form for={@form} id="api-key-form" phx-submit="save">
+        <.input field={@form[:name]} type="text" label="Name" placeholder="Deploy script" required />
+        <.choice_group
+          id="api-key-scopes"
+          legend="Access"
+          name="api_key[scopes][]"
+          options={
+            for {value, label, hint} <- @scope_options,
+                do: %{
+                  id: "api_key_scopes_#{String.replace(value, ":", "_")}",
+                  value: value,
+                  label: label,
+                  description: hint
+                }
+          }
+          selected={@scopes}
+          allow_empty
+          hint="The key also needs the permissions an endpoint asks for, which come from your roles."
+          errors={Enum.map(@form[:scopes].errors, &("Access " <> translate_error(&1)))}
+        />
+        <.input
+          type="select"
+          id="api_key_expires_in"
+          name="api_key[expires_in]"
+          label="Expires"
+          options={@expiry_options}
+          value={@expires_in}
+        />
+        <.dialog_actions>
+          <.button patch={@keys_path} variant="ghost">Cancel</.button>
+          <.button variant="primary" phx-disable-with="Creating...">Create key</.button>
+        </.dialog_actions>
+      </.form>
+    </.editor_dialog>
+
+    <.editor_dialog
       :if={@new_token}
       id="api-key-token-modal"
-      class="modal modal-open"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="api-key-token-title"
-      phx-window-keydown="dismiss_token"
-      phx-key="escape"
+      title="Your new API key"
+      on_cancel="dismiss_token"
     >
-      <div class="modal-box max-w-lg rounded-xl border border-base-300/60 bg-base-100 shadow-xl">
-        <h2 id="api-key-token-title" class="text-lg font-bold">Your new API key</h2>
-        <div class="alert alert-warning mt-3">
-          <.icon name="hero-exclamation-triangle" class="size-5 shrink-0" />
-          <span class="text-sm">Copy it now. It is not shown again.</span>
-        </div>
-        <div class="mt-4 flex items-center gap-2">
-          <input
+      <.notice kind="warning" class="mb-4">Copy it now. It is not shown again.</.notice>
+      <div class="flex items-start gap-2">
+        <div class="min-w-0 flex-1">
+          <.input
             id="api-key-token"
-            type="text"
+            name="api_key_token"
             value={@new_token}
             readonly
             aria-label="API key"
-            class="input w-full font-mono text-sm"
+            class="ui-input font-mono"
           />
-          <button
-            id="copy-api-key-token"
-            type="button"
-            phx-hook=".CopyToken"
-            data-copy-target="#api-key-token"
-            class="btn btn-square btn-ghost"
-            aria-label="Copy the key"
-          >
-            <.icon name="hero-clipboard-document" class="size-5" />
-          </button>
         </div>
-        <div class="modal-action">
-          <.button id="dismiss-api-key-token" variant="primary" phx-click="dismiss_token">
-            Done
-          </.button>
-        </div>
+        <.copy_button
+          id="copy-api-key-token"
+          value={@new_token}
+          label="Copy the key"
+          class="mt-2"
+        />
       </div>
-    </div>
-
-    <script :type={Phoenix.LiveView.ColocatedHook} name=".CopyToken">
-      export default {
-        mounted() {
-          this.el.addEventListener("click", () => {
-            const target = document.querySelector(this.el.dataset.copyTarget)
-            if (!target) return
-            const flash = (cls) => {
-              this.el.classList.add(cls)
-              setTimeout(() => this.el.classList.remove(cls), 2000)
-            }
-            navigator.clipboard.writeText(target.value).then(
-              () => flash("text-success"),
-              () => { target.select(); flash("text-error") }
-            )
-          })
-        }
-      }
-    </script>
+      <.dialog_actions>
+        <.button id="dismiss-api-key-token" variant="primary" phx-click="dismiss_token">
+          Done
+        </.button>
+      </.dialog_actions>
+    </.editor_dialog>
     """
   end
 
-  attr :id, :string, required: true
-  attr :status, :atom, required: true
+  defp status_kind(:active), do: "primary"
+  defp status_kind(:revoked), do: "error"
+  defp status_kind(:expired), do: "neutral"
 
-  defp status_badge(assigns) do
-    ~H"""
-    <span
-      id={@id}
-      class={[
-        "badge badge-sm",
-        @status == :active && "badge-success",
-        @status == :revoked && "badge-error",
-        @status == :expired && "badge-ghost"
-      ]}
-    >
-      {@status |> Atom.to_string() |> String.capitalize()}
-    </span>
-    """
-  end
+  defp status_label(status), do: status |> Atom.to_string() |> String.capitalize()
 end

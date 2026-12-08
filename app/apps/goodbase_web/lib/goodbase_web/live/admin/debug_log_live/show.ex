@@ -41,65 +41,59 @@ defmodule GoodBaseWeb.Admin.DebugLogLive.Show do
       active={:debug_log}
     >
       <:actions>
-        <.link id="debug-log-back" navigate={~p"/admin/debug-log"} class="btn btn-ghost">
-          <.icon name="hero-arrow-left" class="size-4" /> All entries
-        </.link>
+        <.button
+          id="debug-log-back"
+          navigate={~p"/admin/debug-log"}
+          variant="ghost"
+          size="sm"
+          icon="hero-arrow-left-mini"
+        >
+          All entries
+        </.button>
       </:actions>
 
       <p id="debug-log-event-name" class="font-mono text-base">{@entry.event}</p>
 
-      <dl
-        id="debug-log-entry"
-        class="grid grid-cols-[8rem_1fr] gap-x-4 gap-y-2.5 rounded-xl border border-base-300/60 bg-base-100 px-5 py-4 text-sm"
-      >
-        <dt class="text-base-content/50">Event</dt>
-        <dd class="font-mono text-xs leading-5">{@entry.event}</dd>
+      <.panel id="debug-log-entry" title="Entry" icon="hero-document-text">
+        <.list>
+          <:item title="Event"><span class="font-mono">{@entry.event}</span></:item>
+          <:item title="Level"><.level level={@entry.level} /></:item>
+          <:item title="Occurred (UTC)">
+            <span class="font-mono tabular-nums">{format_time(@entry.occurred_at)}</span>
+          </:item>
+          <:item title="Stored (UTC)">
+            <span class="font-mono tabular-nums">{format_time(@entry.inserted_at)}</span>
+          </:item>
+          <:item title="Account">
+            <.text_link
+              :if={@entry.account_id}
+              id="debug-log-account-link"
+              navigate={~p"/admin/debug-log?#{[account: "eq." <> @entry.account_id]}"}
+              title="Show this account's entries"
+            >
+              {@account_name || @entry.account_id}
+            </.text_link>
+            <span :if={!@entry.account_id}>—</span>
+          </:item>
+          <:item title="Correlation">
+            <span :if={@entry.correlation_id} class="font-mono">
+              <.text_link
+                id="debug-log-correlation-link"
+                navigate={~p"/admin/debug-log?#{[correlation: "eq." <> @entry.correlation_id]}"}
+                title="Show entries with this correlation id"
+              >
+                {@entry.correlation_id}
+              </.text_link>
+            </span>
+            <span :if={!@entry.correlation_id}>—</span>
+          </:item>
+          <:item title="Id"><span class="font-mono text-muted">{@entry.id}</span></:item>
+        </.list>
+      </.panel>
 
-        <dt class="text-base-content/50">Level</dt>
-        <dd><.level level={@entry.level} /></dd>
-
-        <dt class="text-base-content/50">Occurred (UTC)</dt>
-        <dd class="font-mono text-xs leading-5 tabular-nums">{format_time(@entry.occurred_at)}</dd>
-
-        <dt class="text-base-content/50">Stored (UTC)</dt>
-        <dd class="font-mono text-xs leading-5 tabular-nums">{format_time(@entry.inserted_at)}</dd>
-
-        <dt class="text-base-content/50">Account</dt>
-        <dd>
-          <.link
-            :if={@entry.account_id}
-            id="debug-log-account-link"
-            navigate={~p"/admin/debug-log?#{[account: "eq." <> @entry.account_id]}"}
-            class="hover:underline"
-            title="Show this account's entries"
-          >
-            {@account_name || @entry.account_id}
-          </.link>
-          <span :if={!@entry.account_id}>—</span>
-        </dd>
-
-        <dt class="text-base-content/50">Correlation</dt>
-        <dd>
-          <.link
-            :if={@entry.correlation_id}
-            id="debug-log-correlation-link"
-            navigate={~p"/admin/debug-log?#{[correlation: "eq." <> @entry.correlation_id]}"}
-            class="font-mono text-xs leading-5 hover:underline"
-            title="Show entries with this correlation id"
-          >
-            {@entry.correlation_id}
-          </.link>
-          <span :if={!@entry.correlation_id}>—</span>
-        </dd>
-
-        <dt class="text-base-content/50">Id</dt>
-        <dd class="font-mono text-xs leading-5 text-base-content/70">{@entry.id}</dd>
-      </dl>
-
-      <pre
-        id="debug-log-data"
-        class="overflow-x-auto rounded-xl border border-base-300/60 bg-base-200/50 px-5 py-4 font-mono text-xs leading-5"
-      >{@json}</pre>
+      <.code_block id="debug-log-data" title="Data">
+        <:source>{@json}</:source>
+      </.code_block>
     </Layouts.admin>
     """
   end

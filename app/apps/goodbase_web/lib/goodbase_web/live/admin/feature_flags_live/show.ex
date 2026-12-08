@@ -75,101 +75,97 @@ defmodule GoodBaseWeb.Admin.FeatureFlagsLive.Show do
       active={:feature_flags}
     >
       <:actions>
-        <.link id="feature-flag-back" navigate={~p"/admin/feature-flags"} class="btn btn-ghost">
-          <.icon name="hero-arrow-left" class="size-4" /> All flags
-        </.link>
+        <.button
+          id="feature-flag-back"
+          navigate={~p"/admin/feature-flags"}
+          variant="ghost"
+          size="sm"
+          icon="hero-arrow-left-mini"
+        >
+          All flags
+        </.button>
       </:actions>
 
       <div class="space-y-1">
         <p class="flex items-center gap-3">
           <span id="feature-flag-name" class="font-mono text-base">{@flag.name}</span>
-          <span
+          <.status_badge
             id="feature-flag-global-state"
-            class={[
-              "rounded-full px-2 py-0.5 text-xs font-medium",
-              if(@flag.enabled,
-                do: "bg-success/15 text-success",
-                else: "bg-base-300/60 text-base-content/70"
-              )
-            ]}
+            kind={if(@flag.enabled, do: "primary", else: "neutral")}
           >
             {if @flag.enabled, do: "On for everyone", else: "Off for everyone else"}
-          </span>
+          </.status_badge>
         </p>
-        <p :if={@flag.description} class="text-sm text-base-content/70">{@flag.description}</p>
+        <p :if={@flag.description} class="text-sm text-muted">{@flag.description}</p>
       </div>
 
-      <div
-        :if={@flag.enabled}
-        id="feature-flag-on-notice"
-        class="flex items-center gap-2 rounded-lg border border-info/40 bg-info/10 px-4 py-3 text-sm"
-      >
-        <.icon name="hero-information-circle" class="size-5 shrink-0 text-info" />
+      <.notice :if={@flag.enabled} id="feature-flag-on-notice" kind="info">
         This flag is on for every account, so the list below changes nothing until it is switched off.
-      </div>
+      </.notice>
 
       <section class="space-y-3">
-        <div>
-          <h2 class="text-base font-semibold tracking-tight">Accounts</h2>
-          <p class="mt-0.5 text-sm text-base-content/50">
-            The flag is on for these accounts whatever its global state.
-          </p>
-        </div>
+        <.header>
+          Accounts
+          <:subtitle>The flag is on for these accounts whatever its global state.</:subtitle>
+        </.header>
 
-        <.form
-          for={@form}
-          id="feature-flag-account-form"
-          phx-submit="add"
-          class="flex flex-wrap items-start gap-x-3 rounded-xl border border-base-300/60 bg-base-100 px-5 pt-4 pb-2"
-        >
-          <div class="w-full max-w-xs">
-            <.input
-              field={@form[:slug]}
-              placeholder="acme-corp"
-              autocomplete="off"
-              aria-label="Account slug"
-            />
-          </div>
-          <.button id="add-feature-flag-account" variant="primary" phx-disable-with="Adding...">
-            Add account
-          </.button>
-        </.form>
-
-        <div
-          :if={@accounts == []}
-          id="feature-flag-accounts-empty"
-          class="rounded-xl border border-base-300/60 bg-base-100 px-4 py-8 text-center text-sm text-base-content/60"
-        >
-          No accounts. Add one by its slug.
-        </div>
-
-        <div
-          :if={@accounts != []}
-          class="overflow-x-auto rounded-xl border border-base-300/60 bg-base-100"
-        >
-          <.table
-            id="feature-flag-accounts"
-            rows={@accounts}
-            row_id={&"feature-flag-account-#{&1.id}"}
+        <.panel id="feature-flag-add-account" title="Add an account" icon="hero-plus">
+          <.form
+            for={@form}
+            id="feature-flag-account-form"
+            phx-submit="add"
+            class="flex flex-wrap items-start gap-x-3"
           >
-            <:col :let={account} label="Account">
-              <span class="font-medium">{account.name}</span>
-            </:col>
-            <:col :let={account} label="Slug">
-              <span class="font-mono text-xs text-base-content/70">{account.slug}</span>
-            </:col>
-            <:action :let={account}>
-              <.link
-                id={"remove-feature-flag-account-#{account.id}"}
-                phx-click="remove"
-                phx-value-id={account.id}
-                class="inline-flex items-center gap-1.5 text-sm font-normal text-base-content/60 transition-colors hover:text-error"
-              >
-                <.icon name="hero-x-mark-mini" class="size-3.5" /> Remove
-              </.link>
-            </:action>
-          </.table>
-        </div>
+            <div class="w-full max-w-xs">
+              <.input
+                field={@form[:slug]}
+                placeholder="acme-corp"
+                autocomplete="off"
+                aria-label="Account slug"
+              />
+            </div>
+            <.button id="add-feature-flag-account" variant="primary" phx-disable-with="Adding...">
+              Add account
+            </.button>
+          </.form>
+        </.panel>
+
+        <.table
+          id="feature-flag-accounts"
+          rows={@accounts}
+          row_id={&"feature-flag-account-#{&1.id}"}
+          empty={@accounts == []}
+        >
+          <:empty_state>
+            <.empty_state
+              id="feature-flag-accounts-empty"
+              icon="hero-building-office"
+              title="No accounts"
+            >
+              Add one by its slug.
+            </.empty_state>
+          </:empty_state>
+          <:col :let={account} label="Account">
+            <span class="font-medium">{account.name}</span>
+          </:col>
+          <:col :let={account} label="Slug">
+            <span class="font-mono text-xs text-muted">{account.slug}</span>
+          </:col>
+          <:action :let={account}>
+            <.button
+              id={"remove-feature-flag-account-#{account.id}"}
+              type="button"
+              variant="ghost"
+              size="sm"
+              icon="hero-x-mark-mini"
+              phx-click="remove"
+              phx-value-id={account.id}
+              aria-label={"Remove #{account.name}"}
+            >
+              Remove
+            </.button>
+          </:action>
+        </.table>
       </section>
     </Layouts.admin>
     """

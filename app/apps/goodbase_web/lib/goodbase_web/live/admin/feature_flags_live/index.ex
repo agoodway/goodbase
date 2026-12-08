@@ -15,7 +15,11 @@ defmodule GoodBaseWeb.Admin.FeatureFlagsLive.Index do
   def mount(_params, _session, socket) do
     {:ok,
      socket
-     |> assign(page_title: "Feature flags", form: to_form(FeatureFlags.change_flag()))
+     |> assign(
+       page_title: "Feature flags",
+       form: to_form(FeatureFlags.change_flag()),
+       delete_flag: nil
+     )
      |> load_flags()}
   end
 
@@ -53,7 +57,17 @@ defmodule GoodBaseWeb.Admin.FeatureFlagsLive.Index do
     end
   end
 
+  def handle_event("ask_delete", %{"id" => id}, socket) when is_binary(id) do
+    {:noreply, assign(socket, :delete_flag, Enum.find(socket.assigns.flags, &(&1.id == id)))}
+  end
+
+  def handle_event("cancel_delete", _params, socket) do
+    {:noreply, assign(socket, :delete_flag, nil)}
+  end
+
   def handle_event("delete", %{"id" => id}, socket) do
+    socket = assign(socket, :delete_flag, nil)
+
     with {:ok, flag} <- FeatureFlags.get_flag(id),
          {:ok, flag} <- FeatureFlags.delete_flag(flag) do
       {:noreply, socket |> load_flags() |> put_flash(:info, "Flag #{flag.name} deleted.")}
@@ -80,104 +94,104 @@ defmodule GoodBaseWeb.Admin.FeatureFlagsLive.Index do
       title="Feature flags"
       active={:feature_flags}
     >
-      <p class="text-sm text-base-content/70">
+      <p class="text-sm text-muted">
         A flag is on for an account when it is on for everyone or the account is on its list.
-        Code checks one with <code class="rounded bg-base-200 px-1.5 py-0.5 text-xs">GoodBase.FeatureFlags.enabled?(:name, scope)</code>; a flag that does not exist is off.
+        Code checks one with <.tag>GoodBase.FeatureFlags.enabled?(:name, scope)</.tag>; a flag that does not exist is off.
       </p>
 
-      <.form
-        for={@form}
-        id="feature-flag-form"
-        phx-change="validate"
-        phx-submit="save"
-        class="grid gap-x-4 rounded-xl border border-base-300/60 bg-base-100 px-5 pt-4 pb-2 sm:grid-cols-[14rem_1fr_auto_auto] sm:items-start"
+      <.panel id="feature-flag-new" title="New flag" icon="hero-plus">
+        <.form
+          for={@form}
+          id="feature-flag-form"
+          phx-change="validate"
+          phx-submit="save"
+          class="grid gap-x-4 sm:grid-cols-[14rem_1fr_auto_auto] sm:items-start"
+        >
+          <.input field={@form[:name]} label="Name" placeholder="new_checkout" autocomplete="off" />
+          <.input field={@form[:description]} label="Description" placeholder="What it switches" />
+          <div class="sm:pt-7">
+            <.input field={@form[:enabled]} type="checkbox" label="On" />
+          </div>
+          <div class="mb-2 sm:pt-6">
+            <.button id="create-feature-flag" variant="primary" phx-disable-with="Adding...">
+              Add flag
+            </.button>
+          </div>
+        </.form>
+      </.panel>
+
+      <.table
+        id="feature-flags"
+        rows={@flags}
+        row_id={&"feature-flag-#{&1.id}"}
+        empty={@flags == []}
       >
-        <.input field={@form[:name]} label="Name" placeholder="new_checkout" autocomplete="off" />
-        <.input field={@form[:description]} label="Description" placeholder="What it switches" />
-        <div class="sm:pt-7">
-          <.input field={@form[:enabled]} type="checkbox" label="On" />
-        </div>
-        <div class="mb-2 sm:pt-6">
-          <.button id="create-feature-flag" variant="primary" phx-disable-with="Adding...">
-            Add flag
+        <:empty_state>
+          <.empty_state id="feature-flags-empty" icon="hero-flag" title="No feature flags yet">
+            Add a flag above, then check it in code.
+          </.empty_state>
+        </:empty_state>
+        <:col :let={flag} label="Name">
+          <.text_link
+            id={"feature-flag-link-#{flag.id}"}
+            navigate={~p"/admin/feature-flags/#{flag.id}"}
+            class="font-mono"
+          >
+            {flag.name}
+          </.text_link>
+        </:col>
+        <:col :let={flag} label="Description">
+          <span class="text-muted">{flag.description || "—"}</span>
+        </:col>
+        <:col :let={flag} label="State">
+          <.switch
+            id={"feature-flag-switch-#{flag.id}"}
+            checked={flag.enabled}
+            label={"#{flag.name} on"}
+            phx-click="set_enabled"
+            phx-value-id={flag.id}
+            phx-value-enabled={to_string(not flag.enabled)}
+          />
+        </:col>
+        <:col :let={flag} label="Accounts">
+          <.text_link
+            id={"feature-flag-accounts-#{flag.id}"}
+            navigate={~p"/admin/feature-flags/#{flag.id}"}
+          >
+            {account_count(flag)}
+          </.text_link>
+        </:col>
+        <:col :let={flag} label="Updated (UTC)">
+          <span class="whitespace-nowrap font-mono text-xs tabular-nums">
+            {Calendar.strftime(flag.updated_at, "%Y-%m-%d %H:%M")}
+          </span>
+        </:col>
+        <:action :let={flag}>
+          <.button
+            id={"delete-feature-flag-#{flag.id}"}
+            type="button"
+            variant="ghost"
+            size="sm"
+            icon="hero-trash-mini"
+            phx-click="ask_delete"
+            phx-value-id={flag.id}
+            aria-label={"Delete #{flag.name}"}
+          >
+            Delete
           </.button>
-        </div>
-      </.form>
+        </:action>
+      </.table>
 
-      <div
-        :if={@flags == []}
-        id="feature-flags-empty"
-        class="rounded-xl border border-base-300/60 bg-base-100 px-4 py-12 text-center text-sm text-base-content/60"
+      <.confirm_dialog
+        :if={@delete_flag}
+        id="delete-feature-flag"
+        title="Delete feature flag"
+        confirm_label="Delete flag"
+        on_confirm={JS.push("delete", value: %{id: @delete_flag.id})}
+        on_cancel="cancel_delete"
       >
-        <.icon name="hero-flag" class="mx-auto mb-2 size-8 text-base-content/30" />
-        <p>No feature flags yet.</p>
-      </div>
-
-      <div :if={@flags != []} class="overflow-x-auto rounded-xl border border-base-300/60 bg-base-100">
-        <.table id="feature-flags" rows={@flags} row_id={&"feature-flag-#{&1.id}"}>
-          <:col :let={flag} label="Name">
-            <.link
-              id={"feature-flag-link-#{flag.id}"}
-              navigate={~p"/admin/feature-flags/#{flag.id}"}
-              class="font-mono text-sm hover:underline"
-            >
-              {flag.name}
-            </.link>
-          </:col>
-          <:col :let={flag} label="Description">
-            <span class="text-sm text-base-content/70">{flag.description || "—"}</span>
-          </:col>
-          <:col :let={flag} label="State">
-            <label class="inline-flex cursor-pointer items-center gap-2">
-              <input
-                type="checkbox"
-                role="switch"
-                id={"feature-flag-switch-#{flag.id}"}
-                class="toggle toggle-sm toggle-success"
-                checked={flag.enabled}
-                aria-label={"#{flag.name} on"}
-                phx-click="set_enabled"
-                phx-value-id={flag.id}
-                phx-value-enabled={to_string(not flag.enabled)}
-              />
-              <span class={[
-                "text-xs font-medium",
-                if(flag.enabled, do: "text-success", else: "text-base-content/50")
-              ]}>
-                {if flag.enabled, do: "On", else: "Off"}
-              </span>
-            </label>
-          </:col>
-          <:col :let={flag} label="Accounts">
-            <.link
-              id={"feature-flag-accounts-#{flag.id}"}
-              navigate={~p"/admin/feature-flags/#{flag.id}"}
-              class={[
-                "text-sm hover:underline",
-                if(flag.account_count > 0, do: "text-base-content", else: "text-base-content/50")
-              ]}
-            >
-              {account_count(flag)}
-            </.link>
-          </:col>
-          <:col :let={flag} label="Updated (UTC)">
-            <span class="whitespace-nowrap font-mono text-xs tabular-nums">
-              {Calendar.strftime(flag.updated_at, "%Y-%m-%d %H:%M")}
-            </span>
-          </:col>
-          <:action :let={flag}>
-            <.link
-              id={"delete-feature-flag-#{flag.id}"}
-              phx-click="delete"
-              phx-value-id={flag.id}
-              data-confirm={"Delete #{flag.name}? Code that checks it will see it as off."}
-              class="inline-flex items-center gap-1.5 text-sm font-normal text-base-content/60 transition-colors hover:text-error"
-            >
-              <.icon name="hero-trash-mini" class="size-3.5" /> Delete
-            </.link>
-          </:action>
-        </.table>
-      </div>
+        Code that checks <strong>{@delete_flag.name}</strong> will see it as off.
+      </.confirm_dialog>
     </Layouts.admin>
     """
   end

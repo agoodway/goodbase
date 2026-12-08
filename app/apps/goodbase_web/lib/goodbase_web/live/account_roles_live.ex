@@ -16,7 +16,7 @@ defmodule GoodBaseWeb.AccountRolesLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    {:ok, assign(socket, :active_nav, :account_roles)}
+    {:ok, assign(socket, active_nav: :account_roles, deleting: nil)}
   end
 
   @impl true
@@ -162,7 +162,17 @@ defmodule GoodBaseWeb.AccountRolesLive do
     end
   end
 
+  def handle_event("ask_delete", %{"id" => id}, socket) when is_binary(id) do
+    {:noreply, assign(socket, :deleting, Enum.find(socket.assigns.roles, &(&1.id == id)))}
+  end
+
+  def handle_event("cancel_delete", _params, socket) do
+    {:noreply, assign(socket, :deleting, nil)}
+  end
+
   def handle_event("delete", %{"id" => id}, socket) when is_binary(id) do
+    socket = assign(socket, :deleting, nil)
+
     case Authorization.delete_role(socket.assigns.current_scope, id) do
       {:ok, _role} ->
         {:noreply, socket |> load_roles() |> put_flash(:info, "Role deleted.")}
@@ -263,83 +273,97 @@ defmodule GoodBaseWeb.AccountRolesLive do
 
     ~H"""
     <div id="account-roles-page" class="space-y-6">
-      <div class="flex items-end justify-between">
-        <div>
-          <h1 class="text-xl font-bold tracking-tight text-base-content">Roles</h1>
-          <p class="mt-0.5 text-sm text-base-content/50">
-            What each role lets people do in this account.
-          </p>
-        </div>
-        <.button :if={@can_manage?} id="new-account-role" patch={"#{@roles_path}/new"}>
-          <.icon name="hero-plus-mini" class="size-4" /> New Role
-        </.button>
-      </div>
+      <.header icon="hero-shield-check">
+        Roles
+        <:subtitle>What each role lets people do in this account.</:subtitle>
+        <:actions>
+          <.button
+            :if={@can_manage?}
+            id="new-account-role"
+            patch={"#{@roles_path}/new"}
+            variant="primary"
+            size="sm"
+            icon="hero-plus-mini"
+          >
+            New role
+          </.button>
+        </:actions>
+      </.header>
 
-      <div class="overflow-x-auto rounded-xl border border-base-300/60 bg-base-100">
-        <.table id="account-roles" rows={@roles} row_id={&"roles-#{&1.id}"}>
-          <:col :let={role} label="Name">
-            <span class="inline-flex items-center gap-1.5 font-medium">
-              {role.name}
-              <span :if={Role.owner?(role)} id={"role-locked-#{role.id}"} title="Locked">
-                <.icon name="hero-lock-closed-mini" class="size-3.5 text-base-content/40" />
-              </span>
+      <.table id="account-roles" rows={@roles} row_id={&"roles-#{&1.id}"}>
+        <:col :let={role} label="Name">
+          <span class="inline-flex items-center gap-1.5 font-medium">
+            {role.name}
+            <span :if={Role.owner?(role)} id={"role-locked-#{role.id}"} title="Locked">
+              <.icon name="hero-lock-closed-mini" class="size-3.5 text-muted" />
+              <span class="sr-only">Locked</span>
             </span>
-          </:col>
-          <:col :let={role} label="Description">
-            <span class="text-base-content/60">{role.description}</span>
-          </:col>
-          <:col :let={role} label="Users">{role.member_count}</:col>
-          <:col :let={role} label="Permissions">
+          </span>
+        </:col>
+        <:col :let={role} label="Description">
+          <span class="text-muted">{role.description}</span>
+        </:col>
+        <:col :let={role} label="Users"><span class="font-mono">{role.member_count}</span></:col>
+        <:col :let={role} label="Permissions">
+          <span class="font-mono">
             {if Role.owner?(role), do: "All", else: permission_count(role)}
-          </:col>
-          <:action :let={role}>
-            <.link
-              :if={manageable?(@current_scope, role)}
-              id={"edit-role-#{role.id}"}
-              patch={"#{@roles_path}/#{role.id}/edit"}
-              class="inline-flex items-center gap-1.5 text-sm text-base-content/60 transition-colors hover:text-primary"
-            >
-              <.icon name="hero-pencil-square-mini" class="size-3.5" /> Edit
-            </.link>
-          </:action>
-          <:action :let={role}>
-            <.link
-              :if={manageable?(@current_scope, role)}
-              id={"delete-role-#{role.id}"}
-              phx-click="delete"
-              phx-value-id={role.id}
-              data-confirm="Are you sure you want to delete this role?"
-              class="inline-flex items-center gap-1.5 text-sm text-base-content/60 transition-colors hover:text-error"
-            >
-              <.icon name="hero-trash-mini" class="size-3.5" /> Delete
-            </.link>
-          </:action>
-        </.table>
-      </div>
+          </span>
+        </:col>
+        <:action :let={role}>
+          <.button
+            :if={manageable?(@current_scope, role)}
+            id={"edit-role-#{role.id}"}
+            patch={"#{@roles_path}/#{role.id}/edit"}
+            variant="ghost"
+            size="sm"
+            icon="hero-pencil-square-mini"
+            aria-label={"Edit #{role.name}"}
+          >
+            Edit
+          </.button>
+        </:action>
+        <:action :let={role}>
+          <.button
+            :if={manageable?(@current_scope, role)}
+            id={"delete-role-#{role.id}"}
+            type="button"
+            variant="ghost"
+            size="sm"
+            icon="hero-trash-mini"
+            phx-click={JS.push("ask_delete", value: %{id: role.id})}
+            aria-label={"Delete #{role.name}"}
+          >
+            Delete
+          </.button>
+        </:action>
+      </.table>
     </div>
 
-    <div
+    <.confirm_dialog
+      :if={@deleting}
+      id="confirm-delete-role"
+      title="Delete role"
+      confirm_label="Delete role"
+      on_confirm={JS.push("delete", value: %{id: @deleting.id})}
+      on_cancel="cancel_delete"
+    >
+      Delete <strong>{@deleting.name}</strong>? Members who hold it lose its permissions.
+    </.confirm_dialog>
+
+    <.editor_dialog
       :if={@live_action in [:new, :edit] and @form}
       id="account-role-modal"
-      class="modal modal-open"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="account-role-modal-title"
-      phx-window-keydown={JS.patch(@roles_path)}
-      phx-key="escape"
+      title={@page_title}
+      on_cancel={JS.patch(@roles_path)}
     >
-      <div class="modal-box max-w-lg rounded-xl border border-base-300/60 bg-base-100 p-0 shadow-xl">
-        <.role_form
-          form={@form}
-          role={@editing}
-          title={@page_title}
-          scope={@current_scope}
-          selected={@selected}
-          patch={@roles_path}
-        />
-      </div>
-      <.link patch={@roles_path} class="modal-backdrop" aria-label="close">close</.link>
-    </div>
+      <.role_form
+        form={@form}
+        role={@editing}
+        scope={@current_scope}
+        selected={@selected}
+        patch={@roles_path}
+      />
+    </.editor_dialog>
     """
   end
 end

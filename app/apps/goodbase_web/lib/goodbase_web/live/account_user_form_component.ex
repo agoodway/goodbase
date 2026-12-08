@@ -107,73 +107,39 @@ defmodule GoodBaseWeb.AccountUserFormComponent do
   def render(assigns) do
     ~H"""
     <div>
-      <div class="flex items-center justify-between border-b border-base-300/40 px-6 py-5">
-        <div class="flex items-center gap-3.5">
-          <div class="flex size-10 items-center justify-center rounded-xl bg-primary/10 ring-1 ring-primary/20">
-            <.icon name="hero-user-plus-mini" class="size-5 text-primary" />
-          </div>
-          <div>
-            <h3
-              id="account-user-modal-title"
-              class="text-base font-bold tracking-tight text-base-content"
-            >
-              {@title}
-            </h3>
-            <p class="mt-0.5 text-xs text-base-content/50">Add a user to {@account.name}</p>
-          </div>
+      <p class="mb-4 text-sm text-muted">Add a user to {@account.name}.</p>
+      <.form
+        for={@form}
+        id="account-user-form"
+        phx-target={@myself}
+        phx-change="validate"
+        phx-submit="save"
+      >
+        <.input field={@form[:email]} type="email" label="Email address" required />
+        <.roles_checklist
+          :if={Authorization.can?(@scope, "members:assign_roles")}
+          roles={@roles}
+          scope={@scope}
+          selected={@selected}
+        />
+
+        <div :if={@error} id="account-user-form-error" class="ui-field-error mb-4" role="alert">
+          <.icon name="hero-exclamation-circle-mini" class="size-4 shrink-0" />
+          {@error}
         </div>
-        <.link
-          patch={@patch}
-          class="btn btn-sm btn-circle btn-ghost text-base-content/40 hover:text-base-content"
-          aria-label="close"
-        >
-          <.icon name="hero-x-mark" class="size-4" />
-        </.link>
-      </div>
 
-      <div class="px-6 py-5">
-        <.form
-          for={@form}
-          id="account-user-form"
-          phx-target={@myself}
-          phx-change="validate"
-          phx-submit="save"
-        >
-          <div class="space-y-4">
-            <.input field={@form[:email]} type="email" label="Email address" required />
-            <.roles_checklist
-              :if={Authorization.can?(@scope, "members:assign_roles")}
-              roles={@roles}
-              scope={@scope}
-              selected={@selected}
-            />
+        <.notice kind="info">
+          They are added straight away and emailed a link to this account. Someone
+          who has not used this address here before logs in with an emailed link.
+        </.notice>
 
-            <p
-              :if={@error}
-              id="account-user-form-error"
-              class="rounded-lg border border-error/30 bg-error/10 px-4 py-3 text-sm text-error"
-            >
-              {@error}
-            </p>
-
-            <p class="rounded-lg border border-base-300/40 bg-base-200/30 px-4 py-3 text-xs leading-relaxed text-base-content/60">
-              They are added straight away and emailed a link to this account. Someone
-              who has not used this address here before logs in with an emailed link.
-            </p>
-          </div>
-
-          <div class="mt-6 flex items-center justify-end gap-3 border-t border-base-300/40 pt-4">
-            <.link patch={@patch} class="btn btn-sm btn-ghost">Cancel</.link>
-            <.button
-              variant="primary"
-              class="btn btn-primary btn-sm gap-1.5"
-              phx-disable-with="Adding..."
-            >
-              <.icon name="hero-paper-airplane-mini" class="size-4" /> Add User
-            </.button>
-          </div>
-        </.form>
-      </div>
+        <.dialog_actions>
+          <.button patch={@patch} variant="ghost">Cancel</.button>
+          <.button variant="primary" icon="hero-paper-airplane-mini" phx-disable-with="Adding...">
+            Add user
+          </.button>
+        </.dialog_actions>
+      </.form>
     </div>
     """
   end

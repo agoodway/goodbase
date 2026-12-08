@@ -398,7 +398,7 @@ defmodule GoodBaseWeb.Admin.DebugLogLiveTest do
       assert has_element?(view, "#debug-log-entry", "Acme Corp")
       assert has_element?(view, "#debug-log-entry", entry.id)
 
-      json = view |> element("pre#debug-log-data") |> render()
+      json = view |> element("#debug-log-data pre") |> render()
       assert json =~ ~s|&quot;metadata&quot;: {\n|
       assert json =~ ~s|    &quot;status&quot;: 502|
     end

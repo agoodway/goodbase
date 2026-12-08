@@ -144,6 +144,7 @@ defmodule GoodBaseWeb.ApiKeysLiveTest do
     {:ok, view, _html} = live(conn, keys_path(ctx.account))
 
     view |> element("#revoke-#{key.id}") |> render_click()
+    view |> element("#revoke-key-confirm") |> render_click()
 
     assert has_element?(view, "#api-key-status-#{key.id}", "Revoked")
     refute has_element?(view, "#revoke-#{key.id}")
@@ -180,6 +181,7 @@ defmodule GoodBaseWeb.ApiKeysLiveTest do
     refute has_element?(view, "#api-keys-#{theirs.id}")
 
     view |> element("#revoke-any-#{theirs.id}") |> render_click()
+    view |> element("#revoke-key-confirm") |> render_click()
 
     assert has_element?(view, "#account-api-key-status-#{theirs.id}", "Revoked")
     assert Accounts.verify_api_token(token) == {:error, :invalid_token}

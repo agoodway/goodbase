@@ -10,61 +10,66 @@
     </script>
     <script>
       (() => {
-        const systemTheme = () => matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-
-        const setTheme = (theme) => {
+        // data-theme is always an explicit light or dark so every style follows
+        // it; data-theme-preference keeps what the person chose.
+        const systemTheme = matchMedia("(prefers-color-scheme: dark)");
+        const setTheme = (preference) => {
+          const theme = ["light", "dark"].includes(preference) ? preference : "system";
+          document.documentElement.dataset.themePreference = theme;
           if (theme === "system") {
             localStorage.removeItem("phx:theme");
-            document.documentElement.setAttribute("data-theme", systemTheme());
-            document.documentElement.setAttribute("data-theme-source", "system");
           } else {
             localStorage.setItem("phx:theme", theme);
-            document.documentElement.setAttribute("data-theme", theme);
-            document.documentElement.setAttribute("data-theme-source", "user");
           }
+          document.documentElement.dataset.theme =
+            theme === "system" ? (systemTheme.matches ? "dark" : "light") : theme;
         };
-        if (!document.documentElement.hasAttribute("data-theme")) {
-          setTheme(localStorage.getItem("phx:theme") || "system");
-        }
+        setTheme(localStorage.getItem("phx:theme") || "system");
+        systemTheme.addEventListener("change", () => {
+          if (document.documentElement.dataset.themePreference === "system") setTheme("system");
+        });
         window.addEventListener("storage", (e) => e.key === "phx:theme" && setTheme(e.newValue || "system"));
         window.addEventListener("phx:set-theme", (e) => setTheme(e.target.dataset.phxTheme));
-
-        matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => {
-          if (document.documentElement.getAttribute("data-theme-source") === "system") {
-            document.documentElement.setAttribute("data-theme", systemTheme());
-          }
-        });
       })();
     </script>
   </head>
-  <body>
-    <ul
+  <body class="bg-base-100 text-base-content">
+    <a href="#main" class="skip-link">Skip to main content</a>
+    <header
       :if={assigns[:root_menu] != false}
       id="root-menu"
-      class="menu menu-horizontal w-full relative z-10 flex items-center gap-4 px-4 sm:px-6 lg:px-8 justify-end"
+      class="flex flex-wrap items-center justify-between gap-3 border-b border-base-300 bg-base-100 px-4 py-3 sm:px-6"
     >
-      <%= if @current_scope do %>
-        <li>
-          {@current_scope.user.email}
-        </li>
-        <li :if={GoodBase.Accounts.Scope.superadmin?(@current_scope)}>
-          <.link id="debug-log-link" href={~p"/admin/debug-log"}>Debug log</.link>
-        </li>
-        <li>
-          <.link href={~p"/users/settings"}>Settings</.link>
-        </li>
-        <li>
-          <.link href={~p"/users/log-out"} method="delete">Log out</.link>
-        </li>
-      <% else %>
-        <li>
-          <.link href={~p"/users/register"}>Register</.link>
-        </li>
-        <li>
-          <.link href={~p"/users/log-in"}>Log in</.link>
-        </li>
-      <% end %>
-    </ul>
+      <a href="/" class="flex items-center gap-3" aria-label="GoodBase home">
+        <span class="brand-mark" aria-hidden="true">GB</span>
+        <span class="text-sm font-semibold">GoodBase</span>
+      </a>
+      <nav aria-label="Account" class="flex flex-wrap items-center gap-2">
+        <%= if @current_scope do %>
+          <span class="hidden font-mono text-xs text-muted sm:block">
+            {@current_scope.user.email}
+          </span>
+          <.button href={~p"/dashboard"} variant="ghost" size="sm">Dashboard</.button>
+          <.button
+            :if={GoodBase.Accounts.Scope.superadmin?(@current_scope)}
+            id="debug-log-link"
+            href={~p"/admin/debug-log"}
+            variant="ghost"
+            size="sm"
+          >
+            Debug log
+          </.button>
+          <.button href={~p"/users/settings"} variant="ghost" size="sm">Settings</.button>
+          <.button href={~p"/users/log-out"} method="delete" variant="ghost" size="sm">
+            Log out
+          </.button>
+        <% else %>
+          <.button href={~p"/users/register"} variant="ghost" size="sm">Register</.button>
+          <.button href={~p"/users/log-in"} variant="primary" size="sm">Log in</.button>
+        <% end %>
+        <.theme_toggle />
+      </nav>
+    </header>
     {@inner_content}
   </body>
 </html>

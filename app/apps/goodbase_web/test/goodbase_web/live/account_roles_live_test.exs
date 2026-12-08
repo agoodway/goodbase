@@ -59,12 +59,11 @@ defmodule GoodBaseWeb.AccountRolesLiveTest do
       assert html =~ ~r/>\s*1\s*</
     end
 
-    test "the sidebar links to the page in both layouts", %{conn: conn} = ctx do
+    test "the sidebar links to the page", %{conn: conn} = ctx do
       {:ok, view, _html} = live(conn, roles_path(ctx.account))
       href = roles_path(ctx.account)
 
       assert has_element?(view, ~s|#sidebar-account-roles[href="#{href}"]|)
-      assert has_element?(view, ~s|#mobile-sidebar-account-roles[href="#{href}"]|)
     end
 
     test "the form groups permissions under Members, Roles and Fixture",
@@ -193,7 +192,8 @@ defmodule GoodBaseWeb.AccountRolesLiveTest do
       admin = role(ctx.account, "admin")
       {:ok, view, _html} = live(conn, roles_path(ctx.account))
 
-      html = view |> element("#delete-role-#{admin.id}") |> render_click()
+      view |> element("#delete-role-#{admin.id}") |> render_click()
+      html = view |> element("#confirm-delete-role-confirm") |> render_click()
 
       assert html =~ "This role is still assigned to users."
       assert has_element?(view, "#roles-#{admin.id}")
@@ -204,7 +204,8 @@ defmodule GoodBaseWeb.AccountRolesLiveTest do
       {:ok, view, _html} = live(conn, roles_path(ctx.account))
       assert has_element?(view, "#roles-#{extra.id}")
 
-      html = view |> element("#delete-role-#{extra.id}") |> render_click()
+      view |> element("#delete-role-#{extra.id}") |> render_click()
+      html = view |> element("#confirm-delete-role-confirm") |> render_click()
 
       assert html =~ "Role deleted."
       refute has_element?(view, "#roles-#{extra.id}")
@@ -370,7 +371,6 @@ defmodule GoodBaseWeb.AccountRolesLiveTest do
       {:ok, view, _html} = live(conn, "/dashboard/accounts/#{ctx.account.slug}")
 
       refute has_element?(view, "#sidebar-account-roles")
-      refute has_element?(view, "#mobile-sidebar-account-roles")
     end
   end
 

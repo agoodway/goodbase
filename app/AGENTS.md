@@ -13,8 +13,8 @@ This is a web application written using the Phoenix web framework.
   - You failed to follow the Authenticated Routes guidelines, or you failed to pass `current_scope` to `<Layouts.app>`
   - **Always** fix the `current_scope` error by moving your routes to the proper `live_session` and ensure you pass `current_scope` as needed
 - Phoenix v1.8 moved the `<.flash_group>` component to the `Layouts` module. You are **forbidden** from calling `<.flash_group>` outside of the `layouts.ex` module
-- Out of the box, `core_components.ex` imports an `<.icon name="hero-x-mark" class="w-5 h-5"/>` component for hero icons. **Always** use the `<.icon>` component for icons, **never** use `Heroicons` modules or similar
-- **Always** use the imported `<.input>` component for form inputs from `core_components.ex` when available. `<.input>` is imported and using it will save steps and prevent errors
+- Out of the box, `core_components.ex` defines an `<.icon name="hero-x-mark" class="w-5 h-5"/>` component for hero icons. **Always** use the `<.icon>` component for icons, **never** use `Heroicons` modules or similar
+- **Always** use the imported `<.input>` component for form inputs from `GoodBaseWeb.Components.Forms` when available. `<.input>` is imported and using it will save steps and prevent errors
 - If you override the default input classes (`<.input class="myclass px-2 py-1 rounded-lg">)`) class with your own values, no default classes are inherited, so your
 custom classes must fully style the input
 
@@ -30,7 +30,7 @@ custom classes must fully style the input
 
 - **Always use and maintain this import syntax** in the app.css file for projects generated with `phx.new`
 - **Never** use `@apply` when writing raw css
-- **Always** manually write your own tailwind-based components instead of using daisyUI for a unique, world-class design
+- Build controls from the shared components in [../DESIGN.md](../DESIGN.md), not daisyUI component classes. daisyUI supplies only the theme tokens and the `dropdown` behind `<.menu>`
 - Out of the box **only the app.js and app.css bundles are supported**
   - You cannot reference an external vendor'd script `src` or link `href` in the layouts
   - You must import the vendor deps into app.js and app.css to use them
@@ -38,10 +38,11 @@ custom classes must fully style the input
 
 ### UI/UX & design guidelines
 
-- **Produce world-class UI designs** with a focus on usability, aesthetics, and modern design principles
-- Implement **subtle micro-interactions** (e.g., button hover effects, and smooth transitions)
-- Ensure **clean typography, spacing, and layout balance** for a refined, premium look
-- Focus on **delightful details** like hover effects, loading states, and smooth page transitions
+- Follow [../DESIGN.md](../DESIGN.md): theme tokens, one accent, sentence-case labels, visible focus, and AA contrast. Its design system governs any general design guidance or skill.
+- Before writing markup, check the shared components DESIGN.md lists. Shared modules are drawn around UI patterns (`GoodBaseWeb.Components.Actions`, `Forms`, `Dialogs`, `Data`, `Status`, `Page`), not features. Place a repeated control by DESIGN.md's "Where a component goes": the page, then a pattern module, and a feature module only for UI truly specific to a feature. A feature that needs a difference adds a variant to the pattern.
+- A page passes `class` to a component for layout only (width, margin).
+- Use `<.button>` for buttons, `<.input>` for form fields, `<.table>` for tables, `<.editor_dialog>` and `<.confirm_dialog>` for modals, `<.notice>` for messages that stay, and `<.icon>` for icons.
+- `apps/goodbase_web/test/goodbase_web/design/` holds a contrast test and a visual-system guard. Both must pass.
 
 
 ## Telemetry and the debug log

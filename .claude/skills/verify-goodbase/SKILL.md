@@ -152,7 +152,6 @@ All in `scripts/`, all executable, all locating the repo themselves:
 
 ## Known limits
 
-- The home page `/` is still the stock Phoenix page.
 - Email is only ever delivered to the local mailbox; real delivery is not verifiable here.
 - Dev renders Phoenix's debug error page for 404 and 500. Assert the status that `ui goto` prints, not the page's look.
 - The instance recompiles the checkout on each request. When the checkout changes during a run, for example a new migration from another session, pages start answering 503 with `PendingMigrationError` and `doctor` fails. Clean up and launch again.

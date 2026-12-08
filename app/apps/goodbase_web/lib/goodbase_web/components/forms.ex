@@ -1,0 +1,403 @@
+defmodule GoodBaseWeb.Components.Forms do
+  @moduledoc """
+  The forms pattern: entering and choosing values. Fields, choice lists and
+  the button row that ends a form.
+
+  One of the pattern modules described in `DESIGN.md`, all imported in
+  `GoodBaseWeb.html_helpers/0`. Components here take generic attributes and
+  slots and know nothing about any feature; a page maps its records to them.
+  """
+  use Phoenix.Component
+  use Gettext, backend: GoodBaseWeb.Gettext
+
+  import GoodBaseWeb.CoreComponents
+
+  alias Phoenix.HTML.Form
+
+  @doc """
+  Renders an input with label and error messages.
+
+  A `Phoenix.HTML.FormField` may be passed as argument,
+  which is used to retrieve the input name, id, and values.
+  Otherwise all attributes may be passed explicitly.
+
+  An invalid field shows an icon and the message under it. Each message
+  has an id that the field names in `aria-describedby`.
+
+  ## Types
+
+  This function accepts all HTML input types, considering that:
+
+    * You may also set `type="select"` to render a `<select>` tag
+
+    * `type="checkbox"` is used exclusively to render boolean values
+
+    * For live file uploads, see `Phoenix.Component.live_file_input/1`
+
+  Unsupported types, such as radio, are best written directly in your
+  templates.
+
+  ## Examples
+
+  ```heex
+  <.input field={@form[:email]} type="email" label="Email" />
+  <.input field={@form[:type]} type="select" label="Type" options={["Admin": "admin"]} />
+  ```
+
+  For what `options` accepts, see
+  [`options_for_select`](https://phoenix-html.hexdocs.pm/Phoenix.HTML.Form.html#options_for_select/2).
+  """
+  attr :id, :any, default: nil
+  attr :name, :any
+  attr :label, :string, default: nil
+  attr :value, :any
+
+  attr :type, :string,
+    default: "text",
+    values: ~w(checkbox color date datetime-local email file month number password
+               search select tel text textarea time url week hidden)
+
+  attr :field, Phoenix.HTML.FormField,
+    doc: "a form field struct retrieved from the form, for example: @form[:email]"
+
+  attr :errors, :list, default: []
+  attr :checked, :boolean, doc: "the checked flag for checkbox inputs"
+  attr :prompt, :string, default: nil, doc: "the prompt for select inputs"
+  attr :options, :list, doc: "the options to pass to Phoenix.HTML.Form.options_for_select/2"
+  attr :multiple, :boolean, default: false, doc: "the multiple flag for select inputs"
+  attr :class, :any, default: nil, doc: "the input class to use over defaults"
+  attr :error_class, :any, default: nil, doc: "the input error class to use over defaults"
+  attr :hint, :string, default: nil, doc: "help text shown below a text-like input"
+
+  attr :rest, :global,
+    include: ~w(accept autocomplete capture cols disabled form list max maxlength min minlength
+                multiple pattern placeholder readonly required rows size step)
+
+  def input(%{field: %Phoenix.HTML.FormField{} = field} = assigns) do
+    errors = if Phoenix.Component.used_input?(field), do: field.errors, else: []
+
+    assigns
+    |> assign(field: nil, id: assigns.id || field.id)
+    |> assign(:errors, Enum.map(errors, &translate_error(&1)))
+    |> assign_new(:name, fn -> if assigns.multiple, do: field.name <> "[]", else: field.name end)
+    |> assign_new(:value, fn -> field.value end)
+    |> input()
+  end
+
+  def input(%{type: "hidden"} = assigns) do
+    ~H"""
+    <input type="hidden" id={@id} name={@name} value={@value} {@rest} />
+    """
+  end
+
+  def input(%{type: "checkbox"} = assigns) do
+    assigns =
+      assign_new(assigns, :checked, fn ->
+        Form.normalize_value("checkbox", assigns[:value])
+      end)
+
+    ~H"""
+    <div class="ui-field">
+      <input
+        type="hidden"
+        name={@name}
+        value="false"
+        disabled={@rest[:disabled]}
+        form={@rest[:form]}
+      />
+      <label for={@id} class="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          id={@id}
+          name={@name}
+          value="true"
+          checked={@checked}
+          class={@class || "ui-checkbox"}
+          aria-invalid={@errors != [] && "true"}
+          aria-describedby={error_ids(@id || @name, @errors)}
+          {@rest}
+        />{@label}
+      </label>
+      <.field_errors base={@id || @name} errors={@errors} />
+    </div>
+    """
+  end
+
+  def input(%{type: "select"} = assigns) do
+    ~H"""
+    <div class="ui-field">
+      <label :if={@label} for={@id} class="ui-field-label">{@label}</label>
+      <div class="relative">
+        <select
+          id={@id}
+          name={@name}
+          class={[
+            @class || "ui-input ui-select",
+            @errors != [] && (@error_class || "ui-input-error")
+          ]}
+          multiple={@multiple}
+          aria-invalid={@errors != [] && "true"}
+          aria-describedby={error_ids(@id || @name, @errors)}
+          {@rest}
+        >
+          <option :if={@prompt} value="">{@prompt}</option>
+          {Form.options_for_select(@options, @value)}
+        </select>
+        <.icon :if={!@multiple} name="hero-chevron-down-micro" class="ui-select-icon size-4" />
+      </div>
+      <.field_errors base={@id || @name} errors={@errors} />
+    </div>
+    """
+  end
+
+  def input(%{type: "textarea"} = assigns) do
+    ~H"""
+    <div class="ui-field">
+      <label :if={@label} for={@id} class="ui-field-label">{@label}</label>
+      <textarea
+        id={@id}
+        name={@name}
+        class={[
+          @class || "ui-input ui-textarea",
+          @errors != [] && (@error_class || "ui-input-error")
+        ]}
+        aria-invalid={@errors != [] && "true"}
+        aria-describedby={error_ids(@id || @name, @errors)}
+        {@rest}
+      >{Form.normalize_value("textarea", @value)}</textarea>
+      <.field_errors base={@id || @name} errors={@errors} />
+    </div>
+    """
+  end
+
+  # All other inputs text, datetime-local, url, password, etc. are handled here...
+  def input(assigns) do
+    ~H"""
+    <div class="ui-field">
+      <label :if={@label} for={@id} class="ui-field-label">{@label}</label>
+      <input
+        type={@type}
+        name={@name}
+        id={@id}
+        value={Form.normalize_value(@type, @value)}
+        class={[
+          @class || "ui-input",
+          @errors != [] && (@error_class || "ui-input-error")
+        ]}
+        aria-invalid={@errors != [] && "true"}
+        aria-describedby={described_by(@id || @name, @hint, @errors)}
+        {@rest}
+      />
+      <p :if={@hint} id={"#{@id || @name}-hint"} class="ui-field-hint">{@hint}</p>
+      <.field_errors base={@id || @name} errors={@errors} />
+    </div>
+    """
+  end
+
+  @doc """
+  Renders one bordered checkbox row with a label and an optional muted
+  description. For a list of them, use `choice_group/1`.
+
+  A disabled row stays visible and reads as unavailable. Browsers do not
+  submit a disabled checkbox; send its value in a hidden input when it must
+  be kept.
+
+  ## Examples
+
+      <.check_option id="role-admin" name="role_ids[]" value={role.id} checked={true}>
+        Admin
+        <:description>Manages members and roles.</:description>
+      </.check_option>
+  """
+  attr :id, :string, required: true
+  attr :name, :string, required: true
+  attr :value, :string, required: true
+  attr :checked, :boolean, default: false
+  attr :disabled, :boolean, default: false
+  slot :inner_block, required: true
+  slot :description
+
+  def check_option(assigns) do
+    ~H"""
+    <label for={@id} class={["ui-check-option", @disabled && "ui-check-option-disabled"]}>
+      <input
+        type="checkbox"
+        id={@id}
+        name={@name}
+        value={@value}
+        checked={@checked}
+        disabled={@disabled}
+        class="ui-checkbox mt-0.5 shrink-0"
+      />
+      <span class="min-w-0">
+        <span class="block text-sm font-medium">{render_slot(@inner_block)}</span>
+        <span :if={@description != []} class="block text-xs text-muted">
+          {render_slot(@description)}
+        </span>
+      </span>
+    </label>
+    """
+  end
+
+  defp described_by(base, nil, errors), do: error_ids(base, errors)
+
+  defp described_by(base, _hint, errors),
+    do: Enum.join(["#{base}-hint" | List.wrap(error_ids(base, errors))], " ")
+
+  attr :base, :string, required: true
+  attr :errors, :list, required: true
+
+  defp field_errors(assigns) do
+    ~H"""
+    <p
+      :for={{msg, index} <- Enum.with_index(@errors)}
+      id={error_id(@base, index)}
+      class="ui-field-error"
+    >
+      <.icon name="hero-exclamation-circle-mini" class="size-4 shrink-0" />
+      {msg}
+    </p>
+    """
+  end
+
+  defp error_id(base, index), do: "#{base}-error-#{index}"
+
+  defp error_ids(_base, []), do: nil
+
+  defp error_ids(base, errors) do
+    errors
+    |> Enum.with_index()
+    |> Enum.map_join(" ", fn {_msg, index} -> error_id(base, index) end)
+  end
+
+  @doc """
+  Renders a list of choices as `check_option/1` rows in a fieldset, such as
+  the roles a member holds or the permissions a role grants. The caller maps
+  its records to `options`; this component knows nothing about them.
+
+  Each option is a map with `:id` (the checkbox's DOM id), `:value` and
+  `:label`, and optionally `:description` and `:disabled`. The checkboxes
+  submit `name` (end it in `[]`).
+
+  Browsers do not submit a disabled checkbox. With `keep_disabled`, a ticked
+  option that is disabled is submitted through a hidden input, so saving does
+  not drop a choice the user cannot change.
+
+  Browsers send nothing when every box is unticked. With `allow_empty`, a
+  blank value is sent first, so the server sees the field and can treat it as
+  an empty choice. `hint` adds a line under the options, and `errors` (already
+  translated messages) lists what is wrong with the choice.
+
+  ## Examples
+
+      <.choice_group
+        legend="Roles"
+        name="role_ids[]"
+        options={for role <- @roles, do: %{id: "role-\#{role.id}", value: role.id, label: role.name}}
+        selected={@selected}
+      />
+  """
+  attr :id, :string, default: nil
+  attr :legend, :string, required: true
+  attr :name, :string, required: true
+  attr :options, :list, required: true
+  attr :selected, :list, default: []
+  attr :keep_disabled, :boolean, default: false
+  attr :allow_empty, :boolean, default: false
+  attr :hint, :string, default: nil
+  attr :errors, :list, default: []
+
+  def choice_group(assigns) do
+    assigns = assign(assigns, :base, assigns.id || assigns.name)
+
+    ~H"""
+    <fieldset
+      id={@id}
+      class="ui-field"
+      aria-describedby={if(@hint || @errors != [], do: described_by(@base, @hint, @errors))}
+    >
+      <legend class="ui-field-label">{@legend}</legend>
+      <input :if={@allow_empty} type="hidden" name={@name} value="" />
+      <%= for option <- @options do %>
+        <.check_option
+          id={option.id}
+          name={@name}
+          value={option.value}
+          checked={option.value in @selected}
+          disabled={option[:disabled] || false}
+        >
+          {option.label}
+          <:description :if={option[:description]}>{option.description}</:description>
+        </.check_option>
+        <input
+          :if={@keep_disabled and option[:disabled] == true and option.value in @selected}
+          type="hidden"
+          name={@name}
+          value={option.value}
+        />
+      <% end %>
+      <p :if={@hint} id={"#{@base}-hint"} class="ui-field-hint">{@hint}</p>
+      <.field_errors base={@base} errors={@errors} />
+    </fieldset>
+    """
+  end
+
+  @doc """
+  Renders an on/off switch that acts at once, such as a setting in a table
+  row. Pass the `phx-click` and values that switch it; the label beside it
+  shows the state. Use `input/1` with `type="checkbox"` for a choice that is
+  saved with a form.
+
+  ## Examples
+
+      <.switch
+        id="flag-switch"
+        checked={@flag.enabled}
+        label={"\#{@flag.name} on"}
+        phx-click="set_enabled"
+        phx-value-enabled={to_string(not @flag.enabled)}
+      />
+  """
+  attr :id, :string, required: true
+  attr :checked, :boolean, default: false
+  attr :label, :string, required: true, doc: "the accessible name"
+  attr :on_label, :string, default: "On"
+  attr :off_label, :string, default: "Off"
+  attr :rest, :global, include: ~w(disabled)
+
+  def switch(assigns) do
+    ~H"""
+    <label class="ui-switch-row">
+      <input
+        type="checkbox"
+        role="switch"
+        id={@id}
+        class="ui-switch"
+        checked={@checked}
+        aria-label={@label}
+        {@rest}
+      />
+      <span class={["ui-switch-state", @checked && "ui-switch-state-on"]}>
+        {if @checked, do: @on_label, else: @off_label}
+      </span>
+    </label>
+    """
+  end
+
+  @doc """
+  Groups the buttons at the end of a form.
+
+  ## Examples
+
+      <.form_actions>
+        <.button variant="primary">Save password</.button>
+      </.form_actions>
+  """
+  slot :inner_block, required: true
+
+  def form_actions(assigns) do
+    ~H"""
+    <div class="ui-form-actions">{render_slot(@inner_block)}</div>
+    """
+  end
+end

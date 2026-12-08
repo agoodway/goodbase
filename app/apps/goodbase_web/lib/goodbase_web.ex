@@ -108,8 +108,14 @@ defmodule GoodBaseWeb do
 
       # HTML escaping functionality
       import Phoenix.HTML
-      # Core UI components
+      # UI components, one module per pattern (see DESIGN.md)
       import GoodBaseWeb.CoreComponents
+      import GoodBaseWeb.Components.Actions
+      import GoodBaseWeb.Components.Data
+      import GoodBaseWeb.Components.Dialogs
+      import GoodBaseWeb.Components.Forms
+      import GoodBaseWeb.Components.Page
+      import GoodBaseWeb.Components.Status
 
       # Common modules used in templates
       alias GoodBaseWeb.Layouts
