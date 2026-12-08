@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Prepares a fresh Amp orb (Debian) to compile, test and run the Elixir
-# umbrella in app/, and to run the verify-goodbase skill. Idempotent: a warm
+# umbrella in app/, to build and check the Rust CLI in clients/cli, and to
+# run the verify-goodbase skill. Idempotent: a warm
 # rerun skips what is already installed.
 set -euo pipefail
 
@@ -26,6 +27,8 @@ apt_packages() {
     erlang-dev erlang-xmerl erlang-os-mon erlang-parsetools erlang-tools
     erlang-inets erlang-ssl erlang-eunit erlang-dialyzer
     postgresql build-essential unzip
+    # Runs the justfile recipes, such as `just cli check`.
+    just
     # Tailwind's default font stack. Without it Chromium falls back to Noto
     # Color Emoji, whose space is about four times too wide.
     fonts-noto-core
@@ -96,6 +99,24 @@ install_playwright() {
   fi
 }
 
+# The CLI in clients/cli: rustfmt and clippy are part of its gate. Linked into
+# ~/.local/bin, which is on the orb's PATH, so no shell profile is needed.
+install_rust() {
+  if [ ! -x "$HOME/.cargo/bin/rustup" ]; then
+    curl -fsSL --proto '=https' --tlsv1.2 https://sh.rustup.rs |
+      sh -s -- -y --no-modify-path --profile minimal --default-toolchain stable \
+        --component rustfmt,clippy
+  fi
+  mkdir -p "$HOME/.local/bin"
+  for bin in rustup cargo rustc rustfmt cargo-fmt cargo-clippy clippy-driver; do
+    ln -sfn "$HOME/.cargo/bin/$bin" "$HOME/.local/bin/$bin"
+  done
+  rustc --version
+  # Dependencies and test binaries, so the first `just cli check` is quick.
+  cd "$repo_root/clients/cli"
+  cargo test --locked --no-run --quiet
+}
+
 stop_postgres() {
   # A clean shutdown, so the snapshot holds a consistent data directory.
   # Debian's wrapper unit returns before the cluster is down.
@@ -109,4 +130,5 @@ step "postgres" configure_postgres
 step "hex and rebar" mix_tools
 step "mix setup" mix_setup
 step "playwright" install_playwright
+step "rust" install_rust
 step "stop postgres" stop_postgres
