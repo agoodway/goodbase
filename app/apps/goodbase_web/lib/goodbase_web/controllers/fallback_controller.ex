@@ -17,6 +17,19 @@ defmodule GoodBaseWeb.FallbackController do
     |> render(:error, changeset: changeset)
   end
 
+  # A context's own validation: one bad field, or a list of bad entries.
+  def call(conn, {:error, {:invalid, field}}) when is_atom(field) do
+    conn
+    |> put_status(:unprocessable_entity)
+    |> json(%{errors: %{field => ["is invalid"]}})
+  end
+
+  def call(conn, {:error, {:invalid, entries}}) when is_list(entries) do
+    conn
+    |> put_status(:unprocessable_entity)
+    |> json(%{errors: %{entries: entries}})
+  end
+
   def call(conn, {:error, :not_found}), do: error(conn, :not_found, :"404")
   def call(conn, {:error, :forbidden}), do: error(conn, :forbidden, :"403")
   def call(conn, {:error, :unauthorized}), do: error(conn, :unauthorized, :"401")

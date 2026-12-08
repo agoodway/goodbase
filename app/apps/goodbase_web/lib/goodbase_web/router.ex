@@ -152,6 +152,11 @@ defmodule GoodBaseWeb.Router do
     pipe_through [:api, :api_authenticated]
 
     get "/me", MeController, :show
+    get "/me/notifications", NotificationController, :index
+    post "/me/notifications/read", NotificationController, :read
+    get "/me/notification-preferences", NotificationPreferenceController, :show
+    patch "/me/notification-preferences", NotificationPreferenceController, :update
+    get "/notification-kinds", NotificationKindController, :index
   end
 
   # A browser asks before a cross-origin call that carries an Authorization
