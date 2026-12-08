@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+# Starts one disposable Goodbase instance for a verification run: its own
+# database (migrated and seeded), its own dev server port, and a headless
+# Chromium for scripts/ui. Prints the run folder. Usage: scripts/launch
+# Refuses to start while another run is live, because the last launch is the
+# instance every other script acts on by default. VERIFY_KEEP_CURRENT=1 starts
+# beside that run without taking the default; the caller then exports
+# VERIFY_RUN_DIR for every later command.
+. "$(dirname "$0")/lib.sh"
+
+KEEP_CURRENT="${VERIFY_KEEP_CURRENT:-}"
+if [ -z "$KEEP_CURRENT" ] && [ -f "$VERIFY_ROOT/current" ]; then
+  other="$(cat "$VERIFY_ROOT/current")"
+  if [ -f "$other/instance.env" ]; then
+    other_server="$(sed -n 's/^SERVER_PID=//p' "$other/instance.env")"
+    other_launch="$(sed -n 's/^LAUNCH_PID=//p' "$other/instance.env")"
+    if alive "$other_server" || alive "$other_launch"; then
+      cat >&2 <<MSG
+launch: another run is live: $other
+launch: starting now would point its commands at this run. Either
+launch:   run beside it:  VERIFY_KEEP_CURRENT=1 scripts/launch, then export VERIFY_RUN_DIR=<the RUN_DIR it prints>
+launch:   or, when that run is yours and abandoned:  VERIFY_RUN_DIR=$other scripts/cleanup
+MSG
+      exit 1
+    fi
+  fi
+fi
+
+sha="$(git -C "$REPO_ROOT" rev-parse --short --verify -q HEAD || echo nocommit)"
+RUN_ID="$(date -u +%Y%m%dT%H%M%SZ)-$sha"
+RUN_DIR="$VERIFY_ROOT/$RUN_ID"
+SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/goodbase-verify-XXXXXX")"
+DB="$DB_PREFIX$(date -u +%Y%m%dt%H%M%Sz)_$$"
+PORT="$(free_port)"
+CDP_PORT="$(free_port)"
+mkdir -p "$RUN_DIR"
+
+grep -qxF '.verify/' "$REPO_ROOT/.gitignore" 2>/dev/null || echo '.verify/' >> "$REPO_ROOT/.gitignore"
+
+write_state() {
+  cat > "$RUN_DIR/instance.env" <<STATE
+RUN_ID=$RUN_ID
+RUN_DIR=$RUN_DIR
+SCRATCH=$SCRATCH
+DB=$DB
+PORT=$PORT
+BASE_URL=http://localhost:$PORT
+CDP_PORT=$CDP_PORT
+SERVER_PID=${SERVER_PID:-}
+BROWSER_PID=${BROWSER_PID:-}
+LAUNCH_PID=$$
+STARTED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+STATE
+  [ -n "$KEEP_CURRENT" ] || echo "$RUN_DIR" > "$VERIFY_ROOT/current"
+}
+write_state
+
+export MIX_ENV=dev PORT DATABASE_URL="$PG_URL_BASE/$DB"
+unset PHX_HOST PHX_SCHEME PHX_URL_PORT
+cd "$APP_DIR"
+
+echo "launch: mix setup (database $DB)"
+if ! mix setup > "$RUN_DIR/setup.log" 2>&1; then
+  echo "launch: mix setup failed, see $RUN_DIR/setup.log; run scripts/cleanup" >&2
+  tail -20 "$RUN_DIR/setup.log" >&2
+  exit 1
+fi
+
+echo "launch: mix phx.server on port $PORT"
+setsid mix phx.server > "$RUN_DIR/server.log" 2>&1 < /dev/null &
+SERVER_PID=$!
+write_state
+
+ready=0
+for _ in $(seq 1 120); do
+  alive "$SERVER_PID" || break
+  if [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/users/log-in")" = 200 ] &&
+     [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/assets/css/app.css")" = 200 ] &&
+     [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/assets/js/app.js")" = 200 ]; then
+    ready=1; break
+  fi
+  sleep 1
+done
+if [ "$ready" != 1 ]; then
+  echo "launch: server not ready, see $RUN_DIR/server.log; run scripts/cleanup" >&2
+  tail -20 "$RUN_DIR/server.log" >&2
+  exit 1
+fi
+
+browser="$("$SCRIPTS/ui" browser-path)"
+echo "launch: $browser (CDP port $CDP_PORT)"
+setsid "$browser" --headless=new --no-first-run --no-default-browser-check --disable-gpu \
+  --window-size=1280,900 --remote-debugging-port="$CDP_PORT" \
+  --user-data-dir="$SCRATCH/chromium" about:blank > "$RUN_DIR/browser.log" 2>&1 < /dev/null &
+BROWSER_PID=$!
+write_state
+
+for _ in $(seq 1 30); do
+  curl -sf "http://127.0.0.1:$CDP_PORT/json/version" > /dev/null && break
+  sleep 0.5
+done
+curl -sf "http://127.0.0.1:$CDP_PORT/json/version" > /dev/null || {
+  echo "launch: browser not reachable, see $RUN_DIR/browser.log; run scripts/cleanup" >&2; exit 1; }
+
+echo "launch: ready"
+echo "RUN_DIR=$RUN_DIR"
+echo "BASE_URL=http://localhost:$PORT"
+[ -z "$KEEP_CURRENT" ] || echo "launch: not the default run; export VERIFY_RUN_DIR=$RUN_DIR"

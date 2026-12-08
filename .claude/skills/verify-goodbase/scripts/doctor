@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Read-only: is the launched instance worth driving? Exits 0 when every check
+# passes. Usage: scripts/doctor
+. "$(dirname "$0")/lib.sh"
+load_instance || exit 1
+
+fail=0
+check() { # name, command...
+  local name="$1"; shift
+  if out="$("$@" 2>&1)"; then echo "ok    $name${out:+: $out}"; else echo "FAIL  $name${out:+: $out}"; fail=1; fi
+}
+
+server_alive() { alive "$SERVER_PID" && echo "pid $SERVER_PID"; }
+port_ours() {
+  local pid; pid="$(ss -ltnpH "sport = :$PORT" | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2)"
+  [ -n "$pid" ] || { echo "nothing listens on $PORT"; return 1; }
+  [ "$(ps -o pgid= -p "$pid" | tr -d ' ')" = "$SERVER_PID" ] || { echo "port $PORT is held by pid $pid, not our server"; return 1; }
+  echo "port $PORT"
+}
+login_page() { [ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE_URL/users/log-in")" = 200 ]; }
+assets() { [ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE_URL/assets/js/app.js")" = 200 ]; }
+seeded() {
+  local n; n="$(psql -h localhost -U postgres -Atc "select count(*) from users where email='user@example.com' and superadmin" "$DB")"
+  [ "$n" = 1 ] && echo "database $DB"
+}
+migrated() {
+  cd "$APP_DIR" && MIX_ENV=dev DATABASE_URL="$PG_URL_BASE/$DB" mix ecto.migrations 2>/dev/null | grep -q '^ *down' && { echo "pending migrations"; return 1; }
+  return 0
+}
+browser_up() { alive "$BROWSER_PID" && curl -sf "http://127.0.0.1:$CDP_PORT/json/version" | jq -r .Browser; }
+build_current() {
+  # A dev server recompiles on request, so the running code is the checkout.
+  local sha; sha="$(git -C "$REPO_ROOT" rev-parse --verify -q HEAD || echo 'no commits')"
+  local dirty; dirty="$(git -C "$REPO_ROOT" status --porcelain | wc -l)"
+  # shellcheck disable=SC2086
+  echo "commit $sha, $dirty changed paths"
+}
+
+export PGPASSWORD=postgres
+check "server process" server_alive
+check "port owned by us" port_ours
+check "log-in page answers 200" login_page
+check "assets built" assets
+check "seed user present and superadmin" seeded
+check "migrations all up" migrated
+check "browser" browser_up
+check "checkout" build_current
+[ "$fail" = 0 ] && echo "doctor: healthy ($BASE_URL, run folder $RUN_DIR)" || echo "doctor: NOT healthy"
+exit "$fail"

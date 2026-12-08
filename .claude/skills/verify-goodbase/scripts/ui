@@ -1,0 +1,277 @@
+#!/usr/bin/env node
+// Drives the one browser tab that scripts/launch started. One action per call;
+// the tab, its cookies and its page state persist between calls.
+// Usage: scripts/ui <command> [args]   (scripts/ui help lists the commands)
+"use strict";
+const { execFileSync } = require("node:child_process");
+const { createRequire } = require("node:module");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const HELP = `scripts/ui <command> [args]
+
+Selectors are Playwright selectors: CSS (#debug-log-filters), or
+role=button[name="Log out"], or text="Acme Corp". A selector must match
+exactly one element unless the command says otherwise.
+
+  goto <path>                 Load BASE_URL + path (a full BASE_URL address also works).
+                              Prints status, final URL, title.
+  click <selector>            Click, then wait for navigation or LiveView to settle.
+  accept <selector>           Click, and accept the browser confirm dialog the click
+                              opens. (click dismisses such a dialog.)
+  fill <selector> <value>     Replace the value of an input.
+  select <selector> <value>   Choose an option of a <select> by value.
+  press <key>                 Press a key in the focused element (Enter, Tab, ...).
+  wait <selector>             Wait up to 10 s for the element to be visible.
+  gone <selector>             Wait up to 10 s for no visible match.
+  text <selector>             Print the element's text.
+  attr <selector> <name>      Print an attribute of the element.
+  count <selector>            Print how many elements match (0 is fine).
+  url                         Print the current URL.
+  post <path> <body>          Submit a form POST from the page, as the signed-in
+                              browser, with the page's CSRF token. <body> is
+                              url-encoded (a=1&b=2). Prints the response status.
+  snapshot <file>             Write the page's ARIA snapshot (and URL) to <file>.
+  screenshot <file>           Write a full-page PNG to <file>.
+  reset                       Clear cookies and storage (signs the browser out).
+  browser-path                Print the Chromium binary launch will use.
+
+Relative <file> paths are resolved against the run folder.`;
+
+function which(name) {
+  return execFileSync("which", [name], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+}
+
+function playwright() {
+  const roots = [];
+  if (process.env.PLAYWRIGHT_MODULES) roots.push(process.env.PLAYWRIGHT_MODULES);
+  roots.push(process.cwd() + "/");
+  try {
+    const bin = fs.realpathSync(which("playwright"));
+    roots.push(path.resolve(path.dirname(bin), "..") + "/"); // .../node_modules/playwright/
+    roots.push(path.resolve(path.dirname(bin), "../..") + "/");
+  } catch {}
+  for (const root of roots) {
+    try {
+      return createRequire(root)("playwright");
+    } catch {}
+  }
+  fail("cannot load the playwright module: put `playwright` on PATH or set PLAYWRIGHT_MODULES to a node_modules directory that has it");
+}
+
+function fail(message) {
+  console.error(`ui: ${message}`);
+  process.exit(1);
+}
+
+function browserPath() {
+  const candidates = [process.env.VERIFY_CHROMIUM];
+  try {
+    candidates.push(playwright().chromium.executablePath());
+  } catch {}
+  for (const name of ["chromium", "chromium-browser", "google-chrome", "google-chrome-stable"]) {
+    try {
+      candidates.push(which(name));
+    } catch {}
+  }
+  const found = candidates.find((c) => c && fs.existsSync(c));
+  if (!found) fail("no Chromium found: set VERIFY_CHROMIUM to a Chromium or Chrome binary");
+  return found;
+}
+
+function instance() {
+  const root = execFileSync("git", ["-C", __dirname, "rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
+  let dir = process.env.VERIFY_RUN_DIR;
+  const current = path.join(root, ".verify/goodbase/current");
+  if (!dir && fs.existsSync(current)) dir = fs.readFileSync(current, "utf8").trim();
+  if (!dir || !fs.existsSync(path.join(dir, "instance.env"))) fail("no instance: run scripts/launch first (or set VERIFY_RUN_DIR)");
+  const env = {};
+  for (const line of fs.readFileSync(path.join(dir, "instance.env"), "utf8").split("\n")) {
+    const at = line.indexOf("=");
+    if (at > 0) env[line.slice(0, at)] = line.slice(at + 1);
+  }
+  return env;
+}
+
+// After an action: let a navigation finish, wait for LiveView (when the page
+// has one) to be connected with no event in flight, then wait until the DOM
+// has been still for 300 ms, so a patch that follows an event has landed.
+async function settle(page) {
+  const idle = () =>
+    page.evaluate(
+      () =>
+        new Promise((resolve, reject) => {
+          const deadline = setTimeout(() => reject(new Error("timeout")), 10000);
+          const ready = () => {
+            const main = document.querySelector("[data-phx-main]");
+            if (!main) return document.readyState === "complete";
+            return (
+              main.classList.contains("phx-connected") &&
+              !document.querySelector(".phx-click-loading, .phx-submit-loading, .phx-change-loading")
+            );
+          };
+          let quiet;
+          const arm = () => {
+            clearTimeout(quiet);
+            quiet = setTimeout(() => {
+              if (!ready()) return arm();
+              observer.disconnect();
+              clearTimeout(deadline);
+              resolve();
+            }, 300);
+          };
+          const observer = new MutationObserver(arm);
+          observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+          arm();
+        }),
+    );
+  for (let attempt = 0; attempt < 5; attempt++) {
+    await page.waitForLoadState("load").catch(() => {});
+    try {
+      await idle();
+      return;
+    } catch (error) {
+      // A navigation replaced the page while we watched it: watch the new one.
+      if (!/context was destroyed|navigation|Target closed/i.test(error.message)) {
+        fail(`page did not settle at ${page.url()}`);
+      }
+    }
+  }
+  fail(`page kept navigating at ${page.url()}`);
+}
+
+process.stdout.on("error", () => {}); // a closed pipe (| head) is not a failure
+
+async function main() {
+  const [command, ...args] = process.argv.slice(2);
+  if (!command || command === "help" || command === "--help") return console.log(HELP);
+  if (command === "browser-path") return console.log(browserPath());
+
+  const env = instance();
+  const out = (file) => {
+    if (!file) fail(`${command} needs a file`);
+    const full = path.isAbsolute(file) ? file : path.join(env.RUN_DIR, file);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    return full;
+  };
+  const need = (n) => {
+    if (args.length < n) fail(`${command} needs ${n} argument(s); see scripts/ui help`);
+  };
+
+  const browser = await playwright().chromium.connectOverCDP(`http://127.0.0.1:${env.CDP_PORT}`);
+  const context = browser.contexts()[0];
+  const page = context.pages()[0] || (await context.newPage());
+  page.setDefaultTimeout(10000);
+
+  switch (command) {
+    case "goto": {
+      need(1);
+      const target = args[0].startsWith(env.BASE_URL) ? args[0] : env.BASE_URL + args[0];
+      const response = await page.goto(target, { waitUntil: "load" });
+      if (response && response.status() < 400) await settle(page);
+      console.log(`status ${response ? response.status() : "?"}`);
+      console.log(`url ${page.url()}`);
+      console.log(`title ${await page.title()}`);
+      break;
+    }
+    case "click":
+      need(1);
+      await page.locator(args[0]).click();
+      await settle(page);
+      console.log(`url ${page.url()}`);
+      break;
+    case "accept": {
+      need(1);
+      let seen = false;
+      page.once("dialog", (dialog) => {
+        seen = true;
+        return dialog.accept();
+      });
+      await page.locator(args[0]).click();
+      await settle(page);
+      if (!seen) fail(`no dialog opened on ${args[0]}; use click`);
+      console.log(`url ${page.url()}`);
+      break;
+    }
+    case "fill":
+      need(2);
+      await page.locator(args[0]).fill(args[1]);
+      break;
+    case "select":
+      need(2);
+      await page.locator(args[0]).selectOption(args[1]);
+      break;
+    case "press":
+      need(1);
+      await page.keyboard.press(args[0]);
+      await settle(page);
+      console.log(`url ${page.url()}`);
+      break;
+    case "wait":
+      need(1);
+      await page.locator(args[0]).waitFor({ state: "visible" });
+      break;
+    case "gone":
+      need(1);
+      await page.locator(args[0]).first().waitFor({ state: "hidden" });
+      break;
+    case "text":
+      need(1);
+      console.log((await page.locator(args[0]).innerText()).trim());
+      break;
+    case "attr":
+      need(2);
+      console.log(await page.locator(args[0]).getAttribute(args[1]));
+      break;
+    case "count":
+      need(1);
+      console.log(await page.locator(args[0]).count());
+      break;
+    case "url":
+      console.log(page.url());
+      break;
+    case "post": {
+      need(2);
+      const status = await page.evaluate(
+        async ([url, body]) => {
+          const token = document.querySelector("meta[name='csrf-token']")?.content;
+          if (!token) throw new Error("this page has no csrf-token meta tag; goto an app page first");
+          const response = await fetch(url, {
+            method: "POST",
+            headers: { "content-type": "application/x-www-form-urlencoded", "x-csrf-token": token },
+            body,
+            redirect: "manual",
+          });
+          return response.type === "opaqueredirect" ? "redirect" : response.status;
+        },
+        [args[0], args[1]],
+      );
+      console.log(`status ${status}`);
+      break;
+    }
+    case "snapshot": {
+      const file = out(args[0]);
+      const aria = await page.locator("body").ariaSnapshot();
+      fs.writeFileSync(file, `# ${page.url()}\n# ${await page.title()}\n${aria}\n`);
+      console.log(file);
+      break;
+    }
+    case "screenshot": {
+      const file = out(args[0]);
+      await page.bringToFront(); // a tab an extension opened can take the front, and a background tab never paints
+      await page.screenshot({ path: file, fullPage: true });
+      console.log(file);
+      break;
+    }
+    case "reset":
+      await context.clearCookies();
+      await page.goto("about:blank");
+      console.log("signed out: cookies cleared");
+      break;
+    default:
+      fail(`unknown command ${command}; see scripts/ui help`);
+  }
+  await browser.close(); // disconnects; the browser and its tab keep running
+}
+
+main().catch((error) => fail(error.message.split("\n")[0]));

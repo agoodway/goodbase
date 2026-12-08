@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Tears down what scripts/launch started: the server and browser process
+# groups, the run's database, and its scratch directory. Keeps the run folder
+# and its evidence. Safe to run twice. Usage: scripts/cleanup
+. "$(dirname "$0")/lib.sh"
+load_instance || exit 0
+export PGPASSWORD=postgres
+
+stop_group() { # pid of a setsid leader
+  local pid="$1"
+  alive "$pid" || return 0
+  kill -TERM -- "-$pid" 2>/dev/null || true
+  for _ in $(seq 1 20); do alive "$pid" || return 0; sleep 0.25; done
+  kill -KILL -- "-$pid" 2>/dev/null || true
+}
+
+stop_group "${SERVER_PID:-}"
+stop_group "${BROWSER_PID:-}"
+
+case "$DB" in
+  "$DB_PREFIX"*) dropdb -h localhost -U postgres --if-exists --force "$DB" && echo "cleanup: dropped $DB" ;;
+  *) echo "cleanup: refusing to drop '$DB' (not a $DB_PREFIX database)" >&2 ;;
+esac
+
+case "$SCRATCH" in
+  */goodbase-verify-*) rm -rf "$SCRATCH" ;;
+esac
+
+if [ -f "$VERIFY_ROOT/current" ] && [ "$(cat "$VERIFY_ROOT/current")" = "$RUN_DIR" ]; then rm -f "$VERIFY_ROOT/current"; fi
+echo "cleanup: done, evidence kept in $RUN_DIR"
