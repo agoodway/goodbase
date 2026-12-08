@@ -212,6 +212,8 @@ defmodule GoodBaseWeb.Router do
       ] do
       live "/debug-log", DebugLogLive.Index, :index
       live "/debug-log/:id", DebugLogLive.Show, :show
+      live "/feature-flags", FeatureFlagsLive.Index, :index
+      live "/feature-flags/:id", FeatureFlagsLive.Show, :show
     end
   end
 

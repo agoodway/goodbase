@@ -138,6 +138,14 @@ Use [LiveFilter](https://hexdocs.pm/livefilter) for every list a user can filter
 - Trust nothing from the URL. Apply a filter only when its operator is one you offered and its value parses; skip the rest without raising. A value that does not parse yet stays in the bar, so a half-typed id is not wiped.
 - A user app's LiveViews need no asset setup: the hooks and classes are in the upstream bundles.
 
+## Feature flags
+
+Flags are rows in `feature_flags`, managed by superadmins at `/admin/feature-flags` (`GoodBaseWeb.Admin.FeatureFlagsLive.Index` and `.Show`). A flag is on for an account when it is on globally or the account is on its list (`feature_flag_accounts`).
+
+- Check one with `GoodBase.FeatureFlags.enabled?(:name, scope_or_account)`. Pass the scope whenever there is an account, or the account list is ignored. A missing flag is off, so ship the check before the flag exists.
+- Each check is one database query. Do not call it per row in a loop; check once and pass the result down.
+- In tests, create the flag with `GoodBase.FeatureFlags.create_flag/1` and list an account with `add_account/2`.
+
 ## Admin section
 
 Screens for the people who operate the installation live under `/admin`, open to superadmins only.

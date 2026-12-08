@@ -65,7 +65,9 @@ config :goodbase_web, :cors_origins, []
 
 # Admin nav items. A user app adds its own under a new key; keyword config
 # merges by key, so the defaults stay.
-config :goodbase_web, :admin_nav, debug_log: [label: "Debug log", path: "/admin/debug-log"]
+config :goodbase_web, :admin_nav,
+  debug_log: [label: "Debug log", path: "/admin/debug-log"],
+  feature_flags: [label: "Feature flags", path: "/admin/feature-flags"]
 
 # Configures the endpoint
 config :goodbase_web, GoodBaseWeb.Endpoint,

@@ -574,6 +574,27 @@ included, serves it. Test a route as a client calls it: create a key with
 GoodBaseWeb.ApiSpec.spec())`. Upstream tests install their own fixture router
 only while they run.
 
+## Feature flags
+
+A feature flag is a named switch stored in the database. It is on for an
+account when it is on for everyone, or when the account is on the flag's
+account list. Superadmins create, switch and delete flags at
+`/admin/feature-flags`, and edit a flag's account list on its own page. Code
+checks one by name, passing the account or the current scope:
+
+```elixir
+if GoodBase.FeatureFlags.enabled?(:new_checkout, socket.assigns.current_scope) do
+  # ...
+end
+```
+
+Without an account (`enabled?(:new_checkout)`), only the global switch counts.
+A flag that does not exist is off, so you can ship the check before anyone
+creates the flag. Each check reads the database, so a switch applies on every
+node at once. Names are lowercase letters, digits and underscores, starting
+with a letter, and cannot be renamed. In a test, create the flag you need with
+`GoodBase.FeatureFlags.create_flag(%{name: "new_checkout", enabled: true})`.
+
 ## Learn more
 
 * Official website: https://www.phoenixframework.org/
