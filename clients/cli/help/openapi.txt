@@ -1,0 +1,22 @@
+{bin} openapi — Print the API's OpenAPI document.
+
+Usage:
+  {bin} openapi get [--env <name>]
+
+Subcommands:
+  get        Print the OpenAPI 3 document as JSON (default if no subcommand given)
+
+Options:
+  --json             Print the document exactly as served, without reformatting
+  --env <name>       Use a named environment
+
+Behavior:
+  - No API key is needed; only a base URL
+
+Exit Codes:
+  0    Success
+  1    Error (invalid arguments, missing configuration, or an API error)
+
+Examples:
+  {bin} openapi > openapi.json
+  {bin} openapi | jq '.paths | keys'

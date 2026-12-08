@@ -1,0 +1,29 @@
+{bin} — Command-line client for the API.
+
+Usage:
+  {bin} <command> [subcommand] [arguments] [options]
+
+Setup:
+{setup}
+
+Commands:
+{commands}
+
+Options:
+  --env <name>       Use a named environment instead of the default
+  --json             Print the API response unchanged
+  --help, -h         Show help
+  --version, -v      Show the version
+  --                 End of options: what follows is an argument, even if it
+                     starts with '-' (an ID such as -5)
+
+Environment:
+  {PREFIX}_URL        Server URL; overrides the environment's stored URL
+  {PREFIX}_API_KEY    API key; overrides the environment's stored key
+
+  With both set, no configuration file is needed.
+
+Examples:
+  {bin} configure --url http://localhost:4000 --api-key sk_xxxxxxxx
+  {bin} me
+  {bin} help configure

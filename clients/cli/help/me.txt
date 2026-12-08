@@ -1,0 +1,25 @@
+{bin} me — Who the API key acts as.
+
+Usage:
+  {bin} me get [--json] [--env <name>]
+
+Subcommands:
+  get        Show the user, account, key and permissions behind the API key
+             (default if no subcommand given)
+
+Options:
+  --json             Print the API response unchanged
+  --env <name>       Use a named environment
+
+Behavior:
+  - Works with a public (pk_) or a private (sk_) key
+  - A quick way to check that the URL and key are right
+
+Exit Codes:
+  0    Success
+  1    Error (invalid arguments, missing configuration, or an API error)
+
+Examples:
+  {bin} me
+  {bin} me --json
+  {bin} me --env production

@@ -1,0 +1,187 @@
+{
+  "components": {
+    "responses": {},
+    "schemas": {
+      "ErrorResponse": {
+        "properties": {
+          "errors": {
+            "properties": {
+              "detail": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "detail"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "errors"
+        ],
+        "title": "ErrorResponse",
+        "type": "object"
+      },
+      "MeResponse": {
+        "properties": {
+          "data": {
+            "properties": {
+              "account": {
+                "properties": {
+                  "id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "slug": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "slug"
+                ],
+                "type": "object"
+              },
+              "api_key": {
+                "properties": {
+                  "expires_at": {
+                    "format": "date-time",
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "enum": [
+                      "public",
+                      "private"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "type"
+                ],
+                "type": "object"
+              },
+              "owner": {
+                "description": "Whether the user holds the account's Owner role",
+                "type": "boolean"
+              },
+              "permissions": {
+                "description": "The permissions the user holds in the account",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "user": {
+                "properties": {
+                  "email": {
+                    "format": "email",
+                    "type": "string"
+                  },
+                  "id": {
+                    "format": "uuid",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "email"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "user",
+              "account",
+              "api_key",
+              "owner",
+              "permissions"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "MeResponse",
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "API key",
+        "description": "An API key: `pk_...` (read) or `sk_...` (read and write).",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "## Authentication\n\nEvery endpoint needs an API key, sent as `Authorization: Bearer <key>`.\n\n- **Public keys** (`pk_...`) read.\n- **Private keys** (`sk_...`) read and write.\n\nA key belongs to one user's membership in one account, and acts as\nthat user in that account. To reach another account, use a key\ncreated there.\n",
+    "title": "GoodBase API",
+    "version": "1.0.0"
+  },
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/v1/me": {
+      "get": {
+        "callbacks": {},
+        "description": "The user, account and permissions behind the key in the request.",
+        "operationId": "GoodBaseWeb.Api.V1.MeController.show",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeResponse"
+                }
+              }
+            },
+            "description": "The key's identity"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid API key"
+          }
+        },
+        "summary": "Who this API key acts as",
+        "tags": [
+          "Identity"
+        ]
+      }
+    }
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "servers": [
+    {
+      "url": "http://localhost:4000",
+      "variables": {}
+    }
+  ],
+  "tags": []
+}

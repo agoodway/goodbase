@@ -1,0 +1,17 @@
+[package]
+name = "goodbase"
+version = "0.1.0"
+edition = "2024"
+description = "Command-line client for the GoodBase API"
+
+[dependencies]
+rpassword = "7"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+
+[profile.release]
+lto = true
+strip = true
+codegen-units = 1

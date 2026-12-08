@@ -1,0 +1,44 @@
+# Recipes for the CLI. From the repo root: `just cli <recipe>`.
+
+# List available recipes
+default:
+    @just --list
+
+# Build a debug binary
+build:
+    cargo build --locked
+
+# Build the release binary at target/release
+release:
+    cargo build --release --locked
+
+# Run the tests
+test:
+    cargo test --locked
+
+# Format check, lints and tests: the gate for any change
+check:
+    cargo fmt --check
+    cargo clippy --locked --all-targets -- -D warnings
+    cargo test --locked
+
+# Run the CLI from source
+run *ARGS:
+    cargo run -- {{ARGS}}
+
+# Snapshot the API's OpenAPI document. A test checks that every operation in
+# it has a command, so run this whenever the API changes. PORT and PHX_HOST
+# are pinned so a worktree's own port does not change the file.
+spec module="GoodBaseWeb.ApiSpec":
+    cd ../../app && PORT=4000 PHX_HOST=localhost mix openapi.spec.json --spec {{module}} --pretty=true --vendor-extensions=false --quiet=true ../clients/cli/openapi.json
+
+# Snapshot the document from a running server instead.
+spec-url url="http://localhost:4000":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # Written to a temporary file first, so a server that is down or a bad
+    # response leaves the snapshot as it was.
+    tmp=$(mktemp openapi.json.XXXXXX)
+    trap 'rm -f "$tmp"' EXIT
+    curl -fsS {{quote(url)}}/api/v1/openapi | jq -e . > "$tmp"
+    mv "$tmp" openapi.json
