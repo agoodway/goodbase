@@ -163,6 +163,42 @@ defmodule GoodBase.Authorization do
   end
 
   @doc """
+  The subset of `user_ids` who are members of `account_id` and, when
+  `permission` is not nil, hold it (an Owner holder always does). One query.
+  Raises `ArgumentError` for a permission outside the catalog.
+  """
+  @spec member_user_ids(String.t(), [String.t()], String.t() | nil) :: MapSet.t(String.t())
+  def member_user_ids(_account_id, [], _permission), do: MapSet.new()
+
+  def member_user_ids(account_id, user_ids, nil) do
+    from(au in AccountUser,
+      where: au.account_id == ^account_id and au.user_id in ^user_ids,
+      select: au.user_id
+    )
+    |> Repo.all()
+    |> MapSet.new()
+  end
+
+  def member_user_ids(account_id, user_ids, permission) do
+    Catalog.fetch!(permission)
+
+    from(au in AccountUser,
+      join: aur in AccountUserRole,
+      on: aur.account_user_id == au.id,
+      join: r in Role,
+      on: r.id == aur.role_id,
+      left_join: rp in RolePermission,
+      on: rp.role_id == r.id and rp.permission == ^permission,
+      where: au.account_id == ^account_id and au.user_id in ^user_ids,
+      where: r.template_key == "owner" or not is_nil(rp.id),
+      distinct: true,
+      select: au.user_id
+    )
+    |> Repo.all()
+    |> MapSet.new()
+  end
+
+  @doc """
   Fills the scope's account, membership and permissions for the account.
   """
   @spec load_scope(Scope.t(), Account.t()) :: {:ok, Scope.t()} | {:error, :unauthorized}
@@ -527,6 +563,7 @@ defmodule GoodBase.Authorization do
            :ok <- guard_roles(resolved, added ++ removed),
            :ok <- guard_owner_removal(scope.account.id, target, removed) do
         replace_assignments(target, added, removed)
+        notify_roles_changed(scope, target, requested, added ++ removed)
 
         {:ok,
          Repo.preload(
@@ -622,6 +659,21 @@ defmodule GoodBase.Authorization do
     if Enum.any?(removed, &Role.owner?/1),
       do: guard_last_owner(account_id, target.id),
       else: :ok
+  end
+
+  defp notify_roles_changed(_scope, _target, _requested, []), do: :ok
+
+  defp notify_roles_changed(scope, target, requested, _changed) do
+    names = requested |> Enum.map(& &1.name) |> Enum.sort_by(&String.downcase/1)
+
+    {:ok, _} =
+      GoodBase.Notifications.notify(scope.account.id, "members:roles_changed", [target.user_id],
+        subject: {"account_user", target.id},
+        params: %{"roles" => names},
+        actor_user_id: scope.user.id
+      )
+
+    :ok
   end
 
   defp replace_assignments(target, added, removed) do

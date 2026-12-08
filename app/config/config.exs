@@ -138,6 +138,14 @@ config :goodbase, :logger, [
 # always present and must not be listed.
 config :goodbase, GoodBase.Authorization, features: []
 
+# Notifications. A user app lists its own GoodBase.Notifications.Source
+# modules in `sources`; the upstream sources are always present and must not
+# be listed. `links` builds the URLs in notification emails.
+config :goodbase, GoodBase.Notifications,
+  sources: [],
+  retention_days: 90,
+  links: GoodBaseWeb.NotificationLinks
+
 config :goodbase, GoodBase.Oauth,
   issuer: "http://localhost:4000",
   redirect_uri: "http://127.0.0.1/callback",

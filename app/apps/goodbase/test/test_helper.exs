@@ -12,3 +12,7 @@ unless GoodBase.AuthorizationFixtures.FixtureFeature in features do
     Keyword.put(config, :features, features ++ [GoodBase.AuthorizationFixtures.FixtureFeature])
   )
 end
+
+# Add the fixture notification source (a stand-in for a user app's).
+GoodBase.NotificationsFixtures.install_fixture_source()
+GoodBase.NotificationsFixtures.install_test_links()

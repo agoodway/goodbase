@@ -238,7 +238,11 @@ end
 if config_env() != :test do
   config :goodbase, PgFlow,
     repo: GoodBase.Repo,
-    jobs: [],
+    jobs: [
+      GoodBase.Notifications.DeliverJob,
+      GoodBase.Notifications.SweepJob,
+      GoodBase.Notifications.RetentionJob
+    ],
     flows: [],
     max_concurrency: 10,
     signal_strategy: :notify

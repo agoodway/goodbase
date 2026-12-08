@@ -9,6 +9,7 @@ defmodule GoodBase.Accounts do
   alias GoodBase.Accounts.{Account, AccountUser, Scope, User, UserNotifier, UserToken}
   alias GoodBase.Authorization
   alias GoodBase.Authorization.Role
+  alias GoodBase.Notifications
 
   ## Database getters
 
@@ -508,9 +509,37 @@ defmodule GoodBase.Accounts do
            {:ok, account_user} <-
              create_account_user(%{account_id: scope.account.id, user_id: user.id}) do
         :ok = Authorization.assign_initial_roles(account_user, roles)
+        notify_member_added(scope, account_user, user)
         {:ok, %{account_user | user: user}}
       end
     end)
+  end
+
+  defp notify_member_added(scope, account_user, user) do
+    account_id = scope.account.id
+    subject = {"account_user", account_user.id}
+
+    {:ok, _} =
+      Notifications.notify(account_id, "members:added", [user.id],
+        subject: subject,
+        actor_user_id: scope.user.id,
+        dedupe_key: "added:#{account_user.id}"
+      )
+
+    others =
+      Repo.all(
+        from au in AccountUser,
+          where: au.account_id == ^account_id and au.user_id != ^user.id,
+          select: au.user_id
+      )
+
+    {:ok, _} =
+      Notifications.notify(account_id, "members:joined", others,
+        subject: subject,
+        params: %{"email" => user.email},
+        actor_user_id: scope.user.id,
+        dedupe_key: "joined:#{account_user.id}"
+      )
   end
 
   defp invite_roles(_resolved, _account_id, []), do: {:ok, []}
@@ -543,6 +572,7 @@ defmodule GoodBase.Accounts do
              :ok <- guard_not_self(scope, target),
              :ok <- Authorization.guard_member_change(resolved, target),
              :ok <- guard_owner_leaving(scope, target) do
+          :ok = GoodBase.Notifications.delete_member_data(target.account_id, target.user_id)
           Repo.delete(target)
         end
       end)

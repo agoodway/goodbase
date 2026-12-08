@@ -186,6 +186,35 @@ defmodule GoodBase.AccountMembersTest do
       assert member_count(ctx.account) == 2
     end
 
+    test "removing a member deletes their notifications and preferences in that account only",
+         ctx do
+      member = GoodBase.Repo.preload(ctx.member_au, :user).user
+      other_account = account_fixture()
+      account_user_fixture(member, other_account)
+
+      for account <- [ctx.account, other_account] do
+        GoodBase.NotificationsFixtures.notification_fixture(member, account)
+
+        {:ok, _} =
+          GoodBase.Notifications.update_preferences(account_scope_fixture(member, account), [
+            %{kind: "fixture:ping", channel: :email, delivery: :off}
+          ])
+      end
+
+      assert :ok = Accounts.delete_account_member(ctx.admin_scope, ctx.member_au.id)
+
+      counts =
+        for schema <- [GoodBase.Notifications.Notification, GoodBase.Notifications.Preference],
+            account <- [ctx.account, other_account] do
+          GoodBase.Repo.aggregate(
+            from(r in schema, where: r.user_id == ^member.id and r.account_id == ^account.id),
+            :count
+          )
+        end
+
+      assert counts == [0, 1, 0, 1]
+    end
+
     test "an admin cannot remove an owner, even when another owner remains", ctx do
       other = user_fixture()
       other_au = account_user_fixture(other, ctx.account, :owner)
