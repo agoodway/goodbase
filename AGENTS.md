@@ -1,6 +1,6 @@
 # Goodbase
 
-Goodbase is a base repo: a starter that users clone to get a working web app, MCP server, OpenAPI API, and the rest of the plumbing a new product needs. It is an Elixir umbrella in `app_umbrella/`.
+Goodbase is a base repo: a starter that users clone to get a working web app, MCP server, OpenAPI API, and the rest of the plumbing a new product needs. It is an Elixir umbrella in `app/`.
 
 ## Ownership boundary
 
@@ -18,3 +18,11 @@ Every change to an upstream app must keep a user's rebase clean:
 ## Verification drivers
 
 Drive verification runs in the agent's own session.
+
+## CLI
+
+`clients/cli` is the starter Rust command-line client for `/api/v1`. Its README covers the layout.
+
+- Upstream's commands are in `src/commands/base.rs`. A user's go in `src/commands/app.rs`, which upstream ships empty and never edits.
+- A new API route needs `just cli spec` to refresh the `openapi.json` snapshot, then a command for it. A test fails until both are done.
+- `just cli check` is its gate.
