@@ -437,10 +437,24 @@ deployment needs no introspection variables.
 ## JSON API
 
 The API lives under `/api/v1` and authenticates with API keys, sent as
-`Authorization: Bearer <key>`. A public key (`pk_...`) reads; a private key
-(`sk_...`) reads and writes. Members create keys at
-`/dashboard/accounts/<slug>/api-keys`. The OpenAPI document is served at
-`/api/v1/openapi`, and Swagger UI at `/api/v1/docs`.
+`Authorization: Bearer <key>`. Members who hold `api_keys:use` create keys at
+`/dashboard/accounts/<slug>/api-keys`; members who hold `api_keys:manage`
+(Admin, by default) also see and revoke every member's keys there. The
+OpenAPI document is served at `/api/v1/openapi`, and Swagger UI at
+`/api/v1/docs`.
+
+Access works as it does for MCP tools. A request passes two checks:
+
+* **The key's scopes.** A key holds `api:read`, `api:write` or both, chosen
+  when it is made. Write does not imply read.
+* **The member's permissions.** The key acts as the member who made it, and
+  their roles are resolved on every request. A member who loses a
+  permission loses it through their keys at once.
+
+Each action declares which scope and which permission it needs with
+`access`, and the spec lists both under `x-access`. New tokens start with
+`sk_`; set `config :goodbase, GoodBase.Accounts.ApiKey, token_prefix:
+"myapp_sk_"` to brand them. Tokens issued with an earlier prefix keep working.
 
 A fresh clone answers one route, `GET /api/v1/me`. Your app adds routes
 without editing `apps/goodbase` or `apps/goodbase_web`.
@@ -450,9 +464,9 @@ without editing `apps/goodbase` or `apps/goodbase_web`.
 Your API routes live in your own router, and `config` names it. The upstream
 router sends every `/api/v1` request that none of its own routes takes to
 yours, after its `:api` pipeline has run (JSON only, CORS, the OpenAPI spec).
-`use GoodBaseWeb.ApiRouter` gives your router the same two key pipelines the
-upstream routes use: `:api_authenticated` for a read, and `:api_write`, which
-also requires a private key.
+`use GoodBaseWeb.ApiRouter` gives your router the `:api_authenticated`
+pipeline the upstream routes use. It checks the key; the controller decides
+what the key may do.
 
     defmodule MyAppWeb.ApiRouter do
       use GoodBaseWeb.ApiRouter
@@ -461,11 +475,6 @@ also requires a private key.
         pipe_through :api_authenticated
 
         get "/invoices", InvoiceController, :index
-      end
-
-      scope "/api/v1", MyAppWeb.Api do
-        pipe_through :api_write
-
         post "/invoices", InvoiceController, :create
       end
     end
@@ -473,13 +482,15 @@ also requires a private key.
     # config/config.exs
     config :goodbase_web, :api_router, MyAppWeb.ApiRouter
 
-A controller declares each action with `operation`, so it appears in the spec,
-and hands errors to the upstream fallback controller.
-`GoodBaseWeb.Api.V1.MeController` is the reference.
+A controller declares who may call each action with `access`, and each
+action with `operation`, so it appears in the spec. It hands errors to the
+upstream fallback controller. `GoodBaseWeb.Api.V1.MeController` is the
+reference.
 
     defmodule MyAppWeb.Api.InvoiceController do
       use GoodBaseWeb, :controller
       use OpenApiSpex.ControllerSpecs
+      use GoodBaseWeb.ApiAccess
 
       alias GoodBaseWeb.Schemas.ErrorResponse
       alias MyAppWeb.Schemas.{InvoiceParams, InvoiceResponse, InvoiceListResponse}
@@ -487,6 +498,9 @@ and hands errors to the upstream fallback controller.
       action_fallback GoodBaseWeb.FallbackController
 
       tags(["Invoices"])
+
+      access :index, scope: :read, permission: "invoices:view"
+      access :create, scope: :write, permission: "invoices:create"
 
       operation(:index,
         summary: "List invoices",
@@ -506,7 +520,8 @@ and hands errors to the upstream fallback controller.
         request_body: {"The invoice", "application/json", InvoiceParams},
         responses: [
           created: {"The invoice", "application/json", InvoiceResponse},
-          forbidden: {"A public key, or a missing permission", "application/json", ErrorResponse}
+          forbidden: {"A key without api:write, or a missing permission", "application/json",
+           ErrorResponse}
         ]
       )
 
@@ -528,15 +543,20 @@ Rules for routes:
 
 * Write paths in full, `/api/v1` included. Only routes under `/api/v1` are
   reached.
-* `pipe_through :api_authenticated` or `:api_write`, never neither: your router
-  has no other authentication. Do not pipe through `:api`; it has already run.
+* `pipe_through :api_authenticated`: your router has no other authentication.
+  Do not pipe through `:api`; it has already run.
+* Every action has an `access` rule, like an MCP tool. `scope:` is `:read`
+  or `:write`; `permission:` is a catalog name, or `nil` for any member who
+  may use the API. `:goodbase_web` refuses to start when a route reaches an
+  action without one, or a rule names a permission outside the catalog. A
+  missing scope answers 403 with `WWW-Authenticate: Bearer
+  error="insufficient_scope"`; a missing permission answers 403.
 * The upstream router matches first. A route with the same verb and path as an
   upstream one never runs, and is left out of the spec. The upstream preflight
   route answers `OPTIONS` for every API path, so do not add your own.
-* A key's type only limits the key. Check permissions with
-  `GoodBase.Authorization.can?(conn.assigns.current_scope, "feature:action")`
-  or in the context function, as a page would, and scope every query to
-  `current_account`.
+* `access` is the first gate. Guard writes in the context function too, as a
+  page would (`GoodBase.Authorization.permission_transaction/3`), and scope
+  every query to `current_account`.
 * Your routes appear in the one spec, `GoodBaseWeb.ApiSpec`, beside upstream's.
   The served spec is cached on its first request, so restart the server to see
   a new route at `/api/v1/openapi` in dev.
