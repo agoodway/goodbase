@@ -24,14 +24,9 @@ defmodule GoodBaseWeb.Router do
     plug OpenApiSpex.Plug.PutApiSpec, module: GoodBaseWeb.ApiSpec
   end
 
-  pipeline :api_authenticated do
-    plug GoodBaseWeb.Plugs.ApiAuth, :require_api_auth
-  end
-
-  pipeline :api_write do
-    plug GoodBaseWeb.Plugs.ApiAuth, :require_api_auth
-    plug GoodBaseWeb.Plugs.ApiAuth, :require_write_access
-  end
+  # `:api_authenticated` and `:api_write`, shared with a user app's API router.
+  require GoodBaseWeb.ApiRouter
+  GoodBaseWeb.ApiRouter.pipelines()
 
   pipeline :load_account do
     plug GoodBaseWeb.Plugs.LoadAccount
@@ -137,18 +132,22 @@ defmodule GoodBaseWeb.Router do
     get "/me", MeController, :show
   end
 
-  # Routes that change data go here, behind a private key:
-  #
-  #     scope "/api/v1", GoodBaseWeb.Api.V1 do
-  #       pipe_through [:api, :api_write]
-  #     end
-
   # A browser asks before a cross-origin call that carries an Authorization
   # header. CORSPlug answers that preflight for every API path.
   scope "/api/v1" do
     pipe_through :api
 
     options "/*path", GoodBaseWeb.ApiCors, :preflight
+  end
+
+  # A user app's API routes live in its own router, named by
+  # `config :goodbase_web, :api_router` (see `GoodBaseWeb.ApiRouter`), not in
+  # this file. Every /api/v1 request that no route above takes goes there. It
+  # stays last among the API routes, so upstream routes and the preflight win.
+  scope "/" do
+    pipe_through :api
+
+    forward "/api/v1", GoodBaseWeb.ApiRouter
   end
 
   # Enable LiveDashboard and Swoosh mailbox preview in development

@@ -434,6 +434,126 @@ metadata cache do not start. The OAuth tables and migrations stay. The seeds,
 `GoodBase.Release.migrate/0` and `provision_oauth/0` do nothing, so a disabled
 deployment needs no introspection variables.
 
+## JSON API
+
+The API lives under `/api/v1` and authenticates with API keys, sent as
+`Authorization: Bearer <key>`. A public key (`pk_...`) reads; a private key
+(`sk_...`) reads and writes. Members create keys at
+`/dashboard/accounts/<slug>/api-keys`. The OpenAPI document is served at
+`/api/v1/openapi`, and Swagger UI at `/api/v1/docs`.
+
+A fresh clone answers one route, `GET /api/v1/me`. Your app adds routes
+without editing `apps/goodbase` or `apps/goodbase_web`.
+
+### Adding routes in your app
+
+Your API routes live in your own router, and `config` names it. The upstream
+router sends every `/api/v1` request that none of its own routes takes to
+yours, after its `:api` pipeline has run (JSON only, CORS, the OpenAPI spec).
+`use GoodBaseWeb.ApiRouter` gives your router the same two key pipelines the
+upstream routes use: `:api_authenticated` for a read, and `:api_write`, which
+also requires a private key.
+
+    defmodule MyAppWeb.ApiRouter do
+      use GoodBaseWeb.ApiRouter
+
+      scope "/api/v1", MyAppWeb.Api do
+        pipe_through :api_authenticated
+
+        get "/invoices", InvoiceController, :index
+      end
+
+      scope "/api/v1", MyAppWeb.Api do
+        pipe_through :api_write
+
+        post "/invoices", InvoiceController, :create
+      end
+    end
+
+    # config/config.exs
+    config :goodbase_web, :api_router, MyAppWeb.ApiRouter
+
+A controller declares each action with `operation`, so it appears in the spec,
+and hands errors to the upstream fallback controller.
+`GoodBaseWeb.Api.V1.MeController` is the reference.
+
+    defmodule MyAppWeb.Api.InvoiceController do
+      use GoodBaseWeb, :controller
+      use OpenApiSpex.ControllerSpecs
+
+      alias GoodBaseWeb.Schemas.ErrorResponse
+      alias MyAppWeb.Schemas.{InvoiceParams, InvoiceResponse, InvoiceListResponse}
+
+      action_fallback GoodBaseWeb.FallbackController
+
+      tags(["Invoices"])
+
+      operation(:index,
+        summary: "List invoices",
+        responses: [
+          ok: {"The account's invoices", "application/json", InvoiceListResponse},
+          unauthorized: {"Missing or invalid API key", "application/json", ErrorResponse}
+        ]
+      )
+
+      def index(conn, _params) do
+        invoices = MyApp.Invoices.list_invoices(conn.assigns.current_scope)
+        json(conn, %{data: Enum.map(invoices, &%{id: &1.id, amount: &1.amount})})
+      end
+
+      operation(:create,
+        summary: "Create an invoice",
+        request_body: {"The invoice", "application/json", InvoiceParams},
+        responses: [
+          created: {"The invoice", "application/json", InvoiceResponse},
+          forbidden: {"A public key, or a missing permission", "application/json", ErrorResponse}
+        ]
+      )
+
+      def create(conn, params) do
+        with {:ok, invoice} <- MyApp.Invoices.create_invoice(conn.assigns.current_scope, params) do
+          conn
+          |> put_status(:created)
+          |> json(%{data: %{id: invoice.id, amount: invoice.amount}})
+        end
+      end
+    end
+
+`InvoiceParams`, `InvoiceResponse` and `InvoiceListResponse` are
+`OpenApiSpex.schema/1` modules in your app, like those in
+`GoodBaseWeb.Schemas`. Return `{:error, :not_found | :forbidden |
+:unauthorized | changeset}` and the fallback controller renders it.
+
+Rules for routes:
+
+* Write paths in full, `/api/v1` included. Only routes under `/api/v1` are
+  reached.
+* `pipe_through :api_authenticated` or `:api_write`, never neither: your router
+  has no other authentication. Do not pipe through `:api`; it has already run.
+* The upstream router matches first. A route with the same verb and path as an
+  upstream one never runs, and is left out of the spec. The upstream preflight
+  route answers `OPTIONS` for every API path, so do not add your own.
+* A key's type only limits the key. Check permissions with
+  `GoodBase.Authorization.can?(conn.assigns.current_scope, "feature:action")`
+  or in the context function, as a page would, and scope every query to
+  `current_account`.
+* Your routes appear in the one spec, `GoodBaseWeb.ApiSpec`, beside upstream's.
+  The served spec is cached on its first request, so restart the server to see
+  a new route at `/api/v1/openapi` in dev.
+* `just cli spec` snapshots the same document for the CLI in `clients/cli`. A
+  CLI test then fails until each new operation has a command; its README says
+  how to add one.
+
+### Testing your routes
+
+Naming your router in `config/config.exs` means every environment, test
+included, serves it. Test a route as a client calls it: create a key with
+`GoodBase.Accounts.create_api_key/2`, send it as `Authorization: Bearer
+<key>`, and check the body against its schema with
+`OpenApiSpex.TestAssertions.assert_schema(body, "InvoiceResponse",
+GoodBaseWeb.ApiSpec.spec())`. Upstream tests install their own fixture router
+only while they run.
+
 ## Learn more
 
 * Official website: https://www.phoenixframework.org/

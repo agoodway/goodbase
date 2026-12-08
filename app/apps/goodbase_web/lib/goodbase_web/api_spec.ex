@@ -1,11 +1,13 @@
 defmodule GoodBaseWeb.ApiSpec do
   @moduledoc """
-  The OpenAPI specification of the API, built from the router and the
-  operations declared in the API controllers.
+  The OpenAPI specification of the whole API, built from the operations
+  declared in the API controllers: upstream's routes in `GoodBaseWeb.Router`
+  and a user app's routes in the router `GoodBaseWeb.ApiRouter` names.
 
   Served as JSON at `/api/v1/openapi` and browsable at `/api/v1/docs`.
+  `just cli spec` writes the same document from this module.
   """
-  alias GoodBaseWeb.{Endpoint, Router}
+  alias GoodBaseWeb.{ApiRouter, Endpoint, Router}
   alias OpenApiSpex.{Components, Info, OpenApi, Paths, SecurityScheme, Server}
 
   @behaviour OpenApi
@@ -30,7 +32,7 @@ defmodule GoodBaseWeb.ApiSpec do
         created there.
         """
       },
-      paths: Paths.from_router(Router),
+      paths: Paths.from_routes(routes()),
       components: %Components{
         securitySchemes: %{
           "bearerAuth" => %SecurityScheme{
@@ -43,5 +45,16 @@ defmodule GoodBaseWeb.ApiSpec do
       },
       security: [%{"bearerAuth" => []}]
     })
+  end
+
+  # Upstream routes, then the user app's. A user route with the same verb and
+  # path as an upstream one never runs (the upstream router matches first), so
+  # it is left out. One `from_routes/1` call keeps operation ids unique across
+  # both.
+  defp routes do
+    upstream = Router.__routes__()
+    taken = MapSet.new(upstream, &{&1.verb, &1.path})
+
+    upstream ++ Enum.reject(ApiRouter.routes(), &MapSet.member?(taken, {&1.verb, &1.path}))
   end
 end

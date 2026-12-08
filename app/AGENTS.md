@@ -109,15 +109,18 @@ An MCP endpoint serves each account at `/accounts/:account_slug/mcp`. The upstre
 
 The API lives under `/api/v1`, authenticates with API keys, and documents itself with `open_api_spex` (spec at `/api/v1/openapi`, Swagger UI at `/api/v1/docs`).
 
-- Pipe a read route through `[:api, :api_authenticated]` and a route that changes data through `[:api, :api_write]`, which also requires a private (`sk_`) key.
+- A user app's routes live in its own router, never in `GoodBaseWeb.Router`. The router does `use GoodBaseWeb.ApiRouter` and is named by `config :goodbase_web, :api_router, MyAppWeb.ApiRouter`. The upstream router forwards every `/api/v1` request that its own routes do not take to it, after the `:api` pipeline (JSON, CORS, spec). The README's "JSON API" section has a worked example.
+- In the user router, write paths in full (`scope "/api/v1", MyAppWeb.Api`) and pipe a read route through `:api_authenticated` and a route that changes data through `:api_write`, which also requires a private (`sk_`) key. Do not pipe through `:api`. Upstream routes win a clash of verb and path, and the upstream preflight route answers every `OPTIONS`.
+- The user router's `/api/v1` routes are part of `GoodBaseWeb.ApiSpec`, the one spec served at `/api/v1/openapi` and written by `just cli spec`. The served spec is cached on first request: restart the dev server to see a new route.
+- Upstream's own routes pipe through `[:api, :api_authenticated]` or `[:api, :api_write]` in `GoodBaseWeb.Router`.
 - The plug assigns `current_api_key`, `current_account_user`, `current_user`, `current_account` and `current_scope`. Scope every query to `current_account`.
 - A key's type limits the key; it grants nothing. When an action needs a permission, check `GoodBase.Authorization.can?(conn.assigns.current_scope, "feature:action")` as a page would.
-- Declare each action with `operation` (`use OpenApiSpex.ControllerSpecs`) and put response schemas in `GoodBaseWeb.Schemas`. Test a response against its schema with `OpenApiSpex.TestAssertions.assert_schema/3`.
+- Declare each action with `operation` (`use OpenApiSpex.ControllerSpecs`) and put response schemas in `GoodBaseWeb.Schemas` (a user app: its own schemas module). Test a response against its schema with `OpenApiSpex.TestAssertions.assert_schema/3`.
 - Return errors as `{:error, :not_found | :forbidden | :unauthorized | changeset}` and set `action_fallback GoodBaseWeb.FallbackController`.
 - Never store or log a token. `Accounts.create_api_key/2` returns it once; only its hash is kept.
 - Members create and revoke their own keys at `/dashboard/accounts/:account_slug/api-keys` (`GoodBaseWeb.ApiKeysLive`). The page and every API request need the `api_keys:manage` permission, which Admin and Member hold by default; a key whose member lost it answers 403.
 - Browser origins allowed to call the API are `config :goodbase_web, :cors_origins` (`CORS_ORIGINS` in production, none by default). Do not pass origins to `CORSPlug` in the router: router plugs are initialised at compile time in production.
-- `GoodBaseWeb.Api.V1.MeController` is the reference.
+- `GoodBaseWeb.Api.V1.MeController` is the reference controller. `UserAppWeb.ApiRouter` in `apps/goodbase_web/test/support/user_app_web/` is a reference user router; its tests are `user_api_router_test.exs`.
 
 ## Filtering lists
 
