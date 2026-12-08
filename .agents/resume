@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Runs after activation and on every wake: bring Postgres back and point
+# `chromium` at the orb's Chrome for the verify-goodbase skill.
+set -euo pipefail
+
+if ! pg_isready -q -h localhost; then
+  sudo service postgresql start
+  for _ in $(seq 1 20); do
+    pg_isready -q -h localhost && break
+    sleep 0.25
+  done
+fi
+
+chrome="$(ls -d "$HOME"/.agent-browser/browsers/chrome-*/chrome 2>/dev/null | sort -V | tail -1 || true)"
+if [ -n "$chrome" ]; then
+  mkdir -p "$HOME/.local/bin"
+  ln -sfn "$chrome" "$HOME/.local/bin/chromium"
+fi

@@ -1,0 +1,11 @@
+services:
+  web:
+    # PHX_HOST makes magic links and the OAuth issuer use the portal's address.
+    # Amp fills ${...} in commands itself, so the host comes from cut.
+    command: PHX_HOST="$(echo "$PUBLIC_URL" | cut -d/ -f3)" exec mix phx.server
+    cwd: app
+    port: 4000
+    health: /users/log-in
+    portal:
+      title: Goodbase
+      description: "Log in as user@example.com with password password1234password1234."
