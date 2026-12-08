@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta http-equiv="refresh" content={"0;url=#{@url}"} />
+    <title>Returning to the application · GoodBase</title>
+    <link rel="stylesheet" href={~p"/assets/css/app.css"} />
+  </head>
+  <body class="flex min-h-screen items-center justify-center bg-base-200 px-4">
+    <main class="w-full max-w-sm rounded-xl border border-base-300/60 bg-base-100 p-6 text-center">
+      <h1 class="text-xl font-bold tracking-tight text-base-content">
+        Returning to the application
+      </h1>
+      <p class="mt-1 text-sm text-base-content/50">
+        You can close this tab once the application has opened.
+      </p>
+      <a
+        id="oauth-redirect-continue"
+        href={@url}
+        rel="noreferrer"
+        class="mt-5 inline-flex items-center justify-center rounded-lg bg-primary px-3.5 py-2 text-sm font-semibold text-primary-content transition-opacity hover:opacity-90"
+      >
+        Continue
+      </a>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,14 @@
+ExUnit.start()
+Ecto.Adapters.SQL.Sandbox.mode(GoodBase.Repo, :manual)
+
+# Add the fixture feature (a stand-in for a user app's) to the configured ones.
+config = Application.get_env(:goodbase, GoodBase.Authorization, [])
+features = Keyword.get(config, :features, [])
+
+unless GoodBase.AuthorizationFixtures.FixtureFeature in features do
+  Application.put_env(
+    :goodbase,
+    GoodBase.Authorization,
+    Keyword.put(config, :features, features ++ [GoodBase.AuthorizationFixtures.FixtureFeature])
+  )
+end

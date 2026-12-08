@@ -1,0 +1,443 @@
+# GoodBase.Umbrella
+
+To start your Phoenix server: 
+
+* Run `mix setup` to install and setup dependencies
+* Start Phoenix endpoint with `mix phx.server` or inside IEx with `iex -S mix phx.server` 
+
+Now you can visit [`localhost:4000`](http://localhost:4000) from your browser.
+
+Ready to run in production? Please [check our deployment guides](https://phoenix.hexdocs.pm/deployment.html).
+## Umbrella project
+
+This is an Elixir umbrella project. It is composed of multiple apps:
+
+* [GoodBase](apps/goodbase) - The core logic
+* [GoodBaseWeb](apps/goodbase_web) - The Phoenix web interface
+
+Each app has its own README and configuration.
+
+## Worktrees and their databases
+
+Each [workie](https://github.com/agoodway/workie) worktree gets its own dev
+and test databases and its own dev server port, so branches with different
+migrations, and servers or test runs in several worktrees at once, do not
+collide. From the main checkout:
+
+* `workie begin feat/my-change` creates `../goodbase-worktrees/feat/my-change`
+  and copies the gitignored `app/.env` and `app/.env.local`
+  when they exist. It then fetches dependencies, compiles, builds assets and
+  runs `scripts/setup_branch_db.sh`.
+* `workie finish feat/my-change` runs `scripts/cleanup_branch_db.sh`, which
+  drops the worktree's databases, and removes the worktree.
+
+`scripts/setup_branch_db.sh` saves `BRANCH_DB=my_change` in `.env.dev.local`
+and `.env.test.local`. It creates `goodbase_my_change_dev` as a copy of
+`goodbase_dev` and an empty `goodbase_my_change_test`, and migrates both. The
+copy fails while anything, such as the main dev server, is connected to
+`goodbase_dev`; the dev database then starts empty and is seeded. It also saves
+a `PORT` from 4100 to 4299, picked by branch id, in `.env.dev.local`. Existing
+values in those files are kept, so rerunning setup is safe.
+
+`config/runtime.exs` reads `BRANCH_DB` after loading the env files. When it is
+set, it names the database and `DATABASE_URL` is ignored. The main checkout has
+no `BRANCH_DB` and keeps `goodbase_dev` and `goodbase_test`. Test partitions
+append `MIX_TEST_PARTITION` as usual (`goodbase_my_change_test2`), and cleanup
+drops those too.
+
+The branch id drops the `feat/`-style prefix and keeps 24 characters, so
+`feat/tags` and `fix/tags` would share databases. For a worktree created
+another way, run `scripts/setup_branch_db.sh` from `app/`.
+
+Before fetching dependencies, `scripts/warm_worktree_build.sh` copies `deps`,
+`_build/dev` and `_build/test` from the main checkout when the worktree has
+none, so the first compile is short. The copies are independent; worktrees
+never share build files.
+
+From the repository root, `just port` prints the port this checkout's dev
+server uses, and `just test-scripts` checks the scripts with stubbed database
+commands (no PostgreSQL changes).
+
+## Roles and permissions
+
+Each account has roles, and a role grants permissions. A user's permissions in
+an account are the union of the roles they hold there. Permissions are plain
+names such as `members:invite`; a permission is held or not and has no options.
+
+Every account starts with three roles:
+
+* **Owner** holds every permission in the catalog, including permissions you
+  add later. It is locked: it cannot be edited or deleted, and only an owner
+  can give it to someone or take it away. An account always keeps at least one
+  owner.
+* **Admin** manages users and roles.
+* **Member** has standard access.
+
+Admins and owners create more roles on the Roles page
+(`/dashboard/accounts/<slug>/roles`) and assign them from the Users page
+(`/dashboard/accounts/<slug>/users`). A person may not create, edit, give or
+take away a role that grants a permission they do not hold. Role changes show
+up in open pages without a reload.
+
+### Adding permissions in your app
+
+A feature module lists the permissions of one area of your product. It
+implements `GoodBase.Authorization.Feature`. Every permission name starts with
+the feature's `key()` and a colon. `default_roles` is a list of `:admin` and
+`:member`; the permission is given to those roles when an account is created.
+Owner always holds it.
+
+    defmodule MyApp.Billing.Permissions do
+      @behaviour GoodBase.Authorization.Feature
+
+      alias GoodBase.Authorization.Permission
+
+      @impl true
+      def key, do: "billing"
+
+      @impl true
+      def name, do: "Billing"
+
+      @impl true
+      def permissions do
+        [
+          %Permission{
+            name: "billing:view",
+            description: "See invoices",
+            default_roles: [:admin, :member]
+          },
+          %Permission{
+            name: "billing:refund",
+            description: "Refund payments",
+            default_roles: []
+          }
+        ]
+      end
+    end
+
+List the module under `features:` in your config. The list holds only your
+own features: the upstream Members and Roles features are always present, come
+first, and must not be listed (doing so raises `ArgumentError`).
+
+    config :goodbase, GoodBase.Authorization,
+      features: [MyApp.Billing.Permissions]
+
+The Roles page shows each feature as a group of checkboxes: the upstream
+features first, then yours in the order of this list. When the `:goodbase` app
+starts, the catalog is checked, and a duplicate name, a name without its feature's prefix or an unknown default role
+raises `ArgumentError`. After that, `can?/2` and the other checks raise
+`ArgumentError` for a name that is not in the catalog.
+
+### Gating a page and its controls
+
+Put the permission on the LiveView with the `{:require_permission, name}`
+hook. It runs after `:load_account_context`, which the account-scoped
+`live_session` already uses. A user without the permission is sent to the
+account dashboard with an error flash.
+
+    defmodule MyAppWeb.InvoicesLive do
+      use MyAppWeb, :live_view
+
+      alias GoodBase.Authorization
+
+      on_mount {GoodBaseWeb.UserAuth, {:require_permission, "billing:view"}}
+
+      # ...
+
+      def render(assigns) do
+        ~H"""
+        <.button :if={Authorization.can?(@current_scope, "billing:refund")} phx-click="refund">
+          Refund
+        </.button>
+        """
+      end
+    end
+
+`Authorization.can?(scope, name)` reads the permissions loaded into
+`current_scope`, so use it to decide what to show. It is false for `nil` and
+for a scope without an account. If a role change removes the page's required
+permission while it is open, the page redirects back to the account dashboard.
+
+To reload data when roles change, export `permissions_changed(socket)` from the
+LiveView. It receives the socket after `current_scope` was reloaded and
+returns the socket. It is optional.
+
+### Guarding a write
+
+A hidden button does not stop a forged event, and `current_scope` can be out of
+date. Run the write through `Authorization.permission_transaction/3`. It locks
+the account row, checks the permission again from the database, and runs your
+function only if the user still holds it.
+
+    def handle_event("refund", %{"id" => id}, socket) do
+      result =
+        Authorization.permission_transaction(
+          socket.assigns.current_scope,
+          "billing:refund",
+          fn resolved ->
+            MyApp.Billing.refund(resolved.account_user.account_id, id)
+          end
+        )
+
+      case result do
+        {:ok, _refund} -> {:noreply, put_flash(socket, :info, "Refunded.")}
+        {:error, :unauthorized} -> {:noreply, put_flash(socket, :error, "You are not authorized to do that.")}
+        {:error, _reason} -> {:noreply, put_flash(socket, :error, "Could not refund.")}
+      end
+    end
+
+The permission check says the caller may do the action in this account; the
+function must still look the row up within that account, as `refund/2` does
+with the account id it is given. A client-supplied id alone could name another
+account's row.
+
+The function receives the resolved result (`%{account_user: ..., owner?: ...,
+permissions: ...}`) and must return `{:ok, value}` or `{:error, reason}`. On
+`{:ok, value}` the transaction commits and returns `{:ok, value}`; on
+`{:error, reason}` it rolls back and returns `{:error, reason}`. Every
+authorization failure is `{:error, :unauthorized}`. Do not update the account
+row inside the function. For a check with no write, `Authorization.authorize/2`
+returns `{:ok, resolved}` or `{:error, :unauthorized}`.
+
+### Giving a new permission to existing roles
+
+A new permission reaches Owner at once, because Owner holds the whole catalog.
+`default_roles` only applies to accounts created after the permission exists,
+so existing Admin and Member roles do not get it. To grant it to them, call
+`Authorization.grant_to_template_roles/2` from a data migration in your app.
+It takes the template key (`"admin"` or `"member"`) and the permission names,
+adds them to every account's role seeded from that template, and skips grants
+already held. Run it again safely. It raises `ArgumentError` for `"owner"` and
+for a name that is not in the catalog, so the feature module must already be
+in the config.
+
+    defmodule MyApp.Repo.Migrations.GrantBillingView do
+      use Ecto.Migration
+
+      def up do
+        GoodBase.Authorization.grant_to_template_roles("member", ["billing:view"])
+      end
+
+      def down, do: :ok
+    end
+
+Roles that users created themselves are left alone.
+
+## OAuth and MCP
+
+Goodbase ships an OAuth 2.1 authorization server and an MCP endpoint, one per
+account, at `/accounts/<slug>/mcp`. Claude, ChatGPT, Cursor and MCP Inspector
+connect to it with OAuth (PKCE, refresh tokens, dynamic client registration,
+client ID metadata documents). A token is bound to one user and one account's
+MCP URL. It does not work against another account's endpoint, and browser
+session cookies are not accepted there.
+
+A fresh clone answers with one tool, `whoami`, which returns the user's email,
+the account's name and slug, and the granted OAuth scopes. Your app adds tools
+without editing `apps/goodbase` or `apps/goodbase_web`.
+
+Every tool call is checked twice: the token's OAuth scope (`mcp:read` or
+`mcp:write`; write does not imply read), and the user's role permissions in
+that account. A user needs the `mcp:connect` permission to connect at all;
+Admin and Member roles have it by default. A user who lacks it gets a 404, the
+same as for an account that does not exist. A call the user may not make is
+refused with a JSON-RPC error with code `-32003` that names the missing
+permission. Permissions are read on every request, so a role change applies to
+the next call without a new token. The endpoint refuses a POST that is not
+`application/json` with 415. Every tool is listed in `tools/list`; the check
+happens when it is called.
+
+Only tools with an `access` rule run. A call to any other tool, for example one
+added to the running server with `Arbor.MCP.Server.add_tool/3`, is refused with
+a JSON-RPC error with code `-32602` ("Unknown tool"), and any `resources/`,
+`prompts/` or `tasks/` request with `-32601` ("Method not found"). Neither
+reaches the server, and a batch with a refused member runs none of its
+members.
+
+### Connecting MCP Inspector in dev
+
+1. Run `mix setup`, or on an existing database `mix ecto.migrate` and then
+   `mix run apps/goodbase/priv/repo/seeds.exs`. The seeds create the
+   `mcp:read` and `mcp:write` scopes and, in dev, a loopback client
+   (`provision_local_client: true` in `config/dev.exs`). On an existing dev
+   database, run the seeds again.
+2. Start the server with `mix phx.server` and sign in as a seeded user.
+3. Run `npx @modelcontextprotocol/inspector`, choose Streamable HTTP, and enter
+   `http://localhost:<port>/accounts/<slug>/mcp`, with the port from
+   `just port` or `PORT` and the slug of one of the user's accounts. Use the
+   Inspector's OAuth flow: it registers itself, opens the consent screen in the
+   browser, and then calls the endpoint with its token.
+
+### Environment variables
+
+Read in `config/runtime.exs`.
+
+* `MCP_ALLOWED_HOSTS`: comma-separated `Host` values the MCP endpoint accepts.
+  Unset or blank means any host.
+* `MCP_ALLOWED_ORIGINS`: comma-separated `Origin` values the MCP endpoint
+  accepts. Unset or blank means no extra origins.
+* `OAUTH_INTROSPECTION_CLIENT_ID` and `OAUTH_INTROSPECTION_CLIENT_SECRET`: the
+  confidential client that may call `/oauth/introspect`. The id must be a UUID
+  (it is the client's primary key); provisioning returns an error otherwise.
+  Optional in dev and test. In production, with an HTTPS issuer, both are
+  required (`require_introspection_client: true`, set in the prod block of
+  `runtime.exs`): provisioning returns an error without them.
+
+In production only:
+
+* `OAUTH_ISSUER`: the app's public URL, with no trailing slash. Defaults to
+  `https://<PHX_HOST>`. Tokens are bound to `<issuer>/accounts/<slug>/mcp`, so
+  it must be the URL clients connect to. In dev the issuer is built from
+  `PHX_HOST`, `PHX_SCHEME` and `PHX_URL_PORT`.
+* `OAUTH_PROVISION_LOCAL_CLIENT`: `true` provisions the shared loopback client
+  for local tools. Leave it unset in production unless you need it.
+* `OAUTH_DCR_INITIAL_ACCESS_TOKEN`: when set, dynamic client registration
+  requires this bearer token.
+* `OAUTH_RATE_LIMIT_PEPPER`: secret mixed into the keys of the registration
+  rate limit. Defaults to `SECRET_KEY_BASE`.
+
+### Deploying
+
+`GoodBase.Release.migrate/0` runs the migrations and then provisions the OAuth
+scopes and clients. The umbrella defines no release; the command below assumes
+you added one named `goodbase` (`releases:` in the root `mix.exs`):
+
+    bin/goodbase eval "GoodBase.Release.migrate()"
+
+Without a release, run the same function with Mix, without starting the app:
+
+    MIX_ENV=prod mix run --no-start -e "GoodBase.Release.migrate()"
+
+To provision alone, for example after changing the introspection variables,
+call `GoodBase.Release.provision_oauth()` the same way. Provisioning is
+idempotent and does not run at boot, so a missing variable cannot stop the app
+from starting. `migrate/0` provisions after the migrations have run, so in
+production, with an HTTPS issuer and no introspection variables, it raises
+with the migrations already applied: set the variables and run it again.
+
+Dynamically registered clients that never got a token or a consent pile up.
+`GoodBase.Oauth.Registration.prune_unused/0` deletes those older than
+`dcr_unused_ttl_seconds` (14 days by default). Upstream does not schedule it; a
+product can run it as a periodic job.
+
+The client-registration rate limit keys on the client IP from
+`GoodBaseWeb.ClientIP`. Set its `headers:` and `trusted_proxies:` in
+`config/config.exs` to the proxy actually in front of your deployment, for
+example `headers: ["x-forwarded-for"]` or only `"fly-client-ip"` on Fly. A
+proxy that passes on a client-supplied copy of a listed header lets a caller
+choose their own IP and sidestep the limit.
+
+### Adding tools in your app
+
+Tools live in a tool module. Arbor builds a server at compile time, and the
+upstream apps compile first, so the server module that lists your tool modules
+lives in your app and `config` names it.
+
+    defmodule MyApp.MCP.InvoiceTools do
+      use GoodBase.MCP.Tools
+
+      alias GoodBase.MCP.{Context, Result}
+
+      access "list_invoices", scope: :read, permission: "invoices:view"
+
+      tool "list_invoices", "List the account's invoices" do
+        annotations(readOnlyHint: true)
+
+        run(fn _args, state ->
+          scope = Context.current().scope
+          {:ok, Result.ok(%{invoices: MyApp.Invoices.list_invoices(scope)}), state}
+        end)
+      end
+
+      access "create_invoice", scope: :write, permission: "invoices:create"
+
+      tool "create_invoice", "Create an invoice" do
+        param(:amount, :integer, required: true)
+
+        run(fn %{amount: amount}, state ->
+          scope = Context.current().scope
+
+          case MyApp.Invoices.create_invoice(scope, %{amount: amount}) do
+            {:ok, invoice} -> {:ok, Result.ok(%{id: invoice.id}), state}
+            {:error, _reason} -> {:ok, Result.error("Could not create the invoice"), state}
+          end
+        end)
+      end
+    end
+
+    defmodule MyApp.MCP.Server do
+      use GoodBase.MCP.Server,
+        name: "my-app",
+        version: "1.0.0",
+        instructions: "Work with this account's invoices.",
+        components: [MyApp.MCP.InvoiceTools]
+    end
+
+    # config/config.exs
+    config :goodbase, GoodBase.MCP, server: MyApp.MCP.Server
+
+`GoodBase.MCP.Server` always adds `whoami`. Rules for tools:
+
+* Every tool needs one `access` line before it, with `scope:` (`:read` or
+  `:write`) and `permission:`. `permission:` is a name from the
+  `GoodBase.Authorization` catalog, or `nil` for a tool any connected member may
+  call. It is written out so that it is a decision, not an omission.
+* `access/2` takes literal values only: a string tool name, an atom scope and a
+  string or `nil` permission. Two rules for one tool fail at compile time.
+* The permission named in `access` must be in a feature module listed under
+  `config :goodbase, GoodBase.Authorization, features: [...]`, as in "Adding
+  permissions in your app". Existing roles get it through
+  `Authorization.grant_to_template_roles/2`, as described above.
+* In a tool, `GoodBase.MCP.Context.current()` returns the account scope and the
+  OAuth scopes. It raises outside an MCP request, for example in a process the
+  tool spawned. Pass `.scope` to the same context functions your pages call, and
+  guard writes with `Authorization.permission_transaction/3`.
+* Tools only. A server with a resource, a prompt, or a tool declared inline in
+  the server module (not in a component) fails at startup, as does a tool with
+  no `access` rule, a rule for a tool that does not exist, and a permission
+  that is not in the catalog. The message names the tool.
+* To have `mix format` leave `access` without parentheses, add
+  `import_deps: [:goodbase]` to your app's `.formatter.exs`.
+
+### Testing your server
+
+Point `config :goodbase, GoodBase.MCP, server:` at your server module in
+`config/config.exs`, so every environment, test included, serves it. Upstream
+tests do not change that setting for you: they install their own fixture
+server only while they run. Test your tools the way a client calls them: get a
+token through the OAuth flow (or build one as `GoodBaseWeb.OauthFlow` in the
+upstream test support does) and POST a JSON-RPC `tools/call` to
+`/accounts/<slug>/mcp` with `Authorization: Bearer <token>`.
+
+### Redirect URIs for other clients
+
+Dynamic client registration accepts only redirect URIs on an allowlist
+(Claude, ChatGPT, Cursor, VS Code and a few others). To accept more, append
+yours; do not restate the upstream list, so entries added upstream later still
+apply:
+
+    config :goodbase, GoodBase.Oauth,
+      extra_dcr_redirects: ["https://client.example.com/oauth/callback"]
+
+### Turning it off
+
+Change `enabled: true` to `enabled: false` in the existing line in
+`config/config.exs`:
+
+    config :goodbase, GoodBase.MCP, enabled: false, allowed_hosts: :any, allowed_origins: []
+
+Edit that line rather than adding another above it, which the existing line
+would override. Set it in `config/config.exs`, not `runtime.exs`: the routes
+are decided at compile time. Then recompile (`mix compile --force`). With it
+off there are no MCP or OAuth routes, and the MCP supervisor and the OAuth
+metadata cache do not start. The OAuth tables and migrations stay. The seeds,
+`GoodBase.Release.migrate/0` and `provision_oauth/0` do nothing, so a disabled
+deployment needs no introspection variables.
+
+## Learn more
+
+* Official website: https://www.phoenixframework.org/
+* Guides: https://phoenix.hexdocs.pm/overview.html
+* Docs: https://phoenix.hexdocs.pm
+* Forum: https://elixirforum.com/c/phoenix-forum
+* Source: https://github.com/phoenixframework/phoenix

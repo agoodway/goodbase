@@ -1,0 +1,178 @@
+defmodule GoodBaseWeb.Telemetry do
+  @moduledoc """
+  The application's metrics list and the poller for periodic VM measurements.
+
+  Upstream defines metrics for Phoenix, the Repo, the VM and the debug log.
+  A user app adds its own from its `Application.start/2`:
+
+      GoodBaseWeb.Telemetry.register_metrics(MyApp.Metrics)
+
+  where `MyApp.Metrics` exports `metrics/0`, a list of `Telemetry.Metrics`
+  definitions. LiveDashboard reads `metrics/0` when its page renders, so
+  registered metrics appear there with no further wiring.
+
+  Upstream starts no reporter. A user app that wants one starts it in its
+  own supervision tree, after registering, with
+  `metrics: GoodBaseWeb.Telemetry.metrics()`.
+
+  `config :goodbase_web, GoodBaseWeb.Telemetry, enabled: false` (or
+  `TELEMETRY_ENABLED=false`) starts no poller and empties `metrics/0`. Code
+  still emits `:telemetry` events, which cost almost nothing unobserved.
+  """
+  use Supervisor
+  import Telemetry.Metrics
+
+  @registered {__MODULE__, :registered_metrics}
+
+  @doc "Starts the supervisor."
+  def start_link(arg) do
+    Supervisor.start_link(__MODULE__, arg, name: __MODULE__)
+  end
+
+  @impl true
+  def init(_arg) do
+    children =
+      if enabled?() do
+        [
+          # Telemetry poller will execute the given period measurements
+          # every 10_000ms. Learn more here: https://telemetry-metrics.hexdocs.pm
+          {:telemetry_poller, measurements: periodic_measurements(), period: 10_000}
+        ]
+      else
+        []
+      end
+
+    Supervisor.init(children, strategy: :one_for_one)
+  end
+
+  @doc """
+  Whether metrics are on: the `:enabled` key of
+  `config :goodbase_web, GoodBaseWeb.Telemetry`, true unless set to false.
+  """
+  @spec enabled?() :: boolean()
+  def enabled? do
+    :goodbase_web |> Application.get_env(__MODULE__, []) |> Keyword.get(:enabled, true) != false
+  end
+
+  @doc """
+  Adds a module's metrics to `metrics/0`. Call it at application start.
+
+  The module must export `metrics/0` returning a list of `Telemetry.Metrics`
+  definitions; otherwise this raises `ArgumentError`. Registering the same
+  module twice changes nothing.
+  """
+  @spec register_metrics(module()) :: :ok
+  def register_metrics(module) do
+    unless is_atom(module) and Code.ensure_loaded?(module) and
+             function_exported?(module, :metrics, 0) do
+      raise ArgumentError,
+            "#{inspect(module)} cannot be registered: it must be a module that exports metrics/0"
+    end
+
+    registered = registered_metrics()
+
+    # Writing a persistent term triggers a global GC, so skip a no-op.
+    unless module in registered, do: :persistent_term.put(@registered, registered ++ [module])
+    :ok
+  end
+
+  @doc "Forgets every module given to `register_metrics/1`. For tests."
+  @spec reset_registered_metrics() :: :ok
+  def reset_registered_metrics do
+    :persistent_term.erase(@registered)
+    :ok
+  end
+
+  defp registered_metrics, do: :persistent_term.get(@registered, [])
+
+  @doc """
+  Every metric: upstream's own, then each registered module's.
+
+  Returns an empty list when telemetry is disabled.
+  """
+  @spec metrics() :: [Telemetry.Metrics.t()]
+  def metrics do
+    if enabled?() do
+      upstream_metrics() ++ Enum.flat_map(registered_metrics(), & &1.metrics())
+    else
+      []
+    end
+  end
+
+  defp upstream_metrics do
+    [
+      # Phoenix Metrics
+      summary("phoenix.endpoint.start.system_time",
+        unit: {:native, :millisecond}
+      ),
+      summary("phoenix.endpoint.stop.duration",
+        unit: {:native, :millisecond}
+      ),
+      summary("phoenix.router_dispatch.start.system_time",
+        tags: [:route],
+        unit: {:native, :millisecond}
+      ),
+      summary("phoenix.router_dispatch.exception.duration",
+        tags: [:route],
+        unit: {:native, :millisecond}
+      ),
+      summary("phoenix.router_dispatch.stop.duration",
+        tags: [:route],
+        unit: {:native, :millisecond}
+      ),
+      summary("phoenix.socket_connected.duration",
+        unit: {:native, :millisecond}
+      ),
+      sum("phoenix.socket_drain.count"),
+      summary("phoenix.channel_joined.duration",
+        unit: {:native, :millisecond}
+      ),
+      summary("phoenix.channel_handled_in.duration",
+        tags: [:event],
+        unit: {:native, :millisecond}
+      ),
+
+      # Database Metrics
+      summary("goodbase.repo.query.total_time",
+        unit: {:native, :millisecond},
+        description: "The sum of the other measurements"
+      ),
+      summary("goodbase.repo.query.decode_time",
+        unit: {:native, :millisecond},
+        description: "The time spent decoding the data received from the database"
+      ),
+      summary("goodbase.repo.query.query_time",
+        unit: {:native, :millisecond},
+        description: "The time spent executing the query"
+      ),
+      summary("goodbase.repo.query.queue_time",
+        unit: {:native, :millisecond},
+        description: "The time spent waiting for a database connection"
+      ),
+      summary("goodbase.repo.query.idle_time",
+        unit: {:native, :millisecond},
+        description:
+          "The time the connection spent waiting before being checked out for the query"
+      ),
+
+      # Debug log: entries lost before and after admission, and entries pruned
+      counter("goodbase.debug_log.dropped.count", tags: [:reason]),
+      counter("goodbase.debug_log.write_failed.count", tags: [:reason]),
+      sum("goodbase.debug_log.retention.deleted"),
+
+      # VM Metrics
+      summary("vm.memory.total", unit: {:byte, :kilobyte}),
+      summary("vm.total_run_queue_lengths.total"),
+      summary("vm.total_run_queue_lengths.cpu"),
+      summary("vm.total_run_queue_lengths.io")
+    ]
+  end
+
+  defp periodic_measurements do
+    [
+      # A module, function and arguments to be invoked periodically.
+      # This function must call :telemetry.execute/3 and a metric must be added above.
+      # {GoodBaseWeb, :count_users, []}
+    ]
+  end
+end

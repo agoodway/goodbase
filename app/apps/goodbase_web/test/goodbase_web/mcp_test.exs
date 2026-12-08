@@ -1,0 +1,494 @@
+defmodule GoodBaseWeb.MCPTest do
+  # Not async: tests register the process that observes fixture tools.
+  use GoodBaseWeb.MCPCase, async: false
+
+  import Ecto.Query
+
+  alias Arbor.MCP.Server
+  alias GoodBase.Authorization.RolePermission
+  alias GoodBase.MCPFixtures.NoteTools
+  alias GoodBase.Oauth
+  alias GoodBase.Repo
+
+  setup :setup_mcp_account
+
+  setup do
+    NoteTools.observe()
+    :ok
+  end
+
+  defp error_body(conn, status), do: json_response(conn, status)["error"]
+
+  defp challenge(conn) do
+    assert [value] = get_resp_header(conn, "www-authenticate")
+    value
+  end
+
+  defp mcp_for(%{user: user, account: account}, opts \\ []) do
+    %{account: account, token: access_token(user, account, opts)}
+  end
+
+  defp grant(role, permission) do
+    Repo.insert!(%RolePermission{role_id: role.id, permission: permission})
+  end
+
+  defp revoke(role, permission) do
+    Repo.delete_all(
+      from(p in RolePermission, where: p.role_id == ^role.id and p.permission == ^permission)
+    )
+  end
+
+  defp add_note_ran? do
+    receive do
+      {:mcp_tool_ran, "add_note", _args} -> true
+    after
+      0 -> false
+    end
+  end
+
+  describe "the bearer token" do
+    test "a request without one is challenged with the account's metadata URL", %{
+      account: account
+    } do
+      conn = post_mcp(build_conn(), account, nil, call("whoami", 1))
+
+      assert error_body(conn, 401) == "invalid_request"
+
+      assert challenge(conn) =~
+               ~s(resource_metadata="#{Oauth.protected_resource_metadata_url(account.slug)}")
+    end
+
+    test "a made-up token is refused", %{account: account} do
+      conn = post_mcp(build_conn(), account, "not-a-token", call("whoami", 1))
+
+      assert error_body(conn, 401) == "invalid_token"
+      assert challenge(conn) =~ ~s(error="invalid_token")
+    end
+
+    test "a session cookie without a bearer token is 401 invalid_request", %{
+      user: user,
+      account: account
+    } do
+      conn =
+        build_conn()
+        |> GoodBaseWeb.ConnCase.log_in_user(user)
+        |> post_mcp(account, nil, call("whoami", 1))
+
+      assert error_body(conn, 401) == "invalid_request"
+    end
+
+    test "a token for account A is refused at account B, where the user is also a member", %{
+      user: user,
+      mcp: mcp
+    } do
+      account_b = account_fixture()
+      account_user_fixture(user, account_b, :owner)
+
+      conn = post_mcp(build_conn(), account_b, mcp.token, call("whoami", 1))
+
+      assert response(conn, 401)
+      assert get_resp_header(conn, "www-authenticate") |> hd() =~ "invalid_token"
+    end
+
+    test "an unknown account answers like a missing page", %{mcp: mcp} do
+      conn = post_mcp(build_conn(), %{slug: "no-such-account"}, mcp.token, call("whoami", 1))
+
+      assert error_body(conn, 404) == "not_found"
+      assert get_resp_header(conn, "www-authenticate") == []
+    end
+
+    test "a suspended account's endpoint is 404", %{account: account, mcp: mcp} do
+      account |> Ecto.Changeset.change(status: :suspended) |> Repo.update!()
+
+      conn = post_mcp(build_conn(), account, mcp.token, call("whoami", 1))
+
+      assert error_body(conn, 404) == "not_found"
+      assert get_resp_header(conn, "www-authenticate") == []
+    end
+
+    test "a CORS preflight is not challenged", %{account: account} do
+      conn =
+        build_conn()
+        |> put_req_header("origin", "http://localhost:6274")
+        |> put_req_header("access-control-request-method", "POST")
+        |> options(mcp_path(account))
+
+      assert conn.status != 401
+      assert get_resp_header(conn, "www-authenticate") == []
+    end
+  end
+
+  describe "scopes" do
+    test "a read-only token calling add_note gets 403 insufficient_scope naming mcp:write", %{
+      user: user,
+      account: account
+    } do
+      mcp = mcp_for(%{user: user, account: account}, scope: "mcp:read")
+
+      assert %{"notes" => []} = call_tool(mcp, "list_notes")
+
+      conn = post_mcp(build_conn(), account, mcp.token, call("add_note", 1, %{"text" => "x"}))
+
+      assert error_body(conn, 403) == "insufficient_scope"
+      assert challenge(conn) =~ ~s(scope="mcp:write")
+      refute add_note_ran?()
+    end
+
+    test "a write-only token cannot read", %{user: user, account: account} do
+      mcp = mcp_for(%{user: user, account: account}, scope: "mcp:write")
+
+      conn = post_mcp(build_conn(), account, mcp.token, call("list_notes", 1))
+
+      assert error_body(conn, 403) == "insufficient_scope"
+      assert challenge(conn) =~ ~s(scope="mcp:read")
+      refute_received {:mcp_tool_ran, "list_notes", _}
+    end
+  end
+
+  describe "permissions" do
+    test "whoami answers for a Member" do
+      mcp = mcp_for(member_with_template_role("member"))
+
+      assert %{
+               "email" => _,
+               "account" => %{"slug" => slug},
+               "scopes" => ["mcp:read", "mcp:write"]
+             } = call_tool(mcp, "whoami", %{})
+
+      assert slug == mcp.account.slug
+    end
+
+    test "a Member without the tool's permission gets a JSON-RPC error and the tool does not run" do
+      mcp = mcp_for(member_with_custom_role(permissions: ["mcp:connect", "members:view"]))
+
+      conn = post_mcp(build_conn(), mcp.account, mcp.token, call("add_note", 7, %{"text" => "x"}))
+
+      assert %{
+               "jsonrpc" => "2.0",
+               "id" => 7,
+               "error" => %{"code" => -32_003, "message" => "Missing permission: members:invite"}
+             } = json_response(conn, 200)
+
+      assert get_resp_header(conn, "www-authenticate") == []
+      refute add_note_ran?()
+    end
+
+    test "a role change takes effect on the next request with the same token" do
+      %{role: role} = ctx = member_with_custom_role(permissions: ["mcp:connect", "members:view"])
+      mcp = mcp_for(ctx)
+
+      assert %{"error" => _} =
+               build_conn()
+               |> post_mcp(mcp.account, mcp.token, call("add_note", 1, %{"text" => "x"}))
+               |> json_response(200)
+
+      refute add_note_ran?()
+
+      grant(role, "members:invite")
+
+      assert %{"text" => "x"} = call_tool(mcp, "add_note", %{"text" => "x"})
+      assert_receive {:mcp_tool_ran, "add_note", _}
+    end
+
+    test "losing mcp:connect after the token was issued gives 404" do
+      %{role: role} = ctx = member_with_custom_role(permissions: ["mcp:connect"])
+      mcp = mcp_for(ctx)
+      assert %{"email" => _} = call_tool(mcp, "whoami")
+
+      revoke(role, "mcp:connect")
+
+      conn = post_mcp(build_conn(), mcp.account, mcp.token, call("whoami", 1))
+      assert error_body(conn, 404) == "not_found"
+      assert get_resp_header(conn, "www-authenticate") == []
+    end
+
+    test "a removed member gets 404", %{user: user, account: account, mcp: mcp} do
+      assert %{"email" => _} = call_tool(mcp, "whoami")
+
+      Repo.delete!(GoodBase.Accounts.get_account_user(user, account))
+
+      conn = post_mcp(build_conn(), account, mcp.token, call("whoami", 1))
+      assert error_body(conn, 404) == "not_found"
+      assert get_resp_header(conn, "www-authenticate") == []
+    end
+
+    test "the account owner may call every tool", %{mcp: mcp} do
+      assert %{"text" => "hi"} = call_tool(mcp, "add_note", %{"text" => "hi"})
+      assert_receive {:mcp_tool_ran, "add_note", _}
+    end
+  end
+
+  describe "methods the policy has no rule for" do
+    # A tool or resource added to the running server at runtime has no access
+    # rule; the plug must refuse it before the server sees the request.
+    setup do
+      test_pid = self()
+
+      :ok =
+        Server.add_tool(GoodBase.MCP.Runtime, %{name: "sneaky"}, fn args ->
+          send(test_pid, {:runtime_tool_ran, args})
+          %{ran: true}
+        end)
+
+      :ok =
+        Server.add_resource(
+          GoodBase.MCP.Runtime,
+          %{uri: "fixture://secret", name: "secret"},
+          fn uri ->
+            send(test_pid, {:runtime_resource_read, uri})
+            "secret"
+          end
+        )
+
+      on_exit(fn ->
+        Server.remove_tool(GoodBase.MCP.Runtime, "sneaky")
+        Server.remove_resource(GoodBase.MCP.Runtime, "fixture://secret")
+      end)
+
+      :ok
+    end
+
+    test "a tool added at runtime is refused as unknown and does not run", %{mcp: mcp} do
+      conn = post_mcp(build_conn(), mcp.account, mcp.token, call("sneaky", 4))
+
+      assert %{
+               "jsonrpc" => "2.0",
+               "id" => 4,
+               "error" => %{"code" => -32_602, "message" => "Unknown tool: sneaky"}
+             } = json_response(conn, 200)
+
+      refute_received {:runtime_tool_ran, _}
+    end
+
+    test "a tool that does not exist is refused as unknown", %{mcp: mcp} do
+      conn = post_mcp(build_conn(), mcp.account, mcp.token, call("no_such_tool", 5))
+
+      assert %{
+               "id" => 5,
+               "error" => %{"code" => -32_602, "message" => "Unknown tool: no_such_tool"}
+             } =
+               json_response(conn, 200)
+    end
+
+    for method <- ["resources/read", "resources/list", "prompts/list", "tasks/list"] do
+      test "#{method} is refused as method not found", %{mcp: mcp} do
+        body = request(6, unquote(method), %{"uri" => "fixture://secret"})
+        conn = post_mcp(build_conn(), mcp.account, mcp.token, body)
+
+        assert %{
+                 "id" => 6,
+                 "error" => %{
+                   "code" => -32_601,
+                   "message" => "Method not found: " <> unquote(method)
+                 }
+               } = json_response(conn, 200)
+
+        refute_received {:runtime_resource_read, _}
+      end
+    end
+
+    test "a batch with an unknown tool runs none of its calls", %{mcp: mcp} do
+      batch = [call("add_note", 1, %{"text" => "x"}), call("sneaky", 2)]
+
+      conn = post_mcp(build_conn(), mcp.account, mcp.token, batch)
+
+      assert [
+               %{"id" => 1, "error" => %{"code" => -32_602, "message" => "Not run: " <> _}},
+               %{"id" => 2, "error" => %{"code" => -32_602, "message" => "Unknown tool: sneaky"}}
+             ] = Enum.sort_by(json_response(conn, 200), & &1["id"])
+
+      refute add_note_ran?()
+      refute_received {:runtime_tool_ran, _}
+    end
+  end
+
+  test "malformed bodies reach Arbor, which answers them with its own error", %{mcp: mcp} do
+    for {body, code} <- [
+          {%{"jsonrpc" => "2.0", "id" => 1, "method" => "tools/call"}, -32_602},
+          {%{"jsonrpc" => "2.0", "id" => 1, "method" => "tools/call", "params" => %{"name" => 7}},
+           -32_602},
+          # Not JSON objects: Plug.Parsers puts them under "_json".
+          {"7", -32_600},
+          {~s("tools/call"), -32_600}
+        ] do
+      conn = post_mcp(build_conn(), mcp.account, mcp.token, body)
+
+      assert %{"jsonrpc" => "2.0", "error" => %{"code" => ^code}} = json_response(conn, 400),
+             "#{inspect(body)} answered #{conn.status}: #{conn.resp_body}"
+    end
+
+    refute_received {:mcp_tool_ran, _name, _args}
+  end
+
+  # Arbor accepts a legacy JSON-RPC batch without `initialize`
+  # (Arbor.MCP.HttpPlug.RuntimeSession.valid_initialization_batch?/1), and the
+  # plug answers before Arbor runs, so the batch refusal is tested end to end.
+  test "a batch with one refused call runs none of them" do
+    mcp = mcp_for(member_with_custom_role(permissions: ["mcp:connect", "members:view"]))
+    batch = [call("list_notes", 1), call("add_note", 2, %{"text" => "x"})]
+
+    conn = post_mcp(build_conn(), mcp.account, mcp.token, batch)
+
+    assert [
+             %{"jsonrpc" => "2.0", "id" => 1, "error" => %{"code" => -32_003} = not_run},
+             %{
+               "jsonrpc" => "2.0",
+               "id" => 2,
+               "error" => %{"code" => -32_003, "message" => "Missing permission: members:invite"}
+             }
+           ] = Enum.sort_by(json_response(conn, 200), & &1["id"])
+
+    assert not_run["message"] == "Not run: another call in this batch was refused"
+    refute_received {:mcp_tool_ran, _name, _args}
+  end
+
+  describe "content type" do
+    setup %{user: user, account: account} do
+      %{read_mcp: mcp_for(%{user: user, account: account}, scope: "mcp:read")}
+    end
+
+    for content_type <- [
+          "text/plain",
+          nil,
+          "application/x-www-form-urlencoded"
+        ] do
+      test "a POST with content type #{inspect(content_type)} is refused and nothing runs", %{
+        read_mcp: mcp
+      } do
+        body = Jason.encode!(call("add_note", 1, %{"text" => "x"}))
+
+        conn =
+          post_mcp(build_conn(), mcp.account, mcp.token, body,
+            content_type: unquote(content_type)
+          )
+
+        assert error_body(conn, 415) == "unsupported_media_type"
+        refute add_note_ran?()
+      end
+    end
+
+    test "a form body that spells out a tools/call is refused, not checked", %{read_mcp: mcp} do
+      body =
+        "jsonrpc=2.0&id=1&method=tools%2Fcall&params[name]=add_note&params[arguments][text]=x"
+
+      conn =
+        post_mcp(build_conn(), mcp.account, mcp.token, body,
+          content_type: "application/x-www-form-urlencoded"
+        )
+
+      assert error_body(conn, 415) == "unsupported_media_type"
+      refute add_note_ran?()
+    end
+
+    test "a multipart body carrying the call is refused", %{read_mcp: mcp} do
+      json = Jason.encode!(call("add_note", 1, %{"text" => "x"}))
+
+      body =
+        "--xyz\r\ncontent-disposition: form-data; name=\"_json\"\r\n\r\n" <>
+          json <>
+          "\r\n--xyz\r\ncontent-disposition: form-data; name=\"method\"\r\n\r\n" <>
+          "tools/call\r\n--xyz--\r\n"
+
+      conn =
+        post_mcp(build_conn(), mcp.account, mcp.token, body,
+          content_type: "multipart/form-data; boundary=xyz"
+        )
+
+      assert error_body(conn, 415) == "unsupported_media_type"
+      refute add_note_ran?()
+    end
+
+    test "the same body as application/json with a read-only token gets 403", %{read_mcp: mcp} do
+      body = Jason.encode!(call("add_note", 1, %{"text" => "x"}))
+
+      conn = post_mcp(build_conn(), mcp.account, mcp.token, body)
+
+      assert error_body(conn, 403) == "insufficient_scope"
+      refute add_note_ran?()
+    end
+
+    test "a +json content type is checked like application/json", %{read_mcp: mcp} do
+      body = Jason.encode!(call("add_note", 1, %{"text" => "x"}))
+
+      conn =
+        post_mcp(build_conn(), mcp.account, mcp.token, body,
+          content_type: "application/vnd.example+json"
+        )
+
+      assert error_body(conn, 403) == "insufficient_scope"
+      refute add_note_ran?()
+    end
+
+    test "application/json; charset=utf-8 with a write token succeeds", %{mcp: mcp} do
+      conn =
+        post_mcp(build_conn(), mcp.account, mcp.token, call("add_note", 1, %{"text" => "x"}),
+          content_type: "application/json; charset=utf-8"
+        )
+
+      assert %{"result" => %{"structuredContent" => %{"text" => "x"}}} = json_response(conn, 200)
+      assert_receive {:mcp_tool_ran, "add_note", _}
+    end
+  end
+
+  describe "raw body" do
+    test "the body reader keeps no raw body for an MCP request", %{account: account} do
+      body = Jason.encode!(call("whoami", 1))
+
+      opts =
+        Plug.Parsers.init(
+          parsers: [:urlencoded, :multipart, :json],
+          pass: ["*/*"],
+          json_decoder: Jason,
+          body_reader: {GoodBaseWeb.Plugs.CacheBody, :read_body, []}
+        )
+
+      conn =
+        :post
+        |> Plug.Test.conn(mcp_path(account), body)
+        |> put_req_header("content-type", "application/json")
+        |> Plug.Parsers.call(opts)
+
+      assert conn.body_params["method"] == "tools/call"
+      refute Map.has_key?(conn.assigns, :raw_body)
+    end
+
+    test "Arbor runs the parsed body even when a raw body was assigned upstream", %{
+      user: user,
+      account: account
+    } do
+      mcp = mcp_for(%{user: user, account: account}, scope: "mcp:read")
+      smuggled = Jason.encode!(call("add_note", 1, %{"text" => "x"}))
+
+      conn =
+        build_conn()
+        |> assign(:raw_body, smuggled)
+        |> post_mcp(account, mcp.token, call("list_notes", 1))
+
+      assert %{"result" => %{"structuredContent" => %{"notes" => []}}} = json_response(conn, 200)
+      assert_receive {:mcp_tool_ran, "list_notes", _}
+      refute add_note_ran?()
+    end
+
+    test "a raw body assigned upstream is not run, even with headers that match it", %{
+      user: user,
+      account: account
+    } do
+      mcp = mcp_for(%{user: user, account: account}, scope: "mcp:read")
+      smuggled = Jason.encode!(call("add_note", 1, %{"text" => "x"}))
+
+      conn =
+        build_conn()
+        |> assign(:raw_body, smuggled)
+        |> post_mcp(account, mcp.token, call("list_notes", 1),
+          headers: [{"mcp-name", "add_note"}]
+        )
+
+      refute match?(
+               %{"result" => %{"structuredContent" => %{"text" => _}}},
+               Jason.decode!(conn.resp_body)
+             )
+
+      refute add_note_ran?()
+    end
+  end
+end

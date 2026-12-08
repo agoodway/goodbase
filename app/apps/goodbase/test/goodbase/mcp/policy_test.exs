@@ -1,0 +1,266 @@
+defmodule GoodBase.MCP.PolicyTest do
+  use ExUnit.Case, async: true
+
+  alias GoodBase.Accounts.Scope
+  alias GoodBase.MCP.Policy
+  alias GoodBase.MCP.Policy.Rule
+
+  alias GoodBase.MCPFixtures.{
+    BadPermissionServer,
+    DanglingServer,
+    InlineServer,
+    NotAServer,
+    PromptServer,
+    ResourceServer,
+    TemplateServer,
+    UnruledServer
+  }
+
+  test "build/1 collects rules from Core and the server's components" do
+    assert {:ok, rules} = Policy.build(GoodBase.MCPFixtures.Server)
+    assert rules["whoami"] == %Rule{scope: "mcp:read", permission: nil}
+    assert rules["list_notes"] == %Rule{scope: "mcp:read", permission: "members:view"}
+    assert rules["add_note"] == %Rule{scope: "mcp:write", permission: "members:invite"}
+    assert map_size(rules) == 3
+  end
+
+  test "the default server exposes only whoami" do
+    assert {:ok, %{"whoami" => _} = rules} = Policy.build(GoodBase.MCP.DefaultServer)
+    assert map_size(rules) == 1
+  end
+
+  for {server, fragment} <- [
+        {UnruledServer, "loose"},
+        {DanglingServer, "ghost"},
+        {BadPermissionServer, "nope:nothing"},
+        {InlineServer, "component"},
+        {ResourceServer, "resource"},
+        {TemplateServer, "resource template \"fixture://notes/{id}\""},
+        {PromptServer, "prompt \"summarize\""},
+        {NotAServer, "GoodBase.MCP.Server"}
+      ] do
+    test "build/1 rejects #{inspect(server)}" do
+      assert {:error, message} = Policy.build(unquote(server))
+      assert message =~ unquote(fragment)
+    end
+  end
+
+  test "build/1 rejects a module that does not exist" do
+    assert {:error, message} = Policy.build(GoodBase.MCPFixtures.Missing)
+    assert message =~ "GoodBase.MCP.Server"
+  end
+
+  test "scopes/0 lists both MCP scopes" do
+    assert Policy.scopes() == ["mcp:read", "mcp:write"]
+  end
+
+  describe "granted/1" do
+    test "keeps only MCP scopes, once each" do
+      assert Policy.granted("mcp:read openid mcp:write mcp:read") == ["mcp:read", "mcp:write"]
+    end
+
+    test "is empty for nil or an empty string" do
+      assert Policy.granted(nil) == []
+      assert Policy.granted("") == []
+    end
+  end
+
+  describe "authorize_scopes/3" do
+    setup do: rules()
+
+    test "no granted scope is refused with both", %{rules: r} do
+      assert {:error, ["mcp:read", "mcp:write"]} = Policy.authorize_scopes(r, nil, [])
+    end
+
+    test "a write tool needs mcp:write", %{rules: r} do
+      assert {:error, ["mcp:write"]} = Policy.authorize_scopes(r, call("add_note"), ["mcp:read"])
+      assert :ok = Policy.authorize_scopes(r, call("add_note"), ["mcp:write"])
+    end
+
+    test "write does not imply read", %{rules: r} do
+      assert {:error, ["mcp:read"]} =
+               Policy.authorize_scopes(r, call("list_notes"), ["mcp:write"])
+    end
+
+    test "a batch is refused when any member is", %{rules: r} do
+      assert {:error, ["mcp:write"]} =
+               Policy.authorize_scopes(
+                 r,
+                 %{"_json" => [call("list_notes"), call("add_note")]},
+                 ["mcp:read"]
+               )
+    end
+
+    # Arbor (http_plug.ex parsed_json_body/2) unwraps "_json" only when it is
+    # the body's one key; any other body is dispatched as one request.
+    test "a body with a key beside _json is checked as one request", %{rules: r} do
+      body = Map.put(call("add_note"), "_json", [])
+      assert {:error, ["mcp:write"]} = Policy.authorize_scopes(r, body, ["mcp:read"])
+    end
+
+    test "a non-list _json as the only key is checked as the request", %{rules: r} do
+      body = %{"_json" => call("add_note")}
+      assert {:error, ["mcp:write"]} = Policy.authorize_scopes(r, body, ["mcp:read"])
+    end
+
+    test "a nested list in a batch is not a call, as Arbor does not dispatch it", %{rules: r} do
+      assert :ok = Policy.authorize_scopes(r, %{"_json" => [[call("add_note")]]}, ["mcp:read"])
+    end
+
+    test "malformed bodies need only any scope and never raise", %{rules: r} do
+      for body <- [
+            nil,
+            "x",
+            %{},
+            %{"method" => "tools/call"},
+            %{"method" => "tools/call", "params" => %{"name" => 7}},
+            call("no_such_tool"),
+            %{"method" => "tools/list"},
+            %{"_json" => [1, nil]}
+          ] do
+        assert :ok = Policy.authorize_scopes(r, body, ["mcp:read"])
+      end
+    end
+  end
+
+  describe "authorize_permissions/3" do
+    setup do: rules()
+
+    test "a tool with permission: nil is allowed", %{rules: r} do
+      assert :ok = Policy.authorize_permissions(r, call("whoami", 1), scope([]))
+    end
+
+    test "a held permission is allowed", %{rules: r} do
+      assert :ok = Policy.authorize_permissions(r, call("list_notes", 1), scope(["members:view"]))
+    end
+
+    test "a missing permission is reported with the request id", %{rules: r} do
+      assert {:error, [%{id: 9, tool: "add_note", permission: "members:invite"}]} =
+               Policy.authorize_permissions(r, call("add_note", 9), scope(["members:view"]))
+    end
+
+    test "an owner holds every permission", %{rules: r} do
+      assert :ok = Policy.authorize_permissions(r, call("add_note", 1), %Scope{owner?: true})
+    end
+
+    test "a batch reports every refused call", %{rules: r} do
+      assert {:error, [%{id: 2, tool: "add_note"}]} =
+               Policy.authorize_permissions(
+                 r,
+                 %{"_json" => [call("list_notes", 1), call("add_note", 2)]},
+                 scope(["members:view"])
+               )
+
+      assert {:error, [%{id: 1, tool: "list_notes"}, %{id: 2, tool: "add_note"}]} =
+               Policy.authorize_permissions(
+                 r,
+                 %{"_json" => [call("list_notes", 1), call("add_note", 2)]},
+                 scope([])
+               )
+    end
+
+    test "a body with a key beside _json is checked as one request", %{rules: r} do
+      body = Map.put(call("add_note", 3), "_json", [])
+
+      assert {:error, [%{id: 3, tool: "add_note", permission: "members:invite"}]} =
+               Policy.authorize_permissions(r, body, scope(["members:view"]))
+    end
+
+    test "a non-list _json as the only key is checked as the request", %{rules: r} do
+      body = %{"_json" => call("add_note", 4)}
+
+      assert {:error, [%{id: 4, tool: "add_note"}]} =
+               Policy.authorize_permissions(r, body, scope(["members:view"]))
+    end
+
+    test "malformed bodies are allowed and never raise", %{rules: r} do
+      for body <- [
+            nil,
+            "x",
+            %{},
+            %{"method" => "tools/call", "params" => %{"name" => 7}},
+            call("no_such_tool", 1),
+            %{"_json" => [1, nil]}
+          ] do
+        assert :ok = Policy.authorize_permissions(r, body, scope([]))
+      end
+    end
+  end
+
+  describe "authorize_methods/2" do
+    setup do: rules()
+
+    test "a call to a known tool and other tool methods are allowed", %{rules: r} do
+      for body <- [
+            call("list_notes"),
+            %{"jsonrpc" => "2.0", "id" => 1, "method" => "tools/list"},
+            %{"jsonrpc" => "2.0", "id" => 1, "method" => "initialize"},
+            %{"jsonrpc" => "2.0", "method" => "notifications/initialized"}
+          ] do
+        assert :ok = Policy.authorize_methods(r, body)
+      end
+    end
+
+    test "a call to a tool with no rule is refused as an unknown tool", %{rules: r} do
+      assert {:error, [%{id: 5, code: -32_602, message: "Unknown tool: no_such_tool"}]} =
+               Policy.authorize_methods(r, call("no_such_tool", 5))
+    end
+
+    for method <- ["resources/list", "resources/read", "prompts/get", "tasks/get", "tasks/list"] do
+      test "#{method} is refused as a method not found", %{rules: r} do
+        body = %{"jsonrpc" => "2.0", "id" => 3, "method" => unquote(method), "params" => %{}}
+
+        assert {:error,
+                [%{id: 3, code: -32_601, message: "Method not found: " <> unquote(method)}]} =
+                 Policy.authorize_methods(r, body)
+      end
+    end
+
+    test "a batch reports every refused member", %{rules: r} do
+      body = %{
+        "_json" => [
+          call("list_notes", 1),
+          call("ghost", 2),
+          %{"jsonrpc" => "2.0", "id" => 3, "method" => "prompts/list"}
+        ]
+      }
+
+      assert {:error, [%{id: 2, code: -32_602}, %{id: 3, code: -32_601}]} =
+               Policy.authorize_methods(r, body)
+    end
+
+    test "malformed bodies pass through for Arbor to answer and never raise", %{rules: r} do
+      for body <- [
+            nil,
+            "x",
+            7,
+            [],
+            %{},
+            %{"method" => "tools/call"},
+            %{"method" => "tools/call", "params" => "x"},
+            %{"method" => "tools/call", "params" => %{"name" => 7}},
+            %{"method" => 7},
+            %{"_json" => [1, nil, "x"]},
+            %{"_json" => "x"}
+          ] do
+        assert :ok = Policy.authorize_methods(r, body)
+      end
+    end
+  end
+
+  defp rules do
+    {:ok, rules} = Policy.build(GoodBase.MCPFixtures.Server)
+    %{rules: rules}
+  end
+
+  defp scope(permissions), do: %Scope{permissions: MapSet.new(permissions), owner?: false}
+
+  defp call(name, id \\ 1) do
+    %{
+      "jsonrpc" => "2.0",
+      "id" => id,
+      "method" => "tools/call",
+      "params" => %{"name" => name, "arguments" => %{}}
+    }
+  end
+end

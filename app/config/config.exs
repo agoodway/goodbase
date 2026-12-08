@@ -1,0 +1,202 @@
+# This file is responsible for configuring your umbrella
+# and **all applications** and their dependencies with the
+# help of the Config module.
+#
+# Note that all applications in your umbrella share the
+# same configuration and dependencies, which is why they
+# all use the same configuration file. If you want different
+# configurations or dependencies per app, it is best to
+# move said applications out of the umbrella.
+import Config
+
+config :goodbase, :scopes,
+  user: [
+    default: true,
+    module: GoodBase.Accounts.Scope,
+    assign_key: :current_scope,
+    access_path: [:user, :id],
+    schema_key: :user_id,
+    schema_type: :binary_id,
+    schema_table: :users,
+    test_data_fixture: GoodBase.AccountsFixtures,
+    test_setup_helper: :register_and_log_in_user
+  ]
+
+# Configure Mix tasks and generators
+config :goodbase,
+  namespace: GoodBase,
+  ecto_repos: [GoodBase.Repo]
+
+# Debug log: selected telemetry events stored for superadmins. Apps choose
+# what is captured with GoodBase.DebugLog.register/1; only operational
+# settings live here. DEBUG_LOG_ENABLED and DEBUG_LOG_RETENTION_DAYS
+# override the first two (see runtime.exs).
+config :goodbase, GoodBase.DebugLog,
+  enabled: true,
+  retention_days: 30,
+  capacity: 128,
+  max_bytes: 65_536,
+  timeout_ms: 2_000
+
+# The Repo's telemetry events start with [:goodbase, :repo], matching the
+# app name. (Ecto's default derives [:good_base, :repo] from the module.)
+config :goodbase, GoodBase.Repo, telemetry_prefix: [:goodbase, :repo]
+
+# Metrics. TELEMETRY_ENABLED overrides the flag (see runtime.exs).
+config :goodbase_web, GoodBaseWeb.Telemetry, enabled: true
+
+# Configure the mailer
+#
+# By default it uses the "Local" adapter which stores the emails
+# locally. You can see the emails in your browser, at "/dev/mailbox".
+#
+# For production it's recommended to configure a different adapter
+# at the `config/runtime.exs`.
+config :goodbase, GoodBase.Mailer, adapter: Swoosh.Adapters.Local
+
+config :goodbase_web,
+  namespace: GoodBaseWeb,
+  ecto_repos: [GoodBase.Repo],
+  generators: [context_app: :goodbase, binary_id: true]
+
+# Web origins allowed to call the API from a browser. None by default; set
+# per environment (CORS_ORIGINS in production).
+config :goodbase_web, :cors_origins, []
+
+# Admin nav items. A user app adds its own under a new key; keyword config
+# merges by key, so the defaults stay.
+config :goodbase_web, :admin_nav, debug_log: [label: "Debug log", path: "/admin/debug-log"]
+
+# Configures the endpoint
+config :goodbase_web, GoodBaseWeb.Endpoint,
+  url: [host: "localhost"],
+  adapter: Bandit.PhoenixAdapter,
+  render_errors: [
+    formats: [html: GoodBaseWeb.ErrorHTML, json: GoodBaseWeb.ErrorJSON],
+    layout: false
+  ],
+  pubsub_server: GoodBase.PubSub,
+  live_view: [signing_salt: "GPe4BsZ9"]
+
+# Configure esbuild (the version is required)
+config :esbuild,
+  version: "0.25.4",
+  goodbase_web: [
+    args:
+      ~w(js/app.js --bundle --target=es2022 --outdir=../priv/static/assets/js --external:/fonts/* --external:/images/* --alias:@=.),
+    cd: Path.expand("../apps/goodbase_web/assets", __DIR__),
+    env: %{"NODE_PATH" => [Path.expand("../deps", __DIR__), Mix.Project.build_path()]}
+  ]
+
+# Configure tailwind (the version is required)
+config :tailwind,
+  version: "4.3.3",
+  goodbase_web: [
+    args: ~w(
+      --input=assets/css/app.css
+      --output=priv/static/assets/css/app.css
+    ),
+    cd: Path.expand("../apps/goodbase_web", __DIR__),
+    env: %{"NODE_PATH" => [Path.expand("../deps", __DIR__), Mix.Project.build_path()]}
+  ]
+
+# Configure Elixir's Logger
+config :logger, :default_formatter,
+  format: "$time $metadata[$level] $message\n",
+  metadata: [:request_id]
+
+# Use Jason for JSON parsing in Phoenix
+config :phoenix, :json_library, Jason
+
+# Request params kept out of logs and, through GoodBaseWeb.SentryScrubber, out
+# of Sentry. A key is filtered when it contains one of these strings, so
+# "token" covers access_token and refresh_token, "code" covers code_verifier,
+# and "secret" covers client_secret.
+config :phoenix, :filter_parameters, ["password", "secret", "token", "code"]
+
+# Repo PgFlow enqueues through when its supervisor is not running (tests).
+config :pgflow, repo: GoodBase.Repo
+
+# Sentry error tracking. Reporting stays off until SENTRY_DSN is set (see runtime.exs).
+config :sentry,
+  enable_source_code_context: true,
+  root_source_code_paths: Path.wildcard(Path.expand("../apps/*", __DIR__))
+
+# Attach Sentry to Elixir's Logger so crashes and errors are captured automatically.
+# GoodBase.Application installs these handlers with Logger.add_handlers/1.
+config :goodbase, :logger, [
+  {:handler, :sentry_handler, Sentry.LoggerHandler, %{config: %{metadata: [:request_id]}}}
+]
+
+# Additional permission features, one module per feature. A user app lists
+# its own feature modules here; the upstream features (Members, Roles) are
+# always present and must not be listed.
+config :goodbase, GoodBase.Authorization, features: []
+
+config :goodbase, GoodBase.Oauth,
+  issuer: "http://localhost:4000",
+  redirect_uri: "http://127.0.0.1/callback",
+  client_id: "11111111-1111-4111-8111-111111111111",
+  provision_local_client: false,
+  # When true, provisioning with an HTTPS issuer fails unless
+  # OAUTH_INTROSPECTION_CLIENT_ID and _SECRET are set. runtime.exs turns it on
+  # in prod only.
+  require_introspection_client: false,
+  dcr_body_limit: 16_384,
+  dcr_max_client_name_length: 128,
+  dcr_max_redirects: 8,
+  dcr_max_redirect_uri_length: 512,
+  dcr_ip_limit: 10,
+  dcr_global_limit: 100,
+  dcr_window_seconds: 3_600,
+  dcr_unused_ttl_seconds: 1_209_600,
+  cimd_body_limit: 16_384,
+  cimd_timeout_ms: 3_000,
+  cimd_cache_ttl_ms: 60_000,
+  dcr_redirect_allowlist: [
+    "https://claude.ai/api/mcp/auth_callback",
+    "https://chatgpt.com/connector_platform_oauth_redirect",
+    "https://chatgpt.com/oauth/callback",
+    "https://chat.openai.com/oauth/callback",
+    "https://vscode.dev/redirect",
+    "https://insiders.vscode.dev/redirect",
+    "https://antigravity.google/oauth-callback",
+    "https://grok.com/connectors-oauth-exchange-code/",
+    "cursor://anysphere.cursor-mcp/oauth/callback",
+    "https://www.cursor.com/agents/mcp/oauth/callback",
+    "https://ampcode.com/auth/mcp/callback"
+  ],
+  # A user app appends its own redirect URIs here; the list above stays upstream's.
+  extra_dcr_redirects: []
+
+# Forwarded headers are honoured only from these peers; the OAuth
+# client-registration rate limit keys on this IP. Narrow both lists to the
+# proxy actually in front of the app (for example only "x-forwarded-for", or
+# only "fly-client-ip" on Fly): a proxy that passes a client-supplied copy of a
+# listed header lets a caller choose their IP.
+config :goodbase_web, GoodBaseWeb.ClientIP,
+  headers: ["fly-client-ip", "cf-connecting-ip", "x-real-ip", "x-forwarded-for"],
+  trusted_proxies: [
+    "127.0.0.0/8",
+    "10.0.0.0/8",
+    "172.16.0.0/12",
+    "192.168.0.0/16",
+    "::1/128",
+    "fc00::/7"
+  ]
+
+config :goodbase, GoodBase.MCP, enabled: true, allowed_hosts: :any, allowed_origins: []
+
+config :boruta, Boruta.Oauth,
+  repo: GoodBase.Repo,
+  issuer: "http://localhost:4000",
+  contexts: [resource_owners: GoodBase.Oauth.ResourceOwners]
+
+# Import environment specific config. This must remain at the bottom
+# of this file so it overrides the configuration defined above.
+import_config "#{config_env()}.exs"
+
+# Configure LiveView
+config :phoenix_live_view,
+  # the attribute set on all root tags. Used for Phoenix.LiveView.ColocatedCSS.
+  root_tag_attribute: "phx-r"

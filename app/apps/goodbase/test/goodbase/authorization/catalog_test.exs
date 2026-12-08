@@ -1,0 +1,111 @@
+defmodule GoodBase.Authorization.CatalogTest do
+  use ExUnit.Case, async: false
+
+  alias GoodBase.Authorization.{Catalog, Permission}
+  alias GoodBase.Authorization.Features.{ApiKeys, Mcp, Members, Roles}
+  alias GoodBase.AuthorizationFixtures.FixtureFeature
+
+  defmodule DupA do
+    @behaviour GoodBase.Authorization.Feature
+    def key, do: "x"
+    def name, do: "X"
+    def permissions, do: [%Permission{name: "x:a", description: "A"}]
+  end
+
+  defmodule DupB do
+    @behaviour GoodBase.Authorization.Feature
+    def key, do: "x"
+    def name, do: "X again"
+    def permissions, do: [%Permission{name: "x:a", description: "A again"}]
+  end
+
+  defmodule BadPrefix do
+    @behaviour GoodBase.Authorization.Feature
+    def key, do: "billing"
+    def name, do: "Billing"
+    def permissions, do: [%Permission{name: "refunds:make", description: "Make refunds"}]
+  end
+
+  defmodule BadRole do
+    @behaviour GoodBase.Authorization.Feature
+    def key, do: "x"
+    def name, do: "X"
+    def permissions, do: [%Permission{name: "x:a", description: "A", default_roles: [:owner]}]
+  end
+
+  defp with_features(features) do
+    original = Application.get_env(:goodbase, GoodBase.Authorization)
+    on_exit(fn -> Application.put_env(:goodbase, GoodBase.Authorization, original) end)
+    Application.put_env(:goodbase, GoodBase.Authorization, features: features)
+  end
+
+  test "grouped/0 lists upstream features first, then the configured ones" do
+    assert [{Members, _}, {Roles, _}, {Mcp, _}, {ApiKeys, _}, {FixtureFeature, _}] =
+             Catalog.grouped()
+
+    with_features([DupA])
+    assert Catalog.features() == [Members, Roles, Mcp, ApiKeys, DupA]
+  end
+
+  test "an empty or missing config leaves only the upstream features" do
+    with_features([])
+    assert Catalog.features() == [Members, Roles, Mcp, ApiKeys]
+
+    Application.delete_env(:goodbase, GoodBase.Authorization)
+    assert Catalog.features() == [Members, Roles, Mcp, ApiKeys]
+    assert Catalog.validate!() == :ok
+  end
+
+  test "names/0 holds every permission name" do
+    assert MapSet.size(Catalog.names()) == 10
+    assert MapSet.member?(Catalog.names(), "fixture:restricted")
+  end
+
+  test "templates come from default_roles" do
+    assert Enum.sort(Catalog.template(:member)) ==
+             ["api_keys:manage", "fixture:view", "mcp:connect", "members:view"]
+
+    assert "roles:manage" in Catalog.template(:admin)
+    refute "fixture:restricted" in Catalog.template(:admin)
+  end
+
+  test "fetch!/1 raises for a name outside the catalog" do
+    assert Catalog.fetch!("roles:view") == "roles:view"
+
+    assert_raise ArgumentError, ~s(unknown permission "roles:veiw"), fn ->
+      Catalog.fetch!("roles:veiw")
+    end
+  end
+
+  describe "validate!/0" do
+    test "accepts the configured catalog", do: assert(Catalog.validate!() == :ok)
+
+    test "rejects an upstream feature listed in config" do
+      with_features([Roles])
+      assert_raise ArgumentError, ~r/upstream features are always present/, &Catalog.validate!/0
+    end
+
+    test "rejects a duplicate name" do
+      with_features([DupA, DupB])
+      assert_raise ArgumentError, ~r/duplicate permission "x:a"/, &Catalog.validate!/0
+    end
+
+    test "rejects a name without the feature's prefix" do
+      with_features([BadPrefix])
+      assert_raise ArgumentError, ~r/must start with "billing:"/, &Catalog.validate!/0
+    end
+
+    test "rejects a module that is not a feature" do
+      with_features([String])
+
+      assert_raise ArgumentError,
+                   ~r/is not a GoodBase.Authorization.Feature/,
+                   &Catalog.validate!/0
+    end
+
+    test "rejects an unknown default role" do
+      with_features([BadRole])
+      assert_raise ArgumentError, ~r/unknown default roles \[:owner\]/, &Catalog.validate!/0
+    end
+  end
+end

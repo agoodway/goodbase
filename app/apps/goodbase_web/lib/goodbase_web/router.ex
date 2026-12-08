@@ -1,0 +1,249 @@
+defmodule GoodBaseWeb.Router do
+  @moduledoc """
+  Routes for the upstream web app.
+  """
+  use GoodBaseWeb, :router
+
+  import GoodBaseWeb.UserAuth
+
+  pipeline :browser do
+    plug :accepts, ["html"]
+    plug :fetch_session
+    plug :fetch_live_flash
+    plug :put_root_layout, html: {GoodBaseWeb.Layouts, :root}
+    plug :protect_from_forgery
+    plug :put_secure_browser_headers
+    plug :fetch_current_scope_for_user
+  end
+
+  # The API. `:api` is open (the spec and its viewer); `:api_authenticated`
+  # needs an API key; `:api_write` needs a private (`sk_`) key.
+  pipeline :api do
+    plug :accepts, ["json"]
+    plug CORSPlug, GoodBaseWeb.ApiCors.options()
+    plug OpenApiSpex.Plug.PutApiSpec, module: GoodBaseWeb.ApiSpec
+  end
+
+  pipeline :api_authenticated do
+    plug GoodBaseWeb.Plugs.ApiAuth, :require_api_auth
+  end
+
+  pipeline :api_write do
+    plug GoodBaseWeb.Plugs.ApiAuth, :require_api_auth
+    plug GoodBaseWeb.Plugs.ApiAuth, :require_write_access
+  end
+
+  pipeline :load_account do
+    plug GoodBaseWeb.Plugs.LoadAccount
+  end
+
+  # Pages whose layout has its own navigation leave the site-wide menu out of
+  # the root layout.
+  pipeline :without_root_menu do
+    plug GoodBaseWeb.Plugs.HideRootMenu
+  end
+
+  # Public OAuth endpoints called by MCP clients, some from a browser.
+  pipeline :oauth_public do
+    plug GoodBaseWeb.Plugs.OauthBasicCredentials
+    plug GoodBaseWeb.Plugs.OauthCors
+  end
+
+  # Not :api: that one adds the API's own CORS policy and OpenAPI spec.
+  pipeline :oauth_json do
+    plug :accepts, ["json"]
+  end
+
+  # MCP over Streamable HTTP, one endpoint per account. Not :browser (no
+  # cookies or CSRF) and not :api (the same POST may answer JSON or SSE, and
+  # :api adds the API's own CORS policy).
+  pipeline :mcp do
+    plug GoodBaseWeb.MCP.LoadAccount
+  end
+
+  scope "/", GoodBaseWeb do
+    pipe_through :browser
+
+    get "/", PageController, :home
+  end
+
+  ## MCP and OAuth for MCP clients. Switched off with `config :goodbase, GoodBase.MCP, enabled: false`.
+
+  if Application.compile_env(:goodbase, [GoodBase.MCP, :enabled], true) do
+    scope "/accounts/:account_slug" do
+      pipe_through :mcp
+
+      # Every method goes to one plug: Arbor answers the ones MCP does not use.
+      match :*, "/mcp", GoodBaseWeb.MCP.AuthPlug, []
+    end
+
+    # OAuth discovery documents (RFC 9728 and RFC 8414). Clients probe several
+    # spellings of the authorization-server URL.
+    scope "/", GoodBaseWeb.Oauth do
+      pipe_through :oauth_public
+
+      get "/.well-known/oauth-protected-resource/accounts/:account_slug/mcp",
+          MetadataController,
+          :protected_resource
+
+      get "/.well-known/oauth-authorization-server", MetadataController, :authorization_server
+
+      get "/.well-known/oauth-authorization-server/accounts/:account_slug/mcp",
+          MetadataController,
+          :authorization_server
+
+      get "/accounts/:account_slug/mcp/.well-known/oauth-authorization-server",
+          MetadataController,
+          :authorization_server
+
+      options "/.well-known/*path", MetadataController, :options
+      options "/accounts/:account_slug/mcp/.well-known/*path", MetadataController, :options
+    end
+
+    # OAuth token endpoints. Unauthenticated callers present a code, a refresh
+    # token or client credentials, so there is no session and no CSRF check.
+    scope "/oauth", GoodBaseWeb.Oauth do
+      pipe_through [:oauth_public, :oauth_json]
+
+      post "/register", RegisterController, :register
+      post "/token", TokenController, :token
+      post "/revoke", RevokeController, :revoke
+      post "/introspect", IntrospectController, :introspect
+      options "/register", RegisterController, :options
+      options "/token", TokenController, :options
+    end
+
+    # The authorize endpoint is a browser page for a signed-in user.
+    # :require_authenticated_user sends guests to log in and brings them back.
+    scope "/oauth", GoodBaseWeb.Oauth do
+      pipe_through [:browser, :require_authenticated_user]
+
+      get "/authorize", AuthorizeController, :authorize
+    end
+  end
+
+  ## API
+
+  scope "/api/v1" do
+    pipe_through :api
+
+    get "/openapi", OpenApiSpex.Plug.RenderSpec, []
+    get "/docs", OpenApiSpex.Plug.SwaggerUI, path: "/api/v1/openapi"
+  end
+
+  scope "/api/v1", GoodBaseWeb.Api.V1 do
+    pipe_through [:api, :api_authenticated]
+
+    get "/me", MeController, :show
+  end
+
+  # Routes that change data go here, behind a private key:
+  #
+  #     scope "/api/v1", GoodBaseWeb.Api.V1 do
+  #       pipe_through [:api, :api_write]
+  #     end
+
+  # A browser asks before a cross-origin call that carries an Authorization
+  # header. CORSPlug answers that preflight for every API path.
+  scope "/api/v1" do
+    pipe_through :api
+
+    options "/*path", GoodBaseWeb.ApiCors, :preflight
+  end
+
+  # Enable LiveDashboard and Swoosh mailbox preview in development
+  if Application.compile_env(:goodbase_web, :dev_routes) do
+    # If you want to use the LiveDashboard in production, you should put
+    # it behind authentication and allow only admins to access it.
+    # If your application does not have an admins-only section yet,
+    # you can use Plug.BasicAuth to set up some basic authentication
+    # as long as you are also using SSL (which you should anyway).
+    import Phoenix.LiveDashboard.Router
+
+    scope "/dev" do
+      pipe_through :browser
+
+      live_dashboard "/dashboard", metrics: GoodBaseWeb.Telemetry
+      forward "/mailbox", Plug.Swoosh.MailboxPreview
+    end
+  end
+
+  ## Account dashboard
+
+  scope "/dashboard/accounts/:account_slug", GoodBaseWeb do
+    pipe_through [:browser, :require_authenticated_user, :load_account, :without_root_menu]
+
+    live_session :account_scoped,
+      on_mount: [
+        {GoodBaseWeb.UserAuth, :require_authenticated},
+        {GoodBaseWeb.UserAuth, :load_account_context}
+      ],
+      layout: {GoodBaseWeb.Layouts, :dashboard} do
+      live "/", DashboardLive, :index
+      live "/users", AccountUsersLive, :index
+      live "/users/new", AccountUsersLive, :new
+      live "/users/:id/roles", AccountUsersLive, :edit_roles
+      live "/roles", AccountRolesLive, :index
+      live "/roles/new", AccountRolesLive, :new
+      live "/roles/:id/edit", AccountRolesLive, :edit
+      live "/api-keys", ApiKeysLive, :index
+      live "/api-keys/new", ApiKeysLive, :new
+    end
+  end
+
+  scope "/", GoodBaseWeb do
+    pipe_through [:browser, :require_authenticated_user]
+
+    get "/dashboard", DashboardRedirectController, :index
+  end
+
+  ## Admin: screens for the people who operate the installation.
+  #
+  # A signed-out user is sent to log in. A signed-in user who is not a
+  # superadmin gets a 404, so these routes do not reveal that they exist.
+
+  scope "/admin", GoodBaseWeb.Admin do
+    pipe_through [:browser, :require_authenticated_user, :require_superadmin, :without_root_menu]
+
+    live_session :admin,
+      on_mount: [
+        {GoodBaseWeb.UserAuth, :require_authenticated},
+        {GoodBaseWeb.UserAuth, :require_superadmin}
+      ] do
+      live "/debug-log", DebugLogLive.Index, :index
+      live "/debug-log/:id", DebugLogLive.Show, :show
+    end
+  end
+
+  ## Authentication routes
+
+  scope "/", GoodBaseWeb do
+    pipe_through [:browser, :require_authenticated_user]
+
+    live_session :require_authenticated_user,
+      on_mount: [{GoodBaseWeb.UserAuth, :require_authenticated}] do
+      live "/users/settings", UserLive.Settings, :edit
+      live "/users/settings/confirm-email/:token", UserLive.Settings, :confirm_email
+
+      if Application.compile_env(:goodbase, [GoodBase.MCP, :enabled], true) do
+        live "/oauth/consent", Oauth.ConsentLive, :show
+      end
+    end
+
+    post "/users/update-password", UserSessionController, :update_password
+  end
+
+  scope "/", GoodBaseWeb do
+    pipe_through [:browser]
+
+    live_session :current_user,
+      on_mount: [{GoodBaseWeb.UserAuth, :mount_current_scope}] do
+      live "/users/register", UserLive.Registration, :new
+      live "/users/log-in", UserLive.Login, :new
+      live "/users/log-in/:token", UserLive.Confirmation, :new
+    end
+
+    post "/users/log-in", UserSessionController, :create
+    delete "/users/log-out", UserSessionController, :delete
+  end
+end

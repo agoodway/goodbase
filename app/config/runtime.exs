@@ -1,0 +1,327 @@
+import Config
+
+# config/runtime.exs is executed for all environments, including
+# during releases. It is executed after compilation and before the
+# system starts, so it is typically used to load production configuration
+# and secrets from environment variables or elsewhere. Do not define
+# any compile-time configuration in here, as it won't be applied.
+# The block below contains prod specific runtime configuration.
+
+# Load .env files for development and test. In production the deployment
+# platform sets the environment. Files are read from the umbrella root, and a
+# variable already set in the shell wins over every file.
+if config_env() in [:dev, :test] do
+  umbrella_root = Path.expand("..", __DIR__)
+
+  env_vars =
+    [".env", ".env.local", ".env.#{config_env()}", ".env.#{config_env()}.local"]
+    |> Enum.map(&Path.join(umbrella_root, &1))
+    |> Enum.filter(&File.exists?/1)
+    |> Enum.reduce(%{}, fn file, acc ->
+      case Dotenvy.source(file) do
+        {:ok, vars} -> Map.merge(acc, vars)
+        _ -> acc
+      end
+    end)
+
+  Enum.each(env_vars, fn {key, value} ->
+    if is_nil(System.get_env(key)), do: System.put_env(key, value)
+  end)
+end
+
+# Dev and test databases. A workie worktree saves BRANCH_DB in its local env
+# files (scripts/setup_branch_db.sh) and gets goodbase_<branch>_dev and
+# goodbase_<branch>_test. Without BRANCH_DB, DATABASE_URL (set in .env.dev)
+# picks the dev database and test keeps the one from config/test.exs.
+if config_env() in [:dev, :test] do
+  branch_db =
+    case System.get_env("BRANCH_DB") do
+      "" -> nil
+      value -> value
+    end
+
+  if branch_db && !Regex.match?(~r/\A[a-zA-Z0-9_]{1,24}\z/, branch_db) do
+    raise ArgumentError, "BRANCH_DB must be 1 to 24 letters, digits or underscores"
+  end
+
+  database_url = System.get_env("DATABASE_URL")
+
+  cond do
+    branch_db && config_env() == :test ->
+      config :goodbase, GoodBase.Repo,
+        database: "goodbase_#{branch_db}_test#{System.get_env("MIX_TEST_PARTITION")}"
+
+    # No :url here: Ecto lets a URL override :database.
+    branch_db ->
+      config :goodbase, GoodBase.Repo, database: "goodbase_#{branch_db}_dev"
+
+    config_env() == :dev and database_url not in [nil, ""] ->
+      config :goodbase, GoodBase.Repo, url: database_url
+
+    true ->
+      :ok
+  end
+end
+
+# Feature flags accept only "true" or "false". An unset or empty variable
+# returns nil so the compile-time default stands.
+env_flag = fn name ->
+  case System.get_env(name) do
+    value when value in [nil, ""] -> nil
+    "true" -> true
+    "false" -> false
+    other -> raise ArgumentError, "#{name} must be true or false, got: #{inspect(other)}"
+  end
+end
+
+# Debug log
+debug_log_retention_days =
+  case System.get_env("DEBUG_LOG_RETENTION_DAYS") do
+    value when value in [nil, ""] ->
+      30
+
+    value ->
+      case Integer.parse(value) do
+        {days, ""} when days > 0 ->
+          days
+
+        _other ->
+          raise ArgumentError,
+                "DEBUG_LOG_RETENTION_DAYS must be a positive whole number, got: #{inspect(value)}"
+      end
+  end
+
+config :goodbase, GoodBase.DebugLog, retention_days: debug_log_retention_days
+
+debug_log_enabled = env_flag.("DEBUG_LOG_ENABLED")
+
+if is_boolean(debug_log_enabled) do
+  config :goodbase, GoodBase.DebugLog, enabled: debug_log_enabled
+end
+
+# Metrics
+telemetry_enabled = env_flag.("TELEMETRY_ENABLED")
+
+if is_boolean(telemetry_enabled) do
+  config :goodbase_web, GoodBaseWeb.Telemetry, enabled: telemetry_enabled
+end
+
+# Sentry error tracking
+if sentry_dsn = System.get_env("SENTRY_DSN") do
+  config :sentry,
+    dsn: sentry_dsn,
+    environment_name: config_env()
+end
+
+# Single source for non-test boots (dev, prod, releases). Omitted in test so
+# GoodBase.Application does not start PgFlow workers.
+if config_env() != :test do
+  config :goodbase, PgFlow,
+    repo: GoodBase.Repo,
+    jobs: [],
+    flows: [],
+    max_concurrency: 10,
+    signal_strategy: :notify
+end
+
+# MCP server. Unset or blank variables mean any host and no extra origins.
+mcp_list = fn name ->
+  name
+  |> System.get_env()
+  |> to_string()
+  |> String.trim()
+  |> String.split(",", trim: true)
+  |> Enum.map(&String.trim/1)
+  |> Enum.reject(&(&1 == ""))
+end
+
+config :goodbase, GoodBase.MCP,
+  allowed_hosts:
+    (case mcp_list.("MCP_ALLOWED_HOSTS") do
+       [] -> :any
+       hosts -> hosts
+     end),
+  allowed_origins: mcp_list.("MCP_ALLOWED_ORIGINS")
+
+# OAuth introspection client, read in every environment. The id must be a
+# UUID. Only prod requires it (require_introspection_client, below).
+config :goodbase, GoodBase.Oauth,
+  introspection_client_id: System.get_env("OAUTH_INTROSPECTION_CLIENT_ID"),
+  introspection_client_secret: System.get_env("OAUTH_INTROSPECTION_CLIENT_SECRET")
+
+config :goodbase_web, GoodBaseWeb.Endpoint,
+  http: [port: String.to_integer(System.get_env("PORT", "4000"))]
+
+if config_env() == :dev do
+  # Absolute URLs (magic links, OAuth issuer) use the Endpoint :url. PHX_HOST
+  # makes dev emit the public name when the app runs behind a remote host.
+  http_port = String.to_integer(System.get_env("PORT", "4000"))
+  phx_host = System.get_env("PHX_HOST")
+  remote_host? = is_binary(phx_host) and phx_host not in ["", "localhost"]
+  url_host = if remote_host?, do: phx_host, else: "localhost"
+  url_scheme = if remote_host?, do: System.get_env("PHX_SCHEME") || "https", else: "http"
+  explicit_url_port = System.get_env("PHX_URL_PORT")
+
+  url_port =
+    cond do
+      not remote_host? -> http_port
+      explicit_url_port in [nil, ""] and url_scheme == "https" -> 443
+      explicit_url_port in [nil, ""] -> http_port
+      true -> String.to_integer(explicit_url_port)
+    end
+
+  issuer =
+    cond do
+      url_scheme == "https" and url_port == 443 -> "https://#{url_host}"
+      url_scheme == "http" and url_port == 80 -> "http://#{url_host}"
+      true -> "#{url_scheme}://#{url_host}:#{url_port}"
+    end
+
+  config :boruta, Boruta.Oauth, issuer: issuer
+
+  config :goodbase, GoodBase.Oauth, issuer: issuer
+
+  config :goodbase_web, GoodBaseWeb.Endpoint,
+    url: [host: url_host, port: url_port, scheme: url_scheme]
+
+  # Reload browser tabs when matching files change.
+  config :goodbase_web, GoodBaseWeb.Endpoint,
+    live_reload: [
+      web_console_logger: true,
+      patterns: [
+        # Static assets, except user uploads
+        ~r"priv/static/(?!uploads/).*\.(js|css|png|jpeg|jpg|gif|svg)$"E,
+        # Gettext translations
+        ~r"priv/gettext/.*\.po$"E,
+        # Router, Controllers, LiveViews and LiveComponents
+        ~r"lib/goodbase_web/router\.ex$"E,
+        ~r"lib/goodbase_web/(controllers|live|components)/.*\.(ex|heex)$"E
+      ]
+    ]
+end
+
+if config_env() == :prod do
+  # Comma-separated web origins allowed to call the API from a browser,
+  # such as "https://app.example.com,https://admin.example.com".
+  config :goodbase_web,
+         :cors_origins,
+         System.get_env("CORS_ORIGINS", "")
+         |> String.split(",", trim: true)
+         |> Enum.map(&String.trim/1)
+
+  database_url =
+    System.get_env("DATABASE_URL") ||
+      raise """
+      environment variable DATABASE_URL is missing.
+      For example: ecto://USER:PASS@HOST/DATABASE
+      """
+
+  maybe_ipv6 = if System.get_env("ECTO_IPV6") in ~w(true 1), do: [:inet6], else: []
+
+  config :goodbase, GoodBase.Repo,
+    # ssl: true,
+    url: database_url,
+    pool_size: String.to_integer(System.get_env("POOL_SIZE") || "10"),
+    # For machines with several cores, consider starting multiple pools of `pool_size`
+    # pool_count: 4,
+    socket_options: maybe_ipv6
+
+  # The secret key base is used to sign/encrypt cookies and other secrets.
+  # A default value is used in config/dev.exs and config/test.exs but you
+  # want to use a different value for prod and you most likely don't want
+  # to check this value into version control, so we use an environment
+  # variable instead.
+  secret_key_base =
+    System.get_env("SECRET_KEY_BASE") ||
+      raise """
+      environment variable SECRET_KEY_BASE is missing.
+      You can generate one by calling: mix phx.gen.secret
+      """
+
+  config :goodbase_web, GoodBaseWeb.Endpoint,
+    http: [
+      # Enable IPv6 and bind on all interfaces.
+      # Set it to  {0, 0, 0, 0, 0, 0, 0, 1} for local network only access.
+      ip: {0, 0, 0, 0, 0, 0, 0, 0}
+    ],
+    secret_key_base: secret_key_base
+
+  host = System.get_env("PHX_HOST") || "example.com"
+
+  # The OAuth issuer is this app's public URL. MCP tokens are bound to
+  # <issuer>/accounts/<slug>/mcp, so it must be the URL clients connect to.
+  issuer = System.get_env("OAUTH_ISSUER") || "https://#{host}"
+
+  config :boruta, Boruta.Oauth, issuer: issuer
+
+  # With an HTTPS issuer, provisioning refuses to run without the
+  # introspection client credentials (read above, for every environment).
+  config :goodbase, GoodBase.Oauth,
+    issuer: issuer,
+    require_introspection_client: true,
+    provision_local_client: System.get_env("OAUTH_PROVISION_LOCAL_CLIENT") == "true",
+    dcr_initial_access_token: System.get_env("OAUTH_DCR_INITIAL_ACCESS_TOKEN"),
+    rate_limit_pepper: System.get_env("OAUTH_RATE_LIMIT_PEPPER") || secret_key_base
+
+  # ## Using releases
+  #
+  # If you are doing OTP releases, you need to instruct Phoenix
+  # to start each relevant endpoint:
+  #
+  #     config :goodbase_web, GoodBaseWeb.Endpoint, server: true
+  #
+  # Then you can assemble a release by calling `mix release`.
+  # See `mix help release` for more information.
+
+  # ## SSL Support
+  #
+  # To get SSL working, you will need to add the `https` key
+  # to your endpoint configuration:
+  #
+  #     config :goodbase_web, GoodBaseWeb.Endpoint,
+  #       https: [
+  #         ...,
+  #         port: 443,
+  #         cipher_suite: :strong,
+  #         keyfile: System.get_env("SOME_APP_SSL_KEY_PATH"),
+  #         certfile: System.get_env("SOME_APP_SSL_CERT_PATH")
+  #       ]
+  #
+  # The `cipher_suite` is set to `:strong` to support only the
+  # latest and more secure SSL ciphers. This means old browsers
+  # and clients may not be supported. You can set it to
+  # `:compatible` for wider support.
+  #
+  # `:keyfile` and `:certfile` expect an absolute path to the key
+  # and cert in disk or a relative path inside priv, for example
+  # "priv/ssl/server.key". For all supported SSL configuration
+  # options, see https://plug.hexdocs.pm/Plug.SSL.html#configure/1
+  #
+  # We also recommend setting `force_ssl` in your config/prod.exs,
+  # ensuring no data is ever sent via http, always redirecting to https:
+  #
+  #     config :goodbase_web, GoodBaseWeb.Endpoint,
+  #       force_ssl: [hsts: true]
+  #
+  # Check `Plug.SSL` for all available options in `force_ssl`.
+
+  # ## Configuring the mailer
+  #
+  # In production you need to configure the mailer to use a different adapter.
+  # Here is an example configuration for Mailgun:
+  #
+  #     config :goodbase, GoodBase.Mailer,
+  #       adapter: Swoosh.Adapters.Mailgun,
+  #       api_key: System.get_env("MAILGUN_API_KEY"),
+  #       domain: System.get_env("MAILGUN_DOMAIN")
+  #
+  # Most non-SMTP adapters require an API client. Swoosh supports Req, Hackney,
+  # and Finch out-of-the-box. This configuration is typically done at
+  # compile-time in your config/prod.exs:
+  #
+  #     config :swoosh, :api_client, Swoosh.ApiClient.Req
+  #
+  # See https://swoosh.hexdocs.pm/Swoosh.html#module-installation for details.
+
+  config :goodbase, :dns_cluster_query, System.get_env("DNS_CLUSTER_QUERY")
+end
