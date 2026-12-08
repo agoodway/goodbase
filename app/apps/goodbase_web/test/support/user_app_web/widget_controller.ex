@@ -6,6 +6,7 @@ defmodule UserAppWeb.Api.WidgetController do
   """
   use GoodBaseWeb, :controller
   use OpenApiSpex.ControllerSpecs
+  use GoodBaseWeb.ApiAccess
 
   alias GoodBaseWeb.Schemas.ErrorResponse
   alias UserAppWeb.Schemas.{WidgetListResponse, WidgetParams, WidgetResponse}
@@ -13,6 +14,11 @@ defmodule UserAppWeb.Api.WidgetController do
   action_fallback GoodBaseWeb.FallbackController
 
   tags(["Widgets"])
+
+  # Upstream permissions stand in for a user app's own: `members:view` is
+  # held by Member, `members:invite` only by Admin.
+  access(:index, scope: :read, permission: "members:view")
+  access(:create, scope: :write, permission: "members:invite")
 
   operation(:index,
     summary: "List widgets",
@@ -35,7 +41,9 @@ defmodule UserAppWeb.Api.WidgetController do
     request_body: {"The widget", "application/json", WidgetParams},
     responses: [
       created: {"The widget", "application/json", WidgetResponse},
-      forbidden: {"A public key", "application/json", ErrorResponse}
+      forbidden:
+        {"A key without api:write, or a user who may not invite", "application/json",
+         ErrorResponse}
     ]
   )
 

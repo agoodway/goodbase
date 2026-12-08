@@ -17,14 +17,15 @@ defmodule GoodBaseWeb.Router do
   end
 
   # The API. `:api` is open (the spec and its viewer); `:api_authenticated`
-  # needs an API key; `:api_write` needs a private (`sk_`) key.
+  # needs an API key. Each controller declares what an action needs with
+  # `GoodBaseWeb.ApiAccess`.
   pipeline :api do
     plug :accepts, ["json"]
     plug CORSPlug, GoodBaseWeb.ApiCors.options()
     plug OpenApiSpex.Plug.PutApiSpec, module: GoodBaseWeb.ApiSpec
   end
 
-  # `:api_authenticated` and `:api_write`, shared with a user app's API router.
+  # `:api_authenticated`, shared with a user app's API router.
   require GoodBaseWeb.ApiRouter
   GoodBaseWeb.ApiRouter.pipelines()
 

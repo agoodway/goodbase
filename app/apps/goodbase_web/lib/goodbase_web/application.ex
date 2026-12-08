@@ -9,6 +9,10 @@ defmodule GoodBaseWeb.Application do
   def start(_type, _args) do
     GoodBase.DebugLog.register(handlers: [GoodBaseWeb.DebugLog.ExceptionHandler])
 
+    # Refuse to serve an API route that has no access rule, as the MCP
+    # supervisor refuses a tool without one.
+    GoodBaseWeb.ApiAccess.validate_routes!()
+
     children = [
       GoodBaseWeb.Telemetry,
       # Start a worker by calling: GoodBaseWeb.Worker.start_link(arg)

@@ -24,17 +24,22 @@ defmodule GoodBaseWeb.UserApiRouterTest do
 
     account = account_fixture(%{name: "Acme Corp"})
     account_user = account_user_fixture(user_fixture(), account, :member)
-    %{account: account, account_user: account_user}
+    admin = account_user_fixture(user_fixture(), account, :admin)
+    %{account: account, account_user: account_user, admin: admin}
   end
 
   # `PutApiSpec` caches the spec on first use, so a test that changes the
   # router must clear it.
   defp erase_cached_spec, do: Cache.adapter().erase(ApiSpec)
 
-  defp token(ctx, type \\ :public) do
-    {:ok, {_key, token}} = Accounts.create_api_key(ctx.account_user, %{name: "Key", type: type})
+  defp token(ctx, scopes \\ ["api:read"], account_user \\ nil) do
+    {:ok, {_key, token}} =
+      Accounts.create_api_key(account_user || ctx.account_user, %{name: "Key", scopes: scopes})
+
     token
   end
+
+  @forbidden %{"errors" => %{"detail" => "Forbidden - insufficient permissions"}}
 
   defp api(conn, token) do
     conn
@@ -72,18 +77,29 @@ defmodule GoodBaseWeb.UserApiRouterTest do
   end
 
   describe "a write route added through the extension point" do
-    test "rejects a public key", %{conn: conn} = ctx do
-      conn = conn |> api(token(ctx)) |> post("/api/v1/widgets", %{name: "Gear"})
+    test "rejects a key without api:write, naming the scope", %{conn: conn} = ctx do
+      conn =
+        conn
+        |> api(token(ctx, ["api:read"], ctx.admin))
+        |> post("/api/v1/widgets", %{name: "Gear"})
 
-      assert json_response(conn, 403) == %{
-               "errors" => %{"detail" => "Forbidden - insufficient permissions"}
-             }
+      assert json_response(conn, 403) == @forbidden
+
+      assert get_resp_header(conn, "www-authenticate") ==
+               [~s|Bearer error="insufficient_scope", scope="api:write"|]
     end
 
-    test "accepts a private key", %{conn: conn} = ctx do
+    test "rejects a write key whose member lacks the action's permission", %{conn: conn} = ctx do
+      conn = conn |> api(token(ctx, ["api:write"])) |> post("/api/v1/widgets", %{name: "Gear"})
+
+      assert json_response(conn, 403) == @forbidden
+      assert get_resp_header(conn, "www-authenticate") == []
+    end
+
+    test "accepts a write key whose member holds the permission", %{conn: conn} = ctx do
       body =
         conn
-        |> api(token(ctx, :private))
+        |> api(token(ctx, ["api:write"], ctx.admin))
         |> post("/api/v1/widgets", %{name: "Gear"})
         |> json_response(201)
 
@@ -91,10 +107,31 @@ defmodule GoodBaseWeb.UserApiRouterTest do
       OpenApiSpex.TestAssertions.assert_schema(body, "WidgetResponse", ApiSpec.spec())
     end
 
+    test "write does not imply read", %{conn: conn} = ctx do
+      conn = conn |> api(token(ctx, ["api:write"], ctx.admin)) |> get("/api/v1/widgets")
+
+      assert json_response(conn, 403) == @forbidden
+    end
+
+    test "a member who loses the permission is refused on the next request",
+         %{conn: conn} = ctx do
+      token = token(ctx, ["api:write"], ctx.admin)
+      GoodBase.Repo.delete_all(GoodBase.Authorization.AccountUserRole)
+
+      conn = conn |> api(token) |> post("/api/v1/widgets", %{name: "Gear"})
+      assert json_response(conn, 403) == @forbidden
+    end
+
     test "renders its errors through the fallback controller", %{conn: conn} = ctx do
-      conn = conn |> api(token(ctx, :private)) |> post("/api/v1/widgets", %{})
+      conn = conn |> api(token(ctx, ["api:write"], ctx.admin)) |> post("/api/v1/widgets", %{})
 
       assert json_response(conn, 422) == %{"errors" => %{"name" => ["can't be blank"]}}
+    end
+  end
+
+  describe "startup check" do
+    test "passes the reference user router" do
+      assert GoodBaseWeb.ApiAccess.validate_routes() == :ok
     end
   end
 
@@ -152,6 +189,12 @@ defmodule GoodBaseWeb.UserApiRouterTest do
 
       assert spec["paths"]["/api/v1/me"]["get"]["operationId"] =~ "MeController"
       assert spec["paths"]["/api/v1/widgets"]["post"]["requestBody"]
+
+      assert spec["paths"]["/api/v1/widgets"]["get"]["x-access"] ==
+               %{"scope" => "api:read", "permission" => "members:view"}
+
+      assert spec["paths"]["/api/v1/widgets"]["post"]["x-access"] ==
+               %{"scope" => "api:write", "permission" => "members:invite"}
 
       for name <- ~w(Widget WidgetParams WidgetResponse WidgetListResponse MeResponse) do
         assert Map.has_key?(spec["components"]["schemas"], name), "missing schema #{name}"

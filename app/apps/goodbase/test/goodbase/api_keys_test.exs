@@ -12,6 +12,21 @@ defmodule GoodBase.ApiKeysTest do
     %{user: user, account: account, account_user: account_user_fixture(user, account, :owner)}
   end
 
+  # A key as the app stored it before tokens had one prefix.
+  defp legacy_key(ctx, prefix) do
+    token = prefix <> (32 |> :crypto.strong_rand_bytes() |> Base.url_encode64(padding: false))
+
+    GoodBase.Repo.insert!(%ApiKey{
+      name: "Legacy",
+      scopes: ["api:read"],
+      token_prefix: String.slice(token, 0, 12),
+      token_hash: ApiKey.hash_token(token),
+      account_user_id: ctx.account_user.id
+    })
+
+    token
+  end
+
   defp key(ctx, attrs \\ %{}) do
     {:ok, {api_key, token}} =
       Accounts.create_api_key(ctx.account_user, Enum.into(attrs, %{name: "Key"}))
@@ -20,40 +35,63 @@ defmodule GoodBase.ApiKeysTest do
   end
 
   describe "create_api_key/2" do
-    test "makes a read-only pk_ key by default and stores only its hash", ctx do
+    test "makes an api:read sk_ key by default and stores only its hash", ctx do
       {api_key, token} = key(ctx)
 
-      assert "pk_" <> _rest = token
-      assert api_key.type == :public
+      assert "sk_" <> _rest = token
+      assert api_key.scopes == ["api:read"]
       assert api_key.status == :active
       assert api_key.account_user_id == ctx.account_user.id
       assert api_key.token_prefix == String.slice(token, 0, 12)
       assert api_key.token_hash == ApiKey.hash_token(token)
       refute api_key.token_hash =~ token
-      refute ApiKey.can_write?(api_key)
     end
 
-    test "makes a read/write sk_ key, from atom or string params", ctx do
-      {api_key, token} = key(ctx, %{type: :private})
-      assert "sk_" <> _rest = token
-      assert ApiKey.can_write?(api_key)
+    test "takes any non-empty set of scopes, from atom or string params", ctx do
+      {api_key, _token} = key(ctx, %{scopes: ["api:read", "api:write"]})
+      assert api_key.scopes == ["api:read", "api:write"]
 
-      assert {:ok, {%{type: :private}, "sk_" <> _}} =
-               Accounts.create_api_key(ctx.account_user, %{"name" => "K", "type" => "private"})
+      assert {:ok, {%{scopes: ["api:write"]}, "sk_" <> _}} =
+               Accounts.create_api_key(ctx.account_user, %{
+                 "name" => "K",
+                 "scopes" => ["api:write", "api:write"]
+               })
     end
 
     test "gives every key a different token", ctx do
       assert elem(key(ctx), 1) != elem(key(ctx), 1)
     end
 
-    test "needs a name and a known type", ctx do
+    test "needs a name and at least one known scope", ctx do
       assert {:error, changeset} = Accounts.create_api_key(ctx.account_user, %{})
       assert "can't be blank" in errors_on(changeset).name
 
       assert {:error, changeset} =
-               Accounts.create_api_key(ctx.account_user, %{name: "K", type: "root"})
+               Accounts.create_api_key(ctx.account_user, %{name: "K", scopes: ["api:root"]})
 
-      assert "is invalid" in errors_on(changeset).type
+      assert "has an invalid entry" in errors_on(changeset).scopes
+
+      assert {:error, changeset} =
+               Accounts.create_api_key(ctx.account_user, %{name: "K", scopes: []})
+
+      assert "pick at least one" in errors_on(changeset).scopes
+
+      assert {:error, changeset} =
+               Accounts.create_api_key(ctx.account_user, %{name: "K", scopes: "api:read"})
+
+      assert "is invalid" in errors_on(changeset).scopes
+    end
+
+    test "the database refuses a key without scopes", ctx do
+      assert_raise Ecto.ConstraintError, ~r/api_keys_scopes_not_empty/, fn ->
+        GoodBase.Repo.insert!(%ApiKey{
+          name: "K",
+          scopes: [],
+          token_prefix: "sk_x",
+          token_hash: "h",
+          account_user_id: ctx.account_user.id
+        })
+      end
     end
 
     test "the caller cannot choose the membership, status or token", ctx do
@@ -106,7 +144,8 @@ defmodule GoodBase.ApiKeysTest do
             "",
             "sk_",
             "nope",
-            String.replace_prefix(token, "pk_", "sk_"),
+            String.replace_prefix(token, "sk_", "pk_"),
+            String.replace_prefix(token, "sk_", "xk_"),
             token <> "x",
             String.slice(token, 0, 12),
             "pk_" <> <<0>> <> String.duplicate("a", 42),
@@ -116,6 +155,12 @@ defmodule GoodBase.ApiKeysTest do
           ] do
         assert {:error, :invalid_token} = Accounts.verify_api_token(bad)
       end
+    end
+
+    test "accepts a pk_ token issued before keys had scopes", ctx do
+      token = legacy_key(ctx, "pk_")
+
+      assert {:ok, %ApiKey{scopes: ["api:read"]}} = Accounts.verify_api_token(token)
     end
 
     test "a key stops working when its membership is removed", ctx do
@@ -138,6 +183,26 @@ defmodule GoodBase.ApiKeysTest do
 
       assert Enum.map(keys, & &1.id) |> Enum.sort() == Enum.sort([first.id, second.id])
       assert Enum.find(keys, &(&1.id == first.id)).status == :revoked
+    end
+  end
+
+  describe "list_account_api_keys/1 and get_account_api_key/2" do
+    test "list every member's keys in the account, with their user, and no others", ctx do
+      {mine, _} = key(ctx, %{name: "mine"})
+      member = account_user_fixture(user_fixture(), ctx.account, :member)
+      {:ok, {theirs, _}} = Accounts.create_api_key(member, %{name: "theirs"})
+      elsewhere = account_user_fixture(ctx.user, account_fixture(), :owner)
+      {:ok, {outside, _}} = Accounts.create_api_key(elsewhere, %{name: "outside"})
+
+      keys = Accounts.list_account_api_keys(ctx.account)
+
+      assert keys |> Enum.map(& &1.id) |> Enum.sort() == Enum.sort([mine.id, theirs.id])
+      assert Enum.find(keys, &(&1.id == theirs.id)).account_user.user.id == member.user_id
+
+      assert {:ok, %{id: id}} = Accounts.get_account_api_key(ctx.account, theirs.id)
+      assert id == theirs.id
+      assert Accounts.get_account_api_key(ctx.account, outside.id) == {:error, :not_found}
+      assert Accounts.get_account_api_key(ctx.account, "not-a-uuid") == {:error, :not_found}
     end
   end
 
@@ -174,6 +239,49 @@ defmodule GoodBase.ApiKeysTest do
       assert Accounts.get_api_key(theirs, key.id) == {:error, :not_found}
       assert Accounts.get_api_key(mine, "not-a-uuid") == {:error, :not_found}
       assert Accounts.get_api_key(mine, %{"a" => 1}) == {:error, :not_found}
+    end
+  end
+end
+
+defmodule GoodBase.ApiKeyPrefixTest do
+  # Not async: the prefix is application config, which is global.
+  use GoodBase.DataCase, async: false
+
+  import GoodBase.AccountsFixtures
+
+  alias GoodBase.Accounts
+  alias GoodBase.Accounts.ApiKey
+
+  setup do
+    previous = Application.fetch_env(:goodbase, ApiKey)
+
+    on_exit(fn ->
+      case previous do
+        {:ok, config} -> Application.put_env(:goodbase, ApiKey, config)
+        :error -> Application.delete_env(:goodbase, ApiKey)
+      end
+    end)
+
+    %{account_user: account_user_fixture(user_fixture(), account_fixture(), :owner)}
+  end
+
+  test "new tokens take the configured prefix; sk_ and pk_ tokens still verify", ctx do
+    {:ok, {_key, old}} = Accounts.create_api_key(ctx.account_user, %{name: "Old"})
+    Application.put_env(:goodbase, ApiKey, token_prefix: "acme_sk_")
+
+    {:ok, {api_key, token}} = Accounts.create_api_key(ctx.account_user, %{name: "New"})
+
+    assert "acme_sk_" <> random = token
+    assert byte_size(random) == 43
+    assert api_key.token_prefix == String.slice(token, 0, 17)
+    assert {:ok, _key} = Accounts.verify_api_token(token)
+    assert {:ok, _key} = Accounts.verify_api_token(old)
+  end
+
+  test "a malformed prefix raises" do
+    for bad <- ["acme", "a-b_", "", :sk_] do
+      Application.put_env(:goodbase, ApiKey, token_prefix: bad)
+      assert_raise ArgumentError, ~r/token_prefix/, fn -> ApiKey.generate_token() end
     end
   end
 end

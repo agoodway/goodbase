@@ -293,7 +293,7 @@ defmodule GoodBase.AuthorizationWritesTest do
       assert role.member_count == 1
 
       assert Enum.sort(Role.permission_names(role)) == [
-               "api_keys:manage",
+               "api_keys:use",
                "fixture:view",
                "mcp:connect",
                "members:view"

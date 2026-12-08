@@ -30,7 +30,7 @@ defmodule GoodBase.AuthorizationTest do
       assert Enum.sort(Role.permission_names(admin)) == Enum.sort(Catalog.template(:admin))
 
       assert Enum.sort(Role.permission_names(member)) == [
-               "api_keys:manage",
+               "api_keys:use",
                "fixture:view",
                "mcp:connect",
                "members:view"

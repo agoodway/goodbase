@@ -6,12 +6,15 @@ defmodule GoodBaseWeb.Api.V1.MeController do
   """
   use GoodBaseWeb, :controller
   use OpenApiSpex.ControllerSpecs
+  use GoodBaseWeb.ApiAccess
 
   alias GoodBaseWeb.Schemas.{ErrorResponse, MeResponse}
 
   action_fallback GoodBaseWeb.FallbackController
 
   tags(["Identity"])
+
+  access(:show, scope: :read, permission: nil)
 
   operation(:show,
     summary: "Who this API key acts as",
@@ -35,7 +38,7 @@ defmodule GoodBaseWeb.Api.V1.MeController do
         api_key: %{
           id: api_key.id,
           name: api_key.name,
-          type: api_key.type,
+          scopes: api_key.scopes,
           expires_at: api_key.expires_at
         },
         owner: scope.owner?,

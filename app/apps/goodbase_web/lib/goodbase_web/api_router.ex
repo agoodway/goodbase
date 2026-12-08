@@ -14,11 +14,6 @@ defmodule GoodBaseWeb.ApiRouter do
           pipe_through :api_authenticated
 
           get "/widgets", WidgetController, :index
-        end
-
-        scope "/api/v1", MyAppWeb.Api do
-          pipe_through :api_write
-
           post "/widgets", WidgetController, :create
         end
       end
@@ -27,7 +22,9 @@ defmodule GoodBaseWeb.ApiRouter do
   routes takes to that router, after its `:api` pipeline (JSON, CORS and the
   OpenAPI spec) has run. The CORS preflight route already answers `OPTIONS`
   for every API path. `use GoodBaseWeb.ApiRouter` gives the router the same
-  `:api_authenticated` and `:api_write` pipelines the upstream routes use.
+  `:api_authenticated` pipeline the upstream routes use. Every route pipes
+  through it, and its controller declares who may call each action with
+  `GoodBaseWeb.ApiAccess`; `:goodbase_web` refuses to start otherwise.
 
   `GoodBaseWeb.ApiSpec` adds the router's `/api/v1` routes to the one spec,
   so they appear at `/api/v1/openapi` and in `just cli spec`. Paths are
@@ -45,7 +42,7 @@ defmodule GoodBaseWeb.ApiRouter do
 
   @doc """
   Turns the module into a router for API routes, with the `:api_authenticated`
-  and `:api_write` pipelines.
+  pipeline.
   """
   defmacro __using__(_opts) do
     quote do
@@ -61,19 +58,14 @@ defmodule GoodBaseWeb.ApiRouter do
   end
 
   @doc """
-  Defines the API key pipelines. `:api_authenticated` needs an API key;
-  `:api_write` needs a private (`sk_`) one. Upstream's router and every user
-  API router define them here, so the two cannot drift apart.
+  Defines `:api_authenticated`, which needs an API key. What the key may do
+  is checked per action by `GoodBaseWeb.ApiAccess`. Upstream's router and
+  every user API router define it here, so the two cannot drift apart.
   """
   defmacro pipelines do
     quote do
       pipeline :api_authenticated do
         plug GoodBaseWeb.Plugs.ApiAuth, :require_api_auth
-      end
-
-      pipeline :api_write do
-        plug GoodBaseWeb.Plugs.ApiAuth, :require_api_auth
-        plug GoodBaseWeb.Plugs.ApiAuth, :require_write_access
       end
     end
   end

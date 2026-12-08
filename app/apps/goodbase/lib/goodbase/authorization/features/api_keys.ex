@@ -21,9 +21,14 @@ defmodule GoodBase.Authorization.Features.ApiKeys do
   def permissions do
     [
       %Permission{
-        name: "api_keys:manage",
-        description: "Create API keys and call the API with them",
+        name: "api_keys:use",
+        description: "Create your own API keys and call the API with them",
         default_roles: [:admin, :member]
+      },
+      %Permission{
+        name: "api_keys:manage",
+        description: "See and revoke every member's API keys",
+        default_roles: [:admin]
       }
     ]
   end

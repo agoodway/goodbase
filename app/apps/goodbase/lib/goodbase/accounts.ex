@@ -580,8 +580,9 @@ defmodule GoodBase.Accounts do
   alias GoodBase.Accounts.ApiKey
 
   @doc """
-  Creates an API key for a membership. `attrs` may hold `name`, `type`
-  (`:public`, the default, or `:private`) and `expires_at`.
+  Creates an API key for a membership. `attrs` may hold `name`, `scopes`
+  (`["api:read"]` by default; see `GoodBase.Accounts.ApiKey.scopes/0`) and
+  `expires_at`.
 
   Returns the key and its token. The token cannot be read again afterwards.
   """
@@ -589,7 +590,7 @@ defmodule GoodBase.Accounts do
           {:ok, {ApiKey.t(), String.t()}} | {:error, Ecto.Changeset.t()}
   def create_api_key(%AccountUser{id: account_user_id}, attrs) do
     changeset = ApiKey.changeset(%ApiKey{account_user_id: account_user_id}, attrs)
-    token = ApiKey.generate_token(Ecto.Changeset.get_field(changeset, :type) || :public)
+    token = ApiKey.generate_token()
 
     changeset
     |> Ecto.Changeset.put_change(:token_prefix, ApiKey.token_prefix(token))
@@ -621,6 +622,44 @@ defmodule GoodBase.Accounts do
   def get_api_key(%AccountUser{id: account_user_id}, id) do
     with {:ok, id} <- Ecto.UUID.cast(id),
          %ApiKey{} = api_key <- Repo.get_by(ApiKey, id: id, account_user_id: account_user_id) do
+      {:ok, api_key}
+    else
+      _ -> {:error, :not_found}
+    end
+  end
+
+  @doc """
+  Lists every API key in an account, newest first, revoked ones included,
+  with the member who owns each (`account_user.user`) loaded.
+
+  For a member who holds `api_keys:manage`; the caller checks that.
+  """
+  @spec list_account_api_keys(Account.t()) :: [ApiKey.t()]
+  def list_account_api_keys(%Account{id: account_id}) do
+    Repo.all(
+      from k in ApiKey,
+        join: au in assoc(k, :account_user),
+        where: au.account_id == ^account_id,
+        order_by: [desc: k.inserted_at, desc: k.id],
+        preload: [account_user: :user]
+    )
+  end
+
+  @doc """
+  Fetches any member's API key in an account. A key in another account, or
+  an id that is not a UUID, is `{:error, :not_found}`.
+
+  For a member who holds `api_keys:manage`; the caller checks that.
+  """
+  @spec get_account_api_key(Account.t(), term()) :: {:ok, ApiKey.t()} | {:error, :not_found}
+  def get_account_api_key(%Account{id: account_id}, id) do
+    with {:ok, id} <- Ecto.UUID.cast(id),
+         %ApiKey{} = api_key <-
+           Repo.one(
+             from k in ApiKey,
+               join: au in assoc(k, :account_user),
+               where: k.id == ^id and au.account_id == ^account_id
+           ) do
       {:ok, api_key}
     else
       _ -> {:error, :not_found}

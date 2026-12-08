@@ -2,16 +2,24 @@ defmodule GoodBaseWeb.ApiKeysLive do
   @moduledoc """
   The signed-in member's API keys for the current account.
 
-  Needs `api_keys:manage`. A member sees and revokes only their own keys: a
-  key acts as the member who made it. A new key's token is shown once, right
-  after it is created, and is never readable again.
+  Needs `api_keys:use`. A member creates, sees and revokes their own keys: a
+  key acts as the member who made it. A member who also holds
+  `api_keys:manage` sees every member's keys below their own and can revoke
+  any of them. A new key's token is shown once, right after it is created,
+  and is never readable again.
   """
   use GoodBaseWeb, :live_view
 
   alias GoodBase.Accounts
   alias GoodBase.Accounts.ApiKey
+  alias GoodBase.Authorization
 
-  on_mount {GoodBaseWeb.UserAuth, {:require_permission, "api_keys:manage"}}
+  on_mount {GoodBaseWeb.UserAuth, {:require_permission, "api_keys:use"}}
+
+  @scope_options [
+    {"api:read", "Read", "Call read endpoints"},
+    {"api:write", "Write", "Call endpoints that change data"}
+  ]
 
   @expiry_options [
     {"Never", ""},
@@ -41,13 +49,20 @@ defmodule GoodBaseWeb.ApiKeysLive do
            page_title: "New API key",
            breadcrumbs: [%{label: "API keys", to: path}, %{label: "New API key"}],
            form: to_form(ApiKey.changeset(%ApiKey{}, %{})),
-           expires_in: ""
+           expires_in: "",
+           scopes: ["api:read"]
          )}
     end
   end
 
   defp load_keys(socket) do
-    assign(socket, :api_keys, Accounts.list_api_keys(membership(socket)))
+    account_keys =
+      if Authorization.can?(socket.assigns.current_scope, "api_keys:manage"),
+        do: Accounts.list_account_api_keys(socket.assigns.current_account)
+
+    socket
+    |> assign(:api_keys, Accounts.list_api_keys(membership(socket)))
+    |> assign(:account_api_keys, account_keys)
   end
 
   defp membership(socket), do: socket.assigns.current_scope.account_user
@@ -57,18 +72,16 @@ defmodule GoodBaseWeb.ApiKeysLive do
   @impl true
   def handle_event("save", %{"api_key" => %{} = params}, socket) do
     expires_in = params["expires_in"] || ""
+    scopes = checked_scopes(params["scopes"])
 
     with {:ok, days} <- Map.fetch(@expiry_days, expires_in),
-         attrs = %{
-           name: params["name"],
-           type: params["type"] || "public",
-           expires_at: expires_at(days)
-         },
+         attrs = %{name: params["name"], scopes: scopes, expires_at: expires_at(days)},
          {:ok, {_api_key, token}} <- Accounts.create_api_key(membership(socket), attrs) do
       {:noreply, socket |> assign(:new_token, token) |> push_patch(to: socket.assigns.keys_path)}
     else
       {:error, %Ecto.Changeset{} = changeset} ->
-        {:noreply, assign(socket, form: to_form(changeset), expires_in: expires_in)}
+        {:noreply,
+         assign(socket, form: to_form(changeset), expires_in: expires_in, scopes: scopes)}
 
       # An expiry the form does not offer.
       :error ->
@@ -81,7 +94,7 @@ defmodule GoodBaseWeb.ApiKeysLive do
   end
 
   def handle_event("revoke", %{"id" => id}, socket) do
-    with {:ok, api_key} <- Accounts.get_api_key(membership(socket), id),
+    with {:ok, api_key} <- fetch_revocable(socket, id),
          {:ok, _api_key} <- Accounts.revoke_api_key(api_key) do
       {:noreply, socket |> load_keys() |> put_flash(:info, "API key revoked.")}
     else
@@ -91,6 +104,39 @@ defmodule GoodBaseWeb.ApiKeysLive do
 
   # Forged or malformed events end here.
   def handle_event(_event, _params, socket), do: {:noreply, socket}
+
+  # The member's own key, or, re-checking `api_keys:manage` against the
+  # database first, any key in the account.
+  defp fetch_revocable(socket, id) do
+    case Accounts.get_api_key(membership(socket), id) do
+      {:ok, api_key} ->
+        {:ok, api_key}
+
+      {:error, :not_found} ->
+        with {:ok, _resolved} <-
+               Authorization.authorize(socket.assigns.current_scope, "api_keys:manage") do
+          Accounts.get_account_api_key(socket.assigns.current_account, id)
+        end
+    end
+  end
+
+  # The checked boxes, in a fixed order. The form sends a blank value too, so
+  # that unchecking both still sends the field.
+  defp checked_scopes(scopes) when is_list(scopes),
+    do:
+      Enum.filter(ApiKey.scopes(), &(&1 in scopes)) ++
+        Enum.reject(scopes, &(&1 in ["" | ApiKey.scopes()]))
+
+  defp checked_scopes(_scopes), do: []
+
+  defp access_label(scopes) do
+    case Enum.sort(scopes) do
+      ["api:read"] -> "Read only"
+      ["api:write"] -> "Write only"
+      ["api:read", "api:write"] -> "Read and write"
+      other -> Enum.join(other, ", ")
+    end
+  end
 
   defp expires_at(nil), do: nil
   defp expires_at(days), do: DateTime.add(DateTime.utc_now(:second), days, :day)
@@ -108,7 +154,7 @@ defmodule GoodBaseWeb.ApiKeysLive do
 
   @impl true
   def render(assigns) do
-    assigns = assign(assigns, :expiry_options, @expiry_options)
+    assigns = assign(assigns, expiry_options: @expiry_options, scope_options: @scope_options)
 
     ~H"""
     <div id="api-keys-page" class="space-y-6">
@@ -141,7 +187,7 @@ defmodule GoodBaseWeb.ApiKeysLive do
         <.table id="api-keys" rows={@api_keys} row_id={&"api-keys-#{&1.id}"}>
           <:col :let={key} label="Name"><span class="font-medium">{key.name}</span></:col>
           <:col :let={key} label="Access">
-            {if key.type == :private, do: "Read and write", else: "Read only"}
+            {access_label(key.scopes)}
           </:col>
           <:col :let={key} label="Key">
             <code class="rounded bg-base-200 px-1.5 py-0.5 text-xs">{key.token_prefix}…</code>
@@ -171,6 +217,61 @@ defmodule GoodBaseWeb.ApiKeysLive do
       </div>
     </div>
 
+    <section :if={@account_api_keys} id="account-api-keys-section" class="mt-10 space-y-3">
+      <div>
+        <h2 class="text-base font-semibold tracking-tight text-base-content">
+          Every key in this account
+        </h2>
+        <p class="mt-0.5 text-sm text-base-content/50">
+          Keys made by any member. Revoking one stops it at once; its member is not asked.
+        </p>
+      </div>
+      <div
+        :if={@account_api_keys == []}
+        id="account-api-keys-empty"
+        class="rounded-xl border border-base-300/60 bg-base-100 px-4 py-8 text-center text-sm text-base-content/60"
+      >
+        No member has an API key in this account.
+      </div>
+      <div
+        :if={@account_api_keys != []}
+        class="overflow-x-auto rounded-xl border border-base-300/60 bg-base-100"
+      >
+        <.table
+          id="account-api-keys"
+          rows={@account_api_keys}
+          row_id={&"account-api-keys-#{&1.id}"}
+        >
+          <:col :let={key} label="Member">
+            <span class="text-sm">{key.account_user.user.email}</span>
+          </:col>
+          <:col :let={key} label="Name"><span class="font-medium">{key.name}</span></:col>
+          <:col :let={key} label="Access">{access_label(key.scopes)}</:col>
+          <:col :let={key} label="Key">
+            <code class="rounded bg-base-200 px-1.5 py-0.5 text-xs">{key.token_prefix}…</code>
+          </:col>
+          <:col :let={key} label="Status">
+            <.status_badge id={"account-api-key-status-#{key.id}"} status={status(key)} />
+          </:col>
+          <:col :let={key} label="Last used">
+            <span class="text-xs">{format_time(key.last_used_at)}</span>
+          </:col>
+          <:action :let={key}>
+            <.link
+              :if={status(key) == :active}
+              id={"revoke-any-#{key.id}"}
+              phx-click="revoke"
+              phx-value-id={key.id}
+              data-confirm="Revoke this member's key? Anything using it stops working at once. This cannot be undone."
+              class="inline-flex items-center gap-1.5 text-sm text-base-content/60 transition-colors hover:text-error"
+            >
+              <.icon name="hero-no-symbol-mini" class="size-3.5" /> Revoke
+            </.link>
+          </:action>
+        </.table>
+      </div>
+    </section>
+
     <div
       :if={@live_action == :new}
       id="api-key-modal"
@@ -185,12 +286,36 @@ defmodule GoodBaseWeb.ApiKeysLive do
         <h2 id="api-key-modal-title" class="text-lg font-bold">New API key</h2>
         <.form for={@form} id="api-key-form" phx-submit="save" class="mt-4">
           <.input field={@form[:name]} type="text" label="Name" placeholder="Deploy script" required />
-          <.input
-            field={@form[:type]}
-            type="select"
-            label="Access"
-            options={[{"Read only", "public"}, {"Read and write", "private"}]}
-          />
+          <fieldset id="api-key-scopes" class="fieldset mb-2">
+            <legend class="fieldset-legend">Access</legend>
+            <input type="hidden" name="api_key[scopes][]" value="" />
+            <label
+              :for={{value, label, hint} <- @scope_options}
+              class="label cursor-pointer gap-3 py-1"
+            >
+              <input
+                type="checkbox"
+                id={"api_key_scopes_#{String.replace(value, ":", "_")}"}
+                name="api_key[scopes][]"
+                value={value}
+                checked={value in @scopes}
+                class="checkbox checkbox-sm"
+              />
+              <span>
+                <span class="font-medium text-base-content">{label}</span>
+                <span class="text-base-content/50">- {hint}</span>
+              </span>
+            </label>
+            <p
+              :for={msg <- Enum.map(@form[:scopes].errors, &translate_error/1)}
+              class="mt-1 flex items-center gap-2 text-sm text-error"
+            >
+              <.icon name="hero-exclamation-circle" class="size-5" /> Access {msg}
+            </p>
+            <p class="label text-xs">
+              The key also needs the permissions an endpoint asks for, which come from your roles.
+            </p>
+          </fieldset>
           <.input
             type="select"
             id="api_key_expires_in"

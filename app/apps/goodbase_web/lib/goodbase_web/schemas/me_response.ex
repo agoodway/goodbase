@@ -2,6 +2,7 @@ defmodule GoodBaseWeb.Schemas.MeResponse do
   @moduledoc """
   The response of `GET /api/v1/me`: who an API key acts as.
   """
+  alias GoodBase.Accounts.ApiKey
   alias OpenApiSpex.Schema
 
   require OpenApiSpex
@@ -34,11 +35,15 @@ defmodule GoodBaseWeb.Schemas.MeResponse do
           },
           api_key: %Schema{
             type: :object,
-            required: [:id, :name, :type],
+            required: [:id, :name, :scopes],
             properties: %{
               id: %Schema{type: :string, format: :uuid},
               name: %Schema{type: :string},
-              type: %Schema{type: :string, enum: ["public", "private"]},
+              scopes: %Schema{
+                type: :array,
+                items: %Schema{type: :string, enum: ApiKey.scopes()},
+                description: "What the key may do: `api:read`, `api:write`, or both"
+              },
               expires_at: %Schema{type: :string, format: :"date-time", nullable: true}
             }
           },

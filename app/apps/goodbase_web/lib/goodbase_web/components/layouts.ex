@@ -443,7 +443,7 @@ defmodule GoodBaseWeb.Layouts do
               active={@active_nav == :account_roles}
             />
             <.sidebar_nav_item
-              :if={GoodBase.Authorization.can?(@current_scope, "api_keys:manage")}
+              :if={GoodBase.Authorization.can?(@current_scope, "api_keys:use")}
               id={"#{@id_prefix}-api-keys"}
               href={"#{@account_base}/api-keys"}
               icon="hero-key"

@@ -10,11 +10,6 @@ defmodule UserAppWeb.ApiRouter do
     pipe_through :api_authenticated
 
     get "/widgets", WidgetController, :index
-  end
-
-  scope "/api/v1", UserAppWeb.Api do
-    pipe_through :api_write
-
     post "/widgets", WidgetController, :create
   end
 

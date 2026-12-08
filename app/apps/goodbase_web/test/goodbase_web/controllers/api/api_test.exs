@@ -4,7 +4,8 @@ defmodule GoodBaseWeb.ApiTest do
   import GoodBase.AccountsFixtures
 
   alias GoodBase.Accounts
-  alias GoodBaseWeb.Plugs.ApiAuth
+  alias GoodBase.Accounts.ApiKey
+  alias GoodBaseWeb.ApiAccess
 
   setup do
     user = user_fixture()
@@ -44,7 +45,7 @@ defmodule GoodBaseWeb.ApiTest do
                "slug" => ctx.account.slug
              }
 
-      assert %{"name" => "Key", "type" => "public"} = body["data"]["api_key"]
+      assert %{"name" => "Key", "scopes" => ["api:read"]} = body["data"]["api_key"]
       assert body["data"]["owner"] == false
       assert "members:view" in body["data"]["permissions"]
       refute "members:invite" in body["data"]["permissions"]
@@ -95,7 +96,7 @@ defmodule GoodBaseWeb.ApiTest do
       conn |> api(token(%{account_user: account_user})) |> get("/api/v1/me") |> unauthorized()
     end
 
-    test "403 when the member's roles lack api_keys:manage", %{conn: conn} do
+    test "403 when the member's roles lack api_keys:use", %{conn: conn} do
       account = account_fixture()
       account_user = account_user_fixture(user_fixture(), account, nil)
       {:ok, {_key, token}} = Accounts.create_api_key(account_user, %{name: "Key"})
@@ -108,43 +109,131 @@ defmodule GoodBaseWeb.ApiTest do
     test "a session cookie is not an API credential", %{conn: conn} = ctx do
       conn |> log_in_user(ctx.user) |> get("/api/v1/me") |> unauthorized()
     end
-  end
 
-  describe "ApiAuth :require_write_access" do
-    defp authed(conn, token) do
-      conn
-      |> api(token)
-      |> Phoenix.Controller.put_format("json")
-      |> ApiAuth.call(ApiAuth.init(:require_api_auth))
-    end
-
-    test "passes a private key", %{conn: conn} = ctx do
-      conn =
-        conn
-        |> authed(token(ctx, %{type: :private}))
-        |> ApiAuth.call(ApiAuth.init(:require_write_access))
-
-      refute conn.halted
-    end
-
-    test "403 for a public key", %{conn: conn} = ctx do
-      conn = conn |> authed(token(ctx)) |> ApiAuth.call(ApiAuth.init(:require_write_access))
-
-      assert conn.halted
+    test "403 naming the scope for a key without api:read", %{conn: conn} = ctx do
+      conn = conn |> api(token(ctx, %{scopes: ["api:write"]})) |> get("/api/v1/me")
 
       assert json_response(conn, 403) == %{
                "errors" => %{"detail" => "Forbidden - insufficient permissions"}
              }
+
+      assert get_resp_header(conn, "www-authenticate") ==
+               [~s|Bearer error="insufficient_scope", scope="api:read"|]
     end
 
-    test "403 when nothing authenticated first", %{conn: conn} do
+    test "a token from before keys had scopes still works", %{conn: conn} = ctx do
+      token = "pk_" <> (32 |> :crypto.strong_rand_bytes() |> Base.url_encode64(padding: false))
+
+      GoodBase.Repo.insert!(%ApiKey{
+        name: "Legacy",
+        scopes: ["api:read"],
+        token_prefix: String.slice(token, 0, 12),
+        token_hash: ApiKey.hash_token(token),
+        account_user_id: ctx.account_user.id
+      })
+
+      assert %{"data" => _} = conn |> api(token) |> get("/api/v1/me") |> json_response(200)
+    end
+  end
+
+  describe "ApiAccess.validate_routes/1" do
+    defmodule NoAccessController do
+      use GoodBaseWeb, :controller
+      def index(conn, _params), do: json(conn, %{})
+    end
+
+    defmodule RuledController do
+      use GoodBaseWeb, :controller
+      use GoodBaseWeb.ApiAccess
+
+      access(:index, scope: :read, permission: "members:view")
+      access(:unknown, scope: :write, permission: "nope:nope")
+
+      def index(conn, _params), do: json(conn, %{})
+      def unknown(conn, _params), do: json(conn, %{})
+      def unruled(conn, _params), do: json(conn, %{})
+    end
+
+    defp route(controller, action) do
+      %{verb: :get, path: "/api/v1/x", plug: controller, plug_opts: action}
+    end
+
+    test "passes the app's own routes" do
+      assert ApiAccess.validate_routes() == :ok
+    end
+
+    test "passes a ruled action" do
+      assert ApiAccess.validate_routes([route(RuledController, :index)]) == :ok
+    end
+
+    test "covers upstream's keyed routes and leaves out the open ones" do
+      paths = Enum.map(ApiAccess.keyed_routes(), & &1.path)
+
+      assert "/api/v1/me" in paths
+      refute "/api/v1/openapi" in paths
+      refute "/api/v1/docs" in paths
+      refute "/api/v1/*path" in paths
+    end
+
+    test "refuses a controller that does not use ApiAccess" do
+      assert {:error, message} = ApiAccess.validate_routes([route(NoAccessController, :index)])
+      assert message =~ "does not `use GoodBaseWeb.ApiAccess`"
+    end
+
+    test "refuses an action with no rule" do
+      assert {:error, message} = ApiAccess.validate_routes([route(RuledController, :unruled)])
+      assert message =~ "RuledController.unruled, which has no access rule"
+
+      assert_raise ArgumentError, ~r/no access rule/, fn ->
+        ApiAccess.validate_routes!([route(RuledController, :unruled)])
+      end
+    end
+
+    test "refuses a permission outside the catalog" do
+      assert {:error, message} = ApiAccess.validate_routes([route(RuledController, :unknown)])
+      assert message =~ ~s|needs permission "nope:nope"|
+    end
+
+    test "the plug refuses to run an action with no rule", %{conn: conn} do
+      conn =
+        conn
+        |> Plug.Conn.put_private(:phoenix_controller, RuledController)
+        |> Plug.Conn.put_private(:phoenix_action, :unruled)
+
+      assert_raise ArgumentError, ~r/no access rule/, fn -> ApiAccess.call(conn, []) end
+    end
+
+    test "the plug answers 401 when nothing authenticated first", %{conn: conn} do
       conn =
         conn
         |> Phoenix.Controller.put_format("json")
-        |> ApiAuth.call(ApiAuth.init(:require_write_access))
+        |> Plug.Conn.put_private(:phoenix_controller, RuledController)
+        |> Plug.Conn.put_private(:phoenix_action, :index)
+        |> ApiAccess.call([])
 
       assert conn.halted
-      assert conn.status == 403
+      unauthorized(conn)
+    end
+  end
+
+  describe "access/2" do
+    test "needs a scope and a permission, once per action" do
+      for body <- [
+            "access :index, permission: nil",
+            "access :index, scope: :admin, permission: nil",
+            "access :index, scope: :read",
+            "access :index, scope: :read, permission: nil\naccess :index, scope: :read, permission: nil"
+          ] do
+        assert_raise ArgumentError, fn ->
+          Code.compile_string("""
+          defmodule GoodBaseWeb.ApiTest.Bad#{System.unique_integer([:positive])} do
+            use GoodBaseWeb, :controller
+            use GoodBaseWeb.ApiAccess
+            #{body}
+          end
+          """)
+        end
+      end
     end
   end
 
@@ -156,6 +245,8 @@ defmodule GoodBaseWeb.ApiTest do
       assert spec["components"]["securitySchemes"]["bearerAuth"]["scheme"] == "bearer"
       assert spec["security"] == [%{"bearerAuth" => []}]
       assert %{"get" => %{"operationId" => _}} = spec["paths"]["/api/v1/me"]
+      assert spec["paths"]["/api/v1/me"]["get"]["x-access"] == %{"scope" => "api:read"}
+      assert spec["info"]["description"] =~ "x-access"
       assert Map.has_key?(spec["components"]["schemas"], "MeResponse")
     end
 
