@@ -113,6 +113,126 @@ if sentry_dsn = System.get_env("SENTRY_DSN") do
     environment_name: config_env()
 end
 
+# Mailer. An unset or empty variable returns nil.
+env_value = fn name ->
+  case System.get_env(name) do
+    value when value in [nil, ""] -> nil
+    value -> value
+  end
+end
+
+mailer_env! = fn name ->
+  env_value.(name) ||
+    raise ArgumentError,
+          "#{name} is required for MAILER_ADAPTER=#{System.get_env("MAILER_ADAPTER")}"
+end
+
+if from_name = env_value.("MAIL_FROM_NAME") do
+  config :goodbase, GoodBase.Mailer, from_name: from_name
+end
+
+if from_address = env_value.("MAIL_FROM") do
+  config :goodbase, GoodBase.Mailer, from_address: from_address
+end
+
+# MAILER_ADAPTER picks where email goes. Unset, dev keeps the Local adapter
+# (/dev/mailbox) and prod raises. Test ignores it and keeps the Test adapter.
+mailer_api_adapters = %{
+  "brevo" => Swoosh.Adapters.Brevo,
+  "mailgun" => Swoosh.Adapters.Mailgun,
+  "postmark" => Swoosh.Adapters.Postmark,
+  "resend" => Swoosh.Adapters.Resend,
+  "sendgrid" => Swoosh.Adapters.Sendgrid
+}
+
+if config_env() != :test do
+  prod? = config_env() == :prod
+
+  case env_value.("MAILER_ADAPTER") do
+    nil when prod? ->
+      raise """
+      environment variable MAILER_ADAPTER is missing.
+      Set it to smtp, #{mailer_api_adapters |> Map.keys() |> Enum.join(", ")}.
+      """
+
+    nil ->
+      :ok
+
+    "local" when prod? ->
+      raise ArgumentError, "MAILER_ADAPTER=local is for development; production stores no mail"
+
+    "local" ->
+      config :goodbase, GoodBase.Mailer, adapter: Swoosh.Adapters.Local
+
+    "smtp" ->
+      host = mailer_env!.("SMTP_HOST")
+      ssl = env_flag.("SMTP_SSL") == true
+
+      port =
+        case env_value.("SMTP_PORT") do
+          nil ->
+            if ssl, do: 465, else: 587
+
+          value ->
+            case Integer.parse(value) do
+              {port, ""} when port in 1..65_535 -> port
+              _ -> raise ArgumentError, "SMTP_PORT must be a port number, got: #{inspect(value)}"
+            end
+        end
+
+      verify_peer = [
+        verify: :verify_peer,
+        cacerts: :public_key.cacerts_get(),
+        server_name_indication: String.to_charlist(host),
+        depth: 99,
+        customize_hostname_check: [
+          match_fun: :public_key.pkix_verify_hostname_match_fun(:https)
+        ]
+      ]
+
+      username = env_value.("SMTP_USERNAME")
+
+      # SMTP_SSL=true is implicit TLS (port 465). Otherwise STARTTLS is required
+      # unless SMTP_TLS=false, for a local relay such as Mailpit.
+      # The adapter rejects a nil username or password, so unset ones are left out.
+      config :goodbase,
+             GoodBase.Mailer,
+             Enum.reject(
+               [
+                 adapter: Swoosh.Adapters.SMTP,
+                 relay: host,
+                 port: port,
+                 username: username,
+                 password: env_value.("SMTP_PASSWORD"),
+                 auth: if(username, do: :always, else: :never),
+                 ssl: ssl,
+                 tls: if(env_flag.("SMTP_TLS") == false, do: :never, else: :always),
+                 sockopts: if(ssl, do: verify_peer, else: []),
+                 tls_options: if(ssl, do: [], else: verify_peer)
+               ],
+               fn {_key, value} -> is_nil(value) end
+             )
+
+    name when is_map_key(mailer_api_adapters, name) ->
+      config :goodbase, GoodBase.Mailer,
+        adapter: Map.fetch!(mailer_api_adapters, name),
+        api_key: mailer_env!.("MAILER_API_KEY"),
+        base_url: env_value.("MAILER_BASE_URL")
+
+      if name == "mailgun" do
+        config :goodbase, GoodBase.Mailer, domain: mailer_env!.("MAILER_DOMAIN")
+      end
+
+      # Dev turns the API client off for the Local adapter.
+      config :swoosh, :api_client, Swoosh.ApiClient.Req
+
+    other ->
+      raise ArgumentError,
+            "MAILER_ADAPTER must be local, smtp, " <>
+              "#{mailer_api_adapters |> Map.keys() |> Enum.join(", ")}, got: #{inspect(other)}"
+  end
+end
+
 # Single source for non-test boots (dev, prod, releases). Omitted in test so
 # GoodBase.Application does not start PgFlow workers.
 if config_env() != :test do
@@ -304,24 +424,6 @@ if config_env() == :prod do
   #       force_ssl: [hsts: true]
   #
   # Check `Plug.SSL` for all available options in `force_ssl`.
-
-  # ## Configuring the mailer
-  #
-  # In production you need to configure the mailer to use a different adapter.
-  # Here is an example configuration for Mailgun:
-  #
-  #     config :goodbase, GoodBase.Mailer,
-  #       adapter: Swoosh.Adapters.Mailgun,
-  #       api_key: System.get_env("MAILGUN_API_KEY"),
-  #       domain: System.get_env("MAILGUN_DOMAIN")
-  #
-  # Most non-SMTP adapters require an API client. Swoosh supports Req, Hackney,
-  # and Finch out-of-the-box. This configuration is typically done at
-  # compile-time in your config/prod.exs:
-  #
-  #     config :swoosh, :api_client, Swoosh.ApiClient.Req
-  #
-  # See https://swoosh.hexdocs.pm/Swoosh.html#module-installation for details.
 
   config :goodbase, :dns_cluster_query, System.get_env("DNS_CLUSTER_QUERY")
 end

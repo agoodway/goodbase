@@ -50,9 +50,12 @@ config :goodbase_web, GoodBaseWeb.Telemetry, enabled: true
 # By default it uses the "Local" adapter which stores the emails
 # locally. You can see the emails in your browser, at "/dev/mailbox".
 #
-# For production it's recommended to configure a different adapter
-# at the `config/runtime.exs`.
-config :goodbase, GoodBase.Mailer, adapter: Swoosh.Adapters.Local
+# MAILER_ADAPTER and its variables pick another adapter, and MAIL_FROM and
+# MAIL_FROM_NAME the sender (see config/runtime.exs).
+config :goodbase, GoodBase.Mailer,
+  adapter: Swoosh.Adapters.Local,
+  from_name: "GoodBase",
+  from_address: "contact@example.com"
 
 config :goodbase_web,
   namespace: GoodBaseWeb,

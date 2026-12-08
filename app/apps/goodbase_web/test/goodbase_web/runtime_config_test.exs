@@ -2,7 +2,7 @@ defmodule GoodBaseWeb.RuntimeConfigTest do
   use ExUnit.Case, async: false
 
   @runtime_config Path.expand("../../../../config/runtime.exs", __DIR__)
-  @env_vars ~w(PHX_HOST PHX_SCHEME PHX_URL_PORT PORT DEBUG_LOG_ENABLED DEBUG_LOG_RETENTION_DAYS TELEMETRY_ENABLED DATABASE_URL MCP_ALLOWED_HOSTS MCP_ALLOWED_ORIGINS OAUTH_INTROSPECTION_CLIENT_ID OAUTH_INTROSPECTION_CLIENT_SECRET SECRET_KEY_BASE)
+  @env_vars ~w(PHX_HOST PHX_SCHEME PHX_URL_PORT PORT DEBUG_LOG_ENABLED DEBUG_LOG_RETENTION_DAYS TELEMETRY_ENABLED DATABASE_URL MCP_ALLOWED_HOSTS MCP_ALLOWED_ORIGINS OAUTH_INTROSPECTION_CLIENT_ID OAUTH_INTROSPECTION_CLIENT_SECRET SECRET_KEY_BASE MAILER_ADAPTER MAIL_FROM MAIL_FROM_NAME SMTP_HOST SMTP_PORT SMTP_USERNAME SMTP_PASSWORD SMTP_SSL SMTP_TLS MAILER_API_KEY MAILER_DOMAIN MAILER_BASE_URL)
 
   setup do
     original = Map.new(@env_vars, &{&1, System.get_env(&1)})
@@ -82,8 +82,136 @@ defmodule GoodBaseWeb.RuntimeConfigTest do
     test "prod requires them" do
       System.put_env("DATABASE_URL", "ecto://postgres:postgres@localhost/goodbase_prod")
       System.put_env("SECRET_KEY_BASE", String.duplicate("k", 64))
+      System.put_env("MAILER_ADAPTER", "postmark")
+      System.put_env("MAILER_API_KEY", "pm-key")
 
       assert oauth_config(:prod)[:require_introspection_client] == true
+    end
+  end
+
+  describe "mailer" do
+    setup do
+      Enum.each(
+        ~w(MAILER_ADAPTER MAIL_FROM MAIL_FROM_NAME SMTP_HOST SMTP_PORT SMTP_USERNAME SMTP_PASSWORD SMTP_SSL SMTP_TLS MAILER_API_KEY MAILER_DOMAIN MAILER_BASE_URL),
+        &System.delete_env/1
+      )
+    end
+
+    test "unset in dev, the compile-time adapter stands" do
+      refute Keyword.has_key?(mailer_config(:dev) || [], :adapter)
+    end
+
+    test "unset in prod, boot raises" do
+      System.put_env("DATABASE_URL", "ecto://postgres:postgres@localhost/goodbase_prod")
+      System.put_env("SECRET_KEY_BASE", String.duplicate("k", 64))
+
+      assert_raise RuntimeError, ~r/MAILER_ADAPTER is missing/, fn -> mailer_config(:prod) end
+    end
+
+    test "test ignores MAILER_ADAPTER so the suite keeps the Test adapter" do
+      System.put_env("MAILER_ADAPTER", "smtp")
+      refute Keyword.has_key?(mailer_config(:test) || [], :adapter)
+    end
+
+    test "MAIL_FROM and MAIL_FROM_NAME set the sender" do
+      System.put_env("MAIL_FROM", "hello@acme.test")
+      System.put_env("MAIL_FROM_NAME", "Acme")
+
+      config = mailer_config(:dev)
+      assert config[:from_address] == "hello@acme.test"
+      assert config[:from_name] == "Acme"
+    end
+
+    test "smtp defaults to verified STARTTLS on 587 and authenticates with a username" do
+      System.put_env("MAILER_ADAPTER", "smtp")
+      System.put_env("SMTP_HOST", "smtp.acme.test")
+      System.put_env("SMTP_USERNAME", "mailer")
+      System.put_env("SMTP_PASSWORD", "pw")
+
+      config = mailer_config(:dev)
+      assert config[:adapter] == Swoosh.Adapters.SMTP
+      assert config[:relay] == "smtp.acme.test"
+      assert config[:port] == 587
+      assert config[:ssl] == false
+      assert config[:tls] == :always
+      assert config[:auth] == :always
+      assert config[:tls_options][:verify] == :verify_peer
+      assert config[:tls_options][:server_name_indication] == ~c"smtp.acme.test"
+    end
+
+    test "SMTP_SSL=true moves to implicit TLS on 465, verified through sockopts" do
+      System.put_env("MAILER_ADAPTER", "smtp")
+      System.put_env("SMTP_HOST", "smtp.acme.test")
+      System.put_env("SMTP_SSL", "true")
+
+      config = mailer_config(:dev)
+      assert config[:port] == 465
+      assert config[:ssl] == true
+      assert config[:sockopts][:verify] == :verify_peer
+      assert config[:auth] == :never
+      refute Keyword.has_key?(config, :username)
+      refute Keyword.has_key?(config, :password)
+    end
+
+    test "SMTP_TLS=false and SMTP_PORT reach a local relay without TLS" do
+      System.put_env("MAILER_ADAPTER", "smtp")
+      System.put_env("SMTP_HOST", "localhost")
+      System.put_env("SMTP_PORT", "1025")
+      System.put_env("SMTP_TLS", "false")
+
+      config = mailer_config(:dev)
+      assert config[:port] == 1025
+      assert config[:tls] == :never
+    end
+
+    test "smtp without SMTP_HOST, or with a bad SMTP_PORT, raises" do
+      System.put_env("MAILER_ADAPTER", "smtp")
+      assert_raise ArgumentError, ~r/SMTP_HOST is required/, fn -> mailer_config(:dev) end
+
+      System.put_env("SMTP_HOST", "smtp.acme.test")
+      System.put_env("SMTP_PORT", "70000")
+
+      assert_raise ArgumentError, ~r/SMTP_PORT must be a port number/, fn ->
+        mailer_config(:dev)
+      end
+    end
+
+    test "mailgun takes the key, domain and base URL, and turns the API client on in dev" do
+      System.put_env("MAILER_ADAPTER", "mailgun")
+      System.put_env("MAILER_API_KEY", "mg-key")
+      System.put_env("MAILER_DOMAIN", "mg.acme.test")
+      System.put_env("MAILER_BASE_URL", "https://api.eu.mailgun.net/v3")
+
+      {config, _imports} = Config.Reader.read_imports!(@runtime_config, env: :dev, target: :host)
+      mailer = get_in(config, [:goodbase, GoodBase.Mailer])
+
+      assert mailer[:adapter] == Swoosh.Adapters.Mailgun
+      assert mailer[:api_key] == "mg-key"
+      assert mailer[:domain] == "mg.acme.test"
+      assert mailer[:base_url] == "https://api.eu.mailgun.net/v3"
+      assert get_in(config, [:swoosh, :api_client]) == Swoosh.ApiClient.Req
+    end
+
+    test "mailgun without MAILER_DOMAIN raises" do
+      System.put_env("MAILER_ADAPTER", "mailgun")
+      System.put_env("MAILER_API_KEY", "mg-key")
+
+      assert_raise ArgumentError, ~r/MAILER_DOMAIN is required/, fn -> mailer_config(:dev) end
+    end
+
+    test "an API provider without MAILER_API_KEY raises" do
+      System.put_env("MAILER_ADAPTER", "resend")
+      assert_raise ArgumentError, ~r/MAILER_API_KEY is required/, fn -> mailer_config(:dev) end
+    end
+
+    test "an unknown adapter, or local in prod, raises" do
+      System.put_env("MAILER_ADAPTER", "pigeon")
+      assert_raise ArgumentError, ~r/MAILER_ADAPTER must be/, fn -> mailer_config(:dev) end
+
+      System.put_env("MAILER_ADAPTER", "local")
+      System.put_env("DATABASE_URL", "ecto://postgres:postgres@localhost/goodbase_prod")
+      System.put_env("SECRET_KEY_BASE", String.duplicate("k", 64))
+      assert_raise ArgumentError, ~r/local is for development/, fn -> mailer_config(:prod) end
     end
   end
 
@@ -193,6 +321,11 @@ defmodule GoodBaseWeb.RuntimeConfigTest do
   defp mcp_config do
     {config, _imports} = Config.Reader.read_imports!(@runtime_config, env: :dev, target: :host)
     get_in(config, [:goodbase, GoodBase.MCP])
+  end
+
+  defp mailer_config(env) do
+    {config, _imports} = Config.Reader.read_imports!(@runtime_config, env: env, target: :host)
+    get_in(config, [:goodbase, GoodBase.Mailer])
   end
 
   defp oauth_config(env) do

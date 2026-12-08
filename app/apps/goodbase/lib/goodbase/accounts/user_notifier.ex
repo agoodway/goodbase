@@ -12,7 +12,7 @@ defmodule GoodBase.Accounts.UserNotifier do
     email =
       new()
       |> to(recipient)
-      |> from({"GoodBase", "contact@example.com"})
+      |> from(Mailer.default_from())
       |> subject(subject)
       |> text_body(body)
 

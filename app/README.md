@@ -595,6 +595,30 @@ node at once. Names are lowercase letters, digits and underscores, starting
 with a letter, and cannot be renamed. In a test, create the flag you need with
 `GoodBase.FeatureFlags.create_flag(%{name: "new_checkout", enabled: true})`.
 
+## Email
+
+`GoodBase.Mailer` sends login links and account notices. `config/runtime.exs`
+configures it from environment variables, so a deployment picks its provider
+without code changes. In dev it defaults to the mailbox preview at
+`/dev/mailbox`; tests always use `Swoosh.Adapters.Test` and ignore these
+variables.
+
+* `MAILER_ADAPTER`: `smtp`, `mailgun`, `postmark`, `sendgrid`, `resend`,
+  `brevo`, or `local` (dev only). Required in production, including for
+  `MIX_ENV=prod mix run` tasks such as the migration command above.
+* `MAIL_FROM` and `MAIL_FROM_NAME`: the sender. `GoodBase.Mailer.default_from/0`
+  returns it as `{name, address}` for your own emails.
+* For `smtp`: `SMTP_HOST` (required), `SMTP_PORT`, `SMTP_USERNAME`,
+  `SMTP_PASSWORD`. STARTTLS on port 587 is the default and verifies the
+  server's certificate. `SMTP_SSL=true` uses implicit TLS on port 465;
+  `SMTP_TLS=false` turns TLS off for a local relay such as Mailpit.
+* For the API providers: `MAILER_API_KEY` (required), `MAILER_DOMAIN` (required
+  for `mailgun`), and `MAILER_BASE_URL` to change the API endpoint, such as
+  `https://api.eu.mailgun.net/v3` for Mailgun's EU region.
+
+A missing required variable or an unknown adapter stops the app at boot with
+the variable's name.
+
 ## Learn more
 
 * Official website: https://www.phoenixframework.org/
