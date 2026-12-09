@@ -340,6 +340,59 @@ call with the same `dedupe_key` creates nothing for a user who already has
 one. `params` are stored as JSON, so use string keys. Each notification keeps
 the deliveries its recipient had chosen when it was sent.
 
+## Impersonation
+
+Impersonation lets a person act as another user in the browser, to see and
+do exactly what that user can. It comes in two kinds:
+
+* **In an account.** A member who holds `members:impersonate` (Admin and
+  Owner by default) starts it with "Impersonate" on the account's Users page.
+  They can act only as members whose every role they could give out
+  themselves, so only an Owner acts as an Owner, and they act as the target
+  only inside that account. Elsewhere, including their own settings, they
+  are themselves.
+* **Across the installation.** A superadmin starts it from `/admin/users`
+  and acts as the user everywhere: their dashboard, every account they
+  belong to and their account switcher. Superadmins can't be impersonated.
+
+Either kind needs a login within the last 10 minutes to start, lasts at most
+60 minutes, and ends when the person stops it with the ✕ on the "acting as"
+chip in the top bar, logs out, logs in as someone else, changes their password, or loses the
+right to impersonate that user. Only browser sessions impersonate: API keys,
+MCP and the CLI always act as their own user.
+
+While impersonating, everything the target does is done as the target: their
+permissions decide every write, and what they create is theirs. A few things
+are refused, because they would outlive the impersonation as the target:
+creating API keys, changing the email or password, OAuth consent for an MCP
+client, starting another impersonation, and `/admin`.
+
+Each impersonation is a row in `impersonations`, which the session finds
+through its login token: who acted as whom, the kind, the account, when it
+started and ended, and why (`stopped`, `expired`, `revoked` or `logged_out`).
+
+### Recording what an impersonator did
+
+`scope.user` is the target while impersonating, so your contexts act as the
+target with no change. Where a record must name the person at the keyboard,
+read `GoodBase.Accounts.Scope.real_user/1`, or `scope.impersonator` for the
+whole picture:
+
+    actor_id = GoodBase.Accounts.Scope.real_user(scope).id
+
+Refuse an action that would mint a credential or reach outside the
+impersonation with `Scope.impersonating?/1`.
+
+Starting and ending emit `[:goodbase, :impersonation, :start]` and
+`[:goodbase, :impersonation, :stop]` telemetry, with `impersonation_id`,
+`kind`, `account_id`, `impersonator_user_id`, `target_user_id` and, on
+`:stop`, the `reason`. To keep your own audit trail, attach a handler, or
+store them in the debug log from your application's `start/2`:
+
+    GoodBase.DebugLog.register(
+      capture: [[:goodbase, :impersonation, :start], [:goodbase, :impersonation, :stop]]
+    )
+
 ## OAuth and MCP
 
 Goodbase ships an OAuth 2.1 authorization server and an MCP endpoint, one per

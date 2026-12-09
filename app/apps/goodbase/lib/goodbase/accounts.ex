@@ -6,7 +6,16 @@ defmodule GoodBase.Accounts do
   import Ecto.Query, warn: false
   alias GoodBase.Repo
 
-  alias GoodBase.Accounts.{Account, AccountUser, Scope, User, UserNotifier, UserToken}
+  alias GoodBase.Accounts.{
+    Account,
+    AccountUser,
+    Impersonation,
+    Scope,
+    User,
+    UserNotifier,
+    UserToken
+  }
+
   alias GoodBase.Audit
   alias GoodBase.Authorization
   alias GoodBase.Authorization.Role
@@ -110,6 +119,76 @@ defmodule GoodBase.Accounts do
     |> Repo.update()
   end
 
+  @doc """
+  Whether `user` may act as the user `target_user_id` across the
+  installation (`GoodBase.Accounts.Impersonation`), from the database: the
+  caller must be a superadmin, otherwise `:forbidden` for any target; the
+  target must be another existing user, otherwise `:not_found`; and the
+  target must not be a superadmin, otherwise `:forbidden`.
+  """
+  @spec authorize_installation_impersonation(User.t(), term()) ::
+          {:ok, User.t()} | {:error, :not_found | :forbidden}
+  def authorize_installation_impersonation(%User{} = user, target_user_id) do
+    with :ok <- superadmin_authority(user),
+         {:ok, id} <- Ecto.UUID.cast(target_user_id || ""),
+         true <- id != user.id,
+         %User{} = target <- Repo.get(User, id) do
+      if target.superadmin, do: {:error, :forbidden}, else: {:ok, target}
+    else
+      {:error, :forbidden} -> {:error, :forbidden}
+      _ -> {:error, :not_found}
+    end
+  end
+
+  @doc """
+  The users among `user_ids` that `user` may impersonate across the
+  installation: exactly those `authorize_installation_impersonation/2`
+  accepts, in two queries.
+  """
+  @spec impersonatable_user_ids(User.t(), [term()]) :: MapSet.t(Ecto.UUID.t())
+  def impersonatable_user_ids(%User{} = user, user_ids) do
+    case superadmin_authority(user) do
+      :ok ->
+        ids = for id <- user_ids, {:ok, id} <- [Ecto.UUID.cast(id || "")], id != user.id, do: id
+
+        from(u in User, where: u.id in ^ids and not u.superadmin, select: u.id)
+        |> Repo.all()
+        |> MapSet.new()
+
+      {:error, :forbidden} ->
+        MapSet.new()
+    end
+  end
+
+  @doc """
+  Users whose email contains `query`, ignoring case and treating `%` and `_`
+  literally, ordered by email, each with how many accounts they belong to.
+  For the operator's user list. `limit:` defaults to 50.
+  """
+  @spec search_users(String.t(), keyword()) :: [
+          %{user: User.t(), account_count: non_neg_integer()}
+        ]
+  def search_users(query, opts) when is_binary(query) do
+    pattern = "%" <> String.replace(query, ~r/[\\%_]/, "\\\\\\0") <> "%"
+
+    from(u in User,
+      left_join: au in AccountUser,
+      on: au.user_id == u.id,
+      where: ilike(u.email, ^pattern),
+      group_by: u.id,
+      order_by: [asc: fragment("lower(?)", u.email), asc: u.id],
+      limit: ^Keyword.get(opts, :limit, 50),
+      select: %{user: u, account_count: count(au.id)}
+    )
+    |> Repo.all()
+  end
+
+  defp superadmin_authority(%User{id: id}) do
+    if Repo.exists?(from u in User, where: u.id == ^id and u.superadmin),
+      do: :ok,
+      else: {:error, :forbidden}
+  end
+
   ## Settings
 
   @doc """
@@ -198,6 +277,16 @@ defmodule GoodBase.Accounts do
   end
 
   ## Session
+
+  @doc "The id of a session token's record, or `nil` when there is none."
+  @spec session_token_id(binary() | nil) :: Ecto.UUID.t() | nil
+  def session_token_id(token) when is_binary(token) do
+    Repo.one(
+      from t in UserToken, where: t.token == ^token and t.context == "session", select: t.id
+    )
+  end
+
+  def session_token_id(nil), do: nil
 
   @doc """
   Generates a session token.
@@ -317,8 +406,10 @@ defmodule GoodBase.Accounts do
     Repo.transact(fn ->
       with {:ok, user} <- Repo.update(changeset) do
         tokens_to_expire = Repo.all_by(UserToken, user_id: user.id)
+        token_ids = Enum.map(tokens_to_expire, & &1.id)
 
-        Repo.delete_all(from(t in UserToken, where: t.id in ^Enum.map(tokens_to_expire, & &1.id)))
+        :ok = Impersonation.end_for_tokens(token_ids, :logged_out)
+        Repo.delete_all(from(t in UserToken, where: t.id in ^token_ids))
 
         {:ok, {user, tokens_to_expire}}
       end

@@ -39,6 +39,11 @@ defmodule GoodBase.Authorization.Features.Members do
         name: "members:assign_roles",
         description: "Change which roles a user holds",
         default_roles: [:admin]
+      },
+      %Permission{
+        name: "members:impersonate",
+        description: "Act as another user of the account",
+        default_roles: [:admin]
       }
     ]
   end

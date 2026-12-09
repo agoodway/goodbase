@@ -141,7 +141,9 @@ the sidebar follows the theme like every other surface.
 
 There is one accent. `primary` marks the main action, the current item,
 links, selection, and focus. `info`, `warning` and `error` appear only in
-notices, flashes, field errors and the error badge.
+notices, flashes, field errors, the error badge and the impersonation chip
+(`Layouts.impersonation_chip/1`), which uses `warning` so the top bar always
+shows when someone is acting as another user.
 
 Templates contain no hex values and no Tailwind palette colors (`red-600`,
 `black`). Use paired content tokens on colored backgrounds. Text meets 4.5:1
@@ -180,8 +182,9 @@ CSS (`text-transform`), so the accessible text stays sentence case.
 
 ## Layout, surfaces, and spacing
 
-- The dashboard shell is a sidebar, a top bar with breadcrumbs, the theme
-  toggle and the signed-in user's menu, then content on the subtle grid
+- The dashboard shell is a sidebar, a top bar with breadcrumbs, the
+  impersonation chip while impersonating, the theme toggle and the signed-in
+  user's menu, then content on the subtle grid
   background (`.bg-grid`). Below 1024px the sidebar becomes a drawer.
 - The sidebar holds the brand mark, navigation grouped under `// ` labels,
   and the account switcher at its foot.

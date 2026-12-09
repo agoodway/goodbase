@@ -36,6 +36,7 @@
       </div>
 
       <div class="flex shrink-0 items-center gap-3">
+        <.impersonation_chip current_scope={@current_scope} />
         <.live_component
           :if={assigns[:current_account]}
           module={GoodBaseWeb.NotificationBell}
@@ -55,7 +56,10 @@
             <span class="hidden max-w-56 truncate sm:block">{@current_scope.user.email}</span>
             <.icon name="hero-chevron-down-micro" class="size-3.5" />
           </:trigger>
-          <li class="truncate px-2.5 py-2 font-mono text-xs text-muted sm:hidden">
+          <li
+            id="dashboard-user-menu-identity"
+            class="truncate px-2.5 py-2 font-mono text-xs text-muted sm:hidden"
+          >
             {@current_scope.user.email}
           </li>
           <li :if={GoodBase.Accounts.Scope.superadmin?(@current_scope)}>
@@ -72,7 +76,7 @@
               <.icon name="hero-bell-mini" class="size-4 text-muted" /> Notifications
             </.link>
           </li>
-          <li>
+          <li :if={!impersonating?(@current_scope)}>
             <.link href={~p"/users/settings"} class="menu-item">
               <.icon name="hero-cog-6-tooth-mini" class="size-4 text-muted" /> Settings
             </.link>

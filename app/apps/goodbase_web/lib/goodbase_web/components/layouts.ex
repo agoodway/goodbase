@@ -4,6 +4,8 @@ defmodule GoodBaseWeb.Layouts do
   """
   use GoodBaseWeb, :html
 
+  alias GoodBase.Accounts.Scope
+
   # Embed all files in layouts/* within this module.
   # The default root.html.heex file contains the HTML
   # skeleton of your application, namely HTML headers
@@ -332,6 +334,87 @@ defmodule GoodBaseWeb.Layouts do
     """
   end
 
+  @doc """
+  The chip shown in the top bar while the session impersonates another user
+  (`current_scope.impersonator`, see `GoodBase.Accounts.Impersonation`): who
+  it acts as, the time left and a button that stops it for the real session.
+  On narrow screens it keeps only the icon and the stop button; its accessible
+  name still says who. Renders nothing otherwise. The countdown runs in the
+  browser and is display only; the server ends the impersonation at expiry.
+  """
+  attr :current_scope, :map, default: nil
+
+  def impersonation_chip(
+        %{current_scope: %{impersonator: %{expires_at: expires_at}, user: target}} = assigns
+      ) do
+    seconds = DateTime.diff(expires_at, DateTime.utc_now(), :second)
+
+    assigns =
+      assign(assigns,
+        email: target.email,
+        expires_at: DateTime.to_iso8601(expires_at),
+        minutes_left: max(div(seconds + 59, 60), 0)
+      )
+
+    ~H"""
+    <div
+      id="impersonation-chip"
+      role="region"
+      aria-label={"Acting as #{@email}"}
+      title={"Acting as #{@email}"}
+      class="flex h-7 min-w-0 items-center gap-2 rounded-sm border border-warning/60 bg-warning/10 pl-2 text-xs"
+    >
+      <.icon name="hero-eye-mini" class="size-4 shrink-0 text-warning" />
+      <span
+        id="impersonation-target"
+        class="hidden max-w-56 truncate font-semibold sm:inline"
+      >{@email}</span>
+      <span aria-hidden="true" class="hidden text-muted sm:inline">·</span>
+      <span
+        id="impersonation-time-left"
+        phx-hook=".ImpersonationCountdown"
+        phx-update="ignore"
+        data-expires-at={@expires_at}
+        class="hidden whitespace-nowrap font-mono sm:inline"
+      >{time_left_label(@minutes_left)}</span>
+      <.link
+        id="stop-impersonating"
+        href={~p"/impersonation"}
+        method="delete"
+        aria-label="Stop impersonating"
+        title="Stop impersonating"
+        class="flex h-full items-center rounded-r-sm border-l border-warning/60 px-1.5 hover:bg-warning/20"
+      >
+        <.icon name="hero-x-mark-mini" class="size-4" />
+      </.link>
+      <script :type={Phoenix.LiveView.ColocatedHook} name=".ImpersonationCountdown">
+        // Display only: the server ends the impersonation at expiry.
+        export default {
+          mounted() {
+            this.tick = () => {
+              const left = Date.parse(this.el.dataset.expiresAt) - Date.now()
+              const minutes = Math.max(Math.ceil(left / 60000), 0)
+              this.el.textContent =
+                minutes > 1 ? `${minutes} minutes left` : minutes === 1 ? "1 minute left" : "Ending…"
+            }
+            this.tick()
+            this.timer = setInterval(this.tick, 15000)
+          },
+          destroyed() { clearInterval(this.timer) }
+        }
+      </script>
+    </div>
+    """
+  end
+
+  def impersonation_chip(assigns), do: ~H""
+
+  defp impersonating?(scope), do: Scope.impersonating?(scope)
+
+  defp time_left_label(0), do: "Ending…"
+  defp time_left_label(1), do: "1 minute left"
+  defp time_left_label(minutes), do: "#{minutes} minutes left"
+
   # --- Sidebar ---
 
   @doc """
@@ -402,14 +485,17 @@ defmodule GoodBaseWeb.Layouts do
         />
       <% end %>
 
-      <div class="nav-section-header">// You</div>
-      <.sidebar_nav_item
-        id="sidebar-settings"
-        href={~p"/users/settings"}
-        icon="hero-cog-6-tooth"
-        label="Settings"
-        active={@active_nav == :settings}
-      />
+      <%!-- Settings are refused while impersonating. --%>
+      <%= if !impersonating?(@current_scope) do %>
+        <div class="nav-section-header">// You</div>
+        <.sidebar_nav_item
+          id="sidebar-settings"
+          href={~p"/users/settings"}
+          icon="hero-cog-6-tooth"
+          label="Settings"
+          active={@active_nav == :settings}
+        />
+      <% end %>
     </nav>
 
     <div :if={@current_account} class="relative border-t border-base-300/50 p-3">

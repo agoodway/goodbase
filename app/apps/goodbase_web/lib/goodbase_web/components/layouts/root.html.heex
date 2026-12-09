@@ -46,6 +46,7 @@
       </a>
       <nav aria-label="Account" class="flex flex-wrap items-center gap-2">
         <%= if @current_scope do %>
+          <.impersonation_chip current_scope={@current_scope} />
           <span class="hidden font-mono text-xs text-muted sm:block">
             {@current_scope.user.email}
           </span>
@@ -59,7 +60,14 @@
           >
             Debug log
           </.button>
-          <.button href={~p"/users/settings"} variant="ghost" size="sm">Settings</.button>
+          <.button
+            :if={!impersonating?(@current_scope)}
+            href={~p"/users/settings"}
+            variant="ghost"
+            size="sm"
+          >
+            Settings
+          </.button>
           <.button href={~p"/users/log-out"} method="delete" variant="ghost" size="sm">
             Log out
           </.button>

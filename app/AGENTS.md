@@ -114,6 +114,16 @@ Kinds come from sources: the upstream Members source in code, followed by the us
 - `GoodBaseWeb.NotificationBell` (the header bell, kept live by `GoodBaseWeb.NotificationHook`), `GoodBaseWeb.NotificationsLive` and `NotificationSettingsLive` are the reference UI. Render a notification with `GoodBaseWeb.Components.Notifications.notification_item/1`.
 - Tests: `GoodBase.NotificationsFixtures` (`apps/goodbase/test/support/fixtures/notifications_fixtures.ex`) has `notification_fixture/3` and a `fixture:` source that both test helpers install.
 
+## Impersonation
+
+A browser session can act as another user (`GoodBase.Accounts.Impersonation`): a member with `members:impersonate` inside one account, or a superadmin across the installation. While it does, `scope.user` (and `scope.account_user`) are the target's and `scope.impersonator` names the real person. The README's "Impersonation" section has the details.
+
+- Act as the target by default: read `scope.user` as you always do. Read `Scope.real_user/1` only where a record must name the person at the keyboard, such as an audit row.
+- Refuse with `Scope.impersonating?/1` anything that would outlive the impersonation as the target: credentials, keys, grants to outside clients. Put the refusal where the action happens, not only on the button.
+- Guard writes with `permission_transaction/3` as usual: it refuses a scope whose impersonation ended or expired.
+- Never store anything about an impersonation in the session. The session finds it through its login token, so a copied cookie can't bring one back.
+- Start and stop only through `GoodBaseWeb.ImpersonationController`. Observe them through the `[:goodbase, :impersonation, :start | :stop]` telemetry events.
+
 ## MCP tools
 
 An MCP endpoint serves each account at `/accounts/:account_slug/mcp`. The upstream apps own the OAuth server, the endpoint and one tool, `whoami`. Your tools are yours. The README's "OAuth and MCP" section has a worked example.

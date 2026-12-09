@@ -5,7 +5,8 @@ defmodule GoodBase.AuthorizationWritesTest do
   import Ecto.Query
   import GoodBase.{AccountsFixtures, AuthorizationFixtures}
 
-  alias GoodBase.Accounts.AccountUser
+  alias GoodBase.Accounts
+  alias GoodBase.Accounts.{AccountUser, Impersonation, Scope}
   alias GoodBase.Authorization
   alias GoodBase.Authorization.{AccountUserRole, Role, RolePermission}
 
@@ -94,6 +95,63 @@ defmodule GoodBase.AuthorizationWritesTest do
                end)
 
       refute Repo.get_by(Role, account_id: ctx.account.id, name: "Rolled back")
+    end
+  end
+
+  describe "writes while impersonating" do
+    setup %{account: account} do
+      {owner, _} = member(account, :owner)
+      {admin, _} = member(account, :admin)
+
+      token_id =
+        Accounts.session_token_id(Accounts.generate_user_session_token(owner))
+
+      {:ok, row} =
+        Impersonation.start(account_scope_fixture(owner, account), admin.id,
+          session_token_id: token_id
+        )
+
+      {:ok, impersonator, target} = Impersonation.check(row, owner)
+
+      {:ok, scope} =
+        Scope.for_user(owner)
+        |> Scope.impersonate(target.user, impersonator)
+        |> Authorization.load_scope(account)
+
+      %{owner: owner, token_id: token_id, impersonated_scope: scope}
+    end
+
+    test "are authorized as the target", ctx do
+      assert {:ok, _role} =
+               Authorization.create_role(ctx.impersonated_scope, %{
+                 name: "Viewers",
+                 permissions: ["members:view"]
+               })
+
+      # The owner could grant fixture:restricted; the admin they act as can't.
+      assert {:error, :unauthorized} =
+               Authorization.create_role(ctx.impersonated_scope, %{
+                 name: "Restricted",
+                 permissions: ["fixture:restricted"]
+               })
+    end
+
+    test "are refused once the impersonation ended", ctx do
+      {:ok, [_]} = Impersonation.stop(ctx.owner, ctx.token_id, :stopped)
+
+      assert {:error, :unauthorized} =
+               Authorization.create_role(ctx.impersonated_scope, %{name: "Late", permissions: []})
+
+      assert {:error, :unauthorized} =
+               Authorization.permission_transaction(
+                 ctx.impersonated_scope,
+                 "members:view",
+                 fn _ ->
+                   flunk("ran after the impersonation ended")
+                 end
+               )
+
+      refute Repo.get_by(Role, account_id: ctx.account.id, name: "Late")
     end
   end
 

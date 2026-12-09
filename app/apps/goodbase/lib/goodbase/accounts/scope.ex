@@ -18,14 +18,35 @@ defmodule GoodBase.Accounts.Scope do
 
   alias GoodBase.Accounts.{Account, AccountUser, User}
 
-  defstruct user: nil, account: nil, account_user: nil, permissions: MapSet.new(), owner?: false
+  defstruct user: nil,
+            account: nil,
+            account_user: nil,
+            permissions: MapSet.new(),
+            owner?: false,
+            impersonator: nil
 
   @type t :: %__MODULE__{
           user: User.t() | nil,
           account: Account.t() | nil,
           account_user: AccountUser.t() | nil,
           permissions: MapSet.t(String.t()),
-          owner?: boolean()
+          owner?: boolean(),
+          impersonator: impersonator() | nil
+        }
+
+  @typedoc """
+  The real person while the session impersonates another user
+  (`GoodBase.Accounts.Impersonation`). `user`, and for an `:account`
+  impersonation `account_user`, then name the target, so every context acts
+  as the target. Read this field to name the person at the keyboard; use
+  `real_user/1` for their user.
+  """
+  @type impersonator :: %{
+          kind: :account | :installation,
+          user: User.t(),
+          account_user: AccountUser.t() | nil,
+          impersonation_id: Ecto.UUID.t(),
+          expires_at: DateTime.t()
         }
 
   @doc """
@@ -42,9 +63,33 @@ defmodule GoodBase.Accounts.Scope do
   @doc """
   Whether the scope belongs to a superadmin, the operator of the installation.
 
-  Returns false for `nil` and for a scope without a user.
+  Returns false for `nil`, for a scope without a user, and while
+  impersonating, so an impersonating session never reaches `/admin`.
   """
   @spec superadmin?(t() | nil) :: boolean()
+  def superadmin?(%__MODULE__{impersonator: %{}}), do: false
   def superadmin?(%__MODULE__{user: %User{superadmin: true}}), do: true
   def superadmin?(_scope), do: false
+
+  @doc "Whether the scope acts as an impersonated user (see `t:impersonator/0`)."
+  @spec impersonating?(t() | nil) :: boolean()
+  def impersonating?(%__MODULE__{impersonator: %{}}), do: true
+  def impersonating?(_scope), do: false
+
+  @doc """
+  The person at the keyboard: the impersonator while impersonating,
+  otherwise the scope's user.
+  """
+  @spec real_user(t() | nil) :: User.t() | nil
+  def real_user(%__MODULE__{impersonator: %{user: %User{} = user}}), do: user
+  def real_user(%__MODULE__{user: user}), do: user
+  def real_user(nil), do: nil
+
+  @doc """
+  Makes the scope act as `target` for `impersonator`. Load the account
+  afterwards, so its membership and permissions are the target's.
+  """
+  @spec impersonate(t(), User.t(), impersonator()) :: t()
+  def impersonate(%__MODULE__{} = scope, %User{} = target, %{user: %User{}} = impersonator),
+    do: %{scope | user: target, impersonator: impersonator}
 end

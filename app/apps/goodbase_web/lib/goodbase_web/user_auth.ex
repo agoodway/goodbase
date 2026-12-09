@@ -9,8 +9,9 @@ defmodule GoodBaseWeb.UserAuth do
 
   alias GoodBase.AccountContext
   alias GoodBase.Accounts
-  alias GoodBase.Accounts.Scope
+  alias GoodBase.Accounts.{Impersonation, Scope}
   alias GoodBase.Authorization
+  alias GoodBaseWeb.Impersonating
 
   # Make the remember me cookie valid for 14 days. This should match
   # the session validity setting in UserToken.
@@ -30,6 +31,12 @@ defmodule GoodBaseWeb.UserAuth do
   # token. This can be set to a value greater than `@max_cookie_age_in_days` to disable
   # the reissuing of tokens completely.
   @session_reissue_age_in_days 7
+
+  @unavailable_while_impersonating "Unavailable while impersonating."
+
+  @doc "The message for an action refused while the session impersonates."
+  @spec unavailable_while_impersonating() :: String.t()
+  def unavailable_while_impersonating, do: @unavailable_while_impersonating
 
   @doc """
   Logs the user in.
@@ -54,6 +61,11 @@ defmodule GoodBaseWeb.UserAuth do
   """
   def log_out_user(conn) do
     user_token = get_session(conn, :user_token)
+
+    if token_id = Accounts.session_token_id(user_token) do
+      :ok = Impersonation.end_for_tokens([token_id], :logged_out)
+    end
+
     user_token && Accounts.delete_user_session_token(user_token)
 
     if live_socket_id = get_session(conn, :live_socket_id) do
@@ -70,6 +82,12 @@ defmodule GoodBaseWeb.UserAuth do
   Authenticates the user by looking into the session and remember me token.
 
   Will reissue the session token if it is older than the configured age.
+
+  Then finds the session's open impersonation by its token and assigns it as
+  `:impersonation`. An `:installation` impersonation makes the scope act as
+  its target here, for every route; an `:account` one is applied by
+  `GoodBaseWeb.Plugs.LoadAccount` inside its account. One that ended on this
+  check leaves the real user's scope and a flash.
   """
   def fetch_current_scope_for_user(conn, _opts) do
     with {token, conn} <- ensure_user_token(conn),
@@ -77,8 +95,28 @@ defmodule GoodBaseWeb.UserAuth do
       conn
       |> assign(:current_scope, Scope.for_user(user))
       |> maybe_reissue_user_session_token(user, token_inserted_at)
+      |> apply_impersonation()
     else
       nil -> assign(conn, :current_scope, Scope.for_user(nil))
+    end
+  end
+
+  defp apply_impersonation(conn) do
+    row = Impersonation.open_for_session(get_session(conn, :user_token))
+    conn = assign(conn, :impersonation, row)
+
+    case Impersonating.apply_installation(conn.assigns.current_scope, row) do
+      {:ok, scope} -> assign(conn, :current_scope, scope)
+      {:ended, reason} -> put_ended_flash(conn, reason)
+      :not_applied -> conn
+    end
+  end
+
+  @doc false
+  def put_ended_flash(conn, reason) do
+    case Impersonating.ended_message(reason) do
+      nil -> conn
+      message -> put_flash(conn, :error, message)
     end
   end
 
@@ -116,8 +154,10 @@ defmodule GoodBaseWeb.UserAuth do
   # function will clear the session to avoid fixation attacks. See the
   # renew_session function to customize this behaviour.
   defp create_or_extend_session(conn, user, params) do
+    old_token_id = Accounts.session_token_id(get_session(conn, :user_token))
     token = Accounts.generate_user_session_token(user)
     remember_me = get_session(conn, :user_remember_me)
+    carry_impersonation(old_token_id, user, Accounts.session_token_id(token))
 
     conn
     |> renew_session(user)
@@ -125,8 +165,33 @@ defmodule GoodBaseWeb.UserAuth do
     |> maybe_write_remember_me_cookie(token, params, remember_me)
   end
 
+  # The session's impersonation follows its new token when the same user
+  # logs in again or the token is reissued, keeping its expiry, and ends when
+  # another user logs in.
+  defp carry_impersonation(nil, _user, _new_token_id), do: :ok
+
+  defp carry_impersonation(old_token_id, user, new_token_id) do
+    case Impersonation.open_for_token(old_token_id) do
+      nil ->
+        :ok
+
+      %{impersonator_user_id: id} when id == user.id ->
+        Impersonation.rebind(old_token_id, new_token_id)
+
+      _other_user ->
+        Impersonation.end_for_tokens([old_token_id], :logged_out)
+    end
+  end
+
   # Do not renew session if the user is already logged in
-  # to prevent CSRF errors or data being lost in tabs that are still open
+  # to prevent CSRF errors or data being lost in tabs that are still open.
+  # While impersonating, the logged-in user is the impersonator.
+  defp renew_session(
+         %{assigns: %{current_scope: %Scope{impersonator: %{user: %{id: id}}}}} = conn,
+         %{id: id}
+       ),
+       do: conn
+
   defp renew_session(conn, user) when conn.assigns.current_scope.user.id == user.id do
     conn
   end
@@ -232,6 +297,10 @@ defmodule GoodBaseWeb.UserAuth do
       current user is a superadmin, so the page answers 404 and its
       existence is not revealed. Run it after `:require_authenticated`.
 
+    * `:refuse_while_impersonating` - Redirects to `/dashboard` with a flash
+      error while the session impersonates. For pages where something made
+      would outlive the impersonation: credentials and OAuth grants.
+
   ## Optional LiveView callback
 
   A LiveView may export `permissions_changed(socket)`, which receives the
@@ -265,7 +334,7 @@ defmodule GoodBaseWeb.UserAuth do
     socket = mount_current_scope(socket, session)
 
     if socket.assigns.current_scope && socket.assigns.current_scope.user do
-      {:cont, socket}
+      {:cont, attach_impersonation_guard(socket)}
     else
       socket =
         socket
@@ -293,19 +362,23 @@ defmodule GoodBaseWeb.UserAuth do
 
   def on_mount(:load_account_context, params, _session, socket) do
     scope = socket.assigns.current_scope
+    slug = params["account_slug"]
 
     with {:ok, account} <-
-           AccountContext.get_account_for_user_by_slug(scope.user, params["account_slug"]),
+           AccountContext.get_account_for_user_by_slug(Impersonating.base_scope(scope).user, slug),
          # Subscribe before loading, so a change committed in between is not missed.
          :ok <- subscribe_to_permissions(socket, account),
-         {:ok, scope} <- Authorization.load_scope(scope, account) do
+         {:ok, scope, ended} <-
+           Impersonating.load_account(scope, socket.assigns[:impersonation], account) do
       socket =
         socket
         |> Phoenix.Component.assign(:current_scope, scope)
         |> Phoenix.Component.assign(:current_account, account)
+        |> put_ended_flash_live(ended)
 
       {:cont,
        socket
+       |> attach_impersonation_guard()
        |> attach_permissions_refresh()
        |> GoodBaseWeb.NotificationHook.attach(scope)}
     else
@@ -335,6 +408,19 @@ defmodule GoodBaseWeb.UserAuth do
     end
   end
 
+  def on_mount(:refuse_while_impersonating, _params, _session, socket) do
+    if Scope.impersonating?(socket.assigns[:current_scope]) do
+      socket =
+        socket
+        |> Phoenix.LiveView.put_flash(:error, @unavailable_while_impersonating)
+        |> Phoenix.LiveView.redirect(to: ~p"/dashboard")
+
+      {:halt, socket}
+    else
+      {:cont, socket}
+    end
+  end
+
   def on_mount(:require_superadmin, _params, _session, socket) do
     if Scope.superadmin?(socket.assigns[:current_scope]) do
       {:cont, socket}
@@ -347,6 +433,54 @@ defmodule GoodBaseWeb.UserAuth do
     if Phoenix.LiveView.connected?(socket), do: Authorization.subscribe(account.id)
     :ok
   end
+
+  # An impersonating page re-checks its impersonation before it handles any
+  # event or message, so a stop, expiry or lost right elsewhere stops it
+  # acting as the target at once: it reloads over HTTP as the real user. A
+  # timer makes an idle page leave at expiry. Other pages pay nothing.
+  defp attach_impersonation_guard(socket) do
+    scope = socket.assigns.current_scope
+
+    if Phoenix.LiveView.connected?(socket) and Scope.impersonating?(scope) and
+         !socket.private[:impersonation_guard] do
+      ms = DateTime.diff(scope.impersonator.expires_at, DateTime.utc_now(), :millisecond)
+      Process.send_after(self(), :impersonation_expired, max(ms, 0) + 50)
+
+      socket
+      |> Phoenix.LiveView.put_private(:impersonation_guard, true)
+      |> Phoenix.LiveView.attach_hook(:impersonation_guard, :handle_event, &guard_event/3)
+      |> Phoenix.LiveView.attach_hook(:impersonation_guard, :handle_info, &guard_info/2)
+    else
+      socket
+    end
+  end
+
+  defp guard_event(_event, _params, socket), do: guard_impersonation(socket)
+
+  defp guard_info(:impersonation_expired, socket) do
+    with {:cont, socket} <- guard_impersonation(socket), do: {:halt, socket}
+  end
+
+  defp guard_info(_message, socket), do: guard_impersonation(socket)
+
+  defp guard_impersonation(socket) do
+    %{impersonator: impersonator} = scope = socket.assigns.current_scope
+
+    with %Impersonation{} = row <- Impersonation.get(impersonator.impersonation_id),
+         {:ok, _impersonator, _target} <- Impersonation.check(row, impersonator.user) do
+      {:cont, socket}
+    else
+      result ->
+        reason = with {:error, reason} <- result, do: reason
+        to = leave_path(scope, socket.assigns[:current_account])
+        {:halt, socket |> put_ended_flash_live(reason) |> Phoenix.LiveView.redirect(to: to)}
+    end
+  end
+
+  defp leave_path(%{impersonator: %{kind: :account}}, %{slug: slug}),
+    do: ~p"/dashboard/accounts/#{slug}"
+
+  defp leave_path(_scope, _account), do: ~p"/dashboard"
 
   defp attach_permissions_refresh(socket) do
     if Phoenix.LiveView.connected?(socket) do
@@ -363,8 +497,19 @@ defmodule GoodBaseWeb.UserAuth do
 
   defp handle_permissions_info({:permissions_changed, _account_id}, socket) do
     account = socket.assigns.current_account
+    scope = socket.assigns.current_scope
+    row = scope.impersonator && Impersonation.get(scope.impersonator.impersonation_id)
 
-    case Authorization.load_scope(socket.assigns.current_scope, account) do
+    case Impersonating.load_account(scope, row, account) do
+      # The role change ended this page's impersonation: reload over HTTP as the real user.
+      {:ok, _scope, ended} when not is_nil(ended) ->
+        socket =
+          socket
+          |> put_ended_flash_live(ended)
+          |> Phoenix.LiveView.redirect(to: ~p"/dashboard/accounts/#{account.slug}")
+
+        {:halt, socket}
+
       {:error, :unauthorized} ->
         socket =
           socket
@@ -373,7 +518,7 @@ defmodule GoodBaseWeb.UserAuth do
 
         {:halt, socket}
 
-      {:ok, scope} ->
+      {:ok, scope, nil} ->
         required = socket.private[:required_permission]
 
         if required && not MapSet.member?(scope.permissions, required) do
@@ -386,6 +531,13 @@ defmodule GoodBaseWeb.UserAuth do
   end
 
   defp handle_permissions_info(_message, socket), do: {:cont, socket}
+
+  defp put_ended_flash_live(socket, reason) do
+    case Impersonating.ended_message(reason) do
+      nil -> socket
+      message -> Phoenix.LiveView.put_flash(socket, :error, message)
+    end
+  end
 
   defp notify_permissions_changed(socket) do
     view = socket.view
@@ -406,14 +558,25 @@ defmodule GoodBaseWeb.UserAuth do
     )
   end
 
+  # Like `fetch_current_scope_for_user/2`: the session's impersonation, and an
+  # `:installation` one applied to the scope. A dead render reuses the conn's.
   defp mount_current_scope(socket, session) do
-    Phoenix.Component.assign_new(socket, :current_scope, fn ->
+    socket
+    |> Phoenix.Component.assign_new(:impersonation, fn ->
+      Impersonation.open_for_session(session["user_token"])
+    end)
+    |> Phoenix.Component.assign_new(:current_scope, fn %{impersonation: row} ->
       {user, _} =
         if user_token = session["user_token"] do
           Accounts.get_user_by_session_token(user_token)
         end || {nil, nil}
 
-      Scope.for_user(user)
+      scope = Scope.for_user(user)
+
+      case Impersonating.apply_installation(scope, row) do
+        {:ok, impersonating} -> impersonating
+        _ended_or_not_applied -> scope
+      end
     end)
   end
 
@@ -452,6 +615,22 @@ defmodule GoodBaseWeb.UserAuth do
       conn
     else
       raise GoodBaseWeb.NotFoundError
+    end
+  end
+
+  @doc """
+  Plug for credential and OAuth routes: refuses them while the session
+  impersonates, so nothing made there outlives the impersonation as the
+  target. Run it after `require_authenticated_user/2`.
+  """
+  def refuse_while_impersonating(conn, _opts) do
+    if Scope.impersonating?(conn.assigns[:current_scope]) do
+      conn
+      |> put_flash(:error, @unavailable_while_impersonating)
+      |> redirect(to: ~p"/dashboard")
+      |> halt()
+    else
+      conn
     end
   end
 

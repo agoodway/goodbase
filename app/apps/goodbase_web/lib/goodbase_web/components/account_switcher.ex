@@ -4,6 +4,8 @@ defmodule GoodBaseWeb.Components.AccountSwitcher do
 
   Accounts are plain links, not live navigation, so the request passes through
   `GoodBaseWeb.Plugs.LoadAccount` and the session remembers the chosen account.
+  During an account impersonation it lists the impersonator's own accounts,
+  since the target acts only inside one account.
   """
   use GoodBaseWeb, :live_component
 
@@ -69,7 +71,8 @@ defmodule GoodBaseWeb.Components.AccountSwitcher do
     if Map.has_key?(socket.assigns, :accessible_accounts) do
       {:ok, socket}
     else
-      accessible_accounts = AccountContext.list_user_accounts(assigns.current_scope.user)
+      user = GoodBaseWeb.Impersonating.base_scope(assigns.current_scope).user
+      accessible_accounts = AccountContext.list_user_accounts(user)
 
       {:ok,
        socket

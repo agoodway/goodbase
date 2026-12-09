@@ -3,8 +3,12 @@ defmodule GoodBaseWeb.AccountUsersLive do
   The members of the current account.
 
   Needs `members:view`. Add User needs `members:invite`, Remove needs
-  `members:remove` and Edit roles needs `members:assign_roles`. Controls
-  follow `current_scope`; the context functions check again on every action.
+  `members:remove` and Edit roles needs `members:assign_roles`. Impersonate
+  shows on each member the viewer may impersonate
+  (`GoodBase.Authorization.impersonatable_user_ids/2`) and, once confirmed,
+  posts to `GoodBaseWeb.ImpersonationController`, which writes the session.
+  Controls follow `current_scope`; the context functions check again on
+  every action.
   """
   use GoodBaseWeb, :live_view
 
@@ -19,7 +23,13 @@ defmodule GoodBaseWeb.AccountUsersLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    {:ok, assign(socket, active_nav: :account_users, removing: nil)}
+    {:ok,
+     assign(socket,
+       active_nav: :account_users,
+       removing: nil,
+       impersonating: nil,
+       trigger_impersonate: false
+     )}
   end
 
   @impl true
@@ -38,8 +48,10 @@ defmodule GoodBaseWeb.AccountUsersLive do
     scope = socket.assigns.current_scope
     members = Accounts.list_account_members(scope.account.id)
     roles = Authorization.list_roles(scope)
+    impersonatable = Authorization.impersonatable_user_ids(scope, Enum.map(members, & &1.user_id))
 
     socket
+    |> assign(:impersonatable_user_ids, impersonatable)
     |> assign(:user_count, length(members))
     |> assign(:roles, roles)
     |> assign(:roles_by_id, Map.new(roles, &{&1.id, &1}))
@@ -104,6 +116,20 @@ defmodule GoodBaseWeb.AccountUsersLive do
 
   def handle_event("cancel_remove", _params, socket) do
     {:noreply, assign(socket, :removing, nil)}
+  end
+
+  def handle_event("ask_impersonate", %{"user_id" => id, "email" => email}, socket)
+      when is_binary(id) and is_binary(email) do
+    {:noreply, assign(socket, :impersonating, %{user_id: id, email: email})}
+  end
+
+  def handle_event("cancel_impersonate", _params, socket) do
+    {:noreply, assign(socket, :impersonating, nil)}
+  end
+
+  # The controller checks the start again: this only submits the form to it.
+  def handle_event("impersonate", _params, %{assigns: %{impersonating: %{}}} = socket) do
+    {:noreply, assign(socket, :trigger_impersonate, true)}
   end
 
   def handle_event("delete", %{"id" => id}, socket) when is_binary(id) do
@@ -235,6 +261,22 @@ defmodule GoodBaseWeb.AccountUsersLive do
         </:action>
         <:action :let={{_id, member}}>
           <.button
+            :if={MapSet.member?(@impersonatable_user_ids, member.user_id)}
+            id={"impersonate-#{member.id}"}
+            type="button"
+            variant="ghost"
+            size="sm"
+            icon="hero-eye-mini"
+            phx-click={
+              JS.push("ask_impersonate", value: %{user_id: member.user_id, email: member.user.email})
+            }
+            aria-label={"Impersonate #{member.user.email}"}
+          >
+            Impersonate
+          </.button>
+        </:action>
+        <:action :let={{_id, member}}>
+          <.button
             :if={can_remove?(@current_scope, member, @roles_by_id)}
             id={"remove-#{member.id}"}
             type="button"
@@ -281,6 +323,31 @@ defmodule GoodBaseWeb.AccountUsersLive do
     >
       <strong>{@removing.email}</strong> loses access to this account at once.
     </.confirm_dialog>
+
+    <.confirm_dialog
+      :if={@impersonating}
+      id="confirm-impersonate-user"
+      title="Impersonate user"
+      confirm_label="Impersonate"
+      destructive={false}
+      on_confirm={JS.push("impersonate")}
+      on_cancel="cancel_impersonate"
+    >
+      Act as <strong>{@impersonating.email}</strong>
+      for up to {GoodBase.Accounts.Impersonation.duration_minutes()} minutes. You see and do what
+      they can in this account until you stop.
+    </.confirm_dialog>
+
+    <.form
+      :if={@impersonating}
+      for={%{}}
+      id="impersonate-form"
+      action={~p"/dashboard/accounts/#{@current_account.slug}/impersonation"}
+      phx-trigger-action={@trigger_impersonate}
+      class="hidden"
+    >
+      <input type="hidden" name="user_id" value={@impersonating.user_id} />
+    </.form>
 
     <.editor_dialog
       :if={@live_action == :new and @can_invite?}

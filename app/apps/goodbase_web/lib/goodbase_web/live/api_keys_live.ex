@@ -6,12 +6,13 @@ defmodule GoodBaseWeb.ApiKeysLive do
   key acts as the member who made it. A member who also holds
   `api_keys:manage` sees every member's keys below their own and can revoke
   any of them. A new key's token is shown once, right after it is created,
-  and is never readable again.
+  and is never readable again. Creating a key is refused while the session
+  impersonates: the key would outlive the impersonation as the target.
   """
   use GoodBaseWeb, :live_view
 
   alias GoodBase.Accounts
-  alias GoodBase.Accounts.ApiKey
+  alias GoodBase.Accounts.{ApiKey, Scope}
   alias GoodBase.Authorization
 
   on_mount {GoodBaseWeb.UserAuth, {:require_permission, "api_keys:use"}}
@@ -43,6 +44,12 @@ defmodule GoodBaseWeb.ApiKeysLive do
       :index ->
         {:noreply, assign(socket, page_title: "API keys", breadcrumbs: [%{label: "API keys"}])}
 
+      :new when socket.assigns.current_scope.impersonator != nil ->
+        {:noreply,
+         socket
+         |> put_flash(:error, GoodBaseWeb.UserAuth.unavailable_while_impersonating())
+         |> push_patch(to: path)}
+
       :new ->
         {:noreply,
          assign(socket,
@@ -70,6 +77,14 @@ defmodule GoodBaseWeb.ApiKeysLive do
   defp keys_path(account), do: ~p"/dashboard/accounts/#{account.slug}/api-keys"
 
   @impl true
+  def handle_event("save", _params, socket)
+      when socket.assigns.current_scope.impersonator != nil do
+    {:noreply,
+     socket
+     |> put_flash(:error, GoodBaseWeb.UserAuth.unavailable_while_impersonating())
+     |> push_patch(to: socket.assigns.keys_path)}
+  end
+
   def handle_event("save", %{"api_key" => %{} = params}, socket) do
     expires_in = params["expires_in"] || ""
     scopes = checked_scopes(params["scopes"])
@@ -178,6 +193,7 @@ defmodule GoodBaseWeb.ApiKeysLive do
         </:subtitle>
         <:actions>
           <.button
+            :if={!Scope.impersonating?(@current_scope)}
             id="new-api-key"
             patch={"#{@keys_path}/new"}
             variant="primary"
@@ -198,7 +214,7 @@ defmodule GoodBaseWeb.ApiKeysLive do
         <:empty_state>
           <.empty_state id="api-keys-empty" icon="hero-key" title="No API keys yet">
             Create a key to call the API from scripts and services as yourself.
-            <:actions>
+            <:actions :if={!Scope.impersonating?(@current_scope)}>
               <.button patch={"#{@keys_path}/new"} variant="primary" size="sm">New key</.button>
             </:actions>
           </.empty_state>

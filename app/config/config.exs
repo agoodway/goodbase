@@ -71,7 +71,8 @@ config :goodbase_web, :cors_origins, []
 config :goodbase_web, :admin_nav,
   debug_log: [label: "Debug log", path: "/admin/debug-log"],
   feature_flags: [label: "Feature flags", path: "/admin/feature-flags"],
-  email_templates: [label: "Email templates", path: "/admin/email-templates"]
+  email_templates: [label: "Email templates", path: "/admin/email-templates"],
+  users: [label: "Users", path: "/admin/users"]
 
 # Configures the endpoint
 config :goodbase_web, GoodBaseWeb.Endpoint,

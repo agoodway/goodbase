@@ -7,38 +7,46 @@ defmodule GoodBaseWeb.Plugs.LoadAccount do
 
   Run it after `:require_authenticated_user`. A user who is not a member of
   the account is redirected to `/dashboard`.
+
+  The session's `:account` impersonation of this account
+  (`GoodBase.Accounts.Impersonation`) makes the scope act as its target here;
+  in other accounts the real user acts. During an `:installation`
+  impersonation the visited account isn't remembered, so the target's visits
+  don't move the impersonator's default account.
   """
   use GoodBaseWeb, :verified_routes
 
   import Plug.Conn
 
   alias GoodBase.AccountContext
-  alias GoodBase.Authorization
+  alias GoodBaseWeb.{Impersonating, UserAuth}
 
   @doc false
   def init(opts), do: opts
 
   @doc false
   def call(conn, _opts) do
-    user = conn.assigns.current_scope.user
+    scope = conn.assigns.current_scope
+    slug = conn.params["account_slug"]
 
-    case AccountContext.get_account_for_user_by_slug(user, conn.params["account_slug"]) do
-      {:ok, account} ->
-        case Authorization.load_scope(conn.assigns.current_scope, account) do
-          {:ok, scope} ->
-            conn
-            |> assign(:current_scope, scope)
-            |> assign(:current_account, account)
-            |> put_session(:last_account_id, account.id)
-
-          {:error, :unauthorized} ->
-            not_found(conn)
-        end
-
-      {:error, :not_found} ->
-        not_found(conn)
+    with {:ok, account} <-
+           AccountContext.get_account_for_user_by_slug(Impersonating.base_scope(scope).user, slug),
+         {:ok, scope, ended} <-
+           Impersonating.load_account(scope, conn.assigns[:impersonation], account) do
+      conn
+      |> assign(:current_scope, scope)
+      |> assign(:current_account, account)
+      |> remember_account(scope, account)
+      |> UserAuth.put_ended_flash(ended)
+    else
+      {:error, _reason} -> not_found(conn)
     end
   end
+
+  defp remember_account(conn, %{impersonator: %{kind: :installation}}, _account), do: conn
+
+  defp remember_account(conn, _scope, account),
+    do: put_session(conn, :last_account_id, account.id)
 
   defp not_found(conn) do
     conn

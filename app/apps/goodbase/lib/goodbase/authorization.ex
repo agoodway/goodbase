@@ -27,7 +27,10 @@ defmodule GoodBase.Authorization do
   conflicts with `FOR SHARE`. So role and assignment changes in one account
   run one at a time, wait for writes that already authorized, and make later
   writes re-resolve after them. Every path in this module takes the account
-  row before any other, so these waits cannot deadlock. A
+  row before any other, so these waits cannot deadlock. A scope that
+  impersonates (`GoodBase.Accounts.Impersonation`) then locks its
+  impersonation row `FOR SHARE` and is `:unauthorized` once that row has
+  ended or expired; ending a row locks only that row. A
   `permission_transaction/3` function must not update the account row or call
   `change_permissions/3` (it holds the share lock and would wait on itself or
   on a concurrent change); changes to the account row itself go through
@@ -277,6 +280,85 @@ defmodule GoodBase.Authorization do
     role |> Role.permission_names() |> Enum.filter(&MapSet.member?(names, &1))
   end
 
+  ## Impersonation
+
+  @impersonate "members:impersonate"
+
+  @doc """
+  Whether the scope's caller may act as the user `target_user_id` in the
+  scope's account (`GoodBase.Accounts.Impersonation`), from the database:
+
+    1. the caller is a member who isn't impersonating and holds
+       `members:impersonate`, otherwise `:forbidden` for any target, so a
+       caller without the right learns nothing about who is a member;
+    2. the target is another member of the account, otherwise `:not_found`;
+    3. the caller covers every role the target holds (`covers_role?/2`), so
+       only an owner impersonates an owner, otherwise `:forbidden`.
+
+  Starting, the per-request re-check and the Users page all use this rule.
+  """
+  @spec authorize_impersonation(Scope.t() | nil, term()) ::
+          {:ok, %{impersonator: AccountUser.t(), target: AccountUser.t(), target_user: User.t()}}
+          | {:error, :not_found | :forbidden}
+  def authorize_impersonation(scope, target_user_id) do
+    with {:ok, resolved} <- impersonator_authority(scope),
+         {:ok, target} <- impersonation_target(scope, target_user_id),
+         true <- covers_member?(resolved, target) || {:error, :forbidden} do
+      {:ok, %{impersonator: resolved.account_user, target: target, target_user: target.user}}
+    end
+  end
+
+  @doc """
+  The users among `user_ids` the scope's caller may impersonate: exactly
+  those `authorize_impersonation/2` accepts, decided in two queries for a
+  list of members. Empty when the caller may not impersonate at all.
+  """
+  @spec impersonatable_user_ids(Scope.t() | nil, [term()]) :: MapSet.t(Ecto.UUID.t())
+  def impersonatable_user_ids(scope, user_ids) do
+    case impersonator_authority(scope) do
+      {:ok, resolved} ->
+        ids =
+          for id <- user_ids, {:ok, id} <- [Ecto.UUID.cast(id || "")], id != scope.user.id, do: id
+
+        from(au in AccountUser,
+          where: au.account_id == ^scope.account.id and au.user_id in ^ids,
+          preload: [roles: :role_permissions]
+        )
+        |> Repo.all()
+        |> Enum.filter(&covers_member?(resolved, &1))
+        |> MapSet.new(& &1.user_id)
+
+      {:error, :forbidden} ->
+        MapSet.new()
+    end
+  end
+
+  defp impersonator_authority(%Scope{impersonator: nil, account: %Account{}} = scope) do
+    case authorize(scope, @impersonate) do
+      {:ok, resolved} -> {:ok, resolved}
+      {:error, :unauthorized} -> {:error, :forbidden}
+    end
+  end
+
+  defp impersonator_authority(_scope), do: {:error, :forbidden}
+
+  defp impersonation_target(scope, target_user_id) do
+    with {:ok, id} <- Ecto.UUID.cast(target_user_id || ""),
+         true <- id != scope.user.id,
+         %AccountUser{} = target <-
+           Repo.one(
+             from au in AccountUser,
+               where: au.account_id == ^scope.account.id and au.user_id == ^id,
+               preload: [:user, roles: :role_permissions]
+           ) do
+      {:ok, target}
+    else
+      _ -> {:error, :not_found}
+    end
+  end
+
+  defp covers_member?(resolved, target), do: Enum.all?(target.roles, &covers_role?(resolved, &1))
+
   ## Guarded writes
 
   @doc """
@@ -328,6 +410,7 @@ defmodule GoodBase.Authorization do
   defp guarded_transaction(scope, permission, lock_mode, fun) do
     Repo.transaction(fn ->
       with :ok <- lock_account(scope, lock_mode),
+           :ok <- lock_impersonation(scope),
            {:ok, resolved} <- authorize(scope, permission),
            {:ok, value} <- fun.(resolved) do
         value
@@ -353,6 +436,21 @@ defmodule GoodBase.Authorization do
 
   defp locked(nil), do: {:error, :unauthorized}
   defp locked(_id), do: :ok
+
+  # A scope built while impersonating writes only while its row is open and
+  # unexpired. The share lock makes a stop wait for this write, or this
+  # write see the stop.
+  defp lock_impersonation(%Scope{impersonator: %{impersonation_id: id}}) do
+    from(i in GoodBase.Accounts.Impersonation,
+      where: i.id == ^id and is_nil(i.ended_at) and i.expires_at > ^DateTime.utc_now(),
+      lock: "FOR SHARE",
+      select: i.id
+    )
+    |> Repo.one()
+    |> locked()
+  end
+
+  defp lock_impersonation(_scope), do: :ok
 
   @doc "The PubSub topic permission changes in `account_id` are broadcast on."
   @spec permissions_topic(String.t()) :: String.t()

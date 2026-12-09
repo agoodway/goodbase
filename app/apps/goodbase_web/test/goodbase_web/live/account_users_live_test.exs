@@ -353,4 +353,50 @@ defmodule GoodBaseWeb.AccountUsersLiveTest do
 
     assert {:error, {:redirect, %{to: "/dashboard"}}} = live(conn, users_path(account))
   end
+
+  describe "impersonating" do
+    test "an admin may impersonate members they cover, not themselves or an owner",
+         %{conn: conn} = ctx do
+      %{account: account, membership: mine} = join(ctx, :admin)
+      member = member_of(account, :member)
+      owner = member_of(account, :owner)
+
+      {:ok, view, _html} = live(conn, users_path(account))
+
+      assert has_element?(
+               view,
+               ~s|#impersonate-#{member.membership.id}[aria-label="Impersonate #{member.user.email}"]|
+             )
+
+      refute has_element?(view, "#impersonate-#{mine.id}")
+      refute has_element?(view, "#impersonate-#{owner.membership.id}")
+    end
+
+    test "a member sees no Impersonate action", %{conn: conn} = ctx do
+      %{account: account} = join(ctx, :member)
+      other = member_of(account, :member)
+
+      {:ok, view, _html} = live(conn, users_path(account))
+
+      refute has_element?(view, "#impersonate-#{other.membership.id}")
+    end
+
+    test "confirming posts the start to the controller", %{conn: conn} = ctx do
+      %{account: account} = join(ctx, :admin)
+      member = member_of(account, :member)
+      {:ok, view, _html} = live(conn, users_path(account))
+
+      view |> element("#impersonate-#{member.membership.id}") |> render_click()
+      assert has_element?(view, "#confirm-impersonate-user", member.user.email)
+
+      view |> element("#confirm-impersonate-user-confirm") |> render_click()
+      form = form(view, "#impersonate-form")
+
+      assert render(form) =~ ~s|value="#{member.user.id}"|
+      conn = follow_trigger_action(form, conn)
+
+      assert redirected_to(conn) == "/dashboard/accounts/#{account.slug}"
+      assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ member.user.email
+    end
+  end
 end

@@ -133,7 +133,7 @@ defmodule GoodBaseWeb.Router do
     # The authorize endpoint is a browser page for a signed-in user.
     # :require_authenticated_user sends guests to log in and brings them back.
     scope "/oauth", GoodBaseWeb.Oauth do
-      pipe_through [:browser, :require_authenticated_user]
+      pipe_through [:browser, :require_authenticated_user, :refuse_while_impersonating]
 
       get "/authorize", AuthorizeController, :authorize
     end
@@ -220,12 +220,17 @@ defmodule GoodBaseWeb.Router do
       live "/notifications/:id/open", NotificationsLive, :open
       live "/settings/notifications", NotificationSettingsLive, :index
     end
+
+    post "/impersonation", ImpersonationController, :create
   end
 
   scope "/", GoodBaseWeb do
     pipe_through [:browser, :require_authenticated_user]
 
     get "/dashboard", DashboardRedirectController, :index
+    # Outside /admin and any account, so it works for every kind and after
+    # the target lost access.
+    delete "/impersonation", ImpersonationController, :delete
   end
 
   ## Admin: screens for the people who operate the installation.
@@ -249,16 +254,27 @@ defmodule GoodBaseWeb.Router do
       # Before :key: template keys hold a ":", so "layout" is never one.
       live "/email-templates/layout", EmailTemplatesLive.Layout, :edit
       live "/email-templates/:key", EmailTemplatesLive.Edit, :edit
+      live "/users", UsersLive.Index, :index
     end
+  end
+
+  scope "/admin", GoodBaseWeb do
+    pipe_through [:browser, :require_authenticated_user, :require_superadmin]
+
+    post "/users/:id/impersonation", ImpersonationController, :create_installation
   end
 
   ## Authentication routes
 
   scope "/", GoodBaseWeb do
-    pipe_through [:browser, :require_authenticated_user]
+    # Credentials and OAuth grants would outlive an impersonation as its target.
+    pipe_through [:browser, :require_authenticated_user, :refuse_while_impersonating]
 
     live_session :require_authenticated_user,
-      on_mount: [{GoodBaseWeb.UserAuth, :require_authenticated}] do
+      on_mount: [
+        {GoodBaseWeb.UserAuth, :require_authenticated},
+        {GoodBaseWeb.UserAuth, :refuse_while_impersonating}
+      ] do
       live "/users/settings", UserLive.Settings, :edit
       live "/users/settings/confirm-email/:token", UserLive.Settings, :confirm_email
 

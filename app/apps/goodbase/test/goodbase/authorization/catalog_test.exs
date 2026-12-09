@@ -57,7 +57,7 @@ defmodule GoodBase.Authorization.CatalogTest do
   end
 
   test "names/0 holds every permission name" do
-    assert MapSet.size(Catalog.names()) == 11
+    assert MapSet.size(Catalog.names()) == 12
     assert MapSet.member?(Catalog.names(), "fixture:restricted")
   end
 
@@ -66,6 +66,7 @@ defmodule GoodBase.Authorization.CatalogTest do
              ["api_keys:use", "fixture:view", "mcp:connect", "members:view"]
 
     assert "roles:manage" in Catalog.template(:admin)
+    assert "members:impersonate" in Catalog.template(:admin)
     assert "api_keys:manage" in Catalog.template(:admin)
     refute "api_keys:manage" in Catalog.template(:member)
     refute "fixture:restricted" in Catalog.template(:admin)

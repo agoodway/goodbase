@@ -42,6 +42,7 @@ Keep implementation details out of the map. Name only user paths, stable handles
 - [Register](./register.md) covers sign-up by email, the confirmation email, and the first sign-in.
 - [Account dashboard](./account-dashboard.md) covers the default account redirect, switching accounts, and users without accounts.
 - [Account users](./account-users.md) covers listing, adding, removing and changing the roles of the members of an account.
+- [Impersonation](./impersonation.md) covers acting as another member of an account, superadmin impersonation from `/admin/users`, the banner and stopping, and the actions refused while acting.
 - [JSON API](./api.md) covers API key authentication, the identity endpoint, the OpenAPI document, Swagger UI and CORS.
 - [API keys](./api-keys.md) covers creating a key, the one-time token, and revoking it.
 - [Account roles](./account-roles.md) covers listing, creating, editing and deleting roles, and the locked Owner role.
