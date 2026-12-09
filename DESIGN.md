@@ -239,6 +239,7 @@ or `GoodBaseWeb.CoreComponents` for `Core`.
 | `code_block/1` | Data | Shell commands, config files and JSON | `<pre>` blocks |
 | `empty_state/1` | Data | Empty results, with the action that fills them | Centered placeholder text |
 | `load_more/1` | Data | The "Load more" button under a cursor-paged list, rendered while there is more | A hand-written centered `outline` button |
+| `tabs/1` | Page | Switching between views of one thing on the same page, such as HTML and text previews | `tabs`/`tab` classes, hand-built tab rows |
 | `form_actions/1` | Forms | The button row at the end of a form | A hand-written flex row |
 | `breadcrumbs/1` | Page | The top bar trail, fed by the LiveView's `breadcrumbs` assign | A hand-written trail |
 
@@ -313,6 +314,13 @@ confirmation. The "…" button, named by `menu_label`, opens a `popover/1`
 the `:menu` slot; each closes it with `hide_popover/2`. Use it when the main
 action is common and safe to repeat, and its variants (a note, a choice)
 need a dialog or more input.
+
+`tabs/1` switches panels in the browser with no server event: each
+`:tab` slot is a tab and its panel, and `selected` names the one shown
+first. Tabs are monospace labels on a `--line` rule; the selected tab
+gets a 2px `primary` underline. Only the selected tab is in the tab
+order, and the arrow keys, Home and End move between tabs. When a section
+needs its own URL, link to it with `patch` instead of using tabs.
 
 Shared components own presentation, while their callers own resource state,
 permissions, URLs, and event handling.

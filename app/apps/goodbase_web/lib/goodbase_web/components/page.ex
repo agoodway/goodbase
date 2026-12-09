@@ -1,7 +1,7 @@
 defmodule GoodBaseWeb.Components.Page do
   @moduledoc """
-  The page structure pattern: the page title, card sections and the
-  breadcrumb trail.
+  The page structure pattern: the page title, card sections, the
+  breadcrumb trail and tabs.
 
   One of the pattern modules described in `DESIGN.md`, all imported in
   `GoodBaseWeb.html_helpers/0`. Components here take generic attributes and
@@ -12,6 +12,8 @@ defmodule GoodBaseWeb.Components.Page do
 
   import GoodBaseWeb.CoreComponents
   import GoodBaseWeb.Components.Actions
+
+  alias Phoenix.LiveView.JS
 
   @doc """
   Renders the page title, with an optional icon, subtitle and actions. It
@@ -165,5 +167,102 @@ defmodule GoodBaseWeb.Components.Page do
       </ol>
     </nav>
     """
+  end
+
+  @doc """
+  Renders tabs that switch between panels in the browser, such as two
+  views of one preview. Each `:tab` is one tab and its panel; `selected`
+  names the `:tab` id shown first, and the first tab is shown when it is
+  nil.
+
+  The selected tab is focusable; the arrow keys, Home and End move between
+  tabs and show each one. Switching needs no server event and survives
+  LiveView patches. For sections that need their own URL, link to them
+  instead.
+
+  ## Examples
+
+      <.tabs id="preview-tabs" label="Preview format">
+        <:tab id="html" label="HTML">...</:tab>
+        <:tab id="text" label="Text">...</:tab>
+      </.tabs>
+  """
+  attr :id, :string, required: true
+  attr :label, :string, required: true, doc: "the accessible name of the tab list"
+  attr :selected, :string, default: nil
+  attr :class, :any, default: nil
+
+  slot :tab, required: true do
+    attr :id, :string, required: true
+    attr :label, :string, required: true
+  end
+
+  def tabs(assigns) do
+    assigns = assign(assigns, :selected, assigns.selected || hd(assigns.tab).id)
+
+    ~H"""
+    <div id={@id} class={["ui-tabs", @class]}>
+      <div role="tablist" aria-label={@label} class="ui-tab-list" phx-hook=".Tabs" id={"#{@id}-list"}>
+        <button
+          :for={tab <- @tab}
+          type="button"
+          role="tab"
+          id={"#{@id}-#{tab.id}-tab"}
+          class="ui-tab"
+          aria-controls={"#{@id}-#{tab.id}"}
+          aria-selected={to_string(tab.id == @selected)}
+          tabindex={if tab.id == @selected, do: "0", else: "-1"}
+          phx-click={select_tab(@id, tab.id)}
+        >
+          {tab.label}
+        </button>
+      </div>
+      <div
+        :for={tab <- @tab}
+        role="tabpanel"
+        id={"#{@id}-#{tab.id}"}
+        aria-labelledby={"#{@id}-#{tab.id}-tab"}
+        class="ui-tab-panel"
+        hidden={tab.id != @selected}
+      >
+        {render_slot(tab)}
+      </div>
+    </div>
+    <script :type={Phoenix.LiveView.ColocatedHook} name=".Tabs">
+      // Arrow keys, Home and End move focus along the tab list and show the
+      // tab they land on.
+      export default {
+        mounted() {
+          this.el.addEventListener("keydown", (e) => {
+            const tabs = [...this.el.querySelectorAll('[role="tab"]')]
+            const i = tabs.indexOf(document.activeElement)
+            if (i < 0) return
+            const next = {
+              ArrowRight: tabs[(i + 1) % tabs.length],
+              ArrowLeft: tabs[(i - 1 + tabs.length) % tabs.length],
+              Home: tabs[0],
+              End: tabs[tabs.length - 1]
+            }[e.key]
+            if (!next) return
+            e.preventDefault()
+            next.focus()
+            next.click()
+          })
+        }
+      }
+    </script>
+    """
+  end
+
+  defp select_tab(id, tab) do
+    tab_id = "#{id}-#{tab}-tab"
+    panel_id = "#{id}-#{tab}"
+
+    JS.set_attribute({"aria-selected", "false"}, to: "##{id}-list > [role=tab]:not(##{tab_id})")
+    |> JS.set_attribute({"tabindex", "-1"}, to: "##{id}-list > [role=tab]:not(##{tab_id})")
+    |> JS.set_attribute({"aria-selected", "true"}, to: "##{tab_id}")
+    |> JS.set_attribute({"tabindex", "0"}, to: "##{tab_id}")
+    |> JS.set_attribute({"hidden", ""}, to: "##{id} > [role=tabpanel]:not(##{panel_id})")
+    |> JS.remove_attribute("hidden", to: "##{panel_id}")
   end
 end

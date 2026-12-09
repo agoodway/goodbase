@@ -230,18 +230,22 @@ defmodule GoodBaseWeb.Admin.EmailTemplatesLive.Edit do
                   <span id="email-template-preview-subject">{@preview.subject}</span>
                 </:item>
               </.list>
-              <%= if @preview.html_body do %>
-                <iframe
-                  id="email-template-preview-html"
-                  title="HTML preview"
-                  sandbox=""
-                  srcdoc={@preview.html_body}
-                  class="email-preview-frame"
-                ></iframe>
-              <% end %>
-              <.code_block title="Text" class="code-block-wrap" id="email-template-preview-text">
-                <:source>{@preview.text_body}</:source>
-              </.code_block>
+              <.tabs id="email-template-preview-tabs" label="Preview format">
+                <:tab :if={@preview.html_body} id="html" label="HTML">
+                  <iframe
+                    id="email-template-preview-html"
+                    title="HTML preview"
+                    sandbox=""
+                    srcdoc={@preview.html_body}
+                    class="email-preview-frame"
+                  ></iframe>
+                </:tab>
+                <:tab id="text" label="Text">
+                  <.code_block class="code-block-wrap" id="email-template-preview-text">
+                    <:source>{@preview.text_body}</:source>
+                  </.code_block>
+                </:tab>
+              </.tabs>
               <p class="text-xs text-muted">
                 Rendered with the sample values below, in the saved layout. Parts with errors
                 show their default.

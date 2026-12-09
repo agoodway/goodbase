@@ -1021,6 +1021,37 @@
   }
 
   .section-card-body { padding: 1rem; }
+
+  /* `tabs/1`: the line under the list is a shadow, so the selected tab's
+     border can cover it while the list scrolls sideways on narrow screens. */
+  .ui-tab-list {
+    display: flex;
+    overflow-x: auto;
+    box-shadow: inset 0 -1px 0 var(--line);
+  }
+
+  .ui-tab {
+    flex-shrink: 0;
+    padding: 0.5rem 0.75rem;
+    border-bottom: 2px solid transparent;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: color 0.1s ease-out, border-color 0.1s ease-out;
+  }
+
+  .ui-tab:hover { color: var(--color-base-content); }
+  .ui-tab:focus-visible { outline-offset: -2px; }
+
+  .ui-tab[aria-selected="true"] {
+    border-bottom-color: var(--color-primary);
+    color: var(--color-base-content);
+  }
+
+  .ui-tab-panel { padding-top: 0.75rem; }
 }
 
 /* The theme toggle marks the stored preference, which the root layout keeps
