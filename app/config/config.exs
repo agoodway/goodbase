@@ -62,6 +62,9 @@ config :goodbase_web,
   ecto_repos: [GoodBase.Repo],
   generators: [context_app: :goodbase, binary_id: true]
 
+# Routines (optional app): its own migrations run on GoodBase.Repo.
+config :goodbase_routines, ecto_repos: [GoodBase.Repo]
+
 # Web origins allowed to call the API from a browser. None by default; set
 # per environment (CORS_ORIGINS in production).
 config :goodbase_web, :cors_origins, []
@@ -204,6 +207,12 @@ config :goodbase_web, GoodBaseWeb.ClientIP,
   ]
 
 config :goodbase, GoodBase.MCP, enabled: true, allowed_hosts: :any, allowed_origins: []
+
+# Routines (apps/goodbase_routines): to serve its tools, uncomment both lines.
+# With your own MCP server, add its tool components there instead. See the
+# README's "Routines" section.
+# config :goodbase, GoodBase.MCP, server: GoodBase.Routines.MCP.Server
+# config :goodbase, GoodBase.Authorization, features: [GoodBase.Routines.Permissions]
 
 config :boruta, Boruta.Oauth,
   repo: GoodBase.Repo,

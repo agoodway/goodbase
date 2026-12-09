@@ -76,7 +76,17 @@ defmodule GoodBase.Umbrella.MixProject do
         "dialyzer",
         "test"
       ],
-      precommit: ["check"]
+      precommit: ["check"],
+      "ecto.migrate": ["ecto.migrate" <> migrations_paths()],
+      "ecto.rollback": ["ecto.rollback" <> migrations_paths()]
     ]
+  end
+
+  # Every app's migrations run on GoodBase.Repo, in timestamp order. Without
+  # these paths, Ecto only reads the repo's own app's directory.
+  defp migrations_paths do
+    "apps/*/priv/repo/migrations"
+    |> Path.wildcard()
+    |> Enum.map_join(&" --migrations-path #{&1}")
   end
 end

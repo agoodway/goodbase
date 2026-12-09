@@ -56,3 +56,8 @@ config :phoenix,
   sort_verified_routes_query_params: true
 
 config :goodbase_web, :cors_origins, ["http://allowed.test"]
+
+# Routines: the tool tests use the examples.
+config :goodbase_routines, GoodBase.Routines.Registry,
+  apps: [:goodbase_routines],
+  namespaces: [GoodBase.Routines.Example]

@@ -14,6 +14,8 @@ This is an Elixir umbrella project. It is composed of multiple apps:
 
 * [GoodBase](apps/goodbase) - The core logic
 * [GoodBaseWeb](apps/goodbase_web) - The Phoenix web interface
+* [GoodBase.Routines](apps/goodbase_routines) - Optional: flows, actions and
+  agents as MCP tools (see "Routines")
 
 Each app has its own README and configuration.
 
@@ -547,7 +549,8 @@ lives in your app and `config` names it.
     # config/config.exs
     config :goodbase, GoodBase.MCP, server: MyApp.MCP.Server
 
-`GoodBase.MCP.Server` always adds `whoami`. Rules for tools:
+`GoodBase.MCP.Server` always adds `whoami`. The routines tool components (see
+"Routines") can sit in `components:` beside your own. Rules for tools:
 
 * Every tool needs one `access` line before it, with `scope:` (`:read` or
   `:write`) and `permission:`. `permission:` is a name from the
@@ -604,6 +607,124 @@ off there are no MCP or OAuth routes, and the MCP supervisor and the OAuth
 metadata cache do not start. The OAuth tables and migrations stay. The seeds,
 `GoodBase.Release.migrate/0` and `provision_oauth/0` do nothing, so a disabled
 deployment needs no introspection variables.
+
+## Routines
+
+`apps/goodbase_routines` is optional. It exposes your app's durable workflows
+([pgflow](https://github.com/agoodway/pgflow)), actions and agents
+([Jido](https://jido.run)) over the MCP endpoint through nine generic tools. You
+write modules; you write no MCP code.
+
+| Tool | What it does |
+|------|--------------|
+| `list_flows` | Lists the workflows that can be started |
+| `describe_flow` | Shows a workflow's steps, dependencies and retry options |
+| `start_flow` | Starts a run and returns its `run_id` |
+| `get_run` | Returns a run's status, output and step states |
+| `list_runs` | Lists the account's recent runs, filtered by flow or status |
+| `list_actions` | Lists actions with their parameter schemas |
+| `run_action` | Runs one action and returns its result |
+| `list_agents` | Lists agents and the signals each accepts |
+| `ask_agent` | Sends a signal to an agent and returns its state afterwards |
+
+Runs and agent state belong to one account: a token for one account never sees
+another's runs, and each account gets its own agent instances.
+
+### Turning it on
+
+Nothing is exposed until you serve the tools and list the permissions. In
+`config/config.exs`, uncomment the two routines lines next to the
+`GoodBase.MCP` line:
+
+    config :goodbase, GoodBase.MCP, server: GoodBase.Routines.MCP.Server
+    config :goodbase, GoodBase.Authorization, features: [GoodBase.Routines.Permissions]
+
+If you have your own server, add `GoodBase.Routines.MCP.FlowTools`,
+`ActionTools` and `AgentTools` to its `components:` instead, and add
+`GoodBase.Routines.Permissions` to your existing `features:` list. Serving the
+tools without the feature stops the app at boot with the missing permission's
+name.
+
+| Permission | Default roles | Tools |
+|------------|---------------|-------|
+| `routines:view` | Admin, Member | the six listing and reading tools |
+| `routines:run` | Admin | `start_flow`, `run_action`, `ask_agent` |
+
+`routines:run` is admin-only by default because an action can do whatever you
+wrote it to do. Grant it to other roles on the Roles page.
+
+### Adding a flow, an action or an agent
+
+Put modules in your app under one namespace and name that namespace, and your
+app, for the registry:
+
+    config :goodbase_routines, GoodBase.Routines.Registry,
+      apps: [:my_app],
+      namespaces: [MyApp.Routines]
+
+| Module name | What it must be |
+|-------------|-----------------|
+| `MyApp.Routines.Flows.*` | `use PgFlow.Flow` |
+| `MyApp.Routines.Actions.*` | `use Jido.Action` |
+| `MyApp.Routines.Agents.*` | `use Jido.Agent` |
+
+This is a complete action:
+
+    defmodule MyApp.Routines.Actions.LookupOrder do
+      use Jido.Action,
+        name: "lookup_order",
+        description: "Find an order by its number",
+        schema: [number: [type: :string, required: true, doc: "Order number"]]
+
+      @impl true
+      def run(%{number: number}, %{scope: scope}) do
+        {:ok, MyApp.Orders.get_order_summary(scope, number)}
+      end
+    end
+
+Restart the server. `list_actions` now shows `lookup_order` with its schema,
+and `run_action` runs it.
+
+An action's context is `%{scope: scope}`, the `GoodBase.Accounts.Scope` of
+the request. Pass it to your context functions as a page would, and guard
+writes with `Authorization.permission_transaction/3`: `routines:run` lets a
+member call actions, it does not check what each action does. An action run
+by an agent gets the agent's signal in its context instead; read the account
+from it with `GoodBase.Routines.Runs` as below.
+
+Start a flow from an action with `GoodBase.Routines.Runs.start_flow/3`, passing
+the action's `context`, so the run belongs to the caller's account:
+
+    def run(params, context) do
+      GoodBase.Routines.Runs.start_flow(MyApp.Routines.Flows.Import, %{"id" => params.id}, context)
+    end
+
+A run started with `nil` belongs to no account, and no MCP caller can read it.
+
+Each flow and job the registry finds gets a worker when the app starts, and
+the worker registers the flow in the database. A flow whose steps changed is
+recompiled and loses its run history; pgflow logs it.
+
+The examples in `apps/goodbase_routines/lib/goodbase/routines/example/` (a
+greeting flow, the `greet` and `start_greeting_flow` actions, and a `greeter`
+agent) are on in dev through `config/dev.exs`. Add your app and namespace to
+that config, or replace it to drop the examples.
+
+### Migrations
+
+The app keeps its table (`account_flow_runs`) in its own
+`priv/repo/migrations`. `mix ecto.migrate` at the umbrella root and
+`GoodBase.Release.migrate/0` run every app's migrations, so your app can do the
+same: set `config :my_app, ecto_repos: [GoodBase.Repo]` and add migrations to
+`apps/my_app/priv/repo/migrations`.
+
+### Removing it
+
+Delete `apps/goodbase_routines`, remove the config lines that name
+`goodbase_routines` or `GoodBase.Routines` (in `config.exs`, `dev.exs` and
+`test.exs`), then run `mix deps.unlock --unused` to drop Jido from the
+lockfile. The other apps do not name it. An existing database keeps the
+`account_flow_runs` table, which does no harm.
 
 ## JSON API
 

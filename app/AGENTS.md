@@ -139,6 +139,16 @@ An MCP endpoint serves each account at `/accounts/:account_slug/mcp`. The upstre
 - Your server module is named in `config/config.exs`, so tests serve it too. Test a tool by POSTing a `tools/call` to `/accounts/<slug>/mcp` with a bearer token from the OAuth flow; the README's "Testing your server" says how.
 - Narrow `config :goodbase_web, GoodBaseWeb.ClientIP` (`headers:`, `trusted_proxies:`) to the deployment's proxy: the client-registration rate limit keys on that IP.
 
+## Routines
+
+`apps/goodbase_routines` (optional, upstream) exposes flows, actions and agents over MCP through nine generic tools. The README's "Routines" section has a worked example.
+
+- A user's flows (`use PgFlow.Flow`), actions (`use Jido.Action`) and agents (`use Jido.Agent`) live in the user app under `<Namespace>.Flows.*`, `.Actions.*` and `.Agents.*`, with the app and namespace listed in `config :goodbase_routines, GoodBase.Routines.Registry, apps: [...], namespaces: [...]`. Never edit `GoodBase.Routines.*`.
+- An action's context is `%{scope: scope}`. Pass the scope to context functions, and guard writes with `Authorization.permission_transaction/3`: `routines:run` only gates calling actions.
+- Start a flow from an action with `GoodBase.Routines.Runs.start_flow(flow, input, context)`, passing the action's `context`, or the run belongs to no account and no MCP caller can read it.
+- Tests that call the tools use `GoodBaseWeb.MCPCase` with `GoodBase.MCPEnv.put_mcp_server(GoodBase.Routines.MCP.Server)` and compile flows with `PgFlow.Worker.Bootstrap.prepare/2`; `apps/goodbase_routines/test/goodbase/routines/mcp_tools_test.exs` is the reference.
+- An app with its own tables sets `config :my_app, ecto_repos: [GoodBase.Repo]` and keeps migrations in its `priv/repo/migrations`; the root `mix ecto.migrate` and `GoodBase.Release.migrate/0` run them.
+
 ## JSON API
 
 The API lives under `/api/v1`, authenticates with API keys, and documents itself with `open_api_spex` (spec at `/api/v1/openapi`, Swagger UI at `/api/v1/docs`).

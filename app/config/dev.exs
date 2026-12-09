@@ -83,3 +83,9 @@ config :goodbase_web, :cors_origins, ["http://localhost:3000", "http://localhost
 config :goodbase, GoodBase.Oauth,
   provision_local_client: true,
   rate_limit_pepper: "dev-only-oauth-rate-limit-pepper"
+
+# Routines: discover the examples in dev. Add your app and namespace here, or
+# replace these to drop the examples.
+config :goodbase_routines, GoodBase.Routines.Registry,
+  apps: [:goodbase_routines],
+  namespaces: [GoodBase.Routines.Example]
