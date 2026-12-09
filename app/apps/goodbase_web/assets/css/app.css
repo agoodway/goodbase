@@ -3,6 +3,8 @@
 
 @import "tailwindcss" source(none);
 @import "phoenix-colocated/goodbase_web/colocated.css";
+/* A user app's styles: upstream ships it empty and never edits it. */
+@import "./user_app.css";
 @source "../css";
 @source "../js";
 @source "../../lib/goodbase_web";
