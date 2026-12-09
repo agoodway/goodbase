@@ -1,7 +1,7 @@
 defmodule GoodBaseWeb.Components.Forms do
   @moduledoc """
-  The forms pattern: entering and choosing values. Fields, choice lists and
-  the button row that ends a form.
+  The forms pattern: entering and choosing values. Fields, choice lists,
+  file uploads and the button row that ends a form.
 
   One of the pattern modules described in `DESIGN.md`, all imported in
   `GoodBaseWeb.html_helpers/0`. Components here take generic attributes and
@@ -32,7 +32,7 @@ defmodule GoodBaseWeb.Components.Forms do
 
     * `type="checkbox"` is used exclusively to render boolean values
 
-    * For live file uploads, see `Phoenix.Component.live_file_input/1`
+    * For live file uploads, use `upload/1`
 
   For radio buttons, use `choice_group/1` with `type="radio"`.
 
@@ -398,6 +398,119 @@ defmodule GoodBaseWeb.Components.Forms do
     </label>
     """
   end
+
+  @doc """
+  Renders a file upload field for a LiveView upload: a drop zone that also
+  opens the file picker, what it accepts, and a row per chosen file with
+  its progress, a cancel button and its errors.
+
+  Put it in a form with `phx-change`, as LiveView uploads need. Cancel
+  pushes `on_cancel` with `ref` (the entry) and `name` (the upload), for
+  `cancel_upload(socket, String.to_existing_atom(name), ref)`.
+
+  ## Examples
+
+      # mount
+      allow_upload(socket, :avatar, accept: ~w(.png .jpg), max_file_size: 2_000_000)
+
+      <.form for={@form} id="avatar-form" phx-change="validate" phx-submit="save">
+        <.upload upload={@uploads.avatar} label="Avatar" />
+      </.form>
+  """
+  attr :upload, Phoenix.LiveView.UploadConfig, required: true
+  attr :label, :string, required: true
+  attr :hint, :string, default: nil
+  attr :on_cancel, :string, default: "cancel-upload"
+  attr :target, :any, default: nil, doc: "the phx-target of the cancel event"
+
+  def upload(assigns) do
+    assigns =
+      assign(assigns,
+        base: assigns.upload.ref,
+        limits: upload_limits(assigns.upload),
+        errors: Enum.map(upload_errors(assigns.upload), &upload_error/1)
+      )
+
+    ~H"""
+    <div class="ui-field">
+      <span class="ui-field-label" id={"#{@base}-label"}>{@label}</span>
+      <label class="ui-upload-drop" phx-drop-target={@upload.ref}>
+        <.icon name="hero-arrow-up-tray" class="size-5 text-muted" />
+        <span :if={@upload.max_entries > 1} class="text-sm">
+          {gettext("Drop files here or")}
+          <span class="text-primary">{gettext("choose files")}</span>
+        </span>
+        <span :if={@upload.max_entries == 1} class="text-sm">
+          {gettext("Drop a file here or")}
+          <span class="text-primary">{gettext("choose one")}</span>
+        </span>
+        <span id={"#{@base}-limits"} class="font-mono text-xs text-muted">{@limits}</span>
+        <.live_file_input
+          upload={@upload}
+          class="sr-only"
+          aria-labelledby={"#{@base}-label"}
+          aria-describedby={String.trim("#{@base}-limits #{described_by(@base, @hint, @errors)}")}
+        />
+      </label>
+      <p :if={@hint} id={"#{@base}-hint"} class="ui-field-hint">{@hint}</p>
+      <.field_errors base={@base} errors={@errors} />
+      <ul :if={@upload.entries != []} class="ui-upload-entries">
+        <li :for={entry <- @upload.entries} id={"#{@base}-#{entry.ref}"} class="ui-upload-entry">
+          <div class="flex items-center gap-2">
+            <span class="min-w-0 flex-1 truncate font-mono text-xs">{entry.client_name}</span>
+            <span class="font-mono text-xs text-muted">{entry.progress}%</span>
+            <button
+              type="button"
+              class="ui-upload-cancel"
+              phx-click={@on_cancel}
+              phx-value-ref={entry.ref}
+              phx-value-name={@upload.name}
+              phx-target={@target}
+              aria-label={gettext("Cancel %{name}", name: entry.client_name)}
+            >
+              <.icon name="hero-x-mark-mini" class="size-4" />
+            </button>
+          </div>
+          <progress
+            class="ui-progress"
+            value={entry.progress}
+            max="100"
+            aria-label={gettext("%{name} uploaded", name: entry.client_name)}
+          >
+            {entry.progress}%
+          </progress>
+          <.field_errors
+            base={"#{@base}-#{entry.ref}"}
+            errors={Enum.map(upload_errors(@upload, entry), &upload_error/1)}
+          />
+        </li>
+      </ul>
+    </div>
+    """
+  end
+
+  defp upload_limits(upload) do
+    accept = if is_binary(upload.accept), do: String.replace(upload.accept, ",", ", ")
+    size = gettext("up to %{size}", size: format_bytes(upload.max_file_size))
+
+    files =
+      if upload.max_entries > 1, do: gettext("at most %{count} files", count: upload.max_entries)
+
+    Enum.join(Enum.reject([accept, size, files], &is_nil/1), " · ")
+  end
+
+  defp format_bytes(bytes) when bytes >= 1_000_000, do: "#{decimal(bytes / 1_000_000)} MB"
+  defp format_bytes(bytes) when bytes >= 1_000, do: "#{decimal(bytes / 1_000)} KB"
+  defp format_bytes(bytes), do: "#{bytes} B"
+
+  defp decimal(number) when number == trunc(number), do: trunc(number)
+  defp decimal(number), do: Float.round(number, 1)
+
+  defp upload_error(:too_large), do: gettext("The file is too large.")
+  defp upload_error(:not_accepted), do: gettext("This type of file is not accepted.")
+  defp upload_error(:too_many_files), do: gettext("Too many files. Remove one to continue.")
+  defp upload_error(:external_client_failure), do: gettext("The upload failed. Try again.")
+  defp upload_error(other), do: gettext("The upload failed (%{reason}).", reason: inspect(other))
 
   @doc """
   Groups the buttons at the end of a form.
