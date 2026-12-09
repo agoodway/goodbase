@@ -153,4 +153,31 @@ defmodule GoodBaseWeb.LayoutsAdminTest do
     assert "hidden" in String.split(classes)
     assert count(html, "#admin-mobile-menu-button[phx-click]") == 1
   end
+
+  test "the admin link follows the first admin_nav item, and hides without one",
+       %{conn: conn} do
+    original = Application.fetch_env!(:goodbase_web, :admin_nav)
+    %{conn: conn, user: user} = register_and_log_in_superadmin(%{conn: conn})
+    account = account_fixture()
+    account_user_fixture(user, account, :owner)
+    path = ~p"/dashboard/accounts/#{account.slug}"
+
+    Application.put_env(:goodbase_web, :admin_nav, Keyword.put(original, :debug_log, false))
+    {:ok, view, _html} = live(conn, path)
+    assert has_element?(view, "#dashboard-admin-link[href='/admin/feature-flags']")
+
+    root = conn |> get(~p"/") |> html_response(200) |> LazyHTML.from_document()
+
+    assert root |> LazyHTML.query(~s|#admin-link[href="/admin/feature-flags"]|) |> Enum.count() ==
+             1
+
+    Application.put_env(
+      :goodbase_web,
+      :admin_nav,
+      Enum.map(original, fn {k, _} -> {k, false} end)
+    )
+
+    {:ok, view, _html} = live(conn, path)
+    refute has_element?(view, "#dashboard-admin-link")
+  end
 end

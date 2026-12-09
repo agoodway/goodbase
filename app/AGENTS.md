@@ -214,6 +214,7 @@ Flags are rows in `feature_flags`, managed by superadmins at `/admin/feature-fla
 
 Screens for the people who operate the installation live under `/admin`, open to superadmins only.
 
+- Link into the admin section from elsewhere with `Layouts.admin_home_path/0` (the first `admin_nav` item, nil when there is none), never a fixed admin path.
 - Render an admin LiveView inside `<Layouts.admin flash={@flash} current_scope={@current_scope} title="..." active={:key}>`, not `Layouts.app`. An optional `<:actions>` slot sits beside the title.
 - A user app routes it inside `admin_scope MyAppWeb.Admin do ... end` in its browser router (see "Account-scoped routes"). That gives it the same pipelines and `live_session` hooks as upstream's `/admin` pages: superadmins only, a 404 for anyone else signed in.
 - A user app adds a nav item from config, and passes its key as `active`:

@@ -59,14 +59,14 @@ defmodule GoodBaseWeb.DashboardLiveTest do
       assert html |> LazyHTML.query("#root-menu") |> Enum.count() == 0
     end
 
-    test "the user menu links a superadmin to the debug log", %{conn: conn} do
+    test "the user menu links a superadmin to the admin home", %{conn: conn} do
       %{conn: conn, user: user} = register_and_log_in_superadmin(%{conn: conn})
       account = account_fixture()
       account_user_fixture(user, account, :owner)
 
       {:ok, view, _html} = live(conn, ~p"/dashboard/accounts/#{account.slug}")
 
-      assert has_element?(view, "#dashboard-debug-log-link[href='/admin/debug-log']")
+      assert has_element?(view, "#dashboard-admin-link[href='/admin/debug-log']")
     end
 
     test "the user menu has no debug log link for other users", %{conn: conn} do
@@ -76,7 +76,7 @@ defmodule GoodBaseWeb.DashboardLiveTest do
 
       {:ok, view, _html} = live(conn, ~p"/dashboard/accounts/#{account.slug}")
 
-      refute has_element?(view, "#dashboard-debug-log-link")
+      refute has_element?(view, "#dashboard-admin-link")
     end
   end
 

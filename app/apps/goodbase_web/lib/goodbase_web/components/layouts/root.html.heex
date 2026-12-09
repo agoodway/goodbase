@@ -59,13 +59,13 @@
           </span>
           <.button href={~p"/dashboard"} variant="ghost" size="sm">Dashboard</.button>
           <.button
-            :if={GoodBase.Accounts.Scope.superadmin?(@current_scope)}
-            id="debug-log-link"
-            href={~p"/admin/debug-log"}
+            :if={GoodBase.Accounts.Scope.superadmin?(@current_scope) && admin_home_path()}
+            id="admin-link"
+            href={admin_home_path()}
             variant="ghost"
             size="sm"
           >
-            Debug log
+            Admin
           </.button>
           <.button
             :if={!impersonating?(@current_scope)}

@@ -67,9 +67,9 @@
           >
             {@current_scope.user.email}
           </li>
-          <li :if={GoodBase.Accounts.Scope.superadmin?(@current_scope)}>
-            <.link id="dashboard-debug-log-link" href={~p"/admin/debug-log"} class="menu-item">
-              <.icon name="hero-bug-ant-mini" class="size-4 text-muted" /> Debug log
+          <li :if={GoodBase.Accounts.Scope.superadmin?(@current_scope) && admin_home_path()}>
+            <.link id="dashboard-admin-link" href={admin_home_path()} class="menu-item">
+              <.icon name="hero-wrench-screwdriver-mini" class="size-4 text-muted" /> Admin
             </.link>
           </li>
           <li :if={assigns[:current_account]}>

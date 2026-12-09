@@ -57,7 +57,7 @@ defmodule GoodBaseWeb.Admin.DebugLogLiveTest do
       html = conn |> get(~p"/admin/debug-log") |> html_response(200) |> LazyHTML.from_document()
 
       assert html |> LazyHTML.query("#root-menu") |> Enum.count() == 0
-      assert html |> LazyHTML.query("#debug-log-link") |> Enum.count() == 0
+      assert html |> LazyHTML.query("#admin-link") |> Enum.count() == 0
       assert html |> LazyHTML.query("#admin-nav") |> Enum.count() == 1
     end
 

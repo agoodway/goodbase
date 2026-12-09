@@ -78,12 +78,7 @@ defmodule GoodBaseWeb.Layouts do
 
   def admin(assigns) do
     items = admin_nav_items()
-
-    home =
-      case items do
-        [{_key, first} | _rest] -> first[:path]
-        [] -> ~p"/dashboard"
-      end
+    home = admin_home_path() || ~p"/dashboard"
 
     assigns =
       assign(assigns,
@@ -222,6 +217,19 @@ defmodule GoodBaseWeb.Layouts do
 
     <.flash_group flash={@flash} />
     """
+  end
+
+  @doc """
+  The admin section's home: the path of the first `admin_nav` item, or nil
+  when there is none. Links into the admin section from elsewhere use it, so
+  removing an item such as `debug_log` leaves no dead link.
+  """
+  @spec admin_home_path() :: String.t() | nil
+  def admin_home_path do
+    case admin_nav_items() do
+      [{_key, first} | _rest] -> first[:path]
+      [] -> nil
+    end
   end
 
   # Entries that are switched off (`key: false`) or malformed are skipped, so a
