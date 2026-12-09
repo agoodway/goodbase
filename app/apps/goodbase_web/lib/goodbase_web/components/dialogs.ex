@@ -161,4 +161,80 @@ defmodule GoodBaseWeb.Components.Dialogs do
     </.editor_dialog>
     """
   end
+
+  @doc """
+  Renders a sheet: a panel that slides in from an edge of the window, to
+  edit or inspect something while the page behind stays in view, such as a
+  row's details beside its list. `side="bottom"` is the drawer for phones:
+  a short sheet of choices or a filter form.
+
+  It behaves like `editor_dialog/1`: the caller renders it conditionally and
+  names what closes it in `on_cancel`, which Escape, the ESC button and a
+  click on the backdrop all run. Focus moves into the body when it opens,
+  stays inside, and returns to the opener on close. The body scrolls; put
+  the closing buttons in the `:footer` slot, which stays in view.
+
+  ## Examples
+
+      <.sheet :if={@editing} id="edit-member" title="Edit member" on_cancel="close">
+        <:description>Changes apply when you save.</:description>
+        <.form for={@form} id="member-form" phx-submit="save">
+          <.input field={@form[:name]} label="Name" />
+        </.form>
+        <:footer>
+          <.button type="button" variant="ghost" phx-click="close">Cancel</.button>
+          <.button form="member-form" variant="primary">Save member</.button>
+        </:footer>
+      </.sheet>
+  """
+  attr :id, :string, required: true
+  attr :title, :string, required: true
+
+  attr :on_cancel, :any,
+    required: true,
+    doc: "the event pushed when the sheet is dismissed, or a `JS` command such as `JS.patch/1`"
+
+  attr :side, :string, default: "right", values: ~w(right left top bottom)
+  slot :description
+  slot :footer
+  slot :inner_block, required: true
+
+  def sheet(assigns) do
+    ~H"""
+    <div
+      id={@id}
+      class={["ui-sheet", "ui-sheet-#{@side}"]}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={"#{@id}-title"}
+      aria-describedby={@description != [] && "#{@id}-description"}
+      phx-window-keydown={@on_cancel}
+      phx-key="Escape"
+      phx-hook=".DialogFocus"
+      data-focus-first={"##{@id}-body"}
+    >
+      <div class="modal-backdrop-blur" aria-hidden="true" phx-click={@on_cancel}></div>
+      <.focus_wrap id={"#{@id}-panel"} class="ui-sheet-panel">
+        <div class="modal-header">
+          <h2 id={"#{@id}-title"} class="modal-title">{@title}</h2>
+          <button
+            type="button"
+            class="modal-close-btn"
+            aria-label={gettext("close")}
+            phx-click={@on_cancel}
+          >
+            ESC
+          </button>
+        </div>
+        <div id={"#{@id}-body"} class="ui-sheet-body">
+          <p :if={@description != []} id={"#{@id}-description"} class="mb-4 text-sm text-muted">
+            {render_slot(@description)}
+          </p>
+          {render_slot(@inner_block)}
+        </div>
+        <div :if={@footer != []} class="ui-sheet-footer">{render_slot(@footer)}</div>
+      </.focus_wrap>
+    </div>
+    """
+  end
 end

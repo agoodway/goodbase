@@ -918,6 +918,46 @@
     border-top: 1px solid var(--line-soft);
   }
 
+  /* `sheet/1`: a dialog panel docked to one edge, sliding in from it. */
+  .ui-sheet { position: fixed; inset: 0; z-index: 1000; display: flex; }
+  .ui-sheet-right { justify-content: flex-end; }
+  .ui-sheet-bottom { align-items: flex-end; }
+
+  .ui-sheet-panel {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    background: var(--color-base-100);
+    border: 0 solid var(--line);
+    box-shadow: 0 12px 24px oklch(0% 0 0 / 0.3), 0 24px 48px oklch(0% 0 0 / 0.2);
+    animation: ui-sheet-in 0.15s ease-out;
+  }
+  .ui-sheet-right .ui-sheet-panel,
+  .ui-sheet-left .ui-sheet-panel { width: min(28rem, 100vw - 2rem); height: 100%; }
+  .ui-sheet-top .ui-sheet-panel,
+  .ui-sheet-bottom .ui-sheet-panel { width: 100%; max-height: min(32rem, 85vh); }
+  .ui-sheet-right .ui-sheet-panel { --from: translateX(1.5rem); border-left-width: 1px; }
+  .ui-sheet-left .ui-sheet-panel { --from: translateX(-1.5rem); border-right-width: 1px; }
+  .ui-sheet-top .ui-sheet-panel { --from: translateY(-1.5rem); border-bottom-width: 1px; }
+  .ui-sheet-bottom .ui-sheet-panel { --from: translateY(1.5rem); border-top-width: 1px; border-radius: 0.25rem 0.25rem 0 0; }
+
+  .ui-sheet-body { flex: 1; min-height: 0; padding: 1.25rem; overflow-y: auto; }
+
+  .ui-sheet-footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.75rem;
+    padding: 0.75rem 1.25rem;
+    border-top: 1px solid var(--line-soft);
+    background: var(--color-base-200);
+  }
+
+  @keyframes ui-sheet-in {
+    from { opacity: 0; transform: var(--from); }
+    to { opacity: 1; transform: none; }
+  }
+
   @keyframes modal-backdrop-in {
     from { opacity: 0; }
     to { opacity: 1; }
