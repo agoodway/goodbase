@@ -255,6 +255,7 @@ defmodule GoodBaseWeb.Router do
       live "/email-templates/layout", EmailTemplatesLive.Layout, :edit
       live "/email-templates/:key", EmailTemplatesLive.Edit, :edit
       live "/users", UsersLive.Index, :index
+      live "/components", ComponentsLive, :index
     end
   end
 

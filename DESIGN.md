@@ -71,7 +71,7 @@ applies. A feature-local copy of a pattern is a bug.
 | Source | Responsibility |
 | --- | --- |
 | [app.css](app/apps/goodbase_web/assets/css/app.css) | Theme tokens, fonts, and the component classes, grouped under one heading per pattern module |
-| [`GoodBaseWeb.Components.*`](app/apps/goodbase_web/lib/goodbase_web/components/) | The pattern modules: `Actions`, `Forms`, `Dialogs`, `Data`, `Status`, `Page`. All imported in `html_helpers/0` in `goodbase_web.ex`, so templates call `<.button>`, `<.table>` and so on directly |
+| [`GoodBaseWeb.Components.*`](app/apps/goodbase_web/lib/goodbase_web/components/) | The pattern modules: `Actions`, `Conversation`, `Forms`, `Dialogs`, `Data`, `Status`, `Page`. All imported in `html_helpers/0` in `goodbase_web.ex`, so templates call `<.button>`, `<.table>` and so on directly |
 | [CoreComponents](app/apps/goodbase_web/lib/goodbase_web/components/core_components.ex) | The base pieces the pattern modules build on: `icon/1`, the `show/2` and `hide/2` transitions, error translation |
 | [Layouts](app/apps/goodbase_web/lib/goodbase_web/components/layouts.ex) | Public layout, dashboard shell, admin layout, sidebar, theme toggle, flash group. Aliased in `html_helpers/0`. `<.flash_group>` is rendered only here |
 | [root.html.heex](app/apps/goodbase_web/lib/goodbase_web/components/layouts/root.html.heex) | Theme script, skip link, and the site-wide top bar that `:without_root_menu` hides |
@@ -101,8 +101,9 @@ Explicit user direction takes precedence over this guide; general design
 skills must adapt to the established app identity.
 
 The components are written by hand on the theme tokens. daisyUI supplies
-those tokens and the focus-driven `dropdown` behind `<.menu>`; no other
-daisyUI component class appears in a template.
+only those tokens; no daisyUI component class appears in a template. Every
+shared component renders on the superadmin page `/admin/components`; check a
+design-system change there in both themes and at 400px.
 
 ## Color system
 
@@ -221,7 +222,8 @@ or `GoodBaseWeb.CoreComponents` for `Core`.
 | `input/1` | Forms | Every form field | `input`, `select`, `textarea` classes and hand-written error lines |
 | `choice_group/1`, `check_option/1` | Forms | A list of checkbox choices with labels and descriptions, such as roles, permissions or API key scopes; `keep_disabled` still submits a ticked choice the user cannot change, `allow_empty` submits a blank when none is ticked | `checkbox` classes, hand-built option rows |
 | `choice_group/1` with `type="radio"` | Forms | Picking exactly one of a few choices that each need a label or description, such as a plan or a delivery mode; `selected` takes the one picked value | `radio` classes, hand-written `type="radio"` inputs |
-| `switch/1` | Forms | An on/off setting that acts at once, such as a flag in a table row | `toggle` classes |
+| `switch/1` | Forms | An on/off setting: alone it acts at once, such as a flag in a table row; with `field` it submits with a form, with a visible label and optional `:description` | `toggle` classes |
+| `combobox/1` | Forms | A choice among many options, filtered as the person types; `multiple` shows chips, `clearable` adds a clear button | Long `select`s, hand-built autocomplete |
 | `upload/1` | Forms | Every LiveView file upload: a drop zone stating what it accepts, then each file's progress, cancel button and errors | A bare `live_file_input`, `file-input` and `progress` classes |
 | `header/1` | Page | Page title, optional icon, subtitle, actions | A hand-written `<h1>` row |
 | `panel/1` | Page | Every card section, with an optional title and icon | `card`, bordered `div` sections |
@@ -229,13 +231,20 @@ or `GoodBaseWeb.CoreComponents` for `Core`.
 | `list/1` | Data | Label/value rows | Hand-written `<dl>` or flex rows |
 | `status_badge/1` | Status | Every status. Kinds `neutral`, `primary`, `error`; optional `dot` | `badge badge-*` |
 | `tag/1` | Status | A short literal value that keeps its casing: a key prefix, a step number | `<code class="...">` chips |
-| `notice/1` | Status | A message that stays on the page. Kinds `neutral`, `info`, `warning` | `alert alert-*` |
+| `notice/1` | Status | A message that stays on the page. Kinds `neutral`, `info`, `warning`, `error`; optional `:title` and `:actions` | `alert alert-*` |
+| `progress/1` | Status | Work with a known size, with a label and a readout; no `value` sweeps while the size is unknown; `kind="error"` for work that stopped | Hand-drawn bars |
+| `skeleton/1` | Status | Placeholders in the `:loading` slot of `async_result`, shaped `line`, `block` or `avatar`, with a slow pulse | Spinners or blank space while content loads |
 | `flash/1`, `Layouts.flash_group/1` | Status | Transient messages | `toast`, `alert` |
 | `editor_dialog/1`, `dialog_actions/1` | Dialogs | Every modal form or message | `modal modal-open`, `modal-box`, `modal-action` |
 | `confirm_dialog/1` | Dialogs | Every one-action confirmation | `data-confirm`, a hand-built confirm modal |
-| `menu/1` | Actions | A menu opened from a trigger | Hand-written `dropdown` markup |
+| `menu/1`, `menu_label/1`, `menu_separator/1` | Actions | A menu of links and actions opened from a trigger, with arrow-key movement and typeahead | Hand-written `dropdown` markup |
+| `button_group/1`, `button_group_text/1` | Actions | Related buttons joined into one control, such as a pager or view modes; `orientation="vertical"` | Adjacent buttons with hand-tuned corners |
 | `popover/1` | Actions | A quick form or explanation beside a control, opened from its trigger | Hand-built floating panels, `dropdown` markup holding forms |
 | `split_button/1` | Actions | A one-click main action with related actions in a "…" menu, such as Approve and Approve with note | Two adjacent buttons, a hand-built menu beside a button |
+| `sheet/1` | Dialogs | A panel docked to an edge (`right`, `left`, `top`, `bottom`) to edit or inspect beside the page; `bottom` is the phone drawer | Hand-built side panels and drawers |
+| `accordion/1` | Data | Sections that open to show more, as native `<details>`; `exclusive` keeps one open | Hand-written `<details>` |
+| `bubble/1`, `bubble_group/1` | Conversation | Framed conversational text. Variants `primary` (own), `neutral`, `outline`, `ghost`, `error`; optional `:reactions` | Chat bubbles in a page |
+| `message/1`, `message_group/1` | Conversation | One message row: an `avatar/1`, `:header`, the bubble, `:footer`; `align="end"` for one's own | Hand-built chat rows |
 | `copy_button/1` | Actions | Copying an id, token or command to the clipboard | A hand-written clipboard hook |
 | `code_block/1` | Data | Shell commands, config files and JSON | `<pre>` blocks |
 | `empty_state/1` | Data | Empty results, with the action that fills them | Centered placeholder text |
@@ -309,6 +318,15 @@ reads as disabled, is described by the reason, and opens nothing. Use
 `menu/1` for lists of links and `editor_dialog/1` for anything that needs
 the page's full attention.
 
+`menu/1` is a `popover/1` without an arrow, opened from a quiet trigger
+(`<id>-trigger`). Opening it focuses the current item (`aria-current`) or
+the first; arrow keys, Home, End and typeahead move between `menu-item`s,
+choosing one closes it, and focus returns to the trigger.
+
+`sheet/1` follows the dialog rules above: rendered conditionally, closed by
+`on_cancel`, with the same focus handling and title bar. Its body scrolls
+and its `:footer` stays in view.
+
 `split_button/1` joins a small `outline` main button to a "…" button with a
 muted `--line` border and shared corners. The main button takes `id` and the
 caller's attributes, such as `phx-click`, and acts in one click with no
@@ -351,7 +369,9 @@ permissions, URLs, and event handling.
 - Give icon-only actions an accessible name. Name repeated row actions after
   their row ("Revoke Production worker").
 - Use short color and border transitions of 80–150ms. Do not add ambient
-  animation; the reduced-motion rule in `app.css` must keep working.
+  animation; the reduced-motion rule in `app.css` must keep working. The
+  only looping motion is a loading state: the skeleton's slow pulse and the
+  sweep of a progress bar with no value, both stopped by that rule.
 - The closed mobile drawer is hidden from the tab order; opening it moves
   focus into it and Escape closes it.
 - Keep feedback specific: identify errors, show saving states with
