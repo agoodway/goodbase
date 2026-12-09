@@ -177,7 +177,8 @@ defmodule GoodBaseWeb.AccountUsersLive do
     assigns =
       assign(assigns,
         users_path: users_path(assigns.current_account),
-        can_invite?: Authorization.can?(assigns.current_scope, "members:invite")
+        can_invite?: Authorization.can?(assigns.current_scope, "members:invite"),
+        can_remove_others?: Authorization.can?(assigns.current_scope, "members:remove")
       )
 
     ~H"""
@@ -245,6 +246,27 @@ defmodule GoodBaseWeb.AccountUsersLive do
           >
             Remove
           </.button>
+          <%!-- Focusable so the reason is reachable; it sends no event. --%>
+          <.button
+            :if={@can_remove_others? and member.user_id == @current_scope.user.id}
+            id={"remove-self-#{member.id}"}
+            type="button"
+            variant="ghost"
+            size="sm"
+            icon="hero-trash-mini"
+            aria-disabled="true"
+            aria-describedby="remove-self-reason"
+            title="You can't remove yourself from this account."
+          >
+            Remove
+          </.button>
+          <span
+            :if={@can_remove_others? and member.user_id == @current_scope.user.id}
+            id="remove-self-reason"
+            class="sr-only"
+          >
+            You can't remove yourself from this account.
+          </span>
         </:action>
       </.table>
     </div>

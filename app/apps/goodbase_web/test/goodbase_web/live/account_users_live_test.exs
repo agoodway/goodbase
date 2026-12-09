@@ -240,6 +240,16 @@ defmodule GoodBaseWeb.AccountUsersLiveTest do
       refute has_element?(view, "#remove-#{ctx.membership.id}")
     end
 
+    test "sees a disabled Remove on their own row that says why", %{conn: conn} = ctx do
+      {:ok, view, _html} = live(conn, users_path(ctx.account))
+      own = "#remove-self-#{ctx.membership.id}"
+
+      assert has_element?(view, ~s|#{own}[aria-disabled="true"]|)
+      assert has_element?(view, ~s|#{own}[aria-describedby="remove-self-reason"]|)
+      refute has_element?(view, "#{own}[phx-click]")
+      assert has_element?(view, "#remove-self-reason", "You can't remove yourself")
+    end
+
     test "cannot save roles on an owner by a forged event", %{conn: conn} = ctx do
       owner = member_of(ctx.account, :owner)
       {:ok, view, _html} = live(conn, users_path(ctx.account))
