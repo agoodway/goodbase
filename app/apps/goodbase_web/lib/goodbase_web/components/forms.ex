@@ -11,6 +11,7 @@ defmodule GoodBaseWeb.Components.Forms do
   use Gettext, backend: GoodBaseWeb.Gettext
 
   import GoodBaseWeb.CoreComponents
+  import GoodBaseWeb.Components.Actions, only: [popover: 1]
 
   alias Phoenix.HTML.Form
 
@@ -358,10 +359,15 @@ defmodule GoodBaseWeb.Components.Forms do
   end
 
   @doc """
-  Renders an on/off switch that acts at once, such as a setting in a table
-  row. Pass the `phx-click` and values that switch it; the label beside it
-  shows the state. Use `input/1` with `type="checkbox"` for a choice that is
-  saved with a form.
+  Renders an on/off switch.
+
+  On its own it acts at once, such as a setting in a table row: pass the
+  `phx-click` and values that switch it. `label` is then only its
+  accessible name, and the On/Off text beside it shows the state.
+
+  Given a `field` (or a `name`), it is a form field instead: it submits
+  `"true"` or `"false"` like a checkbox `input/1`, shows `label` beside it
+  with an optional `:description`, and lists the field's errors under it.
 
   ## Examples
 
@@ -372,13 +378,71 @@ defmodule GoodBaseWeb.Components.Forms do
         phx-click="set_enabled"
         phx-value-enabled={to_string(not @flag.enabled)}
       />
+
+      <.switch field={@form[:weekly_digest]} label="Weekly digest">
+        <:description>A summary of the week's activity, sent on Mondays.</:description>
+      </.switch>
   """
-  attr :id, :string, required: true
+  attr :id, :string, default: nil, doc: "required without `field`"
+  attr :field, Phoenix.HTML.FormField, doc: "a form field, making the switch a form field"
+  attr :name, :string, default: nil, doc: "the submitted name, making the switch a form field"
   attr :checked, :boolean, default: false
-  attr :label, :string, required: true, doc: "the accessible name"
+  attr :label, :string, required: true, doc: "the accessible name, shown in a form"
   attr :on_label, :string, default: "On"
   attr :off_label, :string, default: "Off"
-  attr :rest, :global, include: ~w(disabled)
+  attr :errors, :list, default: []
+  attr :rest, :global, include: ~w(disabled form)
+  slot :description
+
+  def switch(%{field: %Phoenix.HTML.FormField{} = field} = assigns) do
+    errors = if Phoenix.Component.used_input?(field), do: field.errors, else: []
+
+    assigns
+    |> assign(field: nil, id: assigns.id || field.id, name: field.name)
+    |> assign(:checked, Form.normalize_value("checkbox", field.value))
+    |> assign(:errors, Enum.map(errors, &translate_error(&1)))
+    |> switch()
+  end
+
+  def switch(%{name: name} = assigns) when is_binary(name) do
+    assigns =
+      assign(assigns,
+        describedby:
+          [
+            assigns.description != [] && "#{assigns.id}-description",
+            error_ids(assigns.id, assigns.errors)
+          ]
+          |> Enum.filter(& &1)
+          |> Enum.join(" ")
+      )
+
+    ~H"""
+    <div class="ui-field">
+      <input type="hidden" name={@name} value="false" disabled={@rest[:disabled]} form={@rest[:form]} />
+      <label for={@id} class="ui-switch-field">
+        <input
+          type="checkbox"
+          role="switch"
+          id={@id}
+          name={@name}
+          value="true"
+          class="ui-switch"
+          checked={@checked}
+          aria-invalid={@errors != [] && "true"}
+          aria-describedby={@describedby != "" && @describedby}
+          {@rest}
+        />
+        <span class="min-w-0">
+          <span class="block text-sm font-medium">{@label}</span>
+          <span :if={@description != []} id={"#{@id}-description"} class="block text-xs text-muted">
+            {render_slot(@description)}
+          </span>
+        </span>
+      </label>
+      <.field_errors base={@id} errors={@errors} />
+    </div>
+    """
+  end
 
   def switch(assigns) do
     ~H"""
@@ -392,12 +456,348 @@ defmodule GoodBaseWeb.Components.Forms do
         aria-label={@label}
         {@rest}
       />
-      <span class={["ui-switch-state", @checked && "ui-switch-state-on"]}>
-        {if @checked, do: @on_label, else: @off_label}
-      </span>
+      <span aria-hidden="true" class="ui-switch-state ui-switch-state-off">{@off_label}</span>
+      <span aria-hidden="true" class="ui-switch-state ui-switch-state-on">{@on_label}</span>
     </label>
     """
   end
+
+  @doc """
+  Renders a combobox: a text field that filters a list of options as the
+  person types, for a choice among more options than a select reads well
+  with, such as a time zone, a country or a member.
+
+  Options are strings, `{label, value}` tuples or maps with `:label` and
+  `:value`. Filtering happens in the browser. With `multiple`, chosen
+  options show as removable chips, the list stays open, and the field
+  submits `name[]` (a blank first, so choosing none still submits).
+  `clearable` adds a button that clears the choice.
+
+  The arrow keys move through the shown options, Enter chooses one, Escape
+  closes the list, and Backspace in an empty multiple field removes the
+  last chip. A choice dispatches `input` on the hidden field, so a form's
+  `phx-change` sees it.
+
+  ## Examples
+
+      <.combobox field={@form[:time_zone]} label="Time zone" options={@zones} clearable />
+
+      <.combobox
+        field={@form[:labels]}
+        label="Labels"
+        options={["bug", "billing", "docs", "ops"]}
+        multiple
+        placeholder="Add a label"
+      />
+  """
+  attr :id, :string, default: nil, doc: "required without `field`"
+  attr :field, Phoenix.HTML.FormField
+  attr :name, :string, default: nil
+  attr :value, :any, default: nil, doc: "the chosen value, or a list of them with `multiple`"
+  attr :label, :string, default: nil
+  attr :options, :list, required: true
+  attr :multiple, :boolean, default: false
+  attr :clearable, :boolean, default: false
+  attr :placeholder, :string, default: nil
+  attr :empty, :string, default: "No matches"
+  attr :hint, :string, default: nil
+  attr :errors, :list, default: []
+  attr :disabled, :boolean, default: false
+
+  def combobox(%{field: %Phoenix.HTML.FormField{} = field} = assigns) do
+    errors = if Phoenix.Component.used_input?(field), do: field.errors, else: []
+
+    assigns
+    |> assign(field: nil, id: assigns.id || field.id, name: field.name, value: field.value)
+    |> assign(:errors, Enum.map(errors, &translate_error(&1)))
+    |> combobox()
+  end
+
+  def combobox(assigns) do
+    options = Enum.map(assigns.options, &combobox_option/1)
+
+    selected =
+      assigns.value
+      |> List.wrap()
+      |> Enum.map(&to_string/1)
+      |> Enum.reject(&(&1 == ""))
+
+    chosen = Enum.filter(options, &(&1.value in selected))
+
+    assigns =
+      assign(assigns,
+        options: options,
+        selected: selected,
+        chosen: chosen,
+        text:
+          if(assigns.multiple, do: "", else: chosen |> List.first() |> then(&(&1 && &1.label))),
+        input_name: if(assigns.multiple, do: assigns.name <> "[]", else: assigns.name),
+        describedby: described_by(assigns.id, assigns.hint, assigns.errors)
+      )
+
+    ~H"""
+    <div class="ui-field">
+      <label :if={@label} for={@id} class="ui-field-label">{@label}</label>
+      <div
+        id={"#{@id}-combobox"}
+        class="ui-combobox"
+        phx-hook=".Combobox"
+        phx-update="ignore"
+        data-multiple={@multiple && "true"}
+        data-name={@input_name}
+      >
+        <div
+          id={"#{@id}-control"}
+          class={[
+            "ui-input ui-combobox-control",
+            @errors != [] && "ui-input-error",
+            @disabled && "ui-combobox-disabled"
+          ]}
+        >
+          <span :if={@multiple} data-combobox-chips class="contents">
+            <span :for={option <- @chosen} class="ui-combobox-chip" data-value={option.value}>
+              {option.label}
+              <button
+                type="button"
+                data-remove={option.value}
+                aria-label={"Remove #{option.label}"}
+                disabled={@disabled}
+              >
+                <.icon name="hero-x-mark-mini" class="size-3" />
+              </button>
+            </span>
+          </span>
+          <input
+            id={@id}
+            type="text"
+            role="combobox"
+            autocomplete="off"
+            aria-autocomplete="list"
+            aria-expanded="false"
+            aria-controls={"#{@id}-listbox"}
+            aria-invalid={@errors != [] && "true"}
+            aria-describedby={@describedby}
+            value={@text}
+            placeholder={@placeholder}
+            disabled={@disabled}
+            data-combobox-input
+            class="ui-combobox-input"
+          />
+          <button
+            :if={@clearable}
+            type="button"
+            data-combobox-clear
+            aria-label={"Clear #{@label || "choice"}"}
+            class="ui-combobox-clear"
+            hidden={@selected == []}
+            disabled={@disabled}
+          >
+            <.icon name="hero-x-mark-mini" class="size-4" />
+          </button>
+          <.icon name="hero-chevron-up-down-mini" class="ui-combobox-caret size-4" />
+        </div>
+        <span data-combobox-values class="hidden">
+          <input :if={@multiple} type="hidden" name={@input_name} value="" />
+          <input :if={!@multiple && @selected == []} type="hidden" name={@input_name} value="" />
+          <input :for={value <- @selected} type="hidden" name={@input_name} value={value} />
+        </span>
+        <.popover
+          id={"#{@id}-panel"}
+          for={"#{@id}-control"}
+          role={nil}
+          arrow={false}
+          width="trigger"
+          class="ui-combobox-panel"
+        >
+          <ul id={"#{@id}-listbox"} role="listbox" aria-multiselectable={@multiple && "true"}>
+            <li
+              :for={{option, index} <- Enum.with_index(@options)}
+              id={"#{@id}-option-#{index}"}
+              role="option"
+              aria-selected={to_string(option.value in @selected)}
+              data-value={option.value}
+              data-label={option.label}
+              class="ui-combobox-option"
+            >
+              <span class="min-w-0 flex-1 truncate">{option.label}</span>
+              <.icon name="hero-check-mini" class="ui-combobox-check size-4" />
+            </li>
+          </ul>
+          <p data-combobox-empty hidden class="ui-combobox-empty">{@empty}</p>
+        </.popover>
+      </div>
+      <p :if={@hint} id={"#{@id}-hint"} class="ui-field-hint">{@hint}</p>
+      <.field_errors base={@id} errors={@errors} />
+    </div>
+    <script :type={Phoenix.LiveView.ColocatedHook} name=".Combobox">
+      // Filters the options as the person types, moves the highlight with the
+      // keyboard, and keeps the hidden inputs and chips in step with the choice.
+      const esc = (s) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
+
+      export default {
+        mounted() {
+          const q = (sel) => this.el.querySelector(sel)
+          this.input = q("[data-combobox-input]")
+          this.list = q("[role=listbox]")
+          this.panel = this.list.closest("[popover]")
+          this.values = q("[data-combobox-values]")
+          this.chips = q("[data-combobox-chips]")
+          this.empty = q("[data-combobox-empty]")
+          this.clearButton = q("[data-combobox-clear]")
+          this.multiple = this.el.dataset.multiple === "true"
+          this.name = this.el.dataset.name
+
+          this.input.addEventListener("input", (e) => {
+            e.stopPropagation()
+            this.open()
+            this.filter()
+            this.highlight(this.shown()[0])
+          })
+          this.input.addEventListener("click", () => this.open())
+          this.input.addEventListener("keydown", (e) => this.key(e))
+          this.list.addEventListener("mousedown", (e) => e.preventDefault())
+          this.list.addEventListener("click", (e) => {
+            const option = e.target.closest("[role=option]")
+            if (option) this.choose(option)
+          })
+          this.chips?.addEventListener("click", (e) => {
+            const remove = e.target.closest("[data-remove]")
+            if (remove) { this.unselect(remove.dataset.remove); this.input.focus() }
+          })
+          this.clearButton?.addEventListener("click", () => {
+            this.chosen().forEach((v) => this.unselect(v))
+            this.input.value = ""
+            this.filter()
+            this.input.focus()
+          })
+          this.panel.addEventListener("toggle", (e) => {
+            if (e.target !== this.panel) return
+            const open = e.newState === "open"
+            this.input.setAttribute("aria-expanded", String(open))
+            if (!open) { this.highlight(null); this.resetText() }
+          })
+        },
+
+        options() { return [...this.list.querySelectorAll("[role=option]")] },
+        shown() { return this.options().filter((o) => !o.hidden) },
+        chosen() {
+          return [...this.values.querySelectorAll("input")].map((i) => i.value).filter((v) => v !== "")
+        },
+
+        open() { if (!this.panel.matches(":popover-open")) { this.filter(); this.panel.showPopover() } },
+        close() { if (this.panel.matches(":popover-open")) this.panel.hidePopover() },
+
+        filter() {
+          const text = this.input.value.trim().toLowerCase()
+          const label = this.multiple ? "" : (this.selectedOption()?.dataset.label || "").toLowerCase()
+          // A single choice's own label shows every option, so the list is browsable after choosing.
+          const term = text === label ? "" : text
+          this.options().forEach((o) => { o.hidden = !o.dataset.label.toLowerCase().includes(term) })
+          this.empty.hidden = this.shown().length > 0
+        },
+
+        highlight(option) {
+          this.options().forEach((o) => o.removeAttribute("data-active"))
+          if (option) {
+            option.setAttribute("data-active", "true")
+            option.scrollIntoView({block: "nearest"})
+            this.input.setAttribute("aria-activedescendant", option.id)
+          } else {
+            this.input.removeAttribute("aria-activedescendant")
+          }
+          this.active = option
+        },
+
+        key(e) {
+          const list = this.shown()
+          const at = list.indexOf(this.active)
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault()
+            this.open()
+            const step = e.key === "ArrowDown" ? 1 : -1
+            this.highlight(list[(at + step + list.length) % list.length])
+          } else if (e.key === "Enter" && this.active && this.panel.matches(":popover-open")) {
+            e.preventDefault()
+            this.choose(this.active)
+          } else if (e.key === "Backspace" && this.multiple && this.input.value === "") {
+            const last = this.chosen().pop()
+            if (last) this.unselect(last)
+          }
+        },
+
+        selectedOption() {
+          const value = this.chosen()[0]
+          return this.options().find((o) => o.dataset.value === value)
+        },
+
+        choose(option) {
+          const value = option.dataset.value
+          if (this.multiple) {
+            if (this.chosen().includes(value)) this.unselect(value)
+            else this.select(option)
+            this.input.value = ""
+            this.filter()
+          } else {
+            this.values.innerHTML = ""
+            this.select(option)
+            this.close()
+          }
+        },
+
+        select(option) {
+          const {value, label} = option.dataset
+          const hidden = document.createElement("input")
+          hidden.type = "hidden"
+          hidden.name = this.name
+          hidden.value = value
+          this.values.appendChild(hidden)
+          if (this.multiple) {
+            this.chips.insertAdjacentHTML("beforeend",
+              `<span class="ui-combobox-chip" data-value="${esc(value)}">${esc(label)}` +
+              `<button type="button" data-remove="${esc(value)}" aria-label="Remove ${esc(label)}">` +
+              `<span class="hero-x-mark-mini size-3"></span></button></span>`)
+          } else {
+            this.input.value = label
+          }
+          this.sync(hidden)
+        },
+
+        unselect(value) {
+          this.values.querySelectorAll("input").forEach((i) => { if (i.value === value) i.remove() })
+          this.chips?.querySelectorAll(".ui-combobox-chip").forEach((c) => { if (c.dataset.value === value) c.remove() })
+          let hidden = this.values.querySelector("input")
+          if (!hidden) {
+            hidden = document.createElement("input")
+            hidden.type = "hidden"
+            hidden.name = this.name
+            hidden.value = ""
+            this.values.appendChild(hidden)
+          }
+          if (!this.multiple) this.input.value = ""
+          this.sync(hidden)
+        },
+
+        resetText() {
+          if (this.multiple) { this.input.value = ""; return }
+          this.input.value = this.selectedOption()?.dataset.label || ""
+        },
+
+        sync(hidden) {
+          const chosen = this.chosen()
+          this.options().forEach((o) => o.setAttribute("aria-selected", String(chosen.includes(o.dataset.value))))
+          if (this.clearButton) this.clearButton.hidden = chosen.length === 0
+          hidden.dispatchEvent(new Event("input", {bubbles: true}))
+        }
+      }
+    </script>
+    """
+  end
+
+  defp combobox_option(%{label: label, value: value}),
+    do: %{label: to_string(label), value: to_string(value)}
+
+  defp combobox_option({label, value}), do: %{label: to_string(label), value: to_string(value)}
+  defp combobox_option(value), do: %{label: to_string(value), value: to_string(value)}
 
   @doc """
   Renders a file upload field for a LiveView upload: a drop zone that also
