@@ -94,7 +94,7 @@ defmodule GoodBaseWeb.NotificationUnsubscribeControllerTest do
   test "the email's unsubscribe URL points here", ctx do
     url = NotificationLinks.unsubscribe_url(ctx.user.id, ctx.account.id, "fixture:ping")
 
-    assert {:ok, {user_id, account_id, "fixture:ping"}} =
+    assert {:ok, {:kind, user_id, account_id, "fixture:ping"}} =
              url
              |> URI.parse()
              |> Map.fetch!(:path)
@@ -102,5 +102,84 @@ defmodule GoodBaseWeb.NotificationUnsubscribeControllerTest do
              |> NotificationLinks.verify()
 
     assert {user_id, account_id} == {ctx.user.id, ctx.account.id}
+  end
+
+  describe "digest links" do
+    defp digest(user, account),
+      do: user |> account_scope_fixture(account) |> Notifications.digest_schedule()
+
+    defp digest_token(user, account), do: NotificationLinks.sign_digest(user.id, account.id)
+
+    test "GET asks and changes nothing", ctx do
+      html =
+        build_conn()
+        |> get(~p"/notifications/unsubscribe/#{digest_token(ctx.user, ctx.account)}")
+        |> html_response(200)
+
+      assert html =~ "Stop digest emails?"
+      assert html =~ ctx.account.name
+      assert %{active: false, enabled: true} = digest(ctx.user, ctx.account)
+    end
+
+    test "POST turns digests off in that account only", ctx do
+      other = account_fixture()
+      account_user_fixture(ctx.user, other)
+
+      html =
+        build_conn()
+        |> post(~p"/notifications/unsubscribe/#{digest_token(ctx.user, ctx.account)}")
+        |> html_response(200)
+
+      assert html =~ "Digest emails are off"
+      assert html =~ "unsubscribe-settings-link"
+      assert %{active: true, enabled: false} = digest(ctx.user, ctx.account)
+      assert %{active: false, enabled: true} = digest(ctx.user, other)
+      assert email_pref(ctx.user, ctx.account, "fixture:ping").source == :default
+    end
+
+    test "a stored schedule keeps its fields when turned off", ctx do
+      {:ok, _} =
+        ctx.user
+        |> account_scope_fixture(ctx.account)
+        |> Notifications.update_digest_schedule(%{"cadence" => "daily", "send_time" => "09:15"})
+
+      post(build_conn(), ~p"/notifications/unsubscribe/#{digest_token(ctx.user, ctx.account)}")
+
+      assert %{enabled: false, cadence: :daily, send_time: ~T[09:15:00]} =
+               digest(ctx.user, ctx.account)
+    end
+
+    test "a link for an account the user is not in changes nothing", ctx do
+      other = account_fixture()
+      token = digest_token(ctx.user, other)
+
+      assert post(build_conn(), ~p"/notifications/unsubscribe/#{token}") |> html_response(400)
+      assert Repo.aggregate(GoodBase.Notifications.DigestSchedule, :count) == 0
+    end
+
+    test "a token naming both a kind and the digest is refused", ctx do
+      token =
+        Phoenix.Token.sign(GoodBaseWeb.Endpoint, "notification unsubscribe", %{
+          "u" => ctx.user.id,
+          "a" => ctx.account.id,
+          "k" => "fixture:ping",
+          "d" => true
+        })
+
+      assert NotificationLinks.verify(token) == :error
+      assert post(build_conn(), ~p"/notifications/unsubscribe/#{token}") |> html_response(400)
+      assert email_pref(ctx.user, ctx.account, "fixture:ping").source == :default
+    end
+
+    test "the digest email's URL is a digest token for that user and account", ctx do
+      url = NotificationLinks.digest_unsubscribe_url(ctx.user.id, ctx.account.id)
+
+      assert url
+             |> URI.parse()
+             |> Map.fetch!(:path)
+             |> Path.basename()
+             |> NotificationLinks.verify() ==
+               {:ok, {:digest, ctx.user.id, ctx.account.id}}
+    end
   end
 end

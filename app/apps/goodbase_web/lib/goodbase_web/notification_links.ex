@@ -3,8 +3,9 @@ defmodule GoodBaseWeb.NotificationLinks do
   The absolute links in notification emails (`GoodBase.Notifications.Links`),
   built on `GoodBaseWeb.Endpoint`'s URL, and the signed unsubscribe token.
 
-  An unsubscribe token binds one user, account and kind, so it cannot be
-  used for anyone or anything else. It is valid for a year.
+  An unsubscribe token binds one user and account, and either one kind or
+  the digest, so it cannot be used for anyone or anything else. It is valid
+  for a year.
   """
   use GoodBaseWeb, :verified_routes
 
@@ -48,13 +49,22 @@ defmodule GoodBaseWeb.NotificationLinks do
     })
   end
 
-  @doc "Verifies an unsubscribe token. Returns `{:ok, {user_id, account_id, kind}}` or `:error`."
-  @spec verify(String.t()) :: {:ok, {String.t(), String.t(), String.t()}} | :error
+  @doc """
+  Verifies an unsubscribe token. Returns `{:ok, {:kind, user_id, account_id,
+  kind}}`, `{:ok, {:digest, user_id, account_id}}` or `:error`.
+  """
+  @spec verify(String.t()) ::
+          {:ok, {:kind, String.t(), String.t(), String.t()} | {:digest, String.t(), String.t()}}
+          | :error
   def verify(token) do
     case Phoenix.Token.verify(GoodBaseWeb.Endpoint, @salt, token, max_age: @max_age) do
-      {:ok, %{"u" => u, "a" => a, "k" => k}}
-      when is_binary(u) and is_binary(a) and is_binary(k) ->
-        {:ok, {u, a, k}}
+      {:ok, %{"u" => u, "a" => a, "k" => k} = payload}
+      when is_binary(u) and is_binary(a) and is_binary(k) and not is_map_key(payload, "d") ->
+        {:ok, {:kind, u, a, k}}
+
+      {:ok, %{"u" => u, "a" => a, "d" => true} = payload}
+      when is_binary(u) and is_binary(a) and not is_map_key(payload, "k") ->
+        {:ok, {:digest, u, a}}
 
       _ ->
         :error

@@ -1,6 +1,17 @@
 <Layouts.app flash={@flash} current_scope={@current_scope}>
   <section id="notification-unsubscribe" class="mx-auto max-w-md space-y-4 py-4 sm:py-8">
     <%= case @state do %>
+      <% :confirm when is_nil(@kind) -> %>
+        <.header>Stop digest emails?</.header>
+        <p class="text-muted">
+          You'll stop getting digest emails from {@account.name}.
+          Your notifications still show in the app.
+        </p>
+        <.form for={%{}} id="unsubscribe-form" action={~p"/notifications/unsubscribe/#{@token}"}>
+          <.button id="unsubscribe-confirm" type="submit" variant="primary">
+            Unsubscribe
+          </.button>
+        </.form>
       <% :confirm -> %>
         <.header>Stop these emails?</.header>
         <p class="text-muted">
@@ -12,6 +23,14 @@
             Unsubscribe
           </.button>
         </.form>
+      <% :done when is_nil(@kind) -> %>
+        <.header>Digest emails are off</.header>
+        <p class="text-muted">
+          You won't get digest emails from {@account.name} until you turn them back on.
+        </p>
+        <.button id="unsubscribe-settings-link" href={@settings_url}>
+          Notification settings
+        </.button>
       <% :done -> %>
         <.header>You're unsubscribed</.header>
         <p class="text-muted">

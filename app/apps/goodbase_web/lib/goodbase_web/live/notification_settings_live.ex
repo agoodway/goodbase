@@ -7,6 +7,10 @@ defmodule GoodBaseWeb.NotificationSettingsLive do
   Each change saves at once through `GoodBase.Notifications`. A kind the
   viewer's roles don't allow is shown locked, with its stored values; the
   locks follow role changes live (`permissions_changed/1`).
+
+  The Email digest panel edits the viewer's digest schedule and saves with
+  its button. Without a saved schedule, its time zone starts as the
+  browser's (the `time_zone` LiveSocket connect param).
   """
   use GoodBaseWeb, :live_view
 
@@ -16,17 +20,59 @@ defmodule GoodBaseWeb.NotificationSettingsLive do
   @email_options [{"Immediately", "immediate"}, {"Digest", "digest"}, {"Off", "off"}]
   @locked_text "Your roles don't include this notification. An account admin can change that."
 
+  @cadences [{"Daily", "daily"}, {"Weekdays", "weekdays"}, {"Weekly", "weekly"}]
+  @weekdays Enum.zip(~w(Monday Tuesday Wednesday Thursday Friday Saturday Sunday), 1..7)
+  @send_times for h <- 0..23,
+                  m <- [0, 15, 30, 45],
+                  do: :io_lib.format("~2..0B:~2..0B", [h, m]) |> to_string()
+  @time_zones ~w(
+    America/New_York America/Chicago America/Denver America/Phoenix America/Los_Angeles
+    America/Anchorage Pacific/Honolulu America/Toronto America/Mexico_City America/Sao_Paulo
+    Europe/London Europe/Paris Europe/Berlin Europe/Madrid Africa/Lagos Africa/Johannesburg
+    Asia/Dubai Asia/Kolkata Asia/Singapore Asia/Tokyo Australia/Sydney Pacific/Auckland Etc/UTC
+  )
+
   @impl true
   def mount(_params, _session, socket) do
+    browser_zone =
+      with true <- connected?(socket),
+           zone when is_binary(zone) <- get_connect_params(socket)["time_zone"],
+           true <- GoodBase.TimeZone.valid?(zone) do
+        # Browsers in UTC report "UTC"; the list already offers Etc/UTC.
+        if zone == "UTC", do: "Etc/UTC", else: zone
+      else
+        _ -> nil
+      end
+
     {:ok,
      socket
      |> assign(
        page_title: "Notification settings",
        active_nav: :notification_settings,
-       breadcrumbs: [%{label: "Notification settings"}]
+       breadcrumbs: [%{label: "Notification settings"}],
+       browser_zone: browser_zone
      )
-     |> load_preferences()}
+     |> load_preferences()
+     |> load_digest()}
   end
+
+  defp load_digest(socket) do
+    scope = socket.assigns.current_scope
+    digest = Notifications.digest_schedule(scope)
+
+    # Without a saved schedule, start from the browser's zone.
+    attrs =
+      if not digest.active and socket.assigns.browser_zone,
+        do: %{"time_zone" => socket.assigns.browser_zone},
+        else: %{}
+
+    socket
+    |> assign(digest: digest)
+    |> assign_digest_form(Notifications.change_digest_schedule(scope, attrs))
+  end
+
+  defp assign_digest_form(socket, changeset),
+    do: assign(socket, digest_form: to_form(changeset, as: :digest))
 
   @doc false
   # Called by `GoodBaseWeb.UserAuth` once `current_scope` was reloaded.
@@ -69,6 +115,31 @@ defmodule GoodBaseWeb.NotificationSettingsLive do
       else: result(socket, {:error, {:invalid, []}})
   end
 
+  def handle_event("validate_digest", %{"digest" => attrs}, socket) do
+    changeset =
+      socket.assigns.current_scope
+      |> Notifications.change_digest_schedule(attrs)
+      |> Map.put(:action, :validate)
+
+    {:noreply, assign_digest_form(socket, changeset)}
+  end
+
+  def handle_event("save_digest", %{"digest" => attrs}, socket) do
+    case Notifications.update_digest_schedule(socket.assigns.current_scope, attrs) do
+      {:ok, _schedule} ->
+        {:noreply, socket |> load_digest() |> put_flash(:info, "Digest schedule saved.")}
+
+      {:error, %Ecto.Changeset{} = changeset} ->
+        {:noreply,
+         socket
+         |> assign_digest_form(changeset)
+         |> put_flash(:error, "Check the digest schedule and save again.")}
+
+      {:error, reason} ->
+        result(socket, {:error, reason})
+    end
+  end
+
   def handle_event(_event, _params, socket),
     do: result(socket, {:error, {:invalid, []}})
 
@@ -95,7 +166,15 @@ defmodule GoodBaseWeb.NotificationSettingsLive do
 
   @impl true
   def render(assigns) do
-    assigns = assign(assigns, email_options: @email_options, locked_text: @locked_text)
+    assigns =
+      assign(assigns,
+        email_options: @email_options,
+        locked_text: @locked_text,
+        cadences: @cadences,
+        weekdays: @weekdays,
+        send_times: @send_times,
+        time_zones: time_zone_options(assigns)
+      )
 
     ~H"""
     <div id="notification-settings" class="space-y-6">
@@ -118,8 +197,73 @@ defmodule GoodBaseWeb.NotificationSettingsLive do
             row={row}
             email_options={@email_options}
             locked_text={@locked_text}
+            digest_on={@digest.enabled}
           />
         </ul>
+      </.panel>
+
+      <.panel id="notification-digest" title="Email digest">
+        <div class="space-y-4">
+          <p :if={!@digest.active} id="digest-inactive" class="text-sm text-muted">
+            Not active yet: save to start digests.
+          </p>
+          <p :if={@digest.active and !@digest.enabled} id="digest-off" class="text-sm text-muted">
+            Digests are off.
+          </p>
+          <p :if={@digest.active and @digest.enabled} id="digest-next-send" class="text-sm">
+            Next digest: {next_send_text(@digest)}
+          </p>
+
+          <.form
+            for={@digest_form}
+            id="digest-form"
+            phx-change="validate_digest"
+            phx-submit="save_digest"
+            class="space-y-4"
+          >
+            <.input
+              field={@digest_form[:enabled]}
+              id="digest-enabled"
+              type="checkbox"
+              label="Send me a digest email"
+            />
+            <div class="grid gap-4 sm:grid-cols-2">
+              <.input
+                field={@digest_form[:cadence]}
+                id="digest-cadence"
+                type="select"
+                label="Cadence"
+                options={@cadences}
+              />
+              <.input
+                :if={weekly?(@digest_form)}
+                field={@digest_form[:weekday]}
+                id="digest-weekday"
+                type="select"
+                label="Weekday"
+                options={@weekdays}
+              />
+              <.input
+                field={@digest_form[:send_time]}
+                id="digest-send-time"
+                type="select"
+                label="Send time"
+                options={@send_times}
+                value={hh_mm(@digest_form[:send_time].value)}
+              />
+              <.input
+                field={@digest_form[:time_zone]}
+                id="digest-time-zone"
+                type="select"
+                label="Time zone"
+                options={@time_zones}
+              />
+            </div>
+            <.button id="save-digest" type="submit" variant="primary" phx-disable-with="Saving...">
+              Save digest schedule
+            </.button>
+          </.form>
+        </div>
       </.panel>
     </div>
     """
@@ -128,6 +272,7 @@ defmodule GoodBaseWeb.NotificationSettingsLive do
   attr :row, :map, required: true
   attr :email_options, :list, required: true
   attr :locked_text, :string, required: true
+  attr :digest_on, :boolean, required: true
 
   defp kind_row(assigns) do
     row = assigns.row
@@ -203,7 +348,9 @@ defmodule GoodBaseWeb.NotificationSettingsLive do
         </.button>
       </div>
       <p :if={@row.email.delivery == :digest} id={"#{@dom}-digest-hint"} class="text-xs text-muted">
-        Digest emails start in a later release. Until then these show only in the app.
+        {if @digest_on,
+          do: "Sent in your digest.",
+          else: "Digests are off, so these show only in the app."}
       </p>
     </li>
     """
@@ -218,5 +365,26 @@ defmodule GoodBaseWeb.NotificationSettingsLive do
       {if @entry.source == :override, do: "Custom", else: "Default"}
     </span>
     """
+  end
+
+  defp weekly?(form), do: to_string(form[:cadence].value) == "weekly"
+
+  defp hh_mm(%Time{} = time), do: Calendar.strftime(time, "%H:%M")
+  defp hh_mm(value) when is_binary(value), do: String.slice(value, 0, 5)
+  defp hh_mm(_value), do: nil
+
+  # The curated list, plus the browser's and the stored zone when missing.
+  defp time_zone_options(assigns) do
+    current = to_string(assigns.digest_form[:time_zone].value)
+
+    [assigns.browser_zone, assigns.digest.time_zone, current]
+    |> Enum.filter(&GoodBase.TimeZone.valid?/1)
+    |> Kernel.++(@time_zones)
+    |> Enum.uniq()
+  end
+
+  defp next_send_text(%{next_send_at: at, time_zone: zone}) do
+    local = DateTime.shift_zone!(at, zone)
+    "#{Calendar.strftime(local, "%A, %B %-d at %H:%M")} (#{zone})"
   end
 end

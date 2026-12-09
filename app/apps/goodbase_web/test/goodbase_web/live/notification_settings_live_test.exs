@@ -142,4 +142,95 @@ defmodule GoodBaseWeb.NotificationSettingsLiveTest do
              "#dashboard-notification-settings-link[href='#{ctx.path}']"
            )
   end
+
+  describe "email digest" do
+    defp stored_digest(ctx),
+      do:
+        Repo.get_by(GoodBase.Notifications.DigestSchedule,
+          account_id: ctx.account.id,
+          user_id: ctx.user.id
+        )
+
+    test "viewing and editing write nothing", ctx do
+      {:ok, view, _html} = live(ctx.conn, ctx.path)
+
+      assert has_element?(view, "#digest-inactive", "Not active yet")
+      refute has_element?(view, "#digest-weekday")
+
+      view |> form("#digest-form", digest: %{cadence: "weekly"}) |> render_change()
+
+      assert has_element?(view, "#digest-weekday")
+      assert stored_digest(ctx) == nil
+    end
+
+    test "the browser's time zone is preselected", ctx do
+      {:ok, view, _html} =
+        ctx.conn
+        |> put_connect_params(%{"time_zone" => "Europe/Paris"})
+        |> live(ctx.path)
+
+      assert has_element?(view, ~s|#digest-time-zone option[value="Europe/Paris"][selected]|)
+    end
+
+    test "an unknown browser time zone falls back to UTC", ctx do
+      {:ok, view, _html} =
+        ctx.conn
+        |> put_connect_params(%{"time_zone" => "Mars/Olympus"})
+        |> live(ctx.path)
+
+      assert has_element?(view, ~s|#digest-time-zone option[value="Etc/UTC"][selected]|)
+      refute render(view) =~ "Mars/Olympus"
+    end
+
+    test "saves a weekly schedule and shows the next send", ctx do
+      {:ok, view, _html} = live(ctx.conn, ctx.path)
+
+      view |> form("#digest-form", digest: %{cadence: "weekly"}) |> render_change()
+
+      view
+      |> form("#digest-form",
+        digest: %{
+          cadence: "weekly",
+          weekday: "5",
+          send_time: "16:00",
+          time_zone: "America/Chicago"
+        }
+      )
+      |> render_submit()
+
+      assert render(view) =~ "Digest schedule saved."
+      assert has_element?(view, "#digest-next-send", "Friday")
+      assert has_element?(view, "#digest-next-send", "at 16:00 (America/Chicago)")
+
+      assert %{cadence: :weekly, weekday: 5, send_time: ~T[16:00:00]} = stored_digest(ctx)
+      assert has_element?(view, ~s|#digest-send-time option[value="16:00"][selected]|)
+    end
+
+    test "an invalid send time shows the error and saves nothing", ctx do
+      {:ok, view, _html} = live(ctx.conn, ctx.path)
+
+      render_submit(view, "save_digest", %{"digest" => %{"send_time" => "07:10"}})
+
+      assert render(view) =~ "Check the digest schedule and save again."
+      assert render(view) =~ "must be on a quarter hour"
+      assert stored_digest(ctx) == nil
+    end
+
+    test "turning digests off updates the status and the kind hints", ctx do
+      {:ok, _} =
+        Notifications.update_preferences(account_scope_fixture(ctx.user, ctx.account), [
+          %{kind: "fixture:ping", channel: :email, delivery: :digest}
+        ])
+
+      {:ok, view, _html} = live(ctx.conn, ctx.path)
+      assert has_element?(view, "#kind-fixture-ping-digest-hint", "Sent in your digest.")
+      refute render(view) =~ "Digest emails start in a later release"
+
+      view |> form("#digest-form", digest: %{enabled: "false"}) |> render_submit()
+
+      assert has_element?(view, "#digest-off", "Digests are off.")
+      assert has_element?(view, "#kind-fixture-ping-digest-hint", "show only in the app")
+      assert %{enabled: false} = stored_digest(ctx)
+    end
+  end
 end
