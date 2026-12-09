@@ -23,6 +23,7 @@ defmodule GoodBaseWeb.Admin.ComponentsLiveTest do
       assert submitted =~ ~s(&quot;time_zone&quot; =&gt; &quot;UTC&quot;)
       assert submitted =~ ~s(&quot;labels&quot; =&gt; [&quot;&quot;, &quot;docs&quot;])
       assert submitted =~ ~s(&quot;plan&quot; =&gt; &quot;pro&quot;)
+      assert submitted =~ ~s(&quot;scopes&quot; =&gt; [&quot;&quot;, &quot;api:read&quot;])
     end
 
     test "load more adds timeline events until there are none left", %{conn: conn} do

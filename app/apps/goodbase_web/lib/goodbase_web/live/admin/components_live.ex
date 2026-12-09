@@ -13,6 +13,16 @@ defmodule GoodBaseWeb.Admin.ComponentsLive do
   @zones ~w(UTC America/New_York America/Chicago America/Los_Angeles Europe/London
             Europe/Berlin Asia/Tokyo Australia/Sydney)
 
+  @keys [
+    %{
+      id: "key-1",
+      name: "Production worker",
+      prefix: "sk_live_ab12…",
+      created: "2026-11-02 09:14 UTC"
+    },
+    %{id: "key-2", name: "CI deploys", prefix: "sk_live_9f3c…", created: "2026-11-28 17:40 UTC"}
+  ]
+
   @impl true
   def mount(_params, _session, socket) do
     {:ok,
@@ -24,7 +34,15 @@ defmodule GoodBaseWeb.Admin.ComponentsLive do
        labels: ~w(bug billing docs ops security),
        form:
          to_form(
-           %{"digest" => "true", "time_zone" => "UTC", "labels" => ["docs"], "plan" => "pro"},
+           %{
+             "name" => "",
+             "role" => "member",
+             "digest" => "true",
+             "time_zone" => "UTC",
+             "labels" => ["docs"],
+             "plan" => "pro",
+             "scopes" => ["api:read"]
+           },
            as: :demo
          ),
        submitted: nil,
@@ -32,7 +50,9 @@ defmodule GoodBaseWeb.Admin.ComponentsLive do
        view_mode: "list",
        page: 2,
        import_done: 420,
-       events_shown: 3
+       events_shown: 3,
+       keys: @keys,
+       dialog: nil
      )
      |> allow_upload(:attachment,
        accept: ~w(.png .jpg .pdf),
@@ -91,6 +111,14 @@ defmodule GoodBaseWeb.Admin.ComponentsLive do
   def handle_event("cancel-upload", %{"ref" => ref}, socket),
     do: {:noreply, cancel_upload(socket, :attachment, ref)}
 
+  def handle_event("open_dialog", %{"kind" => kind}, socket) when kind in ~w(editor confirm),
+    do: {:noreply, assign(socket, :dialog, kind)}
+
+  def handle_event("close_dialog", _params, socket), do: {:noreply, assign(socket, :dialog, nil)}
+
+  def handle_event("flash", _params, socket),
+    do: {:noreply, put_flash(socket, :info, "Key Production worker renamed.")}
+
   def handle_event(_event, _params, socket), do: {:noreply, socket}
 
   defp events do
@@ -127,6 +155,15 @@ defmodule GoodBaseWeb.Admin.ComponentsLive do
           <.button size="sm" icon="hero-plus-mini">Small</.button>
           <.button disabled>Disabled</.button>
         </div>
+        <p class="mt-4 flex flex-wrap items-center gap-2 text-sm">
+          Read the <.text_link href="#kit-forms">form examples</.text_link>
+          below, or copy a command:
+          <.tag>mix phx.server</.tag>
+          <.copy_button id="kit-copy-command" value="mix phx.server" label="Copy command" />
+          <.copy_button id="kit-copy-labelled" value="sk_live_ab12" label="Copy key prefix">
+            Copy
+          </.copy_button>
+        </p>
         <div class="mt-4 flex flex-wrap items-center gap-3">
           <.button_group id="kit-pager" label="Pages">
             <.button
@@ -185,7 +222,7 @@ defmodule GoodBaseWeb.Admin.ComponentsLive do
         </div>
       </.panel>
 
-      <.panel id="kit-overlays" title="Menus, popovers and sheets" icon="hero-square-2-stack">
+      <.panel id="kit-overlays" title="Menus, popovers, dialogs and sheets" icon="hero-square-2-stack">
         <div class="flex flex-wrap items-center gap-3">
           <.menu
             id="kit-menu"
@@ -233,6 +270,24 @@ defmodule GoodBaseWeb.Admin.ComponentsLive do
             phx-value-side={side}
           >
             Sheet {side}
+          </.button>
+          <.button
+            id="kit-open-editor-dialog"
+            size="sm"
+            variant="outline"
+            phx-click="open_dialog"
+            phx-value-kind="editor"
+          >
+            Editor dialog
+          </.button>
+          <.button
+            id="kit-open-confirm-dialog"
+            size="sm"
+            variant="ghost"
+            phx-click="open_dialog"
+            phx-value-kind="confirm"
+          >
+            Revoke key
           </.button>
         </div>
       </.panel>
@@ -282,6 +337,9 @@ defmodule GoodBaseWeb.Admin.ComponentsLive do
           <.tag>pk_live_ab12…</.tag>
           <span class="text-sm">Syncing <.spinner /></span>
           <span id="kit-spinner-labelled"><.spinner label="Loading entries" /></span>
+          <.button id="kit-flash" class="ml-auto" size="sm" variant="outline" phx-click="flash">
+            Show a flash
+          </.button>
         </div>
       </.panel>
 
@@ -336,6 +394,68 @@ defmodule GoodBaseWeb.Admin.ComponentsLive do
         </div>
 
         <.form for={@form} id="kit-form" phx-change="validate" phx-submit="save">
+          <div class="grid gap-x-4 sm:grid-cols-2">
+            <.input
+              field={@form[:name]}
+              label="Key name"
+              placeholder="Production worker"
+              hint="Shown in the key list."
+            />
+            <.input
+              field={@form[:role]}
+              type="select"
+              label="Role"
+              options={[{"Owner", "owner"}, {"Admin", "admin"}, {"Member", "member"}]}
+            />
+            <.input
+              name="kit-invalid"
+              id="kit-invalid"
+              label="Webhook URL"
+              value="htp://example"
+              errors={["must start with https://"]}
+            />
+            <.input
+              name="kit-readonly"
+              id="kit-readonly"
+              label="Key prefix"
+              value="sk_live_ab12"
+              readonly
+            />
+          </div>
+          <.input field={@form[:notes]} type="textarea" label="Notes" />
+          <.choice_group
+            id="kit-scopes"
+            legend="Scopes"
+            name="demo[scopes][]"
+            allow_empty
+            selected={@form[:scopes].value}
+            options={[
+              %{
+                id: "kit-scope-read",
+                value: "api:read",
+                label: "Read",
+                description: "List and fetch records."
+              },
+              %{
+                id: "kit-scope-write",
+                value: "api:write",
+                label: "Write",
+                description: "Create and change records."
+              },
+              %{
+                id: "kit-scope-admin",
+                value: "api:admin",
+                label: "Admin",
+                description: "Only owners can grant this.",
+                disabled: true
+              }
+            ]}
+          />
+          <.input
+            field={@form[:agree]}
+            type="checkbox"
+            label="Email me when the key is used from a new IP"
+          />
           <.switch field={@form[:digest]} label="Weekly digest">
             <:description>A summary of the week's activity, sent on Mondays.</:description>
           </.switch>
@@ -434,6 +554,63 @@ defmodule GoodBaseWeb.Admin.ComponentsLive do
         </div>
       </.panel>
 
+      <.panel id="kit-tables" title="Tables, lists and empty states" icon="hero-table-cells">
+        <.table id="kit-keys" rows={@keys} row_id={&"kit-key-#{&1.id}"}>
+          <:col :let={key} label="Name">
+            <span class="flex items-center gap-2">
+              <.avatar name={key.name} size="sm" />{key.name}
+            </span>
+          </:col>
+          <:col :let={key} label="Prefix">
+            <.tag>{key.prefix}</.tag>
+          </:col>
+          <:col :let={key} label="Created (UTC)">
+            <span class="whitespace-nowrap font-mono text-xs tabular-nums">{key.created}</span>
+          </:col>
+          <:action :let={key}>
+            <.button
+              type="button"
+              variant="ghost"
+              size="sm"
+              icon="hero-trash-mini"
+              aria-label={"Revoke #{key.name}"}
+              phx-click="open_dialog"
+              phx-value-kind="confirm"
+            >
+              Revoke
+            </.button>
+          </:action>
+        </.table>
+        <div class="mt-6 grid gap-6 md:grid-cols-2">
+          <.list>
+            <:item title="Account">Acme Corp</:item>
+            <:item title="Owner">grace@example.com</:item>
+            <:item title="Created">
+              <span class="font-mono text-xs">2026-11-02 09:14 UTC</span>
+            </:item>
+          </.list>
+          <.empty_state id="kit-empty" icon="hero-key" title="No API keys yet">
+            Create a key to call the API from scripts and services.
+            <:actions><.button variant="primary" size="sm">Create key</.button></:actions>
+          </.empty_state>
+        </div>
+      </.panel>
+
+      <.panel id="kit-page-header" title="Breadcrumbs and page header" icon="hero-window">
+        <.breadcrumbs items={[
+          %{label: "Acme Corp", to: ~p"/admin/components"},
+          %{label: "API keys", to: ~p"/admin/components"},
+          %{label: "Production worker"}
+        ]} />
+        <div class="mt-4">
+          <.header icon="hero-key">
+            API keys
+            <:subtitle>Keys authenticate API requests as you, in <code>acme-corp</code>.</:subtitle>
+            <:actions><.button variant="primary" size="sm">Create key</.button></:actions>
+          </.header>
+        </div>
+      </.panel>
+
       <.panel id="kit-accordion-panel" title="Accordion" icon="hero-bars-3-bottom-left">
         <.accordion id="kit-accordion" exclusive>
           <:item title="Who can see an API key?" open>
@@ -507,6 +684,29 @@ defmodule GoodBaseWeb.Admin.ComponentsLive do
           <.button type="button" variant="primary" phx-click="close_sheet">Save member</.button>
         </:footer>
       </.sheet>
+      <.editor_dialog
+        :if={@dialog == "editor"}
+        id="kit-editor-dialog"
+        title="Rename key"
+        on_cancel="close_dialog"
+      >
+        <.input name="key_name" id="kit-dialog-name" label="Name" value="Production worker" />
+        <.dialog_actions>
+          <.button type="button" variant="ghost" phx-click="close_dialog">Cancel</.button>
+          <.button type="button" variant="primary" phx-click="close_dialog">Rename key</.button>
+        </.dialog_actions>
+      </.editor_dialog>
+
+      <.confirm_dialog
+        :if={@dialog == "confirm"}
+        id="kit-confirm-dialog"
+        title="Revoke API key"
+        confirm_label="Revoke key"
+        on_confirm="close_dialog"
+        on_cancel="close_dialog"
+      >
+        Anything using <strong>Production worker</strong> loses access immediately.
+      </.confirm_dialog>
     </Layouts.admin>
     """
   end
