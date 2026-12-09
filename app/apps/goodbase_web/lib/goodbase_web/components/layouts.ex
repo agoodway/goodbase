@@ -267,7 +267,7 @@ defmodule GoodBaseWeb.Layouts do
         kind={:error}
         title={gettext("We can't find the internet")}
         phx-disconnected={
-          show(".phx-client-error #client-error")
+          show(%JS{}, ".phx-client-error #client-error", "flex")
           |> JS.remove_attribute("hidden", to: ".phx-client-error #client-error")
         }
         phx-connected={hide("#client-error") |> JS.set_attribute({"hidden", ""})}
@@ -282,7 +282,7 @@ defmodule GoodBaseWeb.Layouts do
         kind={:error}
         title={gettext("Something went wrong!")}
         phx-disconnected={
-          show(".phx-server-error #server-error")
+          show(%JS{}, ".phx-server-error #server-error", "flex")
           |> JS.remove_attribute("hidden", to: ".phx-server-error #server-error")
         }
         phx-connected={hide("#server-error") |> JS.set_attribute({"hidden", ""})}

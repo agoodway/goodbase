@@ -34,10 +34,18 @@ defmodule GoodBaseWeb.CoreComponents do
     """
   end
 
-  @doc "Shows the element matching `selector` with a fade/scale-in transition."
-  def show(js \\ %JS{}, selector) do
+  @doc """
+  Shows the element matching `selector` with a fade/scale-in transition.
+  It is shown as `display: block`; use `show/3` for an element laid out
+  another way, such as a flash (`"flex"`).
+  """
+  def show(js \\ %JS{}, selector), do: show(js, selector, "block")
+
+  @doc "Shows the element matching `selector` as `display` with a fade/scale-in transition."
+  def show(js, selector, display) do
     JS.show(js,
       to: selector,
+      display: display,
       time: 150,
       transition:
         {"transition-all ease-out duration-150",

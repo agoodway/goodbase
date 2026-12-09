@@ -23,7 +23,7 @@ defmodule GoodBaseWeb.Components.Status do
       <.flash
         id="welcome-back"
         kind={:info}
-        phx-mounted={show("#welcome-back") |> JS.remove_attribute("hidden")}
+        phx-mounted={show(%JS{}, "#welcome-back", "flex") |> JS.remove_attribute("hidden")}
         hidden
       >
         Welcome Back!
