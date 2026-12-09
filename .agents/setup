@@ -86,6 +86,10 @@ mix_tools() {
 
 mix_setup() {
   cd "$repo_root/app"
+  # A restored _build can hold consolidated protocols from before a dependency
+  # added an implementation (Solid's String.Chars), which Mix does not redo.
+  # Rebuilding them is cheap; a stale copy stops the app at start.
+  rm -rf _build/*/consolidated _build/*/lib/*/consolidated
   # deps, compile, database (create, migrate, idempotent seeds) and assets
   mix setup
   MIX_ENV=test mix compile
