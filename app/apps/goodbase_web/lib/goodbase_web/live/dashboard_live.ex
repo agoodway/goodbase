@@ -1,6 +1,9 @@
 defmodule GoodBaseWeb.DashboardLive do
   @moduledoc """
   The account dashboard: the signed-in user's home page for one account.
+
+  A user app replaces it with `config :goodbase_web, :dashboard_home,
+  MyAppWeb.HomeLive` (see `GoodBaseWeb.Router`).
   """
   use GoodBaseWeb, :live_view
 

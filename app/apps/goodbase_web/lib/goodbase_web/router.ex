@@ -183,8 +183,21 @@ defmodule GoodBaseWeb.Router do
 
   ## Account dashboard
 
+  # The account's home page. A user app replaces it with its own LiveView:
+  # `config :goodbase_web, :dashboard_home, MyAppWeb.HomeLive`. It is read at
+  # compile time and only as an atom, so upstream never depends on the user
+  # app's code; `alias: false` keeps the scope from prefixing it.
+  @dashboard_home Application.compile_env(
+                    :goodbase_web,
+                    :dashboard_home,
+                    GoodBaseWeb.DashboardLive
+                  )
+
   account_scope GoodBaseWeb do
-    live "/", DashboardLive, :index
+    scope "/", alias: false do
+      live "/", @dashboard_home, :index
+    end
+
     live "/users", AccountUsersLive, :index
     live "/users/new", AccountUsersLive, :new
     live "/users/:id/roles", AccountUsersLive, :edit_roles
