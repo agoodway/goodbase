@@ -509,3 +509,45 @@ members:joined  yes      immediate  off*
 "
     );
 }
+
+#[test]
+fn notification_digest_prints_the_default_schedule() {
+    let body = r#"{"data":{"cadence":"weekdays","weekday":1,"send_time":"07:00","time_zone":"Etc/UTC","enabled":true,"next_send_at":"2026-12-10T07:00:00.000000Z","active":false}}"#;
+    let (out, request) = run(&["notification-digest"], 200, JSON, body);
+    assert!(
+        request.starts_with("GET /api/v1/me/notification-digest HTTP/1.1\r\n"),
+        "{request}"
+    );
+    assert_eq!(
+        stdout(&out),
+        "Digest:     not active (the default, until you save one)
+Schedule:   weekdays at 07:00 (Etc/UTC)
+Next send:  2026-12-10T07:00:00.000000Z
+"
+    );
+}
+
+#[test]
+fn notification_digest_set_patches_a_weekly_schedule() {
+    let change =
+        r#"{"cadence":"weekly","weekday":5,"send_time":"16:00","time_zone":"America/Chicago"}"#;
+    let body = r#"{"data":{"cadence":"weekly","weekday":5,"send_time":"16:00","time_zone":"America/Chicago","enabled":false,"next_send_at":"2026-12-11T22:00:00.000000Z","active":true}}"#;
+    let (out, request) = run(
+        &["notification-digest", "set", "--body", change],
+        200,
+        JSON,
+        body,
+    );
+    assert!(
+        request.starts_with("PATCH /api/v1/me/notification-digest HTTP/1.1\r\n"),
+        "{request}"
+    );
+    assert!(request.ends_with(change), "{request}");
+    assert_eq!(
+        stdout(&out),
+        "Digest:     off
+Schedule:   weekly on Friday at 16:00 (America/Chicago)
+Next send:  2026-12-11T22:00:00.000000Z
+"
+    );
+}

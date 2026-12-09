@@ -191,6 +191,95 @@
         "title": "Notification",
         "type": "object"
       },
+      "NotificationDigestResponse": {
+        "properties": {
+          "data": {
+            "properties": {
+              "active": {
+                "description": "Whether a schedule is saved",
+                "type": "boolean"
+              },
+              "cadence": {
+                "enum": [
+                  "daily",
+                  "weekdays",
+                  "weekly"
+                ],
+                "type": "string"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "next_send_at": {
+                "description": "In UTC",
+                "format": "date-time",
+                "type": "string"
+              },
+              "send_time": {
+                "description": "Local time, `HH:MM` on a quarter hour",
+                "type": "string"
+              },
+              "time_zone": {
+                "description": "IANA time zone name",
+                "type": "string"
+              },
+              "weekday": {
+                "description": "ISO weekday, 1 is Monday; used when weekly",
+                "maximum": 7,
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "cadence",
+              "weekday",
+              "send_time",
+              "time_zone",
+              "enabled",
+              "next_send_at",
+              "active"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "NotificationDigestResponse",
+        "type": "object"
+      },
+      "NotificationDigestUpdateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "cadence": {
+            "enum": [
+              "daily",
+              "weekdays",
+              "weekly"
+            ],
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "send_time": {
+            "description": "Local `HH:MM` on a quarter hour",
+            "type": "string"
+          },
+          "time_zone": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "weekday": {
+            "maximum": 7,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "title": "NotificationDigestUpdateRequest",
+        "type": "object"
+      },
       "NotificationKindListResponse": {
         "properties": {
           "data": {
@@ -511,6 +600,99 @@
         ],
         "x-access": {
           "scope": "api:read"
+        }
+      }
+    },
+    "/api/v1/me/notification-digest": {
+      "get": {
+        "callbacks": {},
+        "description": "When your digest email is sent. Without a saved schedule this is the default, with `active: false`; reading it saves nothing.",
+        "operationId": "GoodBaseWeb.Api.V1.NotificationDigestController.show",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationDigestResponse"
+                }
+              }
+            },
+            "description": "Digest schedule"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid API key"
+          }
+        },
+        "summary": "Get your digest schedule",
+        "tags": [
+          "Notifications"
+        ],
+        "x-access": {
+          "scope": "api:read"
+        }
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes the fields given and keeps the others. The next send time is recomputed.",
+        "operationId": "GoodBaseWeb.Api.V1.NotificationDigestController.update",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationDigestUpdateRequest"
+              }
+            }
+          },
+          "description": "Changes",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationDigestResponse"
+                }
+              }
+            },
+            "description": "Digest schedule after the change"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid API key"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "An invalid field"
+          }
+        },
+        "summary": "Change your digest schedule",
+        "tags": [
+          "Notifications"
+        ],
+        "x-access": {
+          "scope": "api:write"
         }
       }
     },

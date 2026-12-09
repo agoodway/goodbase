@@ -179,6 +179,43 @@ pub fn notification_preferences(response: &Value) -> String {
     out
 }
 
+/// `notification-digest get|set`: whether digests are on, when they are
+/// sent, and the next send time in UTC.
+pub fn notification_digest(response: &Value) -> String {
+    const WEEKDAYS: [&str; 7] = [
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+        "Sunday",
+    ];
+    let digest = &response["data"];
+    let status = match (digest["active"].as_bool(), digest["enabled"].as_bool()) {
+        (Some(false), _) => "not active (the default, until you save one)",
+        (_, Some(true)) => "on",
+        _ => "off",
+    };
+    let cadence = match text(digest, &["cadence"]) {
+        "weekly" => {
+            let day = digest["weekday"]
+                .as_u64()
+                .and_then(|d| WEEKDAYS.get((d as usize).wrapping_sub(1)))
+                .copied()
+                .unwrap_or("?");
+            format!("weekly on {day}")
+        }
+        other => other.to_string(),
+    };
+    format!(
+        "Digest:     {status}\nSchedule:   {cadence} at {} ({})\nNext send:  {}\n",
+        text(digest, &["send_time"]),
+        text(digest, &["time_zone"]),
+        text(digest, &["next_send_at"]),
+    )
+}
+
 fn yes_no(value: &Value) -> &'static str {
     if value.as_bool() == Some(true) {
         "yes"

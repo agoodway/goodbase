@@ -1,0 +1,26 @@
+{bin} notification-digest — When your digest email is sent.
+
+Usage:
+  {bin} notification-digest get [--json] [--env <name>]
+  {bin} notification-digest set --body <json> [--json] [--env <name>]
+
+Subcommands:
+  get        Whether digests are on, their schedule, and the next send time
+             in UTC (default if no subcommand given)
+  set        Change the fields given and keep the others
+
+Options:
+  --body <json>      Any of: cadence (daily, weekdays, weekly), weekday (1 is
+                     Monday, used when weekly), send_time (HH:MM on a quarter
+                     hour, local), time_zone (an IANA name), enabled
+  --json             Print the API response unchanged
+  --env <name>       Use a named environment
+
+Exit Codes:
+  0    Success
+  1    Error (invalid arguments, missing configuration, or an API error)
+
+Examples:
+  {bin} notification-digest
+  {bin} notification-digest set --body '{"enabled": false}'
+  {bin} notification-digest set --body '{"cadence": "weekly", "weekday": 5, "send_time": "16:00", "time_zone": "America/Chicago"}'

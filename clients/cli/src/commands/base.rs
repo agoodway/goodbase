@@ -49,6 +49,18 @@ pub const RESOURCES: &[Resource] = &[
         ],
     },
     Resource {
+        name: "notification-digest",
+        summary: "When your digest email is sent",
+        default: "get",
+        help: include_str!("../../help/notification-digest.txt"),
+        operations: &[
+            op("get", Get, "/me/notification-digest").view(crate::format::notification_digest),
+            op("set", Patch, "/me/notification-digest")
+                .body()
+                .view(crate::format::notification_digest),
+        ],
+    },
+    Resource {
         name: "openapi",
         summary: "Print the API's OpenAPI document",
         default: "get",
