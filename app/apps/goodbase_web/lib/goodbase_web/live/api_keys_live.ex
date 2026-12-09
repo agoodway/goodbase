@@ -106,7 +106,8 @@ defmodule GoodBaseWeb.ApiKeysLive do
     socket = assign(socket, :revoke_key, nil)
 
     with {:ok, api_key} <- fetch_revocable(socket, id),
-         {:ok, _api_key} <- Accounts.revoke_api_key(api_key) do
+         {:ok, _api_key} <-
+           Accounts.revoke_api_key(api_key, socket.assigns.current_scope) do
       {:noreply, socket |> load_keys() |> put_flash(:info, "API key revoked.")}
     else
       _ -> {:noreply, put_flash(socket, :error, "API key not found.")}

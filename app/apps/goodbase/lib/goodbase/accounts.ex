@@ -7,6 +7,7 @@ defmodule GoodBase.Accounts do
   alias GoodBase.Repo
 
   alias GoodBase.Accounts.{Account, AccountUser, Scope, User, UserNotifier, UserToken}
+  alias GoodBase.Audit
   alias GoodBase.Authorization
   alias GoodBase.Authorization.Role
   alias GoodBase.Notifications
@@ -510,6 +511,12 @@ defmodule GoodBase.Accounts do
              create_account_user(%{account_id: scope.account.id, user_id: user.id}) do
         :ok = Authorization.assign_initial_roles(account_user, roles)
         notify_member_added(scope, account_user, user)
+
+        :ok =
+          Audit.log(scope, "member.invited", {"account_user", account_user.id},
+            metadata: %{"user_id" => user.id, "role_ids" => Enum.map(roles, & &1.id)}
+          )
+
         {:ok, %{account_user | user: user}}
       end
     end)
@@ -573,6 +580,12 @@ defmodule GoodBase.Accounts do
              :ok <- Authorization.guard_member_change(resolved, target),
              :ok <- guard_owner_leaving(scope, target) do
           :ok = GoodBase.Notifications.delete_member_data(target.account_id, target.user_id)
+
+          :ok =
+            Audit.log(scope, "member.removed", {"account_user", target.id},
+              metadata: %{"user_id" => target.user_id}
+            )
+
           Repo.delete(target)
         end
       end)
@@ -618,18 +631,28 @@ defmodule GoodBase.Accounts do
   """
   @spec create_api_key(AccountUser.t(), map()) ::
           {:ok, {ApiKey.t(), String.t()}} | {:error, Ecto.Changeset.t()}
-  def create_api_key(%AccountUser{id: account_user_id}, attrs) do
+  def create_api_key(%AccountUser{id: account_user_id} = account_user, attrs) do
     changeset = ApiKey.changeset(%ApiKey{account_user_id: account_user_id}, attrs)
     token = ApiKey.generate_token()
 
-    changeset
-    |> Ecto.Changeset.put_change(:token_prefix, ApiKey.token_prefix(token))
-    |> Ecto.Changeset.put_change(:token_hash, ApiKey.hash_token(token))
-    |> Repo.insert()
-    |> case do
-      {:ok, api_key} -> {:ok, {api_key, token}}
-      {:error, changeset} -> {:error, changeset}
-    end
+    Repo.transaction(fn ->
+      changeset
+      |> Ecto.Changeset.put_change(:token_prefix, ApiKey.token_prefix(token))
+      |> Ecto.Changeset.put_change(:token_hash, ApiKey.hash_token(token))
+      |> Repo.insert()
+      |> case do
+        {:ok, api_key} ->
+          :ok =
+            Audit.log(account_user, "api_key.created", {"api_key", api_key.id},
+              metadata: %{"name" => api_key.name, "scopes" => api_key.scopes}
+            )
+
+          {api_key, token}
+
+        {:error, changeset} ->
+          Repo.rollback(changeset)
+      end
+    end)
   end
 
   @doc """
@@ -698,11 +721,28 @@ defmodule GoodBase.Accounts do
 
   @doc """
   Revokes an API key. A revoked key no longer authenticates.
+
+  Pass the scope of the member revoking it to record that in the audit log.
   """
-  @spec revoke_api_key(ApiKey.t()) :: {:ok, ApiKey.t()} | {:error, Ecto.Changeset.t()}
-  def revoke_api_key(%ApiKey{} = api_key) do
-    api_key |> Ecto.Changeset.change(status: :revoked) |> Repo.update()
+  @spec revoke_api_key(ApiKey.t(), Scope.t() | nil) ::
+          {:ok, ApiKey.t()} | {:error, Ecto.Changeset.t()}
+  def revoke_api_key(%ApiKey{} = api_key, scope \\ nil) do
+    Repo.transaction(fn ->
+      case api_key |> Ecto.Changeset.change(status: :revoked) |> Repo.update() do
+        {:ok, revoked} ->
+          :ok = audit_revoked(scope, revoked)
+          revoked
+
+        {:error, changeset} ->
+          Repo.rollback(changeset)
+      end
+    end)
   end
+
+  defp audit_revoked(nil, _api_key), do: :ok
+
+  defp audit_revoked(scope, api_key),
+    do: Audit.log(scope, "api_key.revoked", {"api_key", api_key.id})
 
   @doc """
   Finds the active, unexpired key for a token, with its membership, user and

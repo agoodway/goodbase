@@ -233,6 +233,13 @@ if config_env() != :test do
   end
 end
 
+# Audit log (GoodBase.Audit). Off until both are set; tests set their own.
+if config_env() != :test do
+  config :goodbase, GoodBase.Audit,
+    api_key: env_value.("GOODAUDIT_API_KEY"),
+    base_url: env_value.("GOODAUDIT_URL")
+end
+
 # Single source for non-test boots (dev, prod, releases). Omitted in test so
 # GoodBase.Application does not start PgFlow workers.
 if config_env() != :test do
@@ -243,7 +250,8 @@ if config_env() != :test do
       GoodBase.Notifications.SweepJob,
       GoodBase.Notifications.RetentionJob,
       GoodBase.Notifications.DigestJob,
-      GoodBase.Notifications.SendDigestJob
+      GoodBase.Notifications.SendDigestJob,
+      GoodBase.Audit.DeliverJob
     ],
     flows: [],
     max_concurrency: 10,

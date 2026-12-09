@@ -46,6 +46,7 @@ defmodule GoodBase.Authorization do
   require Logger
 
   alias GoodBase.Accounts.{Account, AccountUser, Scope, User}
+  alias GoodBase.Audit
   alias GoodBase.Authorization.{AccountUserRole, Catalog, Role, RolePermission}
   alias GoodBase.Repo
 
@@ -449,7 +450,10 @@ defmodule GoodBase.Authorization do
       changeset =
         Role.changeset(%Role{account_id: scope.account.id, role_permissions: []}, attrs)
 
-      with :ok <- guard_changeset(changeset, resolved), do: Repo.insert(changeset)
+      with :ok <- guard_changeset(changeset, resolved),
+           {:ok, role} <- Repo.insert(changeset) do
+        audit_role(scope, "role.created", role)
+      end
     end)
   end
 
@@ -469,8 +473,9 @@ defmodule GoodBase.Authorization do
       with {:ok, role} <- lock_role(scope, id),
            :ok <- guard_unlocked(role),
            :ok <- guard_version(role, Keyword.get(opts, :lock_version)),
-           :ok <- guard_role(resolved, role) do
-        persist_role_update(role, attrs, resolved)
+           :ok <- guard_role(resolved, role),
+           {:ok, role} <- persist_role_update(role, attrs, resolved) do
+        audit_role(scope, "role.updated", role)
       end
     end)
   end
@@ -495,10 +500,26 @@ defmodule GoodBase.Authorization do
       with {:ok, role} <- lock_role(scope, id),
            :ok <- guard_unlocked(role),
            :ok <- guard_role(resolved, role),
-           :ok <- guard_unheld(role) do
-        Repo.delete(role)
+           :ok <- guard_unheld(role),
+           {:ok, role} <- Repo.delete(role) do
+        audit_role(scope, "role.deleted", role)
       end
     end)
+  end
+
+  defp audit_role(scope, action, %Role{} = role) do
+    permissions =
+      case role.role_permissions do
+        list when is_list(list) -> list |> Enum.map(& &1.permission) |> Enum.sort()
+        _not_loaded -> nil
+      end
+
+    :ok =
+      Audit.log(scope, action, {"role", role.id},
+        metadata: %{"name" => role.name, "permissions" => permissions}
+      )
+
+    {:ok, role}
   end
 
   defp lock_role(%Scope{account: %Account{id: account_id}}, id) do
@@ -564,6 +585,8 @@ defmodule GoodBase.Authorization do
            :ok <- guard_owner_removal(scope.account.id, target, removed) do
         replace_assignments(target, added, removed)
         notify_roles_changed(scope, target, requested, added ++ removed)
+
+        :ok = audit_roles_changed(scope, target, added, removed)
 
         {:ok,
          Repo.preload(
@@ -659,6 +682,18 @@ defmodule GoodBase.Authorization do
     if Enum.any?(removed, &Role.owner?/1),
       do: guard_last_owner(account_id, target.id),
       else: :ok
+  end
+
+  defp audit_roles_changed(_scope, _target, [], []), do: :ok
+
+  defp audit_roles_changed(scope, target, added, removed) do
+    Audit.log(scope, "member.roles_changed", {"account_user", target.id},
+      metadata: %{
+        "user_id" => target.user_id,
+        "added_role_ids" => Enum.map(added, & &1.id),
+        "removed_role_ids" => Enum.map(removed, & &1.id)
+      }
+    )
   end
 
   defp notify_roles_changed(_scope, _target, _requested, []), do: :ok

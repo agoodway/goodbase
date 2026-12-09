@@ -69,6 +69,7 @@ defmodule GoodBaseWeb do
 
       on_mount Sentry.LiveViewHook
       on_mount GoodBaseWeb.CorrelationHook
+      on_mount GoodBaseWeb.AuditRequestInfo
 
       unquote(html_helpers())
     end

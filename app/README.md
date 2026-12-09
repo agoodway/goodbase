@@ -736,6 +736,39 @@ variables.
 A missing required variable or an unknown adapter stops the app at boot with
 the variable's name.
 
+## Audit log
+
+`GoodBase.Audit` records who did what to which resource in
+[GoodAudit](https://goodaudit.dev), through the `goodaudit_ex` client. It is off
+until `GOODAUDIT_API_KEY` (an `sk_` key) and `GOODAUDIT_URL` are set; until
+then `Audit.log/4` does nothing.
+
+Upstream records sign-ins (`user.logged_in`), member changes
+(`member.invited`, `member.roles_changed`, `member.removed`), role changes
+(`role.created`, `role.updated`, `role.deleted`) and API keys
+(`api_key.created`, `api_key.revoked`). Record your own actions the same way,
+inside the transaction of the change:
+
+```elixir
+Repo.transaction(fn ->
+  invoice = Repo.update!(Invoice.void_changeset(invoice))
+
+  :ok =
+    GoodBase.Audit.log(scope, "invoice.voided", {"invoice", invoice.id},
+      metadata: %{"number" => invoice.number}
+    )
+
+  invoice
+end)
+```
+
+The scope's user is the actor and its account the GoodAudit tenant
+(`external_tenant_id`). The client IP and user agent come from the current
+request or LiveView. `log/4` enqueues a PgFlow job (`audit_deliver`) that sends
+the entry and retries for about eight hours, so a GoodAudit outage never fails
+the change, and a rolled-back change sends nothing. For reads and other
+GoodAudit calls, use `GoodauditEx` with `GoodBase.Audit.client/0`.
+
 ## Learn more
 
 * Official website: https://www.phoenixframework.org/

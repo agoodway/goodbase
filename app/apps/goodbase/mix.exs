@@ -45,6 +45,7 @@ defmodule GoodBase.MixProject do
       {:gen_smtp, "~> 1.2"},
       {:req, "~> 0.5"},
       {:pgflow, github: "agoodway/pgflow", branch: "main"},
+      {:goodaudit_ex, github: "agoodway/goodaudit_ex", branch: "main"},
       {:bcrypt_elixir, "~> 3.0"},
       {:dotenvy, "~> 1.1"},
       {:sentry, "~> 12.0"},

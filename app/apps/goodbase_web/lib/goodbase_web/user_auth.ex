@@ -39,6 +39,7 @@ defmodule GoodBaseWeb.UserAuth do
   """
   def log_in_user(conn, user, params \\ %{}) do
     user_return_to = get_session(conn, :user_return_to)
+    :ok = GoodBase.Audit.log(Scope.for_user(user), "user.logged_in", {"user", user.id})
 
     conn
     |> create_or_extend_session(user, params)

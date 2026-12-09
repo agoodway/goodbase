@@ -70,6 +70,15 @@ A user app plugs in from its own `Application.start/2`, before its supervisor st
 - `MyApp.Metrics` exports `metrics/0`. To ship metrics, the user app starts its own reporter with `metrics: GoodBaseWeb.Telemetry.metrics()`.
 - A user app's own web module adds `on_mount GoodBaseWeb.CorrelationHook` to its `live_view` definition.
 
+## Audit log
+
+`GoodBase.Audit` wraps the `goodaudit_ex` client. The README's "Audit log" section has a worked example.
+
+- Record a security- or business-relevant write with `GoodBase.Audit.log(scope, "thing.verbed", {"thing", id}, metadata: %{...})` inside the transaction of the change, after the permission check passed. Never call `GoodauditEx.create_audit_log` directly for an event: it bypasses the queue and the retries.
+- Name actions `"<resource>.<past-tense verb>"` in lowercase. Store `metadata` with string keys, and keep tokens, passwords and other secrets out.
+- `log/4` returns `:ok` and does nothing when `GOODAUDIT_API_KEY` or `GOODAUDIT_URL` is unset, as in test. A test that asserts entries sets `config :goodbase, GoodBase.Audit` itself, runs with `async: false`, and reads the `audit_deliver` runs in `pgflow.runs`; `apps/goodbase/test/goodbase/audit_test.exs` is the reference.
+- A user app's own web module adds `on_mount GoodBaseWeb.AuditRequestInfo` to its `live_view` definition, so its LiveViews' entries carry the client IP and user agent.
+
 ## Account-scoped routes
 
 An account is named in URLs by its slug, never its id.
