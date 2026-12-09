@@ -83,7 +83,8 @@ A user app plugs in from its own `Application.start/2`, before its supervisor st
 
 An account is named in URLs by its slug, never its id.
 
-- Put account pages under the existing `scope "/dashboard/accounts/:account_slug"`, which loads `@current_account` for a member and sends anyone else to `/dashboard`.
+- A user app puts account pages in its own browser router (`use GoodBaseWeb.BrowserRouter`, named by `config :goodbase_web, :browser_router, MyAppWeb.Router`), inside `account_scope MyAppWeb do ... end`. It mounts them under `/dashboard/accounts/:account_slug` in the dashboard layout, loads `@current_account` for a member and sends anyone else to `/dashboard`. Never add user routes to `GoodBaseWeb.Router`; it sends every `/dashboard` and `/admin` request it does not match to that router, and nothing else, so `~p` still checks other paths. `UserAppWeb.Router` in `apps/goodbase_web/test/support/user_app_web/` is the reference.
+- Add the page's sidebar item with `config :goodbase_web, :dashboard_nav, account: [items: [widgets: [label: "Widgets", icon: "hero-cube", path: "/dashboard/accounts/:account_slug/widgets", permission: "widgets:view"]]]` and assign `active_nav: :widgets` in the LiveView. Config merges by key; `key: false` removes an item or section. `GoodBaseWeb.Layouts.sidebar_content/1` documents the item options.
 - Build links with `account.slug`: `~p"/dashboard/accounts/#{@current_account.slug}/things"`.
 - Look an account up from a URL with `GoodBase.AccountContext.get_account_for_user_by_slug/2`. Ids stay for foreign keys, the session and internal lookups.
 - A slug is lowercase letters and digits joined by single hyphens, unique, and derived from the name when not given.
@@ -206,8 +207,7 @@ Flags are rows in `feature_flags`, managed by superadmins at `/admin/feature-fla
 Screens for the people who operate the installation live under `/admin`, open to superadmins only.
 
 - Render an admin LiveView inside `<Layouts.admin flash={@flash} current_scope={@current_scope} title="..." active={:key}>`, not `Layouts.app`. An optional `<:actions>` slot sits beside the title.
-- Its route needs what the upstream `/admin` scope in `GoodBaseWeb.Router` has: `pipe_through [:browser, :require_authenticated_user, :require_superadmin, :without_root_menu]`, and a `live_session` with `on_mount: [{GoodBaseWeb.UserAuth, :require_authenticated}, {GoodBaseWeb.UserAuth, :require_superadmin}]`.
-- `:without_root_menu` is one plug, `GoodBaseWeb.Plugs.HideRootMenu`. A scope outside the upstream router plugs it directly, or the page shows the site-wide menu above the admin nav.
+- A user app routes it inside `admin_scope MyAppWeb.Admin do ... end` in its browser router (see "Account-scoped routes"). That gives it the same pipelines and `live_session` hooks as upstream's `/admin` pages: superadmins only, a 404 for anyone else signed in.
 - A user app adds a nav item from config, and passes its key as `active`:
 
       config :goodbase_web, :admin_nav, billing: [label: "Billing", path: "/admin/billing"]

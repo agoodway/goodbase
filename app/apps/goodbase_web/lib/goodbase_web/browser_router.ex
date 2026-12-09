@@ -1,0 +1,156 @@
+defmodule GoodBaseWeb.BrowserRouter do
+  @moduledoc """
+  How a user app adds browser pages under `/dashboard` and `/admin`.
+
+  The user app writes its own router with `use GoodBaseWeb.BrowserRouter` and
+  names it in config:
+
+      config :goodbase_web, :browser_router, MyAppWeb.Router
+
+      defmodule MyAppWeb.Router do
+        use GoodBaseWeb.BrowserRouter
+
+        account_scope MyAppWeb do
+          live "/widgets", WidgetsLive, :index
+        end
+
+        admin_scope MyAppWeb.Admin do
+          live "/billing", BillingLive, :index
+        end
+      end
+
+  `account_scope/2` puts its routes under `/dashboard/accounts/:account_slug`
+  in the dashboard layout, with `@current_account` loaded for a member, as
+  upstream's account pages are. `admin_scope/2` puts them under `/admin`,
+  for superadmins only; its pages render `Layouts.admin` themselves. Each
+  defines a `live_session`, so call each once per router. Upstream's router
+  uses the same macros, so the two cannot drift apart.
+
+  `GoodBaseWeb.Router` sends every `/dashboard` and `/admin` request that none
+  of its own routes takes to that router, so the upstream route wins a clash
+  of verb and path. A route under any other path is never reached. Forwarding
+  only those two prefixes keeps `~p` checking every other path at compile
+  time; paths under them always pass the check. The router is looked up on
+  each request, so the upstream app never depends on the user app at compile
+  time.
+
+  Navigating between an upstream page and a user page loads the page in full,
+  since they belong to different routers; within the user router, LiveView
+  navigation works as usual. The dashboard sidebar and admin nav link with
+  full page loads anyway: add items to them with `config :goodbase_web,
+  :dashboard_nav` and `:admin_nav`.
+  """
+  @behaviour Plug
+
+  @doc """
+  Turns the module into a router with upstream's browser pipelines and
+  authentication plugs, and the `account_scope/2` and `admin_scope/2` macros.
+  """
+  defmacro __using__(_opts) do
+    quote do
+      use Phoenix.Router, helpers: false
+
+      import Plug.Conn
+      import Phoenix.Controller
+      import Phoenix.LiveView.Router
+      import GoodBaseWeb.UserAuth
+      import GoodBaseWeb.BrowserRouter, only: [account_scope: 2, admin_scope: 2]
+
+      GoodBaseWeb.BrowserRouter.pipelines()
+    end
+  end
+
+  @doc """
+  Defines `:browser` (session, CSRF and the current scope), `:load_account`
+  and `:without_root_menu`.
+  """
+  defmacro pipelines do
+    quote do
+      pipeline :browser do
+        plug :accepts, ["html"]
+        plug :fetch_session
+        plug :fetch_live_flash
+        plug :put_root_layout, html: {GoodBaseWeb.Layouts, :root}
+        plug :protect_from_forgery
+        plug :put_secure_browser_headers
+        plug :fetch_current_scope_for_user
+      end
+
+      pipeline :load_account do
+        plug GoodBaseWeb.Plugs.LoadAccount
+      end
+
+      # Pages whose layout has its own navigation leave the site-wide menu
+      # out of the root layout.
+      pipeline :without_root_menu do
+        plug GoodBaseWeb.Plugs.HideRootMenu
+      end
+    end
+  end
+
+  @doc """
+  Routes under `/dashboard/accounts/:account_slug` for the account's members,
+  in the dashboard layout. A LiveView gets `@current_scope` and
+  `@current_account`; set `active_nav` to the key of its sidebar item.
+  """
+  defmacro account_scope(alias, do: block) do
+    quote do
+      scope "/dashboard/accounts/:account_slug", unquote(alias) do
+        pipe_through [:browser, :require_authenticated_user, :load_account, :without_root_menu]
+
+        live_session :account_scoped,
+          on_mount: [
+            {GoodBaseWeb.UserAuth, :require_authenticated},
+            {GoodBaseWeb.UserAuth, :load_account_context}
+          ],
+          layout: {GoodBaseWeb.Layouts, :dashboard} do
+          unquote(block)
+        end
+      end
+    end
+  end
+
+  @doc """
+  Routes under `/admin` for superadmins. A signed-out user is sent to log in;
+  a signed-in user who is not a superadmin gets a 404, so the routes do not
+  reveal that they exist.
+  """
+  defmacro admin_scope(alias, do: block) do
+    quote do
+      scope "/admin", unquote(alias) do
+        pipe_through [
+          :browser,
+          :require_authenticated_user,
+          :require_superadmin,
+          :without_root_menu
+        ]
+
+        live_session :admin,
+          on_mount: [
+            {GoodBaseWeb.UserAuth, :require_authenticated},
+            {GoodBaseWeb.UserAuth, :require_superadmin}
+          ] do
+          unquote(block)
+        end
+      end
+    end
+  end
+
+  @doc "The user app's browser router, from `config :goodbase_web, :browser_router`, or nil."
+  @spec router() :: module() | nil
+  def router, do: Application.get_env(:goodbase_web, :browser_router)
+
+  @impl Plug
+  def init(opts), do: opts
+
+  # `GoodBaseWeb.Router` reaches this through `match` with a wildcard, not
+  # `forward`, so nothing moves into `script_name` and the user router sees
+  # the full path.
+  @impl Plug
+  def call(conn, _opts) do
+    case router() do
+      nil -> raise Phoenix.Router.NoRouteError, conn: conn, router: GoodBaseWeb.Router
+      router -> router.call(conn, router.init([]))
+    end
+  end
+end

@@ -415,13 +415,39 @@ defmodule GoodBaseWeb.Layouts do
   @doc """
   Renders the dashboard sidebar: brand, navigation grouped under `// `
   labels, and the account switcher at its foot.
+
+  Sections and items come from `config :goodbase_web, :dashboard_nav`, a
+  keyword list of `section: [label: "...", items: [key: [...]]]`. An item
+  takes:
+
+    * `:label`, `:icon` (a hero icon name) and `:path` - required. In
+      `:path`, `:account_slug` stands for the current account's slug; an
+      item whose path holds it is left out when there is no account.
+    * `:permission` - shown only when `GoodBase.Authorization.can?/2` allows
+      it for the current scope. Left out when there is no account.
+    * `:hide_while_impersonating` - left out while the session impersonates.
+
+  Keyword config deep-merges, so a user app adds an item to a section, or a
+  new section, without restating the defaults:
+
+      config :goodbase_web, :dashboard_nav,
+        account: [items: [widgets: [label: "Widgets", icon: "hero-cube",
+                                    path: "/dashboard/accounts/:account_slug/widgets"]]]
+
+  A page marks its item by assigning `active_nav: :widgets`. `key: false`
+  removes an item or a whole section, including a built-in one. Malformed
+  entries are skipped, and a section with no items left is not shown.
   """
   attr :active_nav, :atom, default: nil
   attr :current_scope, :map, required: true
   attr :current_account, :map, default: nil
 
   def sidebar_content(assigns) do
-    assigns = assign(assigns, :account_base, account_dashboard_path(assigns[:current_account]))
+    assigns =
+      assign(assigns,
+        account_base: account_dashboard_path(assigns[:current_account]),
+        sections: dashboard_nav_sections(assigns.current_scope, assigns[:current_account])
+      )
 
     ~H"""
     <div class="relative flex items-center justify-between border-b border-base-300/50 p-4">
@@ -443,52 +469,15 @@ defmodule GoodBaseWeb.Layouts do
     </div>
 
     <nav aria-label="Main" class="relative flex-1 space-y-1 overflow-y-auto px-2 py-1">
-      <div class="nav-section-header">// Overview</div>
-      <.sidebar_nav_item
-        id="sidebar-dashboard"
-        href={@account_base}
-        icon="hero-squares-2x2"
-        label="Dashboard"
-        active={@active_nav == :dashboard}
-      />
-
-      <%= if @current_account do %>
-        <div class="nav-section-header">// Account</div>
+      <%= for {section, label, items} <- @sections do %>
+        <div id={"sidebar-section-#{dom_key(section)}"} class="nav-section-header">// {label}</div>
         <.sidebar_nav_item
-          :if={GoodBase.Authorization.can?(@current_scope, "members:view")}
-          id="sidebar-account-users"
-          href={"#{@account_base}/users"}
-          icon="hero-users"
-          label="Users"
-          active={@active_nav == :account_users}
-        />
-        <.sidebar_nav_item
-          :if={GoodBase.Authorization.can?(@current_scope, "roles:view")}
-          id="sidebar-account-roles"
-          href={"#{@account_base}/roles"}
-          icon="hero-shield-check"
-          label="Roles"
-          active={@active_nav == :account_roles}
-        />
-        <.sidebar_nav_item
-          :if={GoodBase.Authorization.can?(@current_scope, "api_keys:use")}
-          id="sidebar-api-keys"
-          href={"#{@account_base}/api-keys"}
-          icon="hero-key"
-          label="API keys"
-          active={@active_nav == :api_keys}
-        />
-      <% end %>
-
-      <%!-- Settings are refused while impersonating. --%>
-      <%= if !impersonating?(@current_scope) do %>
-        <div class="nav-section-header">// You</div>
-        <.sidebar_nav_item
-          id="sidebar-settings"
-          href={~p"/users/settings"}
-          icon="hero-cog-6-tooth"
-          label="Settings"
-          active={@active_nav == :settings}
+          :for={{key, item} <- items}
+          id={"sidebar-#{dom_key(key)}"}
+          href={item[:href]}
+          icon={item[:icon]}
+          label={item[:label]}
+          active={@active_nav == key}
         />
       <% end %>
     </nav>
@@ -539,6 +528,56 @@ defmodule GoodBaseWeb.Layouts do
   def hide_mobile_sidebar do
     JS.remove_class("sidebar-open", to: "#sidebar")
   end
+
+  # Sections as `{key, label, [{item_key, item}]}`, each item with its `:href`
+  # resolved, in config order.
+  defp dashboard_nav_sections(scope, account) do
+    for {key, section} <- keyword_entries(Application.get_env(:goodbase_web, :dashboard_nav)),
+        is_binary(section[:label]),
+        items = dashboard_nav_items(section[:items], scope, account),
+        items != [],
+        do: {key, section[:label], items}
+  end
+
+  defp dashboard_nav_items(items, scope, account) do
+    for {key, item} <- keyword_entries(items),
+        is_binary(item[:label]) and is_binary(item[:icon]) and is_binary(item[:path]),
+        visible?(item, scope, account),
+        href = resolve_path(item[:path], account),
+        href != nil,
+        do: {key, Keyword.put(item, :href, href)}
+  end
+
+  # The `key: [...]` entries of a keyword list; `key: false` and anything
+  # else malformed is skipped, so a config mistake cannot take the page down.
+  defp keyword_entries(list) when is_list(list) do
+    for {key, value} when is_atom(key) and is_list(value) <- list,
+        Keyword.keyword?(value),
+        do: {key, value}
+  end
+
+  defp keyword_entries(_other), do: []
+
+  defp visible?(item, scope, account) do
+    permitted? =
+      case item[:permission] do
+        nil -> true
+        permission -> account != nil and GoodBase.Authorization.can?(scope, permission)
+      end
+
+    permitted? and not (item[:hide_while_impersonating] == true and impersonating?(scope))
+  end
+
+  defp resolve_path(path, account) do
+    cond do
+      not String.contains?(path, ":account_slug") -> path
+      account == nil -> nil
+      true -> String.replace(path, ":account_slug", account.slug)
+    end
+  end
+
+  # `account_users` -> "account-users", as the sidebar's element ids are.
+  defp dom_key(key), do: key |> Atom.to_string() |> String.replace("_", "-")
 
   defp account_dashboard_path(nil), do: ~p"/dashboard"
   defp account_dashboard_path(account), do: ~p"/dashboard/accounts/#{account.slug}"

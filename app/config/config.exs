@@ -78,6 +78,57 @@ config :goodbase_web, :admin_nav,
   users: [label: "Users", path: "/admin/users"],
   components: [label: "Components", path: "/admin/components"]
 
+# Dashboard sidebar: sections of items, shown in this order. Keyword config
+# deep-merges, so a user app adds an item to a section, or a new section,
+# without restating the defaults; `key: false` removes an item or a section.
+# See `GoodBaseWeb.Layouts.sidebar_content/1`.
+config :goodbase_web, :dashboard_nav,
+  overview: [
+    label: "Overview",
+    items: [
+      dashboard: [
+        label: "Dashboard",
+        icon: "hero-squares-2x2",
+        path: "/dashboard/accounts/:account_slug"
+      ]
+    ]
+  ],
+  account: [
+    label: "Account",
+    items: [
+      account_users: [
+        label: "Users",
+        icon: "hero-users",
+        path: "/dashboard/accounts/:account_slug/users",
+        permission: "members:view"
+      ],
+      account_roles: [
+        label: "Roles",
+        icon: "hero-shield-check",
+        path: "/dashboard/accounts/:account_slug/roles",
+        permission: "roles:view"
+      ],
+      api_keys: [
+        label: "API keys",
+        icon: "hero-key",
+        path: "/dashboard/accounts/:account_slug/api-keys",
+        permission: "api_keys:use"
+      ]
+    ]
+  ],
+  you: [
+    label: "You",
+    items: [
+      # Settings are refused while impersonating.
+      settings: [
+        label: "Settings",
+        icon: "hero-cog-6-tooth",
+        path: "/users/settings",
+        hide_while_impersonating: true
+      ]
+    ]
+  ]
+
 # Configures the endpoint
 config :goodbase_web, GoodBaseWeb.Endpoint,
   url: [host: "localhost"],

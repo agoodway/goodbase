@@ -5,16 +5,11 @@ defmodule GoodBaseWeb.Router do
   use GoodBaseWeb, :router
 
   import GoodBaseWeb.UserAuth
+  import GoodBaseWeb.BrowserRouter, only: [account_scope: 2, admin_scope: 2]
 
-  pipeline :browser do
-    plug :accepts, ["html"]
-    plug :fetch_session
-    plug :fetch_live_flash
-    plug :put_root_layout, html: {GoodBaseWeb.Layouts, :root}
-    plug :protect_from_forgery
-    plug :put_secure_browser_headers
-    plug :fetch_current_scope_for_user
-  end
+  # `:browser`, `:load_account` and `:without_root_menu`, shared with a user
+  # app's browser router.
+  GoodBaseWeb.BrowserRouter.pipelines()
 
   # The API. `:api` is open (the spec and its viewer); `:api_authenticated`
   # needs an API key. Each controller declares what an action needs with
@@ -41,16 +36,6 @@ defmodule GoodBaseWeb.Router do
     plug :put_root_layout, html: {GoodBaseWeb.Layouts, :root}
     plug :put_secure_browser_headers
     plug :fetch_current_scope_for_user
-  end
-
-  pipeline :load_account do
-    plug GoodBaseWeb.Plugs.LoadAccount
-  end
-
-  # Pages whose layout has its own navigation leave the site-wide menu out of
-  # the root layout.
-  pipeline :without_root_menu do
-    plug GoodBaseWeb.Plugs.HideRootMenu
   end
 
   # Public OAuth endpoints called by MCP clients, some from a browser.
@@ -198,28 +183,19 @@ defmodule GoodBaseWeb.Router do
 
   ## Account dashboard
 
-  scope "/dashboard/accounts/:account_slug", GoodBaseWeb do
-    pipe_through [:browser, :require_authenticated_user, :load_account, :without_root_menu]
-
-    live_session :account_scoped,
-      on_mount: [
-        {GoodBaseWeb.UserAuth, :require_authenticated},
-        {GoodBaseWeb.UserAuth, :load_account_context}
-      ],
-      layout: {GoodBaseWeb.Layouts, :dashboard} do
-      live "/", DashboardLive, :index
-      live "/users", AccountUsersLive, :index
-      live "/users/new", AccountUsersLive, :new
-      live "/users/:id/roles", AccountUsersLive, :edit_roles
-      live "/roles", AccountRolesLive, :index
-      live "/roles/new", AccountRolesLive, :new
-      live "/roles/:id/edit", AccountRolesLive, :edit
-      live "/api-keys", ApiKeysLive, :index
-      live "/api-keys/new", ApiKeysLive, :new
-      live "/notifications", NotificationsLive, :index
-      live "/notifications/:id/open", NotificationsLive, :open
-      live "/settings/notifications", NotificationSettingsLive, :index
-    end
+  account_scope GoodBaseWeb do
+    live "/", DashboardLive, :index
+    live "/users", AccountUsersLive, :index
+    live "/users/new", AccountUsersLive, :new
+    live "/users/:id/roles", AccountUsersLive, :edit_roles
+    live "/roles", AccountRolesLive, :index
+    live "/roles/new", AccountRolesLive, :new
+    live "/roles/:id/edit", AccountRolesLive, :edit
+    live "/api-keys", ApiKeysLive, :index
+    live "/api-keys/new", ApiKeysLive, :new
+    live "/notifications", NotificationsLive, :index
+    live "/notifications/:id/open", NotificationsLive, :open
+    live "/settings/notifications", NotificationSettingsLive, :index
 
     post "/impersonation", ImpersonationController, :create
   end
@@ -238,25 +214,17 @@ defmodule GoodBaseWeb.Router do
   # A signed-out user is sent to log in. A signed-in user who is not a
   # superadmin gets a 404, so these routes do not reveal that they exist.
 
-  scope "/admin", GoodBaseWeb.Admin do
-    pipe_through [:browser, :require_authenticated_user, :require_superadmin, :without_root_menu]
-
-    live_session :admin,
-      on_mount: [
-        {GoodBaseWeb.UserAuth, :require_authenticated},
-        {GoodBaseWeb.UserAuth, :require_superadmin}
-      ] do
-      live "/debug-log", DebugLogLive.Index, :index
-      live "/debug-log/:id", DebugLogLive.Show, :show
-      live "/feature-flags", FeatureFlagsLive.Index, :index
-      live "/feature-flags/:id", FeatureFlagsLive.Show, :show
-      live "/email-templates", EmailTemplatesLive.Index, :index
-      # Before :key: template keys hold a ":", so "layout" is never one.
-      live "/email-templates/layout", EmailTemplatesLive.Layout, :edit
-      live "/email-templates/:key", EmailTemplatesLive.Edit, :edit
-      live "/users", UsersLive.Index, :index
-      live "/components", ComponentsLive, :index
-    end
+  admin_scope GoodBaseWeb.Admin do
+    live "/debug-log", DebugLogLive.Index, :index
+    live "/debug-log/:id", DebugLogLive.Show, :show
+    live "/feature-flags", FeatureFlagsLive.Index, :index
+    live "/feature-flags/:id", FeatureFlagsLive.Show, :show
+    live "/email-templates", EmailTemplatesLive.Index, :index
+    # Before :key: template keys hold a ":", so "layout" is never one.
+    live "/email-templates/layout", EmailTemplatesLive.Layout, :edit
+    live "/email-templates/:key", EmailTemplatesLive.Edit, :edit
+    live "/users", UsersLive.Index, :index
+    live "/components", ComponentsLive, :index
   end
 
   scope "/admin", GoodBaseWeb do
@@ -300,4 +268,12 @@ defmodule GoodBaseWeb.Router do
     post "/users/log-in", UserSessionController, :create
     delete "/users/log-out", UserSessionController, :delete
   end
+
+  # A user app's browser routes live in its own router, named by
+  # `config :goodbase_web, :browser_router` (see `GoodBaseWeb.BrowserRouter`).
+  # Every /dashboard and /admin request that no route above takes goes there,
+  # so these stay last. Only those two prefixes, so `~p` still checks every
+  # other path.
+  match :*, "/dashboard/*path", GoodBaseWeb.BrowserRouter, []
+  match :*, "/admin/*path", GoodBaseWeb.BrowserRouter, []
 end
