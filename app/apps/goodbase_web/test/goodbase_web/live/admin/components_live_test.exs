@@ -22,6 +22,18 @@ defmodule GoodBaseWeb.Admin.ComponentsLiveTest do
       assert submitted =~ ~s(&quot;digest&quot; =&gt; &quot;true&quot;)
       assert submitted =~ ~s(&quot;time_zone&quot; =&gt; &quot;UTC&quot;)
       assert submitted =~ ~s(&quot;labels&quot; =&gt; [&quot;&quot;, &quot;docs&quot;])
+      assert submitted =~ ~s(&quot;plan&quot; =&gt; &quot;pro&quot;)
+    end
+
+    test "load more adds timeline events until there are none left", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/admin/components")
+
+      assert view |> element("#kit-timeline") |> render() |> String.split("<li") |> length() == 4
+
+      view |> element("#kit-load-more") |> render_click()
+
+      assert view |> element("#kit-timeline") |> render() =~ "Account created"
+      refute has_element?(view, "#kit-load-more")
     end
 
     test "a sheet opens on its side and closes", %{conn: conn} do

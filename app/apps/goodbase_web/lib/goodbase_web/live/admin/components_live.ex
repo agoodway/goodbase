@@ -23,12 +23,21 @@ defmodule GoodBaseWeb.Admin.ComponentsLive do
        zones: @zones,
        labels: ~w(bug billing docs ops security),
        form:
-         to_form(%{"digest" => "true", "time_zone" => "UTC", "labels" => ["docs"]}, as: :demo),
+         to_form(
+           %{"digest" => "true", "time_zone" => "UTC", "labels" => ["docs"], "plan" => "pro"},
+           as: :demo
+         ),
        submitted: nil,
        flag_on: true,
        view_mode: "list",
        page: 2,
-       import_done: 420
+       import_done: 420,
+       events_shown: 3
+     )
+     |> allow_upload(:attachment,
+       accept: ~w(.png .jpg .pdf),
+       max_entries: 3,
+       max_file_size: 2_000_000
      )
      |> load_members()}
   end
@@ -76,7 +85,24 @@ defmodule GoodBaseWeb.Admin.ComponentsLive do
      |> assign(:submitted, params)}
   end
 
+  def handle_event("more_events", _params, socket),
+    do: {:noreply, update(socket, :events_shown, &min(&1 + 3, length(events())))}
+
+  def handle_event("cancel-upload", %{"ref" => ref}, socket),
+    do: {:noreply, cancel_upload(socket, :attachment, ref)}
+
   def handle_event(_event, _params, socket), do: {:noreply, socket}
+
+  defp events do
+    [
+      {~U[2026-12-09 16:45:00Z], "hero-no-symbol-mini", "Key Deploy revoked"},
+      {~U[2026-12-09 15:30:00Z], nil, "Grace Hopper joined the account"},
+      {~U[2026-12-09 14:05:00Z], "hero-key-mini", "Key Deploy created"},
+      {~U[2026-12-08 11:20:00Z], nil, "Ada Lovelace changed her roles to Admin"},
+      {~U[2026-12-07 09:00:00Z], "hero-envelope-mini", "Digest sent to 12 members"},
+      {~U[2026-12-06 18:10:00Z], nil, "Account created"}
+    ]
+  end
 
   @impl true
   def render(assigns) do
@@ -254,6 +280,8 @@ defmodule GoodBaseWeb.Admin.ComponentsLive do
           <.status_badge kind="primary" dot>Active</.status_badge>
           <.status_badge kind="error" dot>Failed</.status_badge>
           <.tag>pk_live_ab12…</.tag>
+          <span class="text-sm">Syncing <.spinner /></span>
+          <span id="kit-spinner-labelled"><.spinner label="Loading entries" /></span>
         </div>
       </.panel>
 
@@ -292,7 +320,11 @@ defmodule GoodBaseWeb.Admin.ComponentsLive do
         </div>
       </.panel>
 
-      <.panel id="kit-forms" title="Switches and comboboxes" icon="hero-adjustments-horizontal">
+      <.panel
+        id="kit-forms"
+        title="Switches, choices and comboboxes"
+        icon="hero-adjustments-horizontal"
+      >
         <div class="mb-6 flex items-center gap-3 text-sm">
           <span>Feature flag in a row:</span>
           <.switch
@@ -324,6 +356,23 @@ defmodule GoodBaseWeb.Admin.ComponentsLive do
               hint="Choose any number."
             />
           </div>
+          <.choice_group
+            id="kit-plan"
+            type="radio"
+            legend="Plan"
+            name={@form[:plan].name}
+            selected={@form[:plan].value}
+            options={[
+              %{
+                id: "kit-plan-free",
+                value: "free",
+                label: "Free",
+                description: "One member, no API."
+              },
+              %{id: "kit-plan-pro", value: "pro", label: "Pro", description: "Up to 25 members."},
+              %{id: "kit-plan-legacy", value: "legacy", label: "Legacy", disabled: true}
+            ]}
+          />
           <.form_actions>
             <.button id="kit-form-save" variant="primary">Save</.button>
           </.form_actions>
@@ -331,6 +380,58 @@ defmodule GoodBaseWeb.Admin.ComponentsLive do
         <.code_block :if={@submitted} id="kit-form-submitted" title="Submitted">
           <:source>{inspect(@submitted, pretty: true)}</:source>
         </.code_block>
+      </.panel>
+
+      <.panel id="kit-uploads" title="Uploads" icon="hero-arrow-up-tray">
+        <form id="kit-upload-form" phx-change="upload_changed">
+          <.upload
+            upload={@uploads.attachment}
+            label="Attachments"
+            hint="Pick a large or .txt file to see the errors."
+          />
+        </form>
+      </.panel>
+
+      <.panel id="kit-page" title="Tabs and steps" icon="hero-queue-list">
+        <.tabs id="kit-tabs" label="Example format">
+          <:tab id="steps" label="Steps">
+            <.steps>
+              <:step title="Create an API key" state="done">A key authenticates requests.</:step>
+              <:step title="Check that the key works" state="current">
+                This returns the user and account the key belongs to.
+                <.code_block>
+                  <:line>curl -H "Authorization: Bearer $API_KEY" /api/v1/me</:line>
+                </.code_block>
+              </:step>
+              <:step title="Browse the endpoints">The API reference lists every endpoint.</:step>
+            </.steps>
+          </:tab>
+          <:tab id="text" label="Text">
+            <p class="text-sm">A second panel, so the arrow keys have somewhere to go.</p>
+          </:tab>
+        </.tabs>
+      </.panel>
+
+      <.panel id="kit-data" title="Stats and timeline" icon="hero-chart-bar">
+        <.stats>
+          <:stat label="Members">12</:stat>
+          <:stat label="Requests today" description="+8% on yesterday">4,210</:stat>
+          <:stat label="Errors">3</:stat>
+        </.stats>
+        <div id="kit-timeline" class="mt-6">
+          <.timeline>
+            <:item
+              :for={{at, icon, text} <- Enum.take(events(), @events_shown)}
+              at={at}
+              icon={icon}
+            >
+              {text}
+            </:item>
+          </.timeline>
+        </div>
+        <div :if={@events_shown < length(events())} class="mt-4">
+          <.load_more id="kit-load-more" phx-click="more_events" />
+        </div>
       </.panel>
 
       <.panel id="kit-accordion-panel" title="Accordion" icon="hero-bars-3-bottom-left">
