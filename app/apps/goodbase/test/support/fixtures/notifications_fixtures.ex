@@ -71,6 +71,10 @@ defmodule GoodBase.NotificationsFixtures do
     @impl true
     def unsubscribe_url(user_id, account_id, kind),
       do: "https://example.test/unsubscribe/#{user_id}/#{account_id}/#{kind}"
+
+    @impl true
+    def digest_unsubscribe_url(user_id, account_id),
+      do: "https://example.test/unsubscribe-digest/#{user_id}/#{account_id}"
   end
 
   defmodule FailingMailerAdapter do

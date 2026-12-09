@@ -138,6 +138,9 @@ config :goodbase, :logger, [
 # always present and must not be listed.
 config :goodbase, GoodBase.Authorization, features: []
 
+# A full time zone database, so digest schedules can be kept in local time.
+config :elixir, :time_zone_database, Tz.TimeZoneDatabase
+
 # Notifications. A user app lists its own GoodBase.Notifications.Source
 # modules in `sources`; the upstream sources are always present and must not
 # be listed. `links` builds the URLs in notification emails.

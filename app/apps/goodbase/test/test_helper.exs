@@ -1,3 +1,7 @@
+# Tests stub these per process, e.g. to turn email off or fail a send.
+Mimic.copy(GoodBase.Notifications)
+Mimic.copy(GoodBase.Mailer)
+
 ExUnit.start()
 Ecto.Adapters.SQL.Sandbox.mode(GoodBase.Repo, :manual)
 

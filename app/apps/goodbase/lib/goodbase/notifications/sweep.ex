@@ -17,7 +17,7 @@ defmodule GoodBase.Notifications.Sweep do
 
   require Logger
 
-  alias GoodBase.Notifications.{DeliverJob, Emails, Notification}
+  alias GoodBase.Notifications.{DeliverJob, Emails, Notification, RunLock}
   alias GoodBase.Repo
 
   @batch 500
@@ -29,21 +29,7 @@ defmodule GoodBase.Notifications.Sweep do
 
   @doc "Runs one sweep. Returns counts."
   @spec run() :: map()
-  def run do
-    Repo.checkout(fn ->
-      if locked?("SELECT pg_try_advisory_lock(hashtext('notification_sweep'))") do
-        try do
-          sweep(DateTime.utc_now())
-        after
-          locked?("SELECT pg_advisory_unlock(hashtext('notification_sweep'))")
-        end
-      else
-        %{"skipped" => true}
-      end
-    end)
-  end
-
-  defp locked?(sql), do: match?(%{rows: [[true]]}, Repo.query!(sql))
+  def run, do: RunLock.run("notification_sweep", fn -> sweep(DateTime.utc_now()) end)
 
   defp sweep(now) do
     pending =

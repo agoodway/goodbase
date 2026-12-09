@@ -16,7 +16,18 @@ defmodule GoodBase.Notifications do
 
   alias GoodBase.Accounts.{Account, Scope, User}
   alias GoodBase.Authorization
-  alias GoodBase.Notifications.{Catalog, DeliverJob, Kind, Notification, Preference, Source}
+
+  alias GoodBase.Notifications.{
+    Catalog,
+    DeliverJob,
+    DigestSchedule,
+    Kind,
+    Notification,
+    Preference,
+    Schedule,
+    Source
+  }
+
   alias GoodBase.Repo
 
   @type entry :: %{delivery: Kind.delivery(), source: :default | :override}
@@ -106,10 +117,15 @@ defmodule GoodBase.Notifications do
         conflict_target:
           {:unsafe_fragment,
            "(account_id, user_id, kind, dedupe_key) WHERE dedupe_key IS NOT NULL"},
-        returning: [:id]
+        returning: [:id, :user_id, :email]
       )
 
     ids = Enum.map(inserted, & &1.id)
+
+    activate_digests(
+      account_id,
+      for(%{email: :digest} = n <- inserted, uniq: true, do: n.user_id)
+    )
 
     if ids != [] do
       case PgFlow.enqueue(DeliverJob, %{"ids" => ids}) do
@@ -363,18 +379,180 @@ defmodule GoodBase.Notifications do
   end
 
   @doc """
-  Deletes a user's notifications and preferences in an account. Called when
+  Deletes a user's notifications, preferences and digest schedule in an account. Called when
   the user's membership is removed, in the same transaction.
   """
   @spec delete_member_data(String.t(), String.t()) :: :ok
   def delete_member_data(account_id, user_id) do
-    for schema <- [Notification, Preference] do
+    for schema <- [Notification, Preference, DigestSchedule] do
       Repo.delete_all(
         from(r in schema, where: r.account_id == ^account_id and r.user_id == ^user_id)
       )
     end
 
     :ok
+  end
+
+  ## Digest schedule
+
+  @schedule_fields [:cadence, :weekday, :send_time, :time_zone, :enabled]
+
+  @type digest_schedule :: %{
+          cadence: :daily | :weekdays | :weekly,
+          weekday: 1..7,
+          send_time: Time.t(),
+          time_zone: String.t(),
+          enabled: boolean(),
+          next_send_at: DateTime.t(),
+          active: boolean()
+        }
+
+  @doc """
+  The scope's user's digest schedule in the scope's account. Without a
+  stored schedule it is the default (`GoodBase.Notifications.Schedule`),
+  enabled, with `active: false`; reading never writes one.
+  """
+  @spec digest_schedule(Scope.t()) :: digest_schedule()
+  def digest_schedule(%Scope{} = scope) do
+    case stored_schedule(scope) do
+      nil ->
+        default = default_schedule(scope)
+
+        schedule_map(
+          %{default | next_send_at: Schedule.next_after(default, DateTime.utc_now())},
+          false
+        )
+
+      schedule ->
+        schedule_map(schedule, true)
+    end
+  end
+
+  @doc "Validates `attrs` against the current schedule without writing, for forms."
+  @spec change_digest_schedule(Scope.t(), map()) :: Ecto.Changeset.t()
+  def change_digest_schedule(%Scope{} = scope, attrs \\ %{}) do
+    DigestSchedule.changeset(stored_schedule(scope) || default_schedule(scope), attrs)
+  end
+
+  @doc """
+  Changes the scope's user's digest schedule in the scope's account, creating
+  it from the default when there is none. Every save recomputes the next
+  send time from now. Returns `digest_schedule/1`, an invalid changeset, or
+  `{:error, :unauthorized}` for a user who is no longer a member.
+  """
+  @spec update_digest_schedule(Scope.t(), map()) ::
+          {:ok, digest_schedule()} | {:error, Ecto.Changeset.t() | :unauthorized}
+  def update_digest_schedule(%Scope{user: user, account: account} = scope, attrs) do
+    Repo.transaction(fn ->
+      with {:ok, _resolved} <- Authorization.resolve(user, account),
+           {:ok, applied} <-
+             scope |> change_digest_schedule(attrs) |> Ecto.Changeset.apply_action(:update) do
+        now = DateTime.utc_now()
+
+        upsert_schedule(
+          Map.merge(Map.take(applied, @schedule_fields), %{
+            account_id: account.id,
+            user_id: user.id,
+            next_send_at: Schedule.next_after(applied, now)
+          }),
+          {:replace, @schedule_fields ++ [:next_send_at, :updated_at]},
+          now
+        )
+
+        digest_schedule(scope)
+      else
+        {:error, reason} -> Repo.rollback(reason)
+      end
+    end)
+  end
+
+  @doc """
+  The account of a verified digest unsubscribe link, or `{:error,
+  :not_found}` when the user is no longer a member. Changes nothing.
+  """
+  @spec digest_unsubscribe_target(String.t(), String.t()) ::
+          {:ok, Account.t()} | {:error, :not_found}
+  def digest_unsubscribe_target(user_id, account_id) do
+    with %Account{} = account <- Repo.get(Account, account_id),
+         true <-
+           Authorization.member_user_ids(account_id, [user_id], nil) |> MapSet.member?(user_id) do
+      {:ok, account}
+    else
+      _ -> {:error, :not_found}
+    end
+  end
+
+  @doc """
+  Turns off a user's digest in an account, from a verified unsubscribe link,
+  creating a disabled default schedule when there is none. Pending digest
+  notifications stay pending. `{:error, :not_found}` for a non-member.
+  """
+  @spec disable_digest(String.t(), String.t()) :: {:ok, Account.t()} | {:error, :not_found}
+  def disable_digest(user_id, account_id) do
+    with {:ok, account} <- digest_unsubscribe_target(user_id, account_id) do
+      now = DateTime.utc_now()
+
+      upsert_schedule(
+        Map.merge(Schedule.default(), %{
+          account_id: account_id,
+          user_id: user_id,
+          enabled: false,
+          next_send_at: Schedule.next_after(Schedule.default(), now)
+        }),
+        [set: [enabled: false, updated_at: now]],
+        now
+      )
+
+      {:ok, account}
+    end
+  end
+
+  # Called in notify/4's transaction: the first digest-routed notification
+  # gives its recipient the default schedule. An existing one, enabled or
+  # not, is left alone.
+  defp activate_digests(_account_id, []), do: :ok
+
+  defp activate_digests(account_id, user_ids) do
+    now = DateTime.utc_now()
+    next = Schedule.next_after(Schedule.default(), now)
+
+    for user_id <- user_ids do
+      upsert_schedule(
+        Map.merge(Schedule.default(), %{
+          account_id: account_id,
+          user_id: user_id,
+          enabled: true,
+          next_send_at: next
+        }),
+        :nothing,
+        now
+      )
+    end
+
+    :ok
+  end
+
+  defp upsert_schedule(row, on_conflict, now) do
+    Repo.insert_all(DigestSchedule, [Map.merge(row, %{inserted_at: now, updated_at: now})],
+      on_conflict: on_conflict,
+      conflict_target: [:account_id, :user_id]
+    )
+  end
+
+  defp stored_schedule(%Scope{account: %Account{id: account_id}, user: %User{id: user_id}}),
+    do: Repo.get_by(DigestSchedule, account_id: account_id, user_id: user_id)
+
+  defp default_schedule(%Scope{account: account, user: user}),
+    do:
+      struct(
+        DigestSchedule,
+        Map.merge(Schedule.default(), %{account_id: account.id, user_id: user.id})
+      )
+
+  defp schedule_map(schedule, active?) do
+    schedule
+    |> Map.take(@schedule_fields ++ [:next_send_at])
+    |> Map.put(:active, active?)
   end
 
   ## Preferences

@@ -16,4 +16,8 @@ defmodule GoodBase.Notifications.Links do
   @doc "The one-click unsubscribe link of one kind's email for one user in one account."
   @callback unsubscribe_url(user_id :: String.t(), account_id :: String.t(), kind :: String.t()) ::
               String.t()
+
+  @doc "The one-click link that turns off one user's digest emails in one account."
+  @callback digest_unsubscribe_url(user_id :: String.t(), account_id :: String.t()) ::
+              String.t()
 end

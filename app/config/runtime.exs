@@ -241,7 +241,9 @@ if config_env() != :test do
     jobs: [
       GoodBase.Notifications.DeliverJob,
       GoodBase.Notifications.SweepJob,
-      GoodBase.Notifications.RetentionJob
+      GoodBase.Notifications.RetentionJob,
+      GoodBase.Notifications.DigestJob,
+      GoodBase.Notifications.SendDigestJob
     ],
     flows: [],
     max_concurrency: 10,

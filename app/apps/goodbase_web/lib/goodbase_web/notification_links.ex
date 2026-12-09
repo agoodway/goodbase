@@ -24,6 +24,20 @@ defmodule GoodBaseWeb.NotificationLinks do
   def unsubscribe_url(user_id, account_id, kind),
     do: absolute_url(~p"/notifications/unsubscribe/#{sign(user_id, account_id, kind)}")
 
+  @impl true
+  def digest_unsubscribe_url(user_id, account_id),
+    do: absolute_url(~p"/notifications/unsubscribe/#{sign_digest(user_id, account_id)}")
+
+  @doc "Signs an unsubscribe token for one user's digest in one account."
+  @spec sign_digest(String.t(), String.t()) :: String.t()
+  def sign_digest(user_id, account_id),
+    do:
+      Phoenix.Token.sign(GoodBaseWeb.Endpoint, @salt, %{
+        "u" => user_id,
+        "a" => account_id,
+        "d" => true
+      })
+
   @doc "Signs an unsubscribe token for one user, account and kind."
   @spec sign(String.t(), String.t(), String.t()) :: String.t()
   def sign(user_id, account_id, kind) do

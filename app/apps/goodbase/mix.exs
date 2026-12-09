@@ -50,6 +50,7 @@ defmodule GoodBase.MixProject do
       {:sentry, "~> 12.0"},
       {:boruta, "~> 2.3.8"},
       {:arbor_mcp, "~> 2.0.0-rc.7"},
+      {:tz, "~> 0.28"},
       {:mimic, "~> 1.10", only: :test}
     ]
   end

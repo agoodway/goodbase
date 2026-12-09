@@ -69,4 +69,60 @@ defmodule GoodBase.Notifications.SchemaTest do
   test "the deliver job's flow is compiled" do
     assert {:ok, _run_id} = PgFlow.enqueue(GoodBase.Notifications.DeliverJob, %{"ids" => []})
   end
+
+  test "the digest jobs' flows are compiled" do
+    assert {:ok, _} = PgFlow.enqueue(GoodBase.Notifications.DigestJob, %{})
+    assert {:ok, _} = PgFlow.enqueue(GoodBase.Notifications.SendDigestJob, %{})
+  end
+
+  describe "notification_digest_schedules" do
+    defp insert_schedule(ctx, attrs) do
+      Repo.insert_all("notification_digest_schedules", [
+        Map.merge(
+          %{
+            id: Ecto.UUID.bingenerate(),
+            account_id: Ecto.UUID.dump!(ctx.account.id),
+            user_id: Ecto.UUID.dump!(ctx.user.id),
+            cadence: "weekdays",
+            send_time: ~T[07:00:00],
+            time_zone: "Etc/UTC",
+            next_send_at: DateTime.utc_now(),
+            inserted_at: DateTime.utc_now(),
+            updated_at: DateTime.utc_now()
+          },
+          attrs
+        )
+      ])
+    end
+
+    test "accepts a valid row with weekday 1 and enabled by default", ctx do
+      assert {1, _} = insert_schedule(ctx, %{})
+
+      assert [[1, true]] =
+               Repo.query!("SELECT weekday, enabled FROM notification_digest_schedules").rows
+    end
+
+    for {name, attrs, constraint} <- [
+          {"an unknown cadence", %{cadence: "hourly"}, "cadence_check"},
+          {"weekday 8", %{weekday: 8}, "weekday_check"},
+          {"a send time off the quarter hour", %{send_time: ~T[07:10:00]}, "send_time_check"},
+          {"seconds in the send time", %{send_time: ~T[07:15:30]}, "send_time_check"},
+          {"an empty time zone", %{time_zone: ""}, "time_zone_check"}
+        ] do
+      test "rejects #{name}", ctx do
+        assert_raise Postgrex.Error,
+                     ~r/notification_digest_schedules_#{unquote(constraint)}/,
+                     fn -> insert_schedule(ctx, unquote(Macro.escape(attrs))) end
+      end
+    end
+
+    test "allows one schedule per account and user", ctx do
+      assert {1, _} = insert_schedule(ctx, %{})
+
+      assert_raise Postgrex.Error, ~r/account_id_user_id/, fn -> insert_schedule(ctx, %{}) end
+
+      other = account_fixture()
+      assert {1, _} = insert_schedule(ctx, %{account_id: Ecto.UUID.dump!(other.id)})
+    end
+  end
 end
