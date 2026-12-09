@@ -1,8 +1,8 @@
 defmodule GoodBaseWeb.Components.Data do
   @moduledoc """
-  The data pattern: showing records. Tables, label/value lists, code and
-  config samples, the empty state shown when there is nothing to list, and
-  the button that loads the next page.
+  The data pattern: showing records. Tables, label/value lists, avatars,
+  code and config samples, the empty state shown when there
+  is nothing to list, and the button that loads the next page.
 
   One of the pattern modules described in `DESIGN.md`, all imported in
   `GoodBaseWeb.html_helpers/0`. Components here take generic attributes and
@@ -228,6 +228,32 @@ defmodule GoodBaseWeb.Components.Data do
     </div>
     """
   end
+
+  @doc """
+  Renders a square avatar for a person or an account: the image at `src`,
+  or the first letter of `name`. It is decorative, so show the name beside
+  it.
+
+  ## Examples
+
+      <.avatar name={@account.name} />
+      <.avatar name={@user.email} src={@user.avatar_url} size="sm" />
+  """
+  attr :name, :string, required: true
+  attr :src, :string, default: nil
+  attr :size, :string, default: "md", values: ~w(sm md)
+  attr :class, :any, default: nil
+
+  def avatar(assigns) do
+    ~H"""
+    <span aria-hidden="true" class={["ui-avatar", "ui-avatar-#{@size}", @class]}>
+      <img :if={@src} src={@src} alt="" />
+      <span :if={!@src}>{initial(@name)}</span>
+    </span>
+    """
+  end
+
+  defp initial(name), do: String.upcase(String.first(name) || "?")
 
   @doc """
   Renders the "Load more" button under a list that loads its next page by

@@ -931,6 +931,25 @@
     color-scheme: light;
   }
 
+  /* `avatar/1`: an image or an initial in a 2px-radius primary square. */
+  .ui-avatar {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border: 1px solid color-mix(in oklch, var(--color-primary) 25%, transparent);
+    border-radius: 0.125rem;
+    background: color-mix(in oklch, var(--color-primary) 15%, transparent);
+    color: var(--color-primary);
+    font-family: var(--font-mono);
+    font-weight: 700;
+  }
+
+  .ui-avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .ui-avatar-sm { width: 1.5rem; height: 1.5rem; font-size: 0.75rem; }
+  .ui-avatar-md { width: 1.75rem; height: 1.75rem; font-size: 0.75rem; }
+
   .code-block-prompt::before {
     content: "$ ";
     color: var(--color-primary);

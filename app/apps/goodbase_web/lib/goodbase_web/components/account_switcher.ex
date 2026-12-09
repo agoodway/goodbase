@@ -54,12 +54,7 @@ defmodule GoodBaseWeb.Components.AccountSwitcher do
 
   defp account_identity(assigns) do
     ~H"""
-    <div
-      aria-hidden="true"
-      class="flex size-7 shrink-0 items-center justify-center rounded-sm border border-primary/25 bg-primary/15 font-mono text-xs font-bold text-primary"
-    >
-      {@account.name |> String.first() |> String.upcase()}
-    </div>
+    <.avatar name={@account.name} />
     <div class="min-w-0 flex-1 truncate text-left text-sm font-medium">{@account.name}</div>
     """
   end

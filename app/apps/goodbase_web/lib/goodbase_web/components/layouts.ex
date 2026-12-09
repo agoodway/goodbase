@@ -89,8 +89,7 @@ defmodule GoodBaseWeb.Layouts do
       assign(assigns,
         items: items,
         home: home,
-        email: assigns.current_scope.user.email,
-        initial: assigns.current_scope.user.email |> String.first() |> String.upcase()
+        email: assigns.current_scope.user.email
       )
 
     ~H"""
@@ -142,12 +141,7 @@ defmodule GoodBaseWeb.Layouts do
                   panel_class="z-20 mt-1 w-56"
                 >
                   <:trigger>
-                    <span
-                      aria-hidden="true"
-                      class="flex size-6 items-center justify-center rounded-sm border border-primary/25 bg-primary/15 font-bold text-primary"
-                    >
-                      {@initial}
-                    </span>
+                    <.avatar name={@email} size="sm" />
                     <.icon name="hero-chevron-down-micro" class="size-3.5" />
                   </:trigger>
                   <li class="block truncate px-2.5 py-2 font-mono text-xs text-muted">{@email}</li>
