@@ -14,6 +14,10 @@ defmodule GoodBaseWeb.NotificationUnsubscribeController do
   alias GoodBase.Notifications
   alias GoodBaseWeb.NotificationLinks
 
+  plug :assign_page_title
+
+  defp assign_page_title(conn, _opts), do: assign(conn, :page_title, "Unsubscribe")
+
   @doc "Shows the unsubscribe confirmation."
   def show(conn, %{"token" => token}) do
     case target(token, :show) do

@@ -26,8 +26,9 @@ defmodule GoodBaseWeb.BrandTest do
     account_user_fixture(user, account, :member)
 
     home = page(conn, "/")
-    assert text(home, "title") =~ "Acme"
-    refute text(home, "title") =~ "GoodBase"
+    # A page without a title shows only the name, not "Acme · Acme".
+    assert text(home, "title") == "Acme"
+    assert text(page(conn, "/users/log-in"), "title") == "Log in · Acme"
     assert count(home, ~s|#root-menu a[aria-label="Acme home"]|) == 1
     assert text(home, "#root-menu .brand-mark") == "AC"
 
