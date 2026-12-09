@@ -43,4 +43,20 @@ defmodule GoodBaseWeb.Components.DataTest do
     assert texts(html, ".ui-avatar > span") == ["A"]
     assert html |> LazyHTML.query(".ui-avatar img") |> LazyHTML.attribute("src") == ["/g.png"]
   end
+
+  test "stats pair each label with its value and optional description" do
+    assigns = %{}
+
+    html =
+      parse(~H"""
+      <.stats>
+        <:stat label="Members">12</:stat>
+        <:stat label="Requests today" description="+8% on yesterday">4,210</:stat>
+      </.stats>
+      """)
+
+    assert texts(html, "dt") == ["Members", "Requests today"]
+    assert html |> texts(".ui-stat-value") |> Enum.map(&String.trim/1) == ["12", "4,210"]
+    assert texts(html, ".ui-stat-description") == ["+8% on yesterday"]
+  end
 end

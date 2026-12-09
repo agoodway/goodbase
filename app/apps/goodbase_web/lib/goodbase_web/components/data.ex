@@ -1,8 +1,9 @@
 defmodule GoodBaseWeb.Components.Data do
   @moduledoc """
   The data pattern: showing records. Tables, label/value lists, avatars,
-  numbered steps, code and config samples, the empty state shown when there
-  is nothing to list, and the button that loads the next page.
+  numbered steps, stat tiles, code and config samples, the empty
+  state shown when there is nothing to list, and the button that loads the
+  next page.
 
   One of the pattern modules described in `DESIGN.md`, all imported in
   `GoodBaseWeb.html_helpers/0`. Components here take generic attributes and
@@ -298,6 +299,37 @@ defmodule GoodBaseWeb.Components.Data do
         </div>
       </li>
     </ol>
+    """
+  end
+
+  @doc """
+  Renders key numbers as tiles in one bordered grid, such as requests
+  today or active members. Each `:stat` has a `label`; its content is the
+  value, and `description` adds a muted line such as a comparison.
+
+  ## Examples
+
+      <.stats>
+        <:stat label="Members">12</:stat>
+        <:stat label="Requests today" description="+8% on yesterday">4,210</:stat>
+      </.stats>
+  """
+  attr :class, :any, default: nil
+
+  slot :stat, required: true do
+    attr :label, :string, required: true
+    attr :description, :string
+  end
+
+  def stats(assigns) do
+    ~H"""
+    <dl class={["ui-stats", @class]}>
+      <div :for={stat <- @stat} class="ui-stat">
+        <dt class="ui-stat-label">{stat.label}</dt>
+        <dd class="ui-stat-value">{render_slot(stat)}</dd>
+        <dd :if={stat[:description]} class="ui-stat-description">{stat.description}</dd>
+      </div>
+    </dl>
     """
   end
 
