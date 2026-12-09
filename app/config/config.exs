@@ -69,6 +69,10 @@ config :goodbase_routines, ecto_repos: [GoodBase.Repo]
 # per environment (CORS_ORIGINS in production).
 config :goodbase_web, :cors_origins, []
 
+# The product's name and mark in the web app; see `GoodBaseWeb.Brand`. A
+# user app sets its own, and can add `logo: "/images/logo.svg"`.
+config :goodbase_web, :brand, name: "GoodBase", mark: "GB"
+
 # Admin nav items. A user app adds its own under a new key; keyword config
 # merges by key, so the defaults stay.
 config :goodbase_web, :admin_nav,

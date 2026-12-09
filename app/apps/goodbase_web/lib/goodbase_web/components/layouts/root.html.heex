@@ -4,7 +4,11 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="csrf-token" content={get_csrf_token()} />
-    <.live_title default="GoodBase" suffix=" · GoodBase" phx-no-format>{assigns[:page_title]}</.live_title>
+    <.live_title
+      default={GoodBaseWeb.Brand.name()}
+      suffix={" · #{GoodBaseWeb.Brand.name()}"}
+      phx-no-format
+    >{assigns[:page_title]}</.live_title>
     <link phx-track-static rel="stylesheet" href={~p"/assets/css/app.css"} />
     <script defer phx-track-static type="text/javascript" src={~p"/assets/js/app.js"}>
     </script>
@@ -40,9 +44,9 @@
       id="root-menu"
       class="flex flex-wrap items-center justify-between gap-3 border-b border-base-300 bg-base-100 px-4 py-3 sm:px-6"
     >
-      <a href="/" class="flex items-center gap-3" aria-label="GoodBase home">
-        <span class="brand-mark" aria-hidden="true">GB</span>
-        <span class="text-sm font-semibold">GoodBase</span>
+      <a href="/" class="flex items-center gap-3" aria-label={"#{GoodBaseWeb.Brand.name()} home"}>
+        <.brand_mark />
+        <span class="text-sm font-semibold">{GoodBaseWeb.Brand.name()}</span>
       </a>
       <nav aria-label="Account" class="flex flex-wrap items-center gap-2">
         <%= if @current_scope do %>

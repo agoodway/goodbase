@@ -45,6 +45,11 @@ custom classes must fully style the input
 - `apps/goodbase_web/test/goodbase_web/design/` holds a contrast test and a visual-system guard. Both must pass.
 
 
+## Brand and a user app's hooks
+
+- The product's name, mark and logo come from `config :goodbase_web, :brand, name: "Acme", mark: "AC", logo: "/images/logo.svg"` (`GoodBaseWeb.Brand`). Never write the product name into a template; call `GoodBaseWeb.Brand.name()` or render `<Layouts.brand_mark />`.
+- A user app's LiveView hooks go in `apps/goodbase_web/assets/js/user_app.js`, which upstream ships empty and never edits. For colocated hooks it exports `{hooks}` from `"phoenix-colocated/<its otp app>"`; `app.js` adds them after upstream's.
+
 ## Telemetry and the debug log
 
 Code reports what it did by emitting `:telemetry` events. The debug log (`GoodBase.DebugLog`, screen at `/admin/debug-log` for superadmins) stores the events an app registers; producers only emit.

@@ -17,7 +17,7 @@ defmodule GoodBaseWeb.ApiSpec do
     OpenApiSpex.resolve_schema_modules(%OpenApi{
       servers: [Server.from_endpoint(Endpoint)],
       info: %Info{
-        title: "GoodBase API",
+        title: "#{GoodBaseWeb.Brand.name()} API",
         version: "1.0.0",
         description: """
         ## Authentication

@@ -99,9 +99,9 @@ defmodule GoodBaseWeb.Layouts do
           <div class="flex h-14 items-center justify-between gap-4">
             <div class="flex min-w-0 items-center gap-8">
               <.link href={@home} class="flex shrink-0 items-center gap-3">
-                <span class="brand-mark" aria-hidden="true">GB</span>
+                <.brand_mark />
                 <span class="flex flex-col">
-                  <span class="text-sm font-semibold tracking-tight">GoodBase</span>
+                  <span class="text-sm font-semibold tracking-tight">{GoodBaseWeb.Brand.name()}</span>
                   <span class="font-mono text-[10px] uppercase tracking-wider text-muted">
                     Admin
                   </span>
@@ -410,6 +410,20 @@ defmodule GoodBaseWeb.Layouts do
   defp time_left_label(1), do: "1 minute left"
   defp time_left_label(minutes), do: "#{minutes} minutes left"
 
+  @doc """
+  The brand's mark: its logo image when `GoodBaseWeb.Brand.logo/0` is set,
+  otherwise its letters in a square. Decorative; the name beside it is the
+  text.
+  """
+  def brand_mark(assigns) do
+    assigns = assign(assigns, logo: GoodBaseWeb.Brand.logo(), mark: GoodBaseWeb.Brand.mark())
+
+    ~H"""
+    <img :if={@logo} src={@logo} alt="" class="size-8 shrink-0 object-contain" />
+    <span :if={!@logo} class="brand-mark" aria-hidden="true">{@mark}</span>
+    """
+  end
+
   # --- Sidebar ---
 
   @doc """
@@ -452,9 +466,11 @@ defmodule GoodBaseWeb.Layouts do
     ~H"""
     <div class="relative flex items-center justify-between border-b border-base-300/50 p-4">
       <.link href={@account_base} class="flex items-center gap-3">
-        <span class="brand-mark" aria-hidden="true">GB</span>
+        <.brand_mark />
         <span class="flex flex-col">
-          <span class="text-sm font-semibold tracking-tight text-base-content">GoodBase</span>
+          <span class="text-sm font-semibold tracking-tight text-base-content">
+            {GoodBaseWeb.Brand.name()}
+          </span>
           <span class="font-mono text-[10px] uppercase tracking-wider text-muted">Dashboard</span>
         </span>
       </.link>
