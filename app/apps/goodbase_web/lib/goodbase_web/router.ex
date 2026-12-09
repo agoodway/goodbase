@@ -245,6 +245,10 @@ defmodule GoodBaseWeb.Router do
       live "/debug-log/:id", DebugLogLive.Show, :show
       live "/feature-flags", FeatureFlagsLive.Index, :index
       live "/feature-flags/:id", FeatureFlagsLive.Show, :show
+      live "/email-templates", EmailTemplatesLive.Index, :index
+      # Before :key: template keys hold a ":", so "layout" is never one.
+      live "/email-templates/layout", EmailTemplatesLive.Layout, :edit
+      live "/email-templates/:key", EmailTemplatesLive.Edit, :edit
     end
   end
 

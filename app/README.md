@@ -736,6 +736,87 @@ variables.
 A missing required variable or an unknown adapter stops the app at boot with
 the variable's name.
 
+### Email templates
+
+Every email is a [Liquid](https://shopify.github.io/liquid/) template, rendered
+with [Solid](https://hexdocs.pm/solid). Superadmins override any part of one
+(subject, text body, HTML body) at `/admin/email-templates`, with a live
+preview and a "Send test to me" button. A part without an override uses the
+built-in default in `apps/goodbase/priv/email_templates/`. A part that fails to
+render when an email is sent falls back to its default. The template's page
+then says so, and the debug log records it
+(`[:goodbase, :email_templates, :render, :exception]`).
+
+Every HTML body is a fragment placed in one shared layout, which superadmins
+edit at `/admin/email-templates/layout`: put the logo, colors and footer there
+once. The layout outputs the body with `{{ content }}` and may use
+`{{ subject }}`; saving refuses a layout without `{{ content }}`. Its default is
+`apps/goodbase/priv/email_templates/layout.html.liquid`. A layout that fails to
+render at send time falls back to the default the same way a part does.
+
+Saving renders each changed part against the template's sample variables in
+strict mode, so `{{ user.emial }}` is refused with its line number. Variables
+are HTML-escaped in the HTML body. The `render` and `include` tags are not
+available. The notification emails get their settings and unsubscribe footer
+after the template, so an override cannot remove it.
+
+### Adding email templates in your app
+
+Declare your emails in a source module, and keep the Liquid next to it:
+
+```elixir
+defmodule MyApp.EmailTemplates do
+  @behaviour GoodBase.EmailTemplates.Source
+
+  alias GoodBase.EmailTemplates.Template
+
+  @dir Path.expand("../../priv/email_templates", __DIR__)
+  for ext <- ~w(subject text html), do: @external_resource(Path.join(@dir, "invoice.#{ext}.liquid"))
+  @invoice Template.read_defaults(@dir, "invoice")
+
+  @impl true
+  def key, do: "billing"
+
+  @impl true
+  def name, do: "Billing"
+
+  @impl true
+  def templates do
+    [
+      %Template{
+        key: "billing:invoice",
+        label: "Invoice",
+        description: "The monthly invoice of an account.",
+        defaults: @invoice,
+        sample: %{"account" => %{"name" => "Acme Corp"}, "total" => "$42.00"}
+      }
+    ]
+  end
+end
+```
+
+`priv/email_templates/invoice.subject.liquid` and `invoice.text.liquid` are
+required; `invoice.html.liquid` is optional and holds only the body's HTML, with
+no `<html>` or `<body>`: the shared layout wraps it. List the source in config:
+
+```elixir
+config :goodbase, GoodBase.EmailTemplates, sources: [MyApp.EmailTemplates]
+```
+
+Then send with string-keyed variables:
+
+```elixir
+GoodBase.EmailTemplates.deliver("billing:invoice", user.email, %{
+  "account" => %{"name" => account.name},
+  "total" => total
+})
+```
+
+`GoodBase.EmailTemplates.render/2` returns the parts without sending, for an
+email that needs a footer or headers. The sample must hold every key you pass,
+including the `nil` ones, because saving an override checks against it. The
+app refuses to start when a default does not render against its sample.
+
 ## Audit log
 
 `GoodBase.Audit` records who did what to which resource in

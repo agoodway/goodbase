@@ -23,12 +23,14 @@ defmodule GoodBase.Notifications.Emails do
   """
 
   import Ecto.Query
-  import Swoosh.Email, except: [from: 2]
+  import Swoosh.Email, only: [header: 3]
 
   require Logger
 
   alias GoodBase.Accounts.{Scope, User}
   alias GoodBase.Authorization
+  alias GoodBase.EmailTemplates
+  alias GoodBase.EmailTemplates.Liquid
   alias GoodBase.Mailer
   alias GoodBase.Notifications
   alias GoodBase.Notifications.{Catalog, Notification}
@@ -169,10 +171,11 @@ defmodule GoodBase.Notifications.Emails do
   end
 
   @doc """
-  Builds the email of `notification` for its recipient's `scope`: the
-  source's `render_email/2` when it has one, otherwise the rendered title,
-  body and link, then the settings and unsubscribe footer and the
-  `List-Unsubscribe` headers.
+  Builds the email of `notification` for its recipient's `scope` from the
+  `notifications:immediate` template. Its `notification.subject` and
+  `notification.text` come from the source's `render_email/2` when it has
+  one, otherwise from the rendered title, body and link. The settings and
+  unsubscribe footer and the `List-Unsubscribe` headers follow the template.
   """
   @spec build(Notification.t(), Scope.t()) :: Swoosh.Email.t()
   def build(%Notification{} = notification, %Scope{} = scope) do
@@ -181,36 +184,61 @@ defmodule GoodBase.Notifications.Emails do
     unsubscribe =
       links.unsubscribe_url(notification.user_id, notification.account_id, notification.kind)
 
+    rendered = Notifications.render(notification, scope)
+    url = rendered.path && links.absolute_url(rendered.path)
     source = Catalog.source_for(notification.kind)
 
     %{subject: subject, text: text} =
       if function_exported?(source, :render_email, 2),
         do: source.render_email(notification, scope),
-        else: default_content(notification, scope, links)
+        else: default_content(rendered, url)
+
+    label =
+      case Catalog.fetch(notification.kind) do
+        {:ok, kind} -> kind.label
+        :error -> notification.kind
+      end
+
+    settings = links.settings_url(scope.account)
 
     footer = """
 
 
     --
     You get this email because of your notification settings in #{scope.account.name}.
-    Change them: #{links.settings_url(scope.account)}
+    Change them: #{settings}
     Stop these emails: #{unsubscribe}
     """
 
-    new()
-    |> to(scope.user.email)
-    |> Swoosh.Email.from(Mailer.default_from())
-    |> subject(subject)
-    |> text_body(text <> footer)
+    html_footer =
+      ~s(<hr><p>You get this email because of your notification settings in ) <>
+        ~s(#{Liquid.escape(scope.account.name)}. <a href="#{Liquid.escape(settings)}">) <>
+        ~s(Change them</a> or <a href="#{Liquid.escape(unsubscribe)}">stop these emails</a>.</p>\n)
+
+    parts =
+      "notifications:immediate"
+      |> EmailTemplates.render(%{
+        "account" => %{"name" => scope.account.name},
+        "kind" => %{"name" => notification.kind, "label" => label},
+        "notification" => %{
+          "subject" => subject,
+          "text" => text,
+          "title" => rendered.title,
+          "body" => rendered.body,
+          "url" => url
+        }
+      })
+      |> EmailTemplates.append_footer(footer, html_footer)
+
+    scope.user.email
+    |> EmailTemplates.email(parts)
     |> header("List-Unsubscribe", "<#{unsubscribe}>")
     |> header("List-Unsubscribe-Post", "List-Unsubscribe=One-Click")
   end
 
-  defp default_content(notification, scope, links) do
-    rendered = Notifications.render(notification, scope)
-
+  defp default_content(rendered, url) do
     text =
-      [rendered.title, rendered.body, rendered.path && links.absolute_url(rendered.path)]
+      [rendered.title, rendered.body, url]
       |> Enum.reject(&is_nil/1)
       |> Enum.join("\n\n")
 

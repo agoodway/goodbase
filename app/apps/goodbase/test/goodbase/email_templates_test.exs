@@ -1,0 +1,259 @@
+defmodule GoodBase.EmailTemplatesTest do
+  use GoodBase.DataCase, async: true
+
+  import GoodBase.AccountsFixtures
+
+  alias GoodBase.EmailTemplates
+  alias GoodBase.EmailTemplates.{Catalog, Layout, Override}
+
+  defp flush_emails do
+    receive do
+      {:email, _} -> flush_emails()
+    after
+      0 -> :ok
+    end
+  end
+
+  defp added_vars(account_name) do
+    %{
+      "user" => %{"email" => "ada@example.com"},
+      "account" => %{"name" => account_name},
+      "dashboard_url" => "https://example.test/dashboard/accounts/acme"
+    }
+  end
+
+  describe "deliver/3" do
+    test "uses the overridden parts and the defaults for the rest" do
+      superadmin = superadmin_fixture()
+
+      {:ok, _} =
+        EmailTemplates.save(
+          "accounts:added_to_account",
+          %{"subject" => "Welcome to {{ account.name }}!"},
+          superadmin
+        )
+
+      flush_emails()
+
+      {:ok, email} =
+        EmailTemplates.deliver("accounts:added_to_account", "ada@example.com", added_vars("Acme"))
+
+      assert email.subject == "Welcome to Acme!"
+      assert email.text_body =~ "You've been added to the Acme account."
+      assert email.html_body =~ ~s(<a href="https://example.test/dashboard/accounts/acme">)
+    end
+
+    test "escapes variables in the HTML body only" do
+      {:ok, email} =
+        EmailTemplates.deliver(
+          "accounts:added_to_account",
+          "ada@example.com",
+          added_vars(~s(Tom & "Jerry" <b>))
+        )
+
+      assert email.subject == ~s(You've been added to Tom & "Jerry" <b>)
+      assert email.text_body =~ ~s(the Tom & "Jerry" <b> account)
+      assert email.html_body =~ "the Tom &amp; &quot;Jerry&quot; &lt;b&gt; account"
+      refute email.html_body =~ "<b>"
+    end
+
+    test "a part that fails to render falls back to its default and is recorded" do
+      # Saving would refuse this; an older or edited row can still hold it.
+      override =
+        Repo.insert!(%Override{
+          key: "accounts:added_to_account",
+          subject: "Hi {{ account.name | base64_decode }}",
+          text_body: "Custom text for {{ account.name }}"
+        })
+
+      ref = make_ref()
+      test_pid = self()
+
+      :telemetry.attach(
+        "fallback-#{inspect(ref)}",
+        EmailTemplates.fallback_event(),
+        fn _event, _measurements, meta, _ -> send(test_pid, {ref, meta}) end,
+        nil
+      )
+
+      on_exit(fn -> :telemetry.detach("fallback-#{inspect(ref)}") end)
+
+      {:ok, email} =
+        EmailTemplates.deliver("accounts:added_to_account", "ada@example.com", added_vars("Acme"))
+
+      assert email.subject == "You've been added to Acme"
+      assert email.text_body == "Custom text for Acme"
+
+      assert_received {^ref,
+                       %{key: "accounts:added_to_account", part: :subject, code: :render_error}}
+
+      assert %{last_fallback_part: "subject", last_fallback_code: "render_error"} =
+               Repo.reload(override)
+    end
+  end
+
+  describe "layout" do
+    setup do
+      %{user: superadmin_fixture()}
+    end
+
+    test "wraps every HTML body, with the subject escaped and the content as is", %{user: user} do
+      {:ok, _} =
+        EmailTemplates.save_layout(
+          %{
+            "html_body" =>
+              "<html><title>{{ subject }}</title><body><header>Acme</header>{{ content }}</body></html>"
+          },
+          user
+        )
+
+      {:ok, email} =
+        EmailTemplates.deliver("accounts:added_to_account", "ada@example.com", added_vars("A&B"))
+
+      assert email.html_body =~
+               ~r{\A<html><title>You&#39;ve been added to A&amp;B</title><body><header>Acme</header><p>Hi ada@example.com,</p>}
+
+      assert email.html_body =~ "the A&amp;B account.</p>"
+      refute email.text_body =~ "Acme"
+    end
+
+    test "without an override, uses the default layout" do
+      {:ok, email} =
+        EmailTemplates.deliver("accounts:added_to_account", "ada@example.com", added_vars("Acme"))
+
+      assert email.html_body =~ ~r/\A<!doctype html>/
+      assert email.html_body =~ "<title>You&#39;ve been added to Acme</title>"
+      assert email.html_body =~ "<p>Hi ada@example.com,</p>"
+    end
+
+    test "refuses a layout without {{ content }} or with an unknown variable", %{user: user} do
+      assert {:error, changeset} =
+               EmailTemplates.save_layout(%{"html_body" => "<p>{{ subject }}</p>"}, user)
+
+      assert %{html_body: ["must output {{ content }}"]} = errors_on(changeset)
+
+      assert {:error, changeset} =
+               EmailTemplates.save_layout(%{"html_body" => "{{ brand }}{{ content }}"}, user)
+
+      assert [message] = errors_on(changeset).html_body
+      assert message =~ "Undefined variable brand"
+      assert Repo.all(Override) == []
+    end
+
+    test "a layout equal to the default is not stored", %{user: user} do
+      {:ok, _} = EmailTemplates.save_layout(%{"html_body" => "<main>{{ content }}</main>"}, user)
+
+      source = String.replace(Layout.default(), "\n", "\r\n")
+      assert {:ok, nil} = EmailTemplates.save_layout(%{"html_body" => source}, user)
+      assert Repo.all(Override) == []
+    end
+
+    test "a layout that fails to render falls back to the default and is recorded" do
+      layout =
+        Repo.insert!(%Override{
+          key: Layout.key(),
+          html_body: "<main>{{ subject | base64_decode }}{{ content }}</main>"
+        })
+
+      {:ok, email} =
+        EmailTemplates.deliver("accounts:added_to_account", "ada@example.com", added_vars("Acme"))
+
+      assert email.html_body =~ ~r/\A<!doctype html>/
+      refute email.html_body =~ "<main>"
+
+      assert %{last_fallback_part: "html_body", last_fallback_code: "render_error"} =
+               Repo.reload(layout)
+    end
+
+    test "is not listed as an orphaned override", %{user: user} do
+      {:ok, _} = EmailTemplates.save_layout(%{"html_body" => "<main>{{ content }}</main>"}, user)
+      assert Enum.all?(EmailTemplates.list(), & &1.template)
+    end
+  end
+
+  describe "save/3" do
+    setup do
+      %{user: superadmin_fixture()}
+    end
+
+    test "refuses an unknown variable, a bad tag and invalid syntax, naming the line", %{
+      user: user
+    } do
+      assert {:error, changeset} =
+               EmailTemplates.save(
+                 "accounts:login_link",
+                 %{
+                   "subject" => "Hi {{ user.emial }}",
+                   "text_body" => "line one\n{% render 'brand' %}",
+                   "html_body" => "{% if url %}open"
+                 },
+                 user
+               )
+
+      errors = errors_on(changeset)
+      assert [subject] = errors.subject
+      assert subject =~ "user.emial"
+      assert [text] = errors.text_body
+      assert text =~ "2: {% render"
+      assert [html] = errors.html_body
+      assert html =~ "endif"
+      assert Repo.all(Override) == []
+    end
+
+    test "refuses a subject that renders blank", %{user: user} do
+      assert {:error, changeset} =
+               EmailTemplates.save(
+                 "accounts:login_link",
+                 %{"subject" => "{% if false %}x{% endif %}"},
+                 user
+               )
+
+      assert %{subject: ["renders blank"]} = errors_on(changeset)
+    end
+
+    test "a part equal to its default is not stored, and no stored part deletes the row", %{
+      user: user
+    } do
+      {:ok, template, nil} = EmailTemplates.get("accounts:login_link")
+      default_text = String.replace(template.defaults.text_body, "\n", "\r\n")
+
+      {:ok, override} =
+        EmailTemplates.save(
+          "accounts:login_link",
+          %{"subject" => "Your link", "text_body" => default_text},
+          user
+        )
+
+      assert override.subject == "Your link"
+      assert override.text_body == nil
+      assert override.updated_by_id == user.id
+
+      assert {:ok, nil} =
+               EmailTemplates.save(
+                 "accounts:login_link",
+                 %{"subject" => template.defaults.subject},
+                 user
+               )
+
+      assert Repo.all(Override) == []
+    end
+
+    test "an unknown key is not found", %{user: user} do
+      assert {:error, :not_found} = EmailTemplates.save("accounts:nope", %{}, user)
+    end
+  end
+
+  test "list/0 shows every template, then overrides whose key left the catalog" do
+    Repo.insert!(%Override{key: "gone:old", subject: "x"})
+
+    listed = EmailTemplates.list()
+    keys = for %{template: t} <- listed, t, do: t.key
+
+    assert keys == Enum.map(Catalog.all(), & &1.key)
+    assert %{template: nil, override: %Override{key: "gone:old"}} = List.last(listed)
+  end
+
+  test "every default renders against its sample in strict mode" do
+    assert :ok = Catalog.validate!()
+  end
+end

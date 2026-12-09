@@ -13,6 +13,8 @@ defmodule GoodBase.Application do
     Catalog.validate!()
     # After the permission catalog: kinds may name a permission.
     GoodBase.Notifications.Catalog.validate!()
+    GoodBase.EmailTemplates.Catalog.validate!()
+    GoodBase.DebugLog.register(capture: [GoodBase.EmailTemplates.fallback_event()])
 
     children =
       [GoodBase.Repo] ++

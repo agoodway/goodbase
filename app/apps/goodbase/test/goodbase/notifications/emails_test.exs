@@ -35,6 +35,27 @@ defmodule GoodBase.Notifications.EmailsTest do
     Repo.one!(from n in Notification, where: n.user_id == ^user.id and n.kind == ^kind)
   end
 
+  test "an override without links still gets the settings and unsubscribe footer", ctx do
+    {:ok, _} =
+      GoodBase.EmailTemplates.save(
+        "notifications:immediate",
+        %{"text_body" => "Just {{ notification.title }}", "html_body" => "<p>Just it</p>"},
+        superadmin_fixture()
+      )
+
+    n = notify!(ctx.account, "fixture:ping", ctx.user)
+    assert {:ok, :sent} = Emails.deliver(n.id)
+
+    unsubscribe = "https://example.test/unsubscribe/#{ctx.user.id}/#{ctx.account.id}/fixture:ping"
+
+    assert_email_sent(fn email ->
+      assert email.text_body =~ ~r/\AJust Ping 3\n/
+      assert email.text_body =~ "Stop these emails: #{unsubscribe}"
+      assert email.html_body =~ ~r/<p>Just it<\/p>\s*<\/div>\s*<hr>/
+      assert email.html_body =~ ~s(href="#{unsubscribe}")
+    end)
+  end
+
   test "sends once, with the title, footer links and unsubscribe headers", ctx do
     n = notify!(ctx.account, "fixture:ping", ctx.user)
 

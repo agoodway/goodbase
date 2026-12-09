@@ -70,7 +70,8 @@ config :goodbase_web, :cors_origins, []
 # merges by key, so the defaults stay.
 config :goodbase_web, :admin_nav,
   debug_log: [label: "Debug log", path: "/admin/debug-log"],
-  feature_flags: [label: "Feature flags", path: "/admin/feature-flags"]
+  feature_flags: [label: "Feature flags", path: "/admin/feature-flags"],
+  email_templates: [label: "Email templates", path: "/admin/email-templates"]
 
 # Configures the endpoint
 config :goodbase_web, GoodBaseWeb.Endpoint,

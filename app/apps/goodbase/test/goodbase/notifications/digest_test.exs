@@ -226,6 +226,7 @@ defmodule GoodBase.Notifications.DigestTest do
       assert text =~ "Your roles changed (1)"
       assert text =~ "Ping (2)"
       assert :binary.match(text, "Your roles changed (1)") < :binary.match(text, "Ping (2)")
+      assert text =~ ~r/[^\n]\n\nPing \(2\)\n/
       assert text =~ "  - Ping 1\n    https://example.test/dashboard/accounts/#{ctx.account.slug}"
       assert text =~ "Change them: https://example.test/settings/#{ctx.account.slug}"
 

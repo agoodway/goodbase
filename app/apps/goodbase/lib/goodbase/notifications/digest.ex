@@ -25,12 +25,13 @@ defmodule GoodBase.Notifications.Digest do
   """
 
   import Ecto.Query
-  import Swoosh.Email, except: [from: 2]
+  import Swoosh.Email, only: [header: 3]
 
   require Logger
 
   alias GoodBase.Accounts.{Scope, User}
-  alias GoodBase.{Authorization, Mailer, Notifications}
+  alias GoodBase.{Authorization, EmailTemplates, Mailer, Notifications}
+  alias GoodBase.EmailTemplates.Liquid
 
   alias GoodBase.Notifications.{
     Catalog,
@@ -295,40 +296,58 @@ defmodule GoodBase.Notifications.Digest do
         set: [sending_until: nil]
       )
 
-  @doc "Builds the digest email of `groups` for the recipient's `scope`."
+  @doc """
+  Builds the digest email of `groups` for the recipient's `scope` from the
+  `notifications:digest` template, then the settings and unsubscribe footer
+  and the `List-Unsubscribe` headers.
+  """
   @spec build_email(Scope.t(), [map()]) :: Swoosh.Email.t()
   def build_email(%Scope{} = scope, groups) do
     links = Notifications.config(:links, nil)
     unsubscribe = links.digest_unsubscribe_url(scope.user.id, scope.account.id)
+    settings = links.settings_url(scope.account)
 
     footer = """
 
 
     --
     You get this digest because of your notification settings in #{scope.account.name}.
-    Change them: #{links.settings_url(scope.account)}
+    Change them: #{settings}
     Stop digest emails: #{unsubscribe}
     """
 
-    new()
-    |> to(scope.user.email)
-    |> Swoosh.Email.from(Mailer.default_from())
-    |> subject("#{scope.account.name}: your notification digest")
-    |> text_body(Enum.map_join(groups, "\n\n", &group_text(&1, links)) <> footer)
+    html_footer =
+      ~s(<hr><p>You get this digest because of your notification settings in ) <>
+        ~s(#{Liquid.escape(scope.account.name)}. <a href="#{Liquid.escape(settings)}">) <>
+        ~s(Change them</a> or <a href="#{Liquid.escape(unsubscribe)}">stop digest emails</a>.</p>\n)
+
+    parts =
+      "notifications:digest"
+      |> EmailTemplates.render(%{
+        "account" => %{"name" => scope.account.name},
+        "groups" => Enum.map(groups, &group_variables(&1, links))
+      })
+      |> EmailTemplates.append_footer(footer, html_footer)
+
+    scope.user.email
+    |> EmailTemplates.email(parts)
     |> header("List-Unsubscribe", "<#{unsubscribe}>")
     |> header("List-Unsubscribe-Post", "List-Unsubscribe=One-Click")
   end
 
-  defp group_text(%{kind: kind, count: count, items: items}, links) do
-    lines =
-      for item <- items do
-        if item.path,
-          do: "  - #{item.title}\n    #{links.absolute_url(item.path)}",
-          else: "  - #{item.title}"
-      end
-
-    more = if count > length(items), do: ["  and #{count - length(items)} more"], else: []
-
-    Enum.join(["#{kind.label} (#{count})" | lines ++ more], "\n")
+  defp group_variables(%{kind: kind, count: count, items: items}, links) do
+    %{
+      "label" => kind.label,
+      "count" => count,
+      "more" => count - length(items),
+      "items" =>
+        for item <- items do
+          %{
+            "title" => item.title,
+            "body" => item.body,
+            "url" => item.path && links.absolute_url(item.path)
+          }
+        end
+    }
   end
 end

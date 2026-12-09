@@ -162,6 +162,17 @@ Use [LiveFilter](https://hexdocs.pm/livefilter) for every list a user can filter
 - Trust nothing from the URL. Apply a filter only when its operator is one you offered and its value parses; skip the rest without raising. A value that does not parse yet stays in the bar, so a half-typed id is not wiped.
 - A user app's LiveViews need no asset setup: the hooks and classes are in the upstream bundles.
 
+## Email templates
+
+Every email goes through `GoodBase.EmailTemplates`: Liquid (Solid) templates with built-in defaults that superadmins override at `/admin/email-templates`. The README's "Email templates" section has a worked example.
+
+- Never build an email body in Elixir. Add a template to a `GoodBase.EmailTemplates.Source` listed under `config :goodbase, GoodBase.EmailTemplates, sources: [...]`, keep its defaults in `priv/email_templates/<name>.{subject,text,html}.liquid`, and send with `EmailTemplates.deliver/3`, or `render/2` when the email needs headers or a footer. Listing an upstream source raises.
+- Keys are `"<source key>:<name>"` and never renamed: overrides name them.
+- Variables are a string-keyed map of data only. A template's `sample` holds every key a sender passes, `nil` ones too; saving checks overrides against it in strict mode, and start-up checks the defaults.
+- Liquid drops a block whose body is only whitespace, so `{% unless forloop.first %}` + a blank line prints nothing. Put the separator in a block that also holds text.
+- An HTML body is a fragment: `GoodBase.EmailTemplates.Layout` wraps it (default in `priv/email_templates/layout.html.liquid`, override at `/admin/email-templates/layout`, stored as the `"layout"` override row). Never put `<html>` or `<body>` in a template.
+- Put links an override must not remove (unsubscribe, settings) after the template with `EmailTemplates.append_footer/3`, as `Notifications.Emails` does.
+
 ## Feature flags
 
 Flags are rows in `feature_flags`, managed by superadmins at `/admin/feature-flags` (`GoodBaseWeb.Admin.FeatureFlagsLive.Index` and `.Show`). A flag is on for an account when it is on globally or the account is on its list (`feature_flag_accounts`).
