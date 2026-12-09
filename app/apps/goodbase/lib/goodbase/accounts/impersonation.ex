@@ -14,7 +14,7 @@ defmodule GoodBase.Accounts.Impersonation do
 
   alias GoodBase.Accounts
   alias GoodBase.Accounts.{Account, AccountUser, Scope, User, UserToken}
-  alias GoodBase.{Authorization, Repo}
+  alias GoodBase.{Audit, Authorization, Repo}
 
   @duration_minutes 60
   @recent_login_minutes 10
@@ -123,6 +123,8 @@ defmodule GoodBase.Accounts.Impersonation do
            # Last, so a refused start never ends an expired row it then rolls back.
            :ok <- no_open_row(token.id),
            {:ok, row} <- insert(attrs, token.id) do
+        audit(row, "impersonation.started", %{"expires_at" => DateTime.to_iso8601(row.expires_at)})
+
         row
       else
         {:error, reason} -> Repo.rollback(reason)
@@ -355,14 +357,34 @@ defmodule GoodBase.Accounts.Impersonation do
   defp end_rows(query, reason) do
     now = DateTime.utc_now()
 
-    {_count, rows} =
-      Repo.update_all(
-        from(i in query, where: is_nil(i.ended_at), select: i),
-        set: [ended_at: now, end_reason: reason, updated_at: now]
-      )
+    {:ok, rows} =
+      Repo.transact(fn ->
+        {_count, rows} =
+          Repo.update_all(
+            from(i in query, where: is_nil(i.ended_at), select: i),
+            set: [ended_at: now, end_reason: reason, updated_at: now]
+          )
+
+        Enum.each(rows, &audit(&1, "impersonation.ended", %{"reason" => to_string(reason)}))
+        {:ok, rows}
+      end)
 
     Enum.each(rows, &emit(:stop, &1, %{reason: reason}))
     rows
+  end
+
+  # Recorded as the person impersonating, in the account for the account kind,
+  # on the user impersonated.
+  defp audit(row, action, metadata) do
+    actor = %Scope{
+      user: %User{id: row.impersonator_user_id},
+      account: row.account_id && %Account{id: row.account_id}
+    }
+
+    Audit.log(actor, action, {"user", row.target_user_id},
+      metadata:
+        Map.merge(%{"impersonation_id" => row.id, "kind" => to_string(row.kind)}, metadata)
+    )
   end
 
   defp emit(event, row, extra) do

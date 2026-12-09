@@ -386,8 +386,9 @@ impersonation with `Scope.impersonating?/1`.
 Starting and ending emit `[:goodbase, :impersonation, :start]` and
 `[:goodbase, :impersonation, :stop]` telemetry, with `impersonation_id`,
 `kind`, `account_id`, `impersonator_user_id`, `target_user_id` and, on
-`:stop`, the `reason`. To keep your own audit trail, attach a handler, or
-store them in the debug log from your application's `start/2`:
+`:stop`, the `reason`. With the audit log on, starts and ends are also
+recorded there (see "Audit log"). To act on them yourself, attach a handler,
+or store them in the debug log from your application's `start/2`:
 
     GoodBase.DebugLog.register(
       capture: [[:goodbase, :impersonation, :start], [:goodbase, :impersonation, :stop]]
@@ -879,8 +880,10 @@ then `Audit.log/4` does nothing.
 
 Upstream records sign-ins (`user.logged_in`), member changes
 (`member.invited`, `member.roles_changed`, `member.removed`), role changes
-(`role.created`, `role.updated`, `role.deleted`) and API keys
-(`api_key.created`, `api_key.revoked`). Record your own actions the same way,
+(`role.created`, `role.updated`, `role.deleted`), API keys
+(`api_key.created`, `api_key.revoked`) and impersonation
+(`impersonation.started`, `impersonation.ended`, on the impersonated user,
+with the impersonation's `kind` and, when it ends, the `reason`). Record your own actions the same way,
 inside the transaction of the change:
 
 ```elixir
@@ -897,7 +900,9 @@ end)
 ```
 
 The scope's user is the actor and its account the GoodAudit tenant
-(`external_tenant_id`). The client IP and user agent come from the current
+(`external_tenant_id`). While the scope impersonates, the actor is the person
+impersonating, and the entry's metadata gains an `impersonation` map with the
+impersonation's `id`, `kind` and the `target_user_id` the change was made as. The client IP and user agent come from the current
 request or LiveView. `log/4` enqueues a PgFlow job (`audit_deliver`) that sends
 the entry and retries for about eight hours, so a GoodAudit outage never fails
 the change, and a rolled-back change sends nothing. For reads and other

@@ -199,4 +199,79 @@ defmodule GoodBase.AuditTest do
       assert id == api_key.id
     end
   end
+
+  describe "impersonation" do
+    alias GoodBase.Accounts.{Impersonation, Scope}
+
+    defp session_token_id(user),
+      do: Accounts.session_token_id(Accounts.generate_user_session_token(user))
+
+    test "records start and end as the impersonator, and writes made meanwhile", ctx do
+      enable()
+      admin = user_fixture()
+      account_user_fixture(admin, ctx.account, :admin)
+      token_id = session_token_id(ctx.user)
+
+      {:ok, row} = Impersonation.start(ctx.scope, admin.id, session_token_id: token_id)
+      {:ok, impersonator, target} = Impersonation.check(row, ctx.user)
+
+      {:ok, scope} =
+        Scope.for_user(ctx.user)
+        |> Scope.impersonate(target.user, impersonator)
+        |> Authorization.load_scope(ctx.account)
+
+      {:ok, _role} =
+        Authorization.create_role(scope, %{name: "Viewers", permissions: ["members:view"]})
+
+      {:ok, [_]} = Impersonation.stop(ctx.user, token_id, :stopped)
+
+      assert [started] = entries("impersonation.started")
+      assert started["actor_id"] == ctx.user.id
+      assert started["external_tenant_id"] == ctx.account.id
+      assert {started["resource_type"], started["resource_id"]} == {"user", admin.id}
+      assert %{"impersonation_id" => id, "kind" => "account"} = started["metadata"]
+      assert id == row.id
+
+      # Made as the admin, by the owner at the keyboard.
+      assert [created] = entries("role.created")
+      assert created["actor_id"] == ctx.user.id
+
+      assert created["metadata"]["impersonation"] == %{
+               "id" => row.id,
+               "kind" => "account",
+               "target_user_id" => admin.id
+             }
+
+      assert [ended] = entries("impersonation.ended")
+      assert ended["actor_id"] == ctx.user.id
+      assert ended["metadata"]["reason"] == "stopped"
+    end
+
+    test "an installation impersonation has no tenant, and records its expiry", ctx do
+      enable()
+      operator = superadmin_fixture()
+
+      {:ok, row} =
+        Impersonation.start(Scope.for_user(operator), ctx.user.id,
+          session_token_id: session_token_id(operator)
+        )
+
+      past = DateTime.add(DateTime.utc_now(), -1, :second)
+
+      row =
+        row
+        |> Ecto.Changeset.change(started_at: DateTime.add(past, -60, :minute), expires_at: past)
+        |> Repo.update!()
+
+      assert {:error, :expired} = Impersonation.check(row, operator)
+
+      assert [started] = entries("impersonation.started")
+      assert started["actor_id"] == operator.id
+      refute Map.has_key?(started, "external_tenant_id")
+      assert started["metadata"]["kind"] == "installation"
+
+      assert [ended] = entries("impersonation.ended")
+      assert ended["metadata"]["reason"] == "expired"
+    end
+  end
 end

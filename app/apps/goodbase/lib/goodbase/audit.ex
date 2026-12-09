@@ -12,7 +12,10 @@ defmodule GoodBase.Audit do
       )
 
   The scope's user is the actor (`actor_id`) and its account, when loaded, the
-  GoodAudit tenant (`external_tenant_id`). The client IP and user agent of the
+  GoodAudit tenant (`external_tenant_id`). While the scope impersonates
+  (`GoodBase.Accounts.Impersonation`), the actor is the person impersonating,
+  and the entry's metadata gains `"impersonation"`: its `"id"`, `"kind"` and the
+  `"target_user_id"` the change was made as. The client IP and user agent of the
   current request come from `put_request_info/1`, which the web layer calls for
   every request and connected LiveView.
 
@@ -58,7 +61,7 @@ defmodule GoodBase.Audit do
           "resource_type" => resource_type,
           "resource_id" => to_string(resource_id),
           "outcome" => outcome(Keyword.get(opts, :outcome, :success)),
-          "metadata" => Keyword.get(opts, :metadata, %{}),
+          "metadata" => Map.merge(Keyword.get(opts, :metadata, %{}), impersonation(actor)),
           "timestamp" => DateTime.to_iso8601(DateTime.utc_now())
         })
         |> Map.merge(Process.get(@request_key, %{}))
@@ -72,6 +75,9 @@ defmodule GoodBase.Audit do
     end
   end
 
+  defp actor_fields(%Scope{impersonator: %{user: %User{} = real}} = scope),
+    do: actor_fields(%{scope | user: real, impersonator: nil})
+
   defp actor_fields(%Scope{user: %User{id: user_id}, account: account}) do
     case account do
       %Account{id: account_id} -> %{"actor_id" => user_id, "external_tenant_id" => account_id}
@@ -81,6 +87,18 @@ defmodule GoodBase.Audit do
 
   defp actor_fields(%AccountUser{user_id: user_id, account_id: account_id}),
     do: %{"actor_id" => user_id, "external_tenant_id" => account_id}
+
+  defp impersonation(%Scope{impersonator: %{} = impersonator, user: %User{id: target_id}}) do
+    %{
+      "impersonation" => %{
+        "id" => impersonator.impersonation_id,
+        "kind" => to_string(impersonator.kind),
+        "target_user_id" => target_id
+      }
+    }
+  end
+
+  defp impersonation(_actor), do: %{}
 
   defp outcome(:success), do: "success"
   defp outcome(:failure), do: "failure"

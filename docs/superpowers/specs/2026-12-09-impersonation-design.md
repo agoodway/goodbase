@@ -24,7 +24,7 @@ Goodcases has account impersonation (`openspec/specs/user-impersonation/spec.md`
 
 ## Non-goals
 
-- An audit log. Goodbase has none; the `impersonations` table is the history.
+- An audit log of its own. The `impersonations` table is the history, and `GoodBase.Audit` (GoodAudit) records starts, ends and every audited change made while impersonating.
 - Impersonation through API keys, MCP or the CLI. Bearer requests never impersonate.
 - A UI listing past impersonations.
 - Notifying the target.
@@ -137,7 +137,7 @@ These redirect to `/dashboard` with "Unavailable while impersonating." Everythin
 1. **Superadmins can't be impersonated.** Impersonating one would hand `/admin` to the session under someone else's name.
 2. **The permission is `members:impersonate`**, in the existing Members feature.
 3. **Admin gets it by default.** New accounts get it from the catalog; a migration grants it to existing accounts' Admin roles with `Authorization.grant_to_template_roles/2`, as `GrantApiKeysManage` did.
-4. **The `impersonations` table and telemetry are the record.** Actions taken while impersonating aren't marked elsewhere; a user app that needs that reads `scope.impersonator`.
+4. **The `impersonations` table, the audit log and telemetry are the record.** `GoodBase.Audit` names the person impersonating as the actor and marks the entry with the impersonation; it also records `impersonation.started` and `impersonation.ended`, in the same transaction as the row change. Other records (notifications) name the target; a user app that needs more reads `scope.impersonator`.
 5. **Fixed durations**: 60 minutes, and a login within the last 10 minutes to start, for both kinds. Module attributes, not config.
 
 ## Testing
