@@ -1362,6 +1362,9 @@
   .status-badge-primary { --tone: var(--color-primary); }
   .status-badge-error { --tone: var(--color-error); }
 
+  /* `spinner/1`: a turning icon that sits in a line of text. */
+  .ui-spinner { display: inline-flex; vertical-align: middle; }
+
   .tag-badge {
     display: inline-flex;
     align-items: center;

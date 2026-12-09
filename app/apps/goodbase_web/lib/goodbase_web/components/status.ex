@@ -1,7 +1,7 @@
 defmodule GoodBaseWeb.Components.Status do
   @moduledoc """
   The status pattern: telling a person something. Flash messages, notices
-  that stay on the page, status badges and literal tags.
+  that stay on the page, status badges, literal tags and the spinner.
 
   One of the pattern modules described in `DESIGN.md`, all imported in
   `GoodBaseWeb.html_helpers/0`. Components here take generic attributes and
@@ -232,6 +232,34 @@ defmodule GoodBaseWeb.Components.Status do
   def tag(assigns) do
     ~H"""
     <code class="tag-badge" {@rest}>{render_slot(@inner_block)}</code>
+    """
+  end
+
+  @doc """
+  Renders a spinning icon that says work is under way. It turns only when
+  the person allows motion.
+
+  Beside words that already say what is happening, leave out `label` and
+  it is hidden from screen readers. Alone, give it a `label`, which it
+  announces as a status.
+
+  ## Examples
+
+      Attempting to reconnect <.spinner />
+      <.spinner label="Loading entries" />
+  """
+  attr :label, :string, default: nil
+  attr :class, :any, default: "size-3"
+
+  def spinner(assigns) do
+    ~H"""
+    <span :if={!@label} aria-hidden="true" class="ui-spinner">
+      <.icon name="hero-arrow-path" class={[@class, "motion-safe:animate-spin"]} />
+    </span>
+    <span :if={@label} role="status" class="ui-spinner">
+      <.icon name="hero-arrow-path" class={[@class, "motion-safe:animate-spin"]} />
+      <span class="sr-only">{@label}</span>
+    </span>
     """
   end
 end

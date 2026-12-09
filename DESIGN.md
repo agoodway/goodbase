@@ -235,6 +235,7 @@ or `GoodBaseWeb.CoreComponents` for `Core`.
 | `progress/1` | Status | Work with a known size, with a label and a readout; no `value` sweeps while the size is unknown; `kind="error"` for work that stopped | Hand-drawn bars |
 | `skeleton/1` | Status | Placeholders in the `:loading` slot of `async_result`, shaped `line`, `block` or `avatar`, with a slow pulse | Spinners or blank space while content loads |
 | `flash/1`, `Layouts.flash_group/1` | Status | Transient messages | `toast`, `alert` |
+| `spinner/1` | Status | Work under way, beside words that say what; alone, pass `label` and it is announced as a status | `loading` classes, a hand-spun `hero-arrow-path` icon |
 | `editor_dialog/1`, `dialog_actions/1` | Dialogs | Every modal form or message | `modal modal-open`, `modal-box`, `modal-action` |
 | `confirm_dialog/1` | Dialogs | Every one-action confirmation | `data-confirm`, a hand-built confirm modal |
 | `menu/1`, `menu_label/1`, `menu_separator/1` | Actions | A menu of links and actions opened from a trigger, with arrow-key movement and typeahead | Hand-written `dropdown` markup |
