@@ -1106,7 +1106,86 @@
 
   .ui-notice-info { --tone: var(--color-info); }
   .ui-notice-warning { --tone: var(--color-warning); }
+  .ui-notice-error { --tone: var(--color-error); }
   .ui-notice-icon { flex-shrink: 0; margin-top: 0.125rem; color: var(--tone); }
+
+  /* The actions sit at the end, and wrap under the text when it needs the room. */
+  .ui-notice-body {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    min-width: 0;
+  }
+  .ui-notice-body > :first-child { flex: 1 1 16rem; }
+  .ui-notice-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+  .ui-notice-title {
+    margin-bottom: 0.25rem;
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+
+  /* `progress/1`. An indeterminate bar sweeps; under reduced motion it holds at the start. */
+  .ui-progress-field {
+    --tone: var(--color-primary);
+    display: grid;
+    gap: 0.375rem;
+    font-size: 0.75rem;
+  }
+  .ui-progress-error { --tone: var(--color-error); }
+
+  .ui-progress-head { display: flex; justify-content: space-between; gap: 0.75rem; }
+
+  .ui-progress-readout {
+    flex-shrink: 0;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+  .ui-progress-error .ui-progress-readout { color: var(--color-error); }
+
+  .ui-progress-track {
+    height: 0.25rem;
+    overflow: hidden;
+    border-radius: 0.125rem;
+    background: color-mix(in oklch, var(--color-base-content) 10%, transparent);
+  }
+
+  .ui-progress-bar {
+    width: 0;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--tone);
+    transition: width 0.15s ease-out;
+  }
+
+  .ui-progress-indeterminate .ui-progress-bar {
+    width: 30%;
+    animation: ui-progress-sweep 1.4s ease-in-out infinite;
+  }
+
+  @keyframes ui-progress-sweep {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(340%); }
+  }
+
+  /* `skeleton/1`: a slow, low-contrast pulse while content loads. */
+  .ui-skeleton {
+    background: color-mix(in oklch, var(--color-base-content) 9%, transparent);
+    animation: ui-skeleton-pulse 2s ease-in-out infinite;
+  }
+  .ui-skeleton-line { height: 0.75rem; border-radius: 0.125rem; }
+  .ui-skeleton-block { border-radius: 0.25rem; }
+  .ui-skeleton-avatar { flex-shrink: 0; aspect-ratio: 1; border-radius: 0.125rem; }
+
+  @keyframes ui-skeleton-pulse {
+    50% { opacity: 0.5; }
+  }
 
   .status-badge {
     --tone: var(--text-muted);

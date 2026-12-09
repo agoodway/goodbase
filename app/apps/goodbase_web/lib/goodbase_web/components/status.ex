@@ -65,30 +65,132 @@ defmodule GoodBaseWeb.Components.Status do
   @doc """
   Renders an inline notice that stays on the page, unlike a flash.
 
+  Kinds: `neutral` (the default), `info`, `warning`, and `error` for a
+  failure the page keeps showing, such as a sync that stopped. Write what
+  went wrong and what to do next; the colour only supports it.
+
+  `:title` adds a short heading in the section-heading style, and
+  `:actions` puts buttons (`size="sm"`) at the notice's end, which move
+  under the text on narrow screens.
+
   ## Examples
 
       <.notice kind="warning">Copy the key now. It is not shown again.</.notice>
+
+      <.notice kind="error">
+        <:title>Sync stopped</:title>
+        The provider refused our token at 14:02 UTC. Reconnect to resume.
+        <:actions><.button size="sm" variant="outline">Reconnect</.button></:actions>
+      </.notice>
   """
-  attr :kind, :string, default: "neutral", values: ~w(neutral info warning)
+  attr :kind, :string, default: "neutral", values: ~w(neutral info warning error)
   attr :class, :any, default: nil
   attr :rest, :global
+  slot :title
+  slot :actions
   slot :inner_block, required: true
 
   def notice(assigns) do
     ~H"""
     <div class={["ui-notice", "ui-notice-#{@kind}", @class]} {@rest}>
-      <.icon
-        :if={@kind == "info"}
-        name="hero-information-circle-mini"
-        class="ui-notice-icon size-4"
-      />
-      <.icon
-        :if={@kind == "warning"}
-        name="hero-exclamation-triangle-mini"
-        class="ui-notice-icon size-4"
-      />
-      <div class="min-w-0 flex-1">{render_slot(@inner_block)}</div>
+      <.icon :if={notice_icon(@kind)} name={notice_icon(@kind)} class="ui-notice-icon size-4" />
+      <div class="ui-notice-body">
+        <div class="min-w-0 flex-1">
+          <p :if={@title != []} class="ui-notice-title">{render_slot(@title)}</p>
+          {render_slot(@inner_block)}
+        </div>
+        <div :if={@actions != []} class="ui-notice-actions">{render_slot(@actions)}</div>
+      </div>
     </div>
+    """
+  end
+
+  defp notice_icon("info"), do: "hero-information-circle-mini"
+  defp notice_icon("warning"), do: "hero-exclamation-triangle-mini"
+  defp notice_icon("error"), do: "hero-x-circle-mini"
+  defp notice_icon(_kind), do: nil
+
+  @doc """
+  Renders a progress bar with a visible label and a readout, for work with
+  a known size: an import, an upload, steps of a setup.
+
+  Leave `value` nil while the size is not known yet; the bar then sweeps
+  (it holds still under reduced motion) and the readout is hidden. `kind="error"`
+  marks work that stopped; say why in the label or beside it. The readout
+  is a percentage when `max` is 100 and `value / max` otherwise.
+
+  ## Examples
+
+      <.progress id="import-progress" label="Importing contacts" value={420} max={1_200} />
+      <.progress id="upload" label="Uploading report.pdf" value={64} />
+  """
+  attr :id, :string, required: true
+  attr :label, :string, required: true
+  attr :value, :any, default: nil, doc: "a number from 0 to `max`, or nil when not known"
+  attr :max, :any, default: 100
+  attr :kind, :string, default: "primary", values: ~w(primary error)
+  attr :class, :any, default: nil
+
+  def progress(assigns) do
+    value = assigns.value && min(max(assigns.value, 0), assigns.max)
+
+    assigns =
+      assign(assigns,
+        value: value,
+        percent: value && Float.round(value / assigns.max * 100, 1),
+        readout:
+          value &&
+            if(assigns.max == 100,
+              do: "#{round(value)}%",
+              else: "#{value} / #{assigns.max}"
+            )
+      )
+
+    ~H"""
+    <div class={["ui-progress-field", "ui-progress-#{@kind}", @class]}>
+      <div class="ui-progress-head">
+        <span id={"#{@id}-label"}>{@label}</span>
+        <span :if={@readout} class="ui-progress-readout">{@readout}</span>
+      </div>
+      <div
+        id={@id}
+        role="progressbar"
+        aria-labelledby={"#{@id}-label"}
+        aria-valuemin="0"
+        aria-valuemax={@max}
+        aria-valuenow={@value}
+        aria-valuetext={@readout}
+        class={["ui-progress-track", is_nil(@value) && "ui-progress-indeterminate"]}
+      >
+        <div class="ui-progress-bar" style={@percent && "width: #{@percent}%"}></div>
+      </div>
+    </div>
+    """
+  end
+
+  @doc """
+  Renders a placeholder block in the shape of content that is still
+  loading, with a slow pulse. Use it in the `:loading` slot of
+  `Phoenix.Component.async_result/1`, shaped like what will replace it.
+
+  Shapes: `line` (a line of text; set its width with `class`), `block` (an
+  area; set width and height) and `avatar` (a square initials mark; set
+  its size). It is
+  hidden from screen readers: mark the region that is loading
+  `aria-busy="true"` instead.
+
+  ## Examples
+
+      <.skeleton class="w-48" />
+      <.skeleton shape="block" class="h-24 w-full" />
+  """
+  attr :shape, :string, default: "line", values: ~w(line block avatar)
+  attr :class, :any, default: nil
+  attr :rest, :global
+
+  def skeleton(assigns) do
+    ~H"""
+    <div aria-hidden="true" class={["ui-skeleton", "ui-skeleton-#{@shape}", @class]} {@rest}></div>
     """
   end
 
