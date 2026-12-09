@@ -139,11 +139,12 @@ defmodule GoodBaseWeb.Components.Page do
           </span>
           <.menu
             :if={Map.has_key?(item, :menu)}
+            id={"breadcrumb-menu-#{idx}"}
             label={"Switch from #{item.label}"}
             position="start"
             class="-mx-1.5 shrink-0"
             trigger_class="p-0.5 hover:text-base-content"
-            panel_class="z-40 mt-1 max-h-80 w-56 overflow-y-auto"
+            panel_class="max-h-80 w-56 overflow-y-auto"
           >
             <:trigger>
               <.icon name="hero-chevron-up-down-micro" class="size-3.5 shrink-0" />

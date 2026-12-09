@@ -155,42 +155,133 @@ defmodule GoodBaseWeb.Components.Actions do
   end
 
   @doc """
-  Renders a menu that opens from a trigger and closes when focus leaves it.
+  Renders a menu of links and actions that opens from a trigger.
 
-  The inner block is the menu's `<li>` items; give links and buttons in
-  them the `menu-item` class.
+  The panel is a `popover/1` (id `id`, trigger `<id>-trigger`), so it sits
+  in the top layer and closes on Escape or a click outside. Opening it moves
+  focus to the current item (`aria-current="true"`) or the first one; the
+  arrow keys, Home and End move between items, typing a letter jumps to the
+  next item starting with it, and choosing an item closes the menu. Focus
+  returns to the trigger when the menu closes.
+
+  The inner block is the menu's `<li>` items; give the links and buttons in
+  them the `menu-item` class. `menu_label/1` heads a group of items and
+  `menu_separator/1` divides groups.
+
+  `position` places the panel below the trigger's `start` or `end`, or above
+  it (`top`). `match_width` makes the panel as wide as the trigger.
 
   ## Examples
 
-      <.menu label="Your account" position="end">
+      <.menu id="account-menu" label="Your account" panel_class="w-56">
         <:trigger>{@current_scope.user.email}</:trigger>
+        <.menu_label>Signed in</.menu_label>
         <li><.link href={~p"/users/settings"} class="menu-item">Settings</.link></li>
+        <.menu_separator />
+        <li><.link href={~p"/users/log-out"} method="delete" class="menu-item">Log out</.link></li>
       </.menu>
   """
+  attr :id, :string, required: true, doc: "the panel's id; the trigger's is `<id>-trigger`"
   attr :label, :string, required: true, doc: "the accessible name of the trigger"
   attr :position, :string, default: "end", values: ~w(start end top)
+  attr :match_width, :boolean, default: false, doc: "size the panel to the trigger's width"
   attr :class, :any, default: nil
   attr :trigger_class, :any, default: nil
-  attr :panel_class, :any, default: nil
+  attr :panel_class, :any, default: nil, doc: "classes added to the panel's, such as a width"
   slot :trigger, required: true
   slot :inner_block, required: true
 
   def menu(assigns) do
+    assigns =
+      assign(assigns,
+        side: if(assigns.position == "top", do: "top", else: "bottom"),
+        align: if(assigns.position == "end", do: "end", else: "start")
+      )
+
     ~H"""
-    <div class={["dropdown", "dropdown-#{@position}", @class]}>
-      <div
-        tabindex="0"
-        role="button"
+    <div class={["ui-menu", @class]}>
+      <button
+        id={"#{@id}-trigger"}
+        type="button"
+        popovertarget={@id}
         aria-haspopup="true"
         aria-label={@label}
         class={["menu-trigger", @trigger_class]}
       >
         {render_slot(@trigger)}
-      </div>
-      <ul tabindex="0" class={["dropdown-content menu-panel", @panel_class]}>
-        {render_slot(@inner_block)}
-      </ul>
+      </button>
+      <.popover
+        id={@id}
+        for={"#{@id}-trigger"}
+        side={@side}
+        align={@align}
+        arrow={false}
+        width={if @match_width, do: "trigger"}
+        restore_focus
+        class={["menu-panel", @panel_class]}
+        aria-label={@label}
+      >
+        <ul id={"#{@id}-items"} class="ui-menu-items" phx-hook=".MenuKeys">
+          {render_slot(@inner_block)}
+        </ul>
+      </.popover>
     </div>
+    <script :type={Phoenix.LiveView.ColocatedHook} name=".MenuKeys">
+      // Keyboard movement between a menu's items, focus on opening, and
+      // closing the menu once an item is chosen.
+      const ITEMS = ".menu-item:not(:disabled):not([aria-disabled='true'])"
+
+      export default {
+        mounted() {
+          this.panel = this.el.closest("[popover]")
+          const items = () => [...this.el.querySelectorAll(ITEMS)]
+
+          this.panel.addEventListener("toggle", (e) => {
+            if (e.target !== this.panel || e.newState !== "open") return
+            const list = items()
+            const first = list.find((i) => i.getAttribute("aria-current") === "true") || list[0]
+            if (first) first.focus()
+          })
+
+          this.el.addEventListener("keydown", (e) => {
+            const list = items()
+            if (list.length === 0) return
+            const at = list.indexOf(document.activeElement)
+            let next
+            if (e.key === "ArrowDown") next = list[(at + 1) % list.length]
+            else if (e.key === "ArrowUp") next = list[(at - 1 + list.length) % list.length]
+            else if (e.key === "Home") next = list[0]
+            else if (e.key === "End") next = list[list.length - 1]
+            else if (e.key.length === 1 && /\S/.test(e.key) && !e.metaKey && !e.ctrlKey) {
+              const key = e.key.toLowerCase()
+              const rest = [...list.slice(at + 1), ...list.slice(0, at + 1)]
+              next = rest.find((i) => i.textContent.trim().toLowerCase().startsWith(key))
+            }
+            if (next) { e.preventDefault(); next.focus() }
+          })
+
+          this.el.addEventListener("click", (e) => {
+            if (e.target.closest(ITEMS)) this.panel.hidePopover()
+          })
+        }
+      }
+    </script>
+    """
+  end
+
+  @doc "Heads a group of items in a `menu/1`."
+  slot :inner_block, required: true
+
+  def menu_label(assigns) do
+    ~H"""
+    <li role="presentation" class="ui-menu-label">{render_slot(@inner_block)}</li>
+    """
+  end
+
+  @doc "Divides groups of items in a `menu/1`."
+  def menu_separator(assigns) do
+    ~H"""
+    <li role="separator" class="ui-menu-separator"></li>
     """
   end
 
@@ -301,6 +392,10 @@ defmodule GoodBaseWeb.Components.Actions do
       "a query selector of an element in the LiveView or LiveComponent that receives " <>
         "`on_open` and `on_close`; default the panel's own"
 
+  attr :role, :any,
+    default: "dialog",
+    doc: "the panel's role; a panel that holds only a list, such as a combobox's, sets its own"
+
   attr :rest, :global, doc: "attributes added to the panel"
 
   slot :trigger, doc: "the trigger button's label (required without `for`)" do
@@ -369,7 +464,7 @@ defmodule GoodBaseWeb.Components.Actions do
     <div
       id={@id}
       popover="auto"
-      role="dialog"
+      role={@role}
       aria-labelledby={@title != [] && "#{@id}-title"}
       aria-describedby={@description != [] && "#{@id}-description"}
       phx-hook=".Popover"
@@ -565,7 +660,7 @@ defmodule GoodBaseWeb.Components.Actions do
 
   def split_button(assigns) do
     ~H"""
-    <div class="ui-split-button" role="group">
+    <.button_group class="ui-split-button">
       <.button id={@id} type="button" variant="outline" size="sm" {@rest}>
         {render_slot(@inner_block)}
       </.button>
@@ -575,7 +670,61 @@ defmodule GoodBaseWeb.Components.Actions do
         </:trigger>
         {render_slot(@menu)}
       </.popover>
+    </.button_group>
+    """
+  end
+
+  @doc """
+  Joins related buttons into one control with shared borders and corners,
+  such as a pager, a set of view modes or a count with its actions.
+
+  Put `button/1`s, `button_group_text/1` and popover or menu triggers in it.
+  `outline` buttons read best joined; `soft` and `ghost` work too. Give the
+  group a `label` naming what its buttons act on. The buttons stay separate
+  tab stops. For one main action with a menu of variants, use
+  `split_button/1`, which is built on this.
+
+  ## Examples
+
+      <.button_group label="Pages">
+        <.button variant="outline" size="sm" aria-label="Previous page">
+          <.icon name="hero-chevron-left-mini" class="size-4" />
+        </.button>
+        <.button_group_text>Page 2 of 9</.button_group_text>
+        <.button variant="outline" size="sm" aria-label="Next page">
+          <.icon name="hero-chevron-right-mini" class="size-4" />
+        </.button>
+      </.button_group>
+  """
+  attr :label, :string, default: nil, doc: "the group's accessible name"
+  attr :orientation, :string, default: "horizontal", values: ~w(horizontal vertical)
+  attr :class, :any, default: nil
+  attr :rest, :global
+  slot :inner_block, required: true
+
+  def button_group(assigns) do
+    ~H"""
+    <div
+      role="group"
+      aria-label={@label}
+      class={["ui-button-group", "ui-button-group-#{@orientation}", @class]}
+      {@rest}
+    >
+      {render_slot(@inner_block)}
     </div>
+    """
+  end
+
+  @doc """
+  Shows text joined to the buttons of a `button_group/1`, such as a count,
+  a page number or a unit.
+  """
+  attr :rest, :global
+  slot :inner_block, required: true
+
+  def button_group_text(assigns) do
+    ~H"""
+    <span class="ui-button-group-text" {@rest}>{render_slot(@inner_block)}</span>
     """
   end
 

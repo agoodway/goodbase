@@ -135,10 +135,11 @@ defmodule GoodBaseWeb.Layouts do
 
               <div id="admin-user-menu">
                 <.menu
+                  id="admin-account-menu"
                   label="Your account"
                   position="end"
                   trigger_class="gap-1.5 px-1.5 py-1 font-mono text-xs text-muted hover:text-base-content"
-                  panel_class="z-20 mt-1 w-56"
+                  panel_class="w-56"
                 >
                   <:trigger>
                     <.avatar name={@email} size="sm" />

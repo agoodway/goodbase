@@ -21,11 +21,12 @@ defmodule GoodBaseWeb.Components.AccountSwitcher do
 
       <.menu
         :if={@multiple_accounts?}
+        id={"#{@id}-menu"}
         label="Switch account"
         position="top"
+        match_width
         class="w-full"
         trigger_class="w-full gap-2.5 px-2.5 py-2"
-        panel_class="z-20 mb-1 w-full"
       >
         <:trigger>
           <.account_identity account={@current_account} />

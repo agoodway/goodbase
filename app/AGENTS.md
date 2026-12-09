@@ -30,7 +30,7 @@ custom classes must fully style the input
 
 - **Always use and maintain this import syntax** in the app.css file for projects generated with `phx.new`
 - **Never** use `@apply` when writing raw css
-- Build controls from the shared components in [../DESIGN.md](../DESIGN.md), not daisyUI component classes. daisyUI supplies only the theme tokens and the `dropdown` behind `<.menu>`
+- Build controls from the shared components in [../DESIGN.md](../DESIGN.md), not daisyUI component classes. daisyUI supplies only the theme tokens
 - Out of the box **only the app.js and app.css bundles are supported**
   - You cannot reference an external vendor'd script `src` or link `href` in the layouts
   - You must import the vendor deps into app.js and app.css to use them
