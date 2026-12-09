@@ -1197,6 +1197,30 @@
     color: var(--text-muted);
   }
 
+  /* `accordion/1`: native details sections in one bordered panel. */
+  .ui-accordion { overflow: hidden; border: 1px solid var(--line); border-radius: 0.375rem; }
+  .ui-accordion-item + .ui-accordion-item { border-top: 1px solid var(--line-soft); }
+
+  .ui-accordion-summary {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    list-style: none;
+    cursor: pointer;
+    transition: background-color 0.1s ease-out;
+  }
+  .ui-accordion-summary::-webkit-details-marker { display: none; }
+  .ui-accordion-summary:hover { background: color-mix(in oklch, var(--color-base-content) 4%, transparent); }
+  .ui-accordion-summary:focus-visible { outline-offset: -2px; }
+
+  .ui-accordion-marker { flex-shrink: 0; color: var(--text-muted); transition: transform 0.15s ease-out; }
+  .ui-accordion-item[open] .ui-accordion-marker { transform: rotate(45deg); color: var(--color-primary); }
+
+  .ui-accordion-body { padding: 0 1rem 1rem; color: var(--text-muted); font-size: 0.875rem; }
+
   /* ==== Status (GoodBaseWeb.Components.Status) ==== */
 
   .flash {

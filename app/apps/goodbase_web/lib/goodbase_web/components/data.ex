@@ -14,6 +14,8 @@ defmodule GoodBaseWeb.Components.Data do
   import GoodBaseWeb.CoreComponents
   import GoodBaseWeb.Components.Actions
 
+  alias Phoenix.LiveView.JS
+
   @doc """
   Renders a data table. Below `md` each row stacks into a card whose
   values are labelled by their column.
@@ -318,6 +320,54 @@ defmodule GoodBaseWeb.Components.Data do
       <.button id={@id} variant="outline" phx-disable-with={gettext("Loading...")} {@rest}>
         {@label}
       </.button>
+    </div>
+    """
+  end
+
+  @doc """
+  Renders an accordion: a stack of sections that each open to show more,
+  such as questions and answers or settings grouped by area.
+
+  Each section is a native `<details>`, so it opens and closes in the
+  browser with no server round-trip, and a LiveView patch keeps it as the
+  person left it. With `exclusive`, opening a section closes the one that
+  was open. An `:item` with `open` starts open.
+
+  ## Examples
+
+      <.accordion id="faq" exclusive>
+        <:item title="Who can see an API key?" open>
+          Only the member who created it, and admins with Manage API keys.
+        </:item>
+        <:item title="Can I rotate a key?">Create a new key, then revoke the old one.</:item>
+      </.accordion>
+  """
+  attr :id, :string, required: true
+  attr :exclusive, :boolean, default: false, doc: "at most one section open at a time"
+  attr :class, :any, default: nil
+
+  slot :item, required: true do
+    attr :title, :string, required: true
+    attr :open, :boolean
+  end
+
+  def accordion(assigns) do
+    ~H"""
+    <div id={@id} class={["ui-accordion", @class]}>
+      <details
+        :for={{item, index} <- Enum.with_index(@item)}
+        id={"#{@id}-#{index}"}
+        name={@exclusive && @id}
+        open={item[:open]}
+        class="ui-accordion-item"
+        phx-mounted={JS.ignore_attributes("open")}
+      >
+        <summary class="ui-accordion-summary">
+          <span class="min-w-0 flex-1">{item.title}</span>
+          <.icon name="hero-plus-mini" class="ui-accordion-marker size-4" />
+        </summary>
+        <div class="ui-accordion-body">{render_slot(item)}</div>
+      </details>
     </div>
     """
   end
