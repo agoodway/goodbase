@@ -237,6 +237,7 @@ or `GoodBaseWeb.CoreComponents` for `Core`.
 | `copy_button/1` | Actions | Copying an id, token or command to the clipboard | A hand-written clipboard hook |
 | `code_block/1` | Data | Shell commands, config files and JSON | `<pre>` blocks |
 | `empty_state/1` | Data | Empty results, with the action that fills them | Centered placeholder text |
+| `load_more/1` | Data | The "Load more" button under a cursor-paged list, rendered while there is more | A hand-written centered `outline` button |
 | `form_actions/1` | Forms | The button row at the end of a form | A hand-written flex row |
 | `breadcrumbs/1` | Page | The top bar trail, fed by the LiveView's `breadcrumbs` assign | A hand-written trail |
 

@@ -239,11 +239,7 @@ defmodule GoodBaseWeb.NotificationsLive do
           else: "Change or clear the filters to see more."}
       </.empty_state>
 
-      <div :if={@cursor} class="flex justify-center">
-        <.button id="load-more" variant="outline" phx-click="load-more" phx-disable-with="Loading...">
-          Load more
-        </.button>
-      </div>
+      <.load_more :if={@cursor} id="load-more" phx-click="load-more" />
     </div>
     """
   end

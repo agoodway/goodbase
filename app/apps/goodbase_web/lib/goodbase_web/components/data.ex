@@ -1,7 +1,8 @@
 defmodule GoodBaseWeb.Components.Data do
   @moduledoc """
   The data pattern: showing records. Tables, label/value lists, code and
-  config samples, and the empty state shown when there is nothing to list.
+  config samples, the empty state shown when there is nothing to list, and
+  the button that loads the next page.
 
   One of the pattern modules described in `DESIGN.md`, all imported in
   `GoodBaseWeb.html_helpers/0`. Components here take generic attributes and
@@ -11,6 +12,7 @@ defmodule GoodBaseWeb.Components.Data do
   use Gettext, backend: GoodBaseWeb.Gettext
 
   import GoodBaseWeb.CoreComponents
+  import GoodBaseWeb.Components.Actions
 
   @doc """
   Renders a data table. Below `md` each row stacks into a card whose
@@ -223,6 +225,29 @@ defmodule GoodBaseWeb.Components.Data do
       <h2 :if={@title} class="text-sm font-semibold">{@title}</h2>
       <p class="mt-1 max-w-sm text-sm text-muted">{render_slot(@inner_block)}</p>
       <div :if={@actions != []} class="mt-5">{render_slot(@actions)}</div>
+    </div>
+    """
+  end
+
+  @doc """
+  Renders the "Load more" button under a list that loads its next page by
+  cursor. Render it only while there is more to load, and pass the event
+  that loads it.
+
+  ## Examples
+
+      <.load_more :if={@cursor} id="load-more" phx-click="load-more" />
+  """
+  attr :id, :string, required: true
+  attr :label, :string, default: "Load more"
+  attr :rest, :global, include: ~w(phx-target)
+
+  def load_more(assigns) do
+    ~H"""
+    <div class="flex justify-center">
+      <.button id={@id} variant="outline" phx-disable-with={gettext("Loading...")} {@rest}>
+        {@label}
+      </.button>
     </div>
     """
   end

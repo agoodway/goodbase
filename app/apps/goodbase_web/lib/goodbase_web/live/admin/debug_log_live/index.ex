@@ -285,11 +285,7 @@ defmodule GoodBaseWeb.Admin.DebugLogLive.Index do
         Change or clear the filters to see more entries.
       </.empty_state>
 
-      <div :if={@cursor} class="flex justify-center">
-        <.button id="load-more" variant="outline" phx-click="load-more" phx-disable-with="Loading...">
-          Load more
-        </.button>
-      </div>
+      <.load_more :if={@cursor} id="load-more" phx-click="load-more" />
     </Layouts.admin>
     """
   end
