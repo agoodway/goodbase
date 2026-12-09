@@ -40,40 +40,22 @@ defmodule GoodBaseWeb.DashboardLive do
           icon="hero-command-line"
           class="lg:col-span-2"
         >
-          <ol class="space-y-5 text-sm">
-            <li class="flex items-start gap-3">
-              <.tag>1</.tag>
-              <div class="min-w-0 flex-1">
-                <p class="font-medium">Create an API key</p>
-                <p class="mt-1 text-muted">
-                  A key authenticates requests as you, within this account.
-                  <.text_link :if={@can_manage_keys?} href={@keys_path}>Go to API keys</.text_link>
-                </p>
-              </div>
-            </li>
-            <li class="flex items-start gap-3">
-              <.tag>2</.tag>
-              <div class="min-w-0 flex-1">
-                <p class="font-medium">Check that the key works</p>
-                <p class="mt-1 text-muted">
-                  This returns the user and account the key belongs to.
-                </p>
-                <.code_block class="mt-2">
-                  <:line>curl -H "Authorization: Bearer $API_KEY" {@me_url}</:line>
-                </.code_block>
-              </div>
-            </li>
-            <li class="flex items-start gap-3">
-              <.tag>3</.tag>
-              <div class="min-w-0 flex-1">
-                <p class="font-medium">Browse the endpoints</p>
-                <p class="mt-1 text-muted">
-                  The API reference lists every endpoint and lets you try requests.
-                  <.text_link href={~p"/api/v1/docs"}>Open the API reference</.text_link>
-                </p>
-              </div>
-            </li>
-          </ol>
+          <.steps>
+            <:step title="Create an API key">
+              A key authenticates requests as you, within this account.
+              <.text_link :if={@can_manage_keys?} href={@keys_path}>Go to API keys</.text_link>
+            </:step>
+            <:step title="Check that the key works">
+              This returns the user and account the key belongs to.
+              <.code_block>
+                <:line>curl -H "Authorization: Bearer $API_KEY" {@me_url}</:line>
+              </.code_block>
+            </:step>
+            <:step title="Browse the endpoints">
+              The API reference lists every endpoint and lets you try requests.
+              <.text_link href={~p"/api/v1/docs"}>Open the API reference</.text_link>
+            </:step>
+          </.steps>
         </.panel>
 
         <.panel id="account-details" title="Account" icon="hero-building-office">

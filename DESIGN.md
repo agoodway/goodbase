@@ -240,6 +240,7 @@ or `GoodBaseWeb.CoreComponents` for `Core`.
 | `code_block/1` | Data | Shell commands, config files and JSON | `<pre>` blocks |
 | `empty_state/1` | Data | Empty results, with the action that fills them | Centered placeholder text |
 | `avatar/1` | Data | A person or account beside their name: an image, or the name's first letter. `size="sm"` in the top bar | `avatar` classes, a hand-built initial square |
+| `steps/1` | Data | Numbered steps in order, such as a setup guide, with optional `done` and `current` states | `steps` classes, `<.tag>` numbers in a hand-built list |
 | `load_more/1` | Data | The "Load more" button under a cursor-paged list, rendered while there is more | A hand-written centered `outline` button |
 | `tabs/1` | Page | Switching between views of one thing on the same page, such as HTML and text previews | `tabs`/`tab` classes, hand-built tab rows |
 | `form_actions/1` | Forms | The button row at the end of a form | A hand-written flex row |

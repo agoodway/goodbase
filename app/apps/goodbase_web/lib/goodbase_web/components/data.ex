@@ -1,7 +1,7 @@
 defmodule GoodBaseWeb.Components.Data do
   @moduledoc """
   The data pattern: showing records. Tables, label/value lists, avatars,
-  code and config samples, the empty state shown when there
+  numbered steps, code and config samples, the empty state shown when there
   is nothing to list, and the button that loads the next page.
 
   One of the pattern modules described in `DESIGN.md`, all imported in
@@ -254,6 +254,50 @@ defmodule GoodBaseWeb.Components.Data do
   end
 
   defp initial(name), do: String.upcase(String.first(name) || "?")
+
+  @doc """
+  Renders numbered steps in order, such as a setup guide. Each `:step` has
+  a `title`; its content is the explanation, shown muted, and may hold a
+  `code_block/1` or a link.
+
+  A step's `state` marks progress: `done` shows a check, `current` marks
+  the step to do now, and a step without one is shown by its number.
+
+  ## Examples
+
+      <.steps>
+        <:step title="Create an API key" state="done">A key authenticates requests.</:step>
+        <:step title="Call the API" state="current">Send a request with the key.</:step>
+      </.steps>
+  """
+  slot :step, required: true do
+    attr :title, :string, required: true
+    attr :state, :string, values: ~w(done current)
+  end
+
+  def steps(assigns) do
+    ~H"""
+    <ol class="ui-steps">
+      <li
+        :for={{step, index} <- Enum.with_index(@step, 1)}
+        class={["ui-step", step[:state] && "ui-step-#{step[:state]}"]}
+        aria-current={step[:state] == "current" && "step"}
+      >
+        <span class="ui-step-marker" aria-hidden="true">
+          <.icon :if={step[:state] == "done"} name="hero-check-micro" class="size-3.5" />
+          <span :if={step[:state] != "done"}>{index}</span>
+        </span>
+        <div class="min-w-0 flex-1">
+          <p class="font-medium">
+            <span :if={step[:state] == "done"} class="sr-only">{gettext("Done:")}</span>
+            {step.title}
+          </p>
+          <div :if={step.inner_block} class="ui-step-body">{render_slot(step)}</div>
+        </div>
+      </li>
+    </ol>
+    """
+  end
 
   @doc """
   Renders the "Load more" button under a list that loads its next page by
