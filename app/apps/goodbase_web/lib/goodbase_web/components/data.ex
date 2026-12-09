@@ -1,7 +1,7 @@
 defmodule GoodBaseWeb.Components.Data do
   @moduledoc """
   The data pattern: showing records. Tables, label/value lists, avatars,
-  numbered steps, stat tiles, code and config samples, the empty
+  numbered steps, stat tiles, timelines, code and config samples, the empty
   state shown when there is nothing to list, and the button that loads the
   next page.
 
@@ -332,6 +332,51 @@ defmodule GoodBaseWeb.Components.Data do
     </dl>
     """
   end
+
+  @doc """
+  Renders events in order as a vertical timeline, such as a record's
+  history. Each `:item` has an `at` time (a `DateTime` or a UTC
+  `NaiveDateTime`), shown as `YYYY-MM-DD HH:MM UTC`, and an optional
+  `icon`; its content says what happened. Pass items newest first or
+  oldest first; the order is kept.
+
+  ## Examples
+
+      <.timeline>
+        <:item at={@key.inserted_at} icon="hero-key-mini">Key created</:item>
+        <:item at={@key.revoked_at}>Key revoked by <strong>Ada</strong></:item>
+      </.timeline>
+  """
+  attr :class, :any, default: nil
+
+  slot :item, required: true do
+    attr :at, :any, required: true
+    attr :icon, :string
+  end
+
+  def timeline(assigns) do
+    ~H"""
+    <ol class={["ui-timeline", @class]}>
+      <li :for={item <- @item} class="ui-timeline-item">
+        <span class="ui-timeline-marker" aria-hidden="true">
+          <.icon :if={item[:icon]} name={item.icon} class="size-3.5" />
+          <span :if={!item[:icon]} class="ui-timeline-dot" />
+        </span>
+        <div class="min-w-0 flex-1">
+          <div class="text-sm">{render_slot(item)}</div>
+          <time datetime={iso8601(utc(item.at))} class="font-mono text-xs text-muted">
+            {Calendar.strftime(utc(item.at), "%Y-%m-%d %H:%M UTC")}
+          </time>
+        </div>
+      </li>
+    </ol>
+    """
+  end
+
+  defp utc(%DateTime{} = at), do: DateTime.shift_zone!(at, "Etc/UTC")
+  defp utc(%NaiveDateTime{} = at), do: DateTime.from_naive!(at, "Etc/UTC")
+
+  defp iso8601(at), do: at |> DateTime.truncate(:second) |> DateTime.to_iso8601()
 
   @doc """
   Renders the "Load more" button under a list that loads its next page by
