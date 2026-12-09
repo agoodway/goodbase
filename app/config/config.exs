@@ -133,6 +133,24 @@ config :goodbase_web, :dashboard_nav,
     ]
   ]
 
+# The dashboard's account menu, between Admin and Log out. Items take the
+# same options as :dashboard_nav items (use a -mini icon). Keyword config
+# merges by key, so a user app adds an item without restating these;
+# `key: false` removes one.
+config :goodbase_web, :user_menu,
+  notification_settings: [
+    label: "Notifications",
+    icon: "hero-bell-mini",
+    path: "/dashboard/accounts/:account_slug/settings/notifications"
+  ],
+  # Settings are refused while impersonating.
+  settings: [
+    label: "Settings",
+    icon: "hero-cog-6-tooth-mini",
+    path: "/users/settings",
+    hide_while_impersonating: true
+  ]
+
 # Dashboard top bar widgets, left of the notification bell: a keyword list of
 # `key: {Module, :function}` function components. None upstream; see
 # `GoodBaseWeb.Layouts.top_bar_widgets/1`.

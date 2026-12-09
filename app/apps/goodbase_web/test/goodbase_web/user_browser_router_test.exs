@@ -7,7 +7,7 @@ defmodule GoodBaseWeb.UserBrowserRouterTest do
 
   setup do
     restore =
-      for key <- [:browser_router, :dashboard_nav, :admin_nav, :dashboard_top_bar],
+      for key <- [:browser_router, :dashboard_nav, :admin_nav, :dashboard_top_bar, :user_menu],
           do: {key, Application.fetch_env(:goodbase_web, key)}
 
     on_exit(fn ->
@@ -109,6 +109,50 @@ defmodule GoodBaseWeb.UserBrowserRouterTest do
       conn = log_in_user(c.conn, c.user)
 
       assert_error_sent 404, fn -> get(conn, "/admin/billing") end
+    end
+  end
+
+  describe "the account menu" do
+    test "adds the user app's items after the defaults, by permission", c do
+      Application.put_env(
+        :goodbase_web,
+        :user_menu,
+        Keyword.merge(Application.fetch_env!(:goodbase_web, :user_menu),
+          settings: false,
+          billing: [
+            label: "Billing",
+            icon: "hero-credit-card-mini",
+            path: "/dashboard/accounts/:account_slug/billing",
+            permission: "members:view"
+          ],
+          # Admin only; the member below lacks it.
+          danger: [
+            label: "Danger",
+            icon: "hero-fire-mini",
+            path: "/danger",
+            permission: "members:invite"
+          ]
+        )
+      )
+
+      member = user_fixture()
+      account_user_fixture(member, c.account, :member)
+      {:ok, view, _html} = c.conn |> log_in_user(member) |> live(widgets_path(c.account))
+
+      billing = "/dashboard/accounts/#{c.account.slug}/billing"
+      assert has_element?(view, ~s|#dashboard-billing-link[href="#{billing}"]|, "Billing")
+      assert has_element?(view, "#dashboard-notification-settings-link")
+      refute has_element?(view, "#dashboard-settings-link")
+      refute has_element?(view, "#dashboard-danger-link")
+
+      ids =
+        view
+        |> render()
+        |> LazyHTML.from_fragment()
+        |> LazyHTML.query(~s|a.menu-item[id^="dashboard-"]|)
+        |> LazyHTML.attribute("id")
+
+      assert ids == ["dashboard-notification-settings-link", "dashboard-billing-link"]
     end
   end
 

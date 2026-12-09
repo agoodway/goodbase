@@ -603,12 +603,18 @@ defmodule GoodBaseWeb.Layouts do
   defp dashboard_nav_sections(scope, account) do
     for {key, section} <- keyword_entries(Application.get_env(:goodbase_web, :dashboard_nav)),
         is_binary(section[:label]),
-        items = dashboard_nav_items(section[:items], scope, account),
+        items = nav_items(section[:items], scope, account),
         items != [],
         do: {key, section[:label], items}
   end
 
-  defp dashboard_nav_items(items, scope, account) do
+  # The dashboard user menu's items between Admin and Log out, from
+  # `config :goodbase_web, :user_menu`. Items take the same options as the
+  # sidebar's (see `sidebar_content/1`); use a `-mini` icon.
+  defp user_menu_items(scope, account),
+    do: nav_items(Application.get_env(:goodbase_web, :user_menu), scope, account)
+
+  defp nav_items(items, scope, account) do
     for {key, item} <- keyword_entries(items),
         is_binary(item[:label]) and is_binary(item[:icon]) and is_binary(item[:path]),
         visible?(item, scope, account),

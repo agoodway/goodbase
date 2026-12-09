@@ -72,18 +72,9 @@
               <.icon name="hero-wrench-screwdriver-mini" class="size-4 text-muted" /> Admin
             </.link>
           </li>
-          <li :if={assigns[:current_account]}>
-            <.link
-              id="dashboard-notification-settings-link"
-              navigate={~p"/dashboard/accounts/#{@current_account.slug}/settings/notifications"}
-              class="menu-item"
-            >
-              <.icon name="hero-bell-mini" class="size-4 text-muted" /> Notifications
-            </.link>
-          </li>
-          <li :if={!impersonating?(@current_scope)}>
-            <.link href={~p"/users/settings"} class="menu-item">
-              <.icon name="hero-cog-6-tooth-mini" class="size-4 text-muted" /> Settings
+          <li :for={{key, item} <- user_menu_items(@current_scope, assigns[:current_account])}>
+            <.link id={"dashboard-#{dom_key(key)}-link"} navigate={item[:href]} class="menu-item">
+              <.icon name={item[:icon]} class="size-4 text-muted" /> {item[:label]}
             </.link>
           </li>
           <li>

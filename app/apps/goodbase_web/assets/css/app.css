@@ -10,6 +10,8 @@
 @source "../../lib/goodbase_web";
 /* A user app's templates, so it can build on these classes with no asset setup of its own. */
 @source "../../../*/lib";
+/* Nav and menu items name their hero icons in config, upstream's and a user app's. */
+@source "../../../../config";
 /* LiveFilter (the filter bar) ships its classes in its own templates. */
 @source "../../../../deps/livefilter";
 /* Required for Tailwind to automatically pick up changes in colocated CSS files in dev */
