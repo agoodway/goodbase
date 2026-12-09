@@ -49,6 +49,7 @@ custom classes must fully style the input
 
 - The product's name, mark and logo come from `config :goodbase_web, :brand, name: "Acme", mark: "AC", logo: "/images/logo.svg"` (`GoodBaseWeb.Brand`). Never write the product name into a template; call `GoodBaseWeb.Brand.name()` or render `<Layouts.brand_mark />`.
 - A user app's LiveView hooks go in `apps/goodbase_web/assets/js/user_app.js`, which upstream ships empty and never edits. For colocated hooks it exports `{hooks}` from `"phoenix-colocated/<its otp app>"`; `app.js` adds them after upstream's.
+- A user app adds widgets to the dashboard top bar, left of the notification bell, with `config :goodbase_web, :dashboard_top_bar, plan_badge: {MyAppWeb.TopBar, :plan_badge}`. Each is a function component that gets `current_scope` and `current_account` (nil outside an account). `GoodBaseWeb.Layouts.top_bar_widgets/1` documents it.
 - A user app's styles go in `apps/goodbase_web/assets/css/user_app.css`, likewise shipped empty. For colocated CSS it does `@import "phoenix-colocated/<its otp app>/colocated.css";`. Its rules are unlayered, so they win over upstream's `@layer components` rules. Never write `*/` in a comment there, as in a glob path: it ends the comment and breaks the build.
 
 ## Telemetry and the debug log

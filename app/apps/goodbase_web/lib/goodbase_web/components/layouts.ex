@@ -424,6 +424,51 @@ defmodule GoodBaseWeb.Layouts do
     """
   end
 
+  @doc """
+  The user app's widgets in the dashboard top bar, left of the notification
+  bell. Each is a function component named in
+  `config :goodbase_web, :dashboard_top_bar`, a keyword list of
+  `key: {Module, :function}`, rendered in that order:
+
+      config :goodbase_web, :dashboard_top_bar,
+        plan_badge: {MyAppWeb.TopBar, :plan_badge}
+
+  A widget gets `current_scope` and `current_account` (nil outside an
+  account) and renders nothing when it has nothing to show. It is a function
+  component; one that keeps state renders a `live_component` itself.
+  Keyword config merges by key; `key: false` removes a widget. Entries that
+  do not name an exported one-argument function are skipped.
+  """
+  attr :current_scope, :map, required: true
+  attr :current_account, :map, default: nil
+
+  def top_bar_widgets(assigns) do
+    assigns = assign(assigns, :widgets, top_bar_widget_funs())
+
+    ~H"""
+    <div
+      :for={{key, fun} <- @widgets}
+      id={"top-bar-widget-#{dom_key(key)}"}
+      class="contents"
+    >
+      {fun.(%{__changed__: nil, current_scope: @current_scope, current_account: @current_account})}
+    </div>
+    """
+  end
+
+  defp top_bar_widget_funs do
+    case Application.get_env(:goodbase_web, :dashboard_top_bar, []) do
+      widgets when is_list(widgets) ->
+        for {key, {module, function}} when is_atom(key) and is_atom(module) and is_atom(function) <-
+              widgets,
+            Code.ensure_loaded?(module) and function_exported?(module, function, 1),
+            do: {key, Function.capture(module, function, 1)}
+
+      _other ->
+        []
+    end
+  end
+
   # --- Sidebar ---
 
   @doc """

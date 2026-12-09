@@ -7,7 +7,7 @@ defmodule GoodBaseWeb.UserBrowserRouterTest do
 
   setup do
     restore =
-      for key <- [:browser_router, :dashboard_nav, :admin_nav],
+      for key <- [:browser_router, :dashboard_nav, :admin_nav, :dashboard_top_bar],
           do: {key, Application.fetch_env(:goodbase_web, key)}
 
     on_exit(fn ->
@@ -109,6 +109,32 @@ defmodule GoodBaseWeb.UserBrowserRouterTest do
       conn = log_in_user(c.conn, c.user)
 
       assert_error_sent 404, fn -> get(conn, "/admin/billing") end
+    end
+  end
+
+  describe "top bar widgets" do
+    test "render in config order, left of the bell, with the current account", c do
+      Application.put_env(:goodbase_web, :dashboard_top_bar,
+        empty: {UserAppWeb.TopBar, :nothing},
+        plan_badge: {UserAppWeb.TopBar, :plan_badge},
+        missing: {UserAppWeb.TopBar, :no_such_function},
+        removed: false
+      )
+
+      {:ok, view, _html} = c.conn |> log_in_user(c.user) |> live(widgets_path(c.account))
+
+      assert view |> element("header #top-bar-widget-plan-badge #plan-badge") |> render() =~
+               "Pro · #{c.account.slug}"
+
+      assert has_element?(view, "#top-bar-widget-empty")
+      refute has_element?(view, "#top-bar-widget-missing")
+      refute has_element?(view, "#top-bar-widget-removed")
+
+      html = render(view)
+
+      {badge, _} = :binary.match(html, "top-bar-widget-plan-badge")
+      {bell, _} = :binary.match(html, "notification-bell")
+      assert badge < bell
     end
   end
 

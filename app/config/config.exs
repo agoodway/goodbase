@@ -133,6 +133,11 @@ config :goodbase_web, :dashboard_nav,
     ]
   ]
 
+# Dashboard top bar widgets, left of the notification bell: a keyword list of
+# `key: {Module, :function}` function components. None upstream; see
+# `GoodBaseWeb.Layouts.top_bar_widgets/1`.
+config :goodbase_web, :dashboard_top_bar, []
+
 # Configures the endpoint
 config :goodbase_web, GoodBaseWeb.Endpoint,
   url: [host: "localhost"],

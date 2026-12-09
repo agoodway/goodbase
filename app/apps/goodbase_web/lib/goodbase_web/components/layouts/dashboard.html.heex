@@ -37,6 +37,10 @@
 
       <div class="flex shrink-0 items-center gap-3">
         <.impersonation_chip current_scope={@current_scope} />
+        <.top_bar_widgets
+          current_scope={@current_scope}
+          current_account={assigns[:current_account]}
+        />
         <.live_component
           :if={assigns[:current_account]}
           module={GoodBaseWeb.NotificationBell}
