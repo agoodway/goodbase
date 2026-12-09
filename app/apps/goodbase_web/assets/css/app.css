@@ -518,7 +518,7 @@
 
   .ui-textarea { min-height: 6rem; resize: vertical; }
 
-  .ui-checkbox {
+  .ui-checkbox, .ui-radio {
     width: 1rem;
     height: 1rem;
     accent-color: var(--color-primary);

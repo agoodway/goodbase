@@ -34,8 +34,7 @@ defmodule GoodBaseWeb.Components.Forms do
 
     * For live file uploads, see `Phoenix.Component.live_file_input/1`
 
-  Unsupported types, such as radio, are best written directly in your
-  templates.
+  For radio buttons, use `choice_group/1` with `type="radio"`.
 
   ## Examples
 
@@ -195,8 +194,8 @@ defmodule GoodBaseWeb.Components.Forms do
   end
 
   @doc """
-  Renders one bordered checkbox row with a label and an optional muted
-  description. For a list of them, use `choice_group/1`.
+  Renders one bordered checkbox or radio row with a label and an optional
+  muted description. For a list of them, use `choice_group/1`.
 
   A disabled row stays visible and reads as unavailable. Browsers do not
   submit a disabled checkbox; send its value in a hidden input when it must
@@ -212,6 +211,7 @@ defmodule GoodBaseWeb.Components.Forms do
   attr :id, :string, required: true
   attr :name, :string, required: true
   attr :value, :string, required: true
+  attr :type, :string, default: "checkbox", values: ~w(checkbox radio)
   attr :checked, :boolean, default: false
   attr :disabled, :boolean, default: false
   slot :inner_block, required: true
@@ -221,13 +221,13 @@ defmodule GoodBaseWeb.Components.Forms do
     ~H"""
     <label for={@id} class={["ui-check-option", @disabled && "ui-check-option-disabled"]}>
       <input
-        type="checkbox"
+        type={@type}
         id={@id}
         name={@name}
         value={@value}
         checked={@checked}
         disabled={@disabled}
-        class="ui-checkbox mt-0.5 shrink-0"
+        class={[if(@type == "radio", do: "ui-radio", else: "ui-checkbox"), "mt-0.5 shrink-0"]}
       />
       <span class="min-w-0">
         <span class="block text-sm font-medium">{render_slot(@inner_block)}</span>
@@ -275,9 +275,13 @@ defmodule GoodBaseWeb.Components.Forms do
   the roles a member holds or the permissions a role grants. The caller maps
   its records to `options`; this component knows nothing about them.
 
-  Each option is a map with `:id` (the checkbox's DOM id), `:value` and
+  Each option is a map with `:id` (the input's DOM id), `:value` and
   `:label`, and optionally `:description` and `:disabled`. The checkboxes
   submit `name` (end it in `[]`).
+
+  With `type="radio"` exactly one choice is picked, such as a plan or a
+  delivery mode: the radios submit `name` (no `[]`), and `selected` may be
+  the one picked value instead of a list.
 
   Browsers do not submit a disabled checkbox. With `keep_disabled`, a ticked
   option that is disabled is submitted through a hidden input, so saving does
@@ -296,19 +300,29 @@ defmodule GoodBaseWeb.Components.Forms do
         options={for role <- @roles, do: %{id: "role-\#{role.id}", value: role.id, label: role.name}}
         selected={@selected}
       />
+
+      <.choice_group
+        type="radio"
+        legend="Plan"
+        name="plan"
+        options={[%{id: "plan-free", value: "free", label: "Free"}, %{id: "plan-pro", value: "pro", label: "Pro"}]}
+        selected={@plan}
+      />
   """
   attr :id, :string, default: nil
+  attr :type, :string, default: "checkbox", values: ~w(checkbox radio)
   attr :legend, :string, required: true
   attr :name, :string, required: true
   attr :options, :list, required: true
-  attr :selected, :list, default: []
+  attr :selected, :any, default: [], doc: "the picked values, or the one picked value"
   attr :keep_disabled, :boolean, default: false
   attr :allow_empty, :boolean, default: false
   attr :hint, :string, default: nil
   attr :errors, :list, default: []
 
   def choice_group(assigns) do
-    assigns = assign(assigns, :base, assigns.id || assigns.name)
+    assigns =
+      assign(assigns, base: assigns.id || assigns.name, selected: List.wrap(assigns.selected))
 
     ~H"""
     <fieldset
@@ -321,6 +335,7 @@ defmodule GoodBaseWeb.Components.Forms do
       <%= for option <- @options do %>
         <.check_option
           id={option.id}
+          type={@type}
           name={@name}
           value={option.value}
           checked={option.value in @selected}

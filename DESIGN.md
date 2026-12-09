@@ -220,6 +220,7 @@ or `GoodBaseWeb.CoreComponents` for `Core`.
 | `text_link/1` | Actions | A link inside running text | `text-primary hover:underline` on a `<.link>` |
 | `input/1` | Forms | Every form field | `input`, `select`, `textarea` classes and hand-written error lines |
 | `choice_group/1`, `check_option/1` | Forms | A list of checkbox choices with labels and descriptions, such as roles, permissions or API key scopes; `keep_disabled` still submits a ticked choice the user cannot change, `allow_empty` submits a blank when none is ticked | `checkbox` classes, hand-built option rows |
+| `choice_group/1` with `type="radio"` | Forms | Picking exactly one of a few choices that each need a label or description, such as a plan or a delivery mode; `selected` takes the one picked value | `radio` classes, hand-written `type="radio"` inputs |
 | `switch/1` | Forms | An on/off setting that acts at once, such as a flag in a table row | `toggle` classes |
 | `header/1` | Page | Page title, optional icon, subtitle, actions | A hand-written `<h1>` row |
 | `panel/1` | Page | Every card section, with an optional title and icon | `card`, bordered `div` sections |
