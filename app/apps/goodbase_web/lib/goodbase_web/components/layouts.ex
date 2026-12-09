@@ -113,7 +113,7 @@ defmodule GoodBaseWeb.Layouts do
                   id={"admin-nav-#{key}"}
                   navigate={item[:path]}
                   aria-current={key == @active && "page"}
-                  class={["nav-item py-1.5", key == @active && "active"]}
+                  class={["nav-item nav-item-bar-bottom py-1.5", key == @active && "active"]}
                 >
                   {item[:label]}
                 </.link>

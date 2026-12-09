@@ -287,6 +287,16 @@
     background: var(--color-primary);
   }
 
+  /* Items laid out in a row, as in the admin top nav, mark the active one
+     with the bar along the bottom instead. */
+  .nav-item-bar-bottom.active::before {
+    top: auto;
+    bottom: 0;
+    left: 20%;
+    width: 60%;
+    height: 2px;
+  }
+
   .skip-link {
     position: absolute;
     top: -4rem;
