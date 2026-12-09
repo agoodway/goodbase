@@ -46,7 +46,7 @@ Keep implementation details out of the map. Name only user paths, stable handles
 - [API keys](./api-keys.md) covers creating a key, the one-time token, and revoking it.
 - [Account roles](./account-roles.md) covers listing, creating, editing and deleting roles, and the locked Owner role.
 - [OAuth and MCP](./oauth-mcp.md) covers client registration, the consent screen, tokens, and tool calls on an account's MCP endpoint.
-- [Notifications](./notifications.md) covers the header bell, the Notifications page, per-kind notification settings, notification email and one-click unsubscribe.
+- [Notifications](./notifications.md) covers the header bell, the Notifications page, per-kind notification settings, the digest schedule, notification email and one-click unsubscribe.
 - [Debug log](./debug-log.md) covers the superadmin screens: capture of an unhandled error, filters, the entry page, and who is refused.
 
 ## Not mapped yet

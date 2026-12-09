@@ -99,7 +99,8 @@ Kinds come from sources: the upstream Members source in code, followed by the us
 - Kind names are `"<source key>:<name>"` in lowercase. A kind's `permission` must be in the permission catalog. The catalog is checked at start and raises `ArgumentError`; listing the Members source raises too.
 - `render/2` runs on every read with the reader's scope. Keep it cheap, re-check access there (return `path: nil`), and never raise on old `params`. Store `params` with string keys.
 - Do not send a product email and an immediate notification email for the same event: default that kind's email to `:off`, as `members:added` does.
-- `:digest` is stored but not sent yet. Do not build features that rely on digests until they ship.
+- `:digest` notifications go out in each member's digest (`GoodBase.Notifications.Digest`, run by `DigestJob` and `SendDigestJob`), on the schedule they set per account. A digest re-checks the kind's permission at send time, so `render/2` still runs with the reader's current scope.
+- Keep `config :elixir, :time_zone_database` set to `Tz.TimeZoneDatabase` or another full database: digest schedules are local times.
 - Email links come from the `GoodBase.Notifications.Links` behaviour (`GoodBaseWeb.NotificationLinks`). Unsubscribe links are signed tokens; their GET only asks, their POST turns the kind's email off.
 - `GoodBaseWeb.NotificationBell` (the header bell, kept live by `GoodBaseWeb.NotificationHook`), `GoodBaseWeb.NotificationsLive` and `NotificationSettingsLive` are the reference UI. Render a notification with `GoodBaseWeb.Components.Notifications.notification_item/1`.
 - Tests: `GoodBase.NotificationsFixtures` (`apps/goodbase/test/support/fixtures/notifications_fixtures.ex`) has `notification_fixture/3` and a `fixture:` source that both test helpers install.

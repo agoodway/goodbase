@@ -233,8 +233,19 @@ channel, and each member changes those defaults for themselves, per account, at
 links to that page and carries a one-click unsubscribe link for its kind.
 
 * In app is on or off.
-* Email is immediately, digest or off. Digest emails are not sent yet: a
-  digest kind shows only in the app until they ship.
+* Email is immediately, digest or off.
+
+A digest is one email per account that lists the notifications routed to it
+since the last one. Each member sets its schedule on the same settings page,
+through `/api/v1/me/notification-digest`, or with `notification-digest` in
+the CLI: daily, weekdays or weekly, at a quarter-hour time in their own time
+zone. The default is weekdays at 07:00 UTC, and it starts with a member's
+first digest notification. A digest's unsubscribe link turns the digest off.
+Two PgFlow jobs send digests: `DigestJob` every minute queues the due ones and
+`SendDigestJob` sends each. Like the other notification jobs, the per-minute
+one runs on its own only where pg_cron is installed. Local times use the `tz`
+time zone database (`config :elixir, :time_zone_database,
+Tz.TimeZoneDatabase`).
 
 Upstream sends three kinds about members: `members:added` (to the person
 added), `members:joined` (to members who hold `members:invite`) and
