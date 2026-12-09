@@ -227,4 +227,87 @@ defmodule GoodBaseWeb.NotificationsApiTest do
       |> json_response(403)
     end
   end
+
+  describe "/api/v1/me/notification-digest" do
+    defp patch_digest(conn, ctx, body, scopes \\ ["api:read", "api:write"]),
+      do: conn |> api(ctx, scopes) |> patch("/api/v1/me/notification-digest", Jason.encode!(body))
+
+    test "GET returns the default without saving it", %{conn: conn} = ctx do
+      body = conn |> api(ctx) |> get("/api/v1/me/notification-digest") |> json_response(200)
+
+      assert_schema(body, "NotificationDigestResponse")
+
+      assert %{
+               "cadence" => "weekdays",
+               "weekday" => 1,
+               "send_time" => "07:00",
+               "time_zone" => "Etc/UTC",
+               "enabled" => true,
+               "active" => false
+             } = body["data"]
+
+      assert Repo.aggregate(GoodBase.Notifications.DigestSchedule, :count) == 0
+    end
+
+    test "PATCH changes only the fields given", %{conn: conn} = ctx do
+      body = conn |> patch_digest(ctx, %{time_zone: "America/New_York"}) |> json_response(200)
+
+      assert_schema(body, "NotificationDigestResponse")
+
+      assert %{
+               "cadence" => "weekdays",
+               "send_time" => "07:00",
+               "time_zone" => "America/New_York",
+               "active" => true,
+               "next_send_at" => next
+             } = body["data"]
+
+      {:ok, next, 0} = DateTime.from_iso8601(next)
+      local = DateTime.shift_zone!(next, "America/New_York")
+      assert {local.hour, local.minute} == {7, 0}
+    end
+
+    test "PATCH turns digests off and on", ctx do
+      assert %{"data" => %{"enabled" => false}} =
+               build_conn() |> patch_digest(ctx, %{enabled: false}) |> json_response(200)
+
+      assert %{"data" => %{"enabled" => true}} =
+               build_conn() |> patch_digest(ctx, %{enabled: true}) |> json_response(200)
+    end
+
+    test "PATCH sets a weekly schedule", ctx do
+      body =
+        build_conn()
+        |> patch_digest(ctx, %{
+          cadence: "weekly",
+          weekday: 5,
+          send_time: "16:00",
+          time_zone: "America/Chicago"
+        })
+        |> json_response(200)
+
+      assert %{"cadence" => "weekly", "weekday" => 5, "send_time" => "16:00"} = body["data"]
+    end
+
+    for {body, field} <- [
+          {%{time_zone: "Mars/Olympus"}, "time_zone"},
+          {%{send_time: "07:10"}, "send_time"},
+          {%{cadence: "hourly"}, "cadence"},
+          {%{weekday: 8}, "weekday"},
+          {%{enabled: "sometimes"}, "enabled"}
+        ] do
+      test "PATCH #{inspect(body)} is 422", ctx do
+        response =
+          build_conn() |> patch_digest(ctx, unquote(Macro.escape(body))) |> json_response(422)
+
+        assert_schema(response, "ValidationErrorResponse")
+        assert Map.has_key?(response["errors"], unquote(field))
+        assert Repo.aggregate(GoodBase.Notifications.DigestSchedule, :count) == 0
+      end
+    end
+
+    test "a read-only key cannot PATCH", ctx do
+      build_conn() |> patch_digest(ctx, %{enabled: false}, ["api:read"]) |> json_response(403)
+    end
+  end
 end

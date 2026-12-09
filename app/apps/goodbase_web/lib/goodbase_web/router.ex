@@ -156,6 +156,8 @@ defmodule GoodBaseWeb.Router do
     post "/me/notifications/read", NotificationController, :read
     get "/me/notification-preferences", NotificationPreferenceController, :show
     patch "/me/notification-preferences", NotificationPreferenceController, :update
+    get "/me/notification-digest", NotificationDigestController, :show
+    patch "/me/notification-digest", NotificationDigestController, :update
     get "/notification-kinds", NotificationKindController, :index
   end
 
