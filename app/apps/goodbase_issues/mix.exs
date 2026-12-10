@@ -20,7 +20,7 @@ defmodule GoodBase.Issues.MixProject do
   def application do
     [
       mod: {GoodBase.Issues.Application, []},
-      extra_applications: [:logger]
+      extra_applications: [:logger, :os_mon]
     ]
   end
 
@@ -32,7 +32,14 @@ defmodule GoodBase.Issues.MixProject do
       {:goodbase, in_umbrella: true},
       {:goodbase_web, in_umbrella: true},
       {:goodissues_ex,
-       github: "agoodway/goodissues_ex", ref: "d88dec847ad4caebb2b4406ea112cf60c14d34ae"}
+       github: "agoodway/goodissues_ex", ref: "d88dec847ad4caebb2b4406ea112cf60c14d34ae"},
+      {:iptrie, "~> 0.10"},
+      {:opentelemetry_api, "~> 1.5"},
+      {:opentelemetry, "~> 1.7"},
+      {:opentelemetry_exporter, "~> 1.10"},
+      {:opentelemetry_phoenix, "~> 1.2"},
+      {:opentelemetry_ecto, "~> 1.2"},
+      {:opentelemetry_liveview, "~> 1.0.0-rc.4 or ~> 1.0"}
     ]
   end
 

@@ -78,6 +78,15 @@ A user app plugs in from its own `Application.start/2`, before its supervisor st
 - `MyApp.Metrics` exports `metrics/0`. To ship metrics, the user app starts its own reporter with `metrics: GoodBaseWeb.Telemetry.metrics()`.
 - A user app's own web module adds `on_mount GoodBaseWeb.CorrelationHook` to its `live_view` definition.
 
+## Error tracking
+
+`apps/goodbase_issues` (optional, upstream) captures unhandled Phoenix, LiveView, PgFlow and OTP crashes plus browser JS errors (`POST /gi/errors/report`), groups them locally in `issues_errors` / `issues_occurrences` (superadmin screen at `/admin/errors`), and forwards the same normalized payload to GoodIssues Cloud via `goodissues_ex` when `GOODISSUES_API_URL`, `GOODISSUES_API_KEY` and `GOODISSUES_PROJECT_ID` are set.
+
+- Report caught exceptions manually with `GoodBase.Issues.report/3` or `GoodBase.Issues.report_message/2`.
+- Keep secrets out of context; `:phoenix, :filter_parameters` and `:goodbase_issues, :filter_parameters` redact matching keys automatically.
+- Optional cloud monitors (`SystemMonitor`, `NetworkScanner`, `HeartbeatMonitor`), OpenTelemetry auto-instrumentation (`Otel`, defaulting `ecto_repo_prefix: [:goodbase, :repo]` and populating `trace_id` automatically), `CloudIPBlocker` (reusing `GoodBaseWeb.ClientIP`), and `HealthRouter` are all off by default and configured under `:goodbase_issues`.
+- `apps/goodbase` and `apps/goodbase_web` never reference `GoodBase.Issues`; `goodbase_web` exposes generic `:extra_browser_routers`, `:pre_parser_plugs` and `:root_head` hooks instead.
+
 ## Audit log
 
 `GoodBase.Audit` wraps the `goodaudit_ex` client. The README's "Audit log" section has a worked example.
