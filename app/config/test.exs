@@ -32,6 +32,12 @@ config :goodbase, GoodBase.Oauth,
 
 config :boruta, Boruta.Oauth, issuer: "http://localhost:4002"
 
+# ArborMCP validates tool arguments in a task it kills after 100ms. The first
+# validation in a test run loads the validator's modules while async tests
+# compete for the CPU, and can take longer, which fails a valid call with
+# "Input validation error: invalid".
+config :arbor_mcp, :json_schema, validation_timeout_ms: 5_000
+
 # Print only warnings and errors during test
 config :logger, level: :warning
 
