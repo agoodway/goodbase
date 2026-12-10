@@ -996,17 +996,36 @@ the two, so the page views before sign-up, and the source that brought the
 visitor, belong to the user.
 
 An account's workspace holds a second copy of what its members do on its
-pages. `GoodBase.AnalyticsWeb.AccountPageViews`, an `:account_on_mount`
+pages. `GoodBase.AnalyticsWeb.AccountTracking`, an `:account_on_mount`
 hook, records each account page view there, LiveView navigations included,
 on the server. The account sees its members' activity, and the app
-workspace still holds every view once. Record your own server-side events
-with `GoodBase.Analytics.track/3`, which writes to the app workspace and,
-when the scope has an account, to the account's:
+workspace still holds every view once.
 
-    GoodBase.Analytics.track(scope, "report_exported", %{"format" => "csv"})
+Custom events go to the app workspace and, from an account page, to the
+account's. Record one three ways:
 
-Nothing is recorded for a session that impersonates a user, and a failure
-to record is logged without failing the page or the caller.
+* From server code, with `GoodBase.Analytics.track/4`:
+
+      GoodBase.Analytics.track(scope, "report_exported", %{"format" => "csv"})
+
+* From an account page's template, by pushing `analytics:track`. `name` is
+  the event's name and the other values its properties; the account hook
+  handles it, so the LiveView needs no code:
+
+      <.button phx-click={JS.push("analytics:track", value: %{name: "report_exported", format: "csv"})}>
+
+* From any page's JavaScript, with the browser client:
+
+      GoodAnalytics.track("custom", {event_name: "chart_zoomed", properties: {range: "7d"}})
+
+  The account's copy is made only for a signed-in member of the account the
+  page's URL names.
+
+Event names and properties from a browser get GoodAnalytics' limits: a name
+of up to 100 bytes, and up to 50 properties with scalar values. Nothing is
+recorded in an account, or by the server, for a session that impersonates a
+user, and a failure to record is logged without failing the page or the
+caller.
 
 ### Setting it up
 

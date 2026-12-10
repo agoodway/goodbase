@@ -28,24 +28,62 @@ defmodule GoodBase.Analytics do
   write:
 
       GoodBase.Analytics.track(scope, "report_exported", %{"format" => "csv"})
+
+  Options: `:url`, the page the event happened on.
   """
-  @spec track(Scope.t(), String.t(), map()) :: :ok
-  def track(%Scope{} = scope, name, properties \\ %{}) when is_binary(name) do
+  @spec track(Scope.t(), String.t(), map(), keyword()) :: :ok
+  def track(%Scope{} = scope, name, properties \\ %{}, opts \\ []) when is_binary(name) do
     record(scope, [app_workspace_id() | account_workspace_ids(scope)], "custom", %{
       event_name: name,
-      properties: properties
+      properties: properties,
+      url: opts[:url]
     })
   end
 
   @doc """
-  Records a page view on an account page in the account's workspace. The
-  browser client records the same view in the app workspace, so this writes
-  only the account's copy. `attrs` takes `:url`, `:user_agent` and
-  `:ip_address`.
+  Records an event in the account's workspace only: the account's copy of an
+  event the browser client already recorded in the app workspace, such as a
+  page view. `attrs` takes GoodAnalytics' event attributes: `:url`,
+  `:event_name`, `:properties`, `:user_agent` and `:ip_address`.
   """
-  @spec track_account_page_view(Scope.t(), map()) :: :ok
-  def track_account_page_view(%Scope{} = scope, attrs),
-    do: record(scope, account_workspace_ids(scope), "pageview", attrs)
+  @spec track_account_copy(Scope.t(), String.t(), map()) :: :ok
+  def track_account_copy(%Scope{} = scope, event_type, attrs),
+    do: record(scope, account_workspace_ids(scope), event_type, attrs)
+
+  @max_name_bytes 100
+  @max_properties 50
+
+  @doc """
+  Checks a custom event's name and properties that came from a browser, with
+  the limits GoodAnalytics' beacon applies: a name of 1 to 100 bytes after
+  trimming, and at most 50 properties with string keys and string, number,
+  boolean or nil values. Others are dropped. Returns `{:ok, name, properties}`,
+  or `:error` without a valid name.
+  """
+  @spec browser_event(term(), term()) :: {:ok, String.t(), map()} | :error
+  def browser_event(name, properties) when is_binary(name) do
+    case String.trim(name) do
+      name when name != "" and byte_size(name) <= @max_name_bytes ->
+        {:ok, name, browser_properties(properties)}
+
+      _invalid ->
+        :error
+    end
+  end
+
+  def browser_event(_name, _properties), do: :error
+
+  defp browser_properties(properties) when is_map(properties) do
+    properties
+    |> Enum.filter(fn {key, value} ->
+      is_binary(key) and
+        (is_binary(value) or is_number(value) or is_boolean(value) or is_nil(value))
+    end)
+    |> Enum.take(@max_properties)
+    |> Map.new()
+  end
+
+  defp browser_properties(_properties), do: %{}
 
   defp account_workspace_ids(%Scope{account: %{id: id}}), do: [id]
   defp account_workspace_ids(_scope), do: []

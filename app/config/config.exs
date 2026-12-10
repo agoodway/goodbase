@@ -253,7 +253,7 @@ config :goodbase_web, :pre_parser_plugs,
      ]}
 
 config :goodbase_web, :root_head, analytics: {GoodBase.AnalyticsWeb.Head, :script}
-config :goodbase_web, :account_on_mount, analytics: GoodBase.AnalyticsWeb.AccountPageViews
+config :goodbase_web, :account_on_mount, analytics: GoodBase.AnalyticsWeb.AccountTracking
 
 # Configures the endpoint
 config :goodbase_web, GoodBaseWeb.Endpoint,

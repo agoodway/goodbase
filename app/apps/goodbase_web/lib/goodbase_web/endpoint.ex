@@ -11,6 +11,13 @@ defmodule GoodBaseWeb.Endpoint do
     same_site: "Lax"
   ]
 
+  @doc """
+  The session cookie's options, for a plug that reads the session before
+  `Plug.Session` runs, such as one in `:pre_parser_plugs`.
+  """
+  @spec session_options() :: keyword()
+  def session_options, do: @session_options
+
   # peer_data, x_headers and user_agent are for GoodBaseWeb.AuditRequestInfo.
   @connect_info [:peer_data, :x_headers, :user_agent, session: @session_options]
 

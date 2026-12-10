@@ -59,14 +59,109 @@ defmodule GoodBase.Analytics.AccountTrackingTest do
     end
 
     test "records nothing for a session that impersonates a member", c do
-      conn = log_in_user(build_conn(), c.admin)
+      {:ok, _view, _html} = c |> impersonating() |> live(account_path(c.account))
 
-      {:ok, _row} =
-        Impersonation.start(account_scope_fixture(c.admin, c.account), c.member.id,
-          session_token_id: Accounts.session_token_id(get_session(conn, :user_token))
-        )
+      assert events(c.account.id) == []
+    end
+  end
 
-      {:ok, _view, _html} = live(conn, account_path(c.account))
+  defp custom_events(workspace_id) do
+    for %{event_type: "custom"} = event <- GoodAnalytics.list_events(workspace_id) do
+      {event.event_name, event.properties, event.path,
+       GoodAnalytics.get_visitor(event.visitor_id).person_external_id}
+    end
+  end
+
+  defp post_beacon(conn, payload) do
+    conn
+    |> put_req_header("content-type", "application/json")
+    |> post("/ga/t/event", Jason.encode!(payload))
+  end
+
+  defp impersonating(c) do
+    conn = log_in_user(build_conn(), c.admin)
+
+    {:ok, _row} =
+      Impersonation.start(account_scope_fixture(c.admin, c.account), c.member.id,
+        session_token_id: Accounts.session_token_id(get_session(conn, :user_token))
+      )
+
+    conn
+  end
+
+  describe "an analytics:track push" do
+    test "records the event, its properties and page in the app and the account", c do
+      {:ok, view, _html} =
+        c.conn |> log_in_user(c.member) |> live(account_path(c.account, "/notifications"))
+
+      render_hook(view, "analytics:track", %{
+        "name" => " report_exported ",
+        "format" => "csv",
+        "nested" => %{"dropped" => true}
+      })
+
+      expected = [
+        {"report_exported", %{"format" => "csv"}, account_path(c.account, "/notifications"),
+         c.member.id}
+      ]
+
+      assert custom_events(c.account.id) == expected
+      assert custom_events(Analytics.app_workspace_id()) == expected
+    end
+
+    test "ignores an event without a usable name, and the page keeps working", c do
+      {:ok, view, _html} = c.conn |> log_in_user(c.member) |> live(account_path(c.account))
+
+      render_hook(view, "analytics:track", %{"name" => "  "})
+      render_hook(view, "analytics:track", %{"format" => "csv"})
+
+      assert render(view) =~ "dashboard"
+      assert custom_events(c.account.id) == []
+    end
+  end
+
+  describe "a browser custom event" do
+    setup c do
+      %{
+        payload: %{
+          event_type: "custom",
+          event_name: "chart_zoomed",
+          properties: %{"range" => "7d"},
+          url: "https://app.test" <> account_path(c.account, "/users")
+        }
+      }
+    end
+
+    test "from a member on an account page is copied into that account", c do
+      c.conn |> log_in_user(c.member) |> post_beacon(c.payload)
+
+      assert custom_events(c.account.id) == [
+               {"chart_zoomed", %{"range" => "7d"}, account_path(c.account, "/users"),
+                c.member.id}
+             ]
+
+      assert [{"chart_zoomed", %{"range" => "7d"}, _path, _visitor}] =
+               custom_events(Analytics.app_workspace_id())
+    end
+
+    test "names no account its sender isn't a member of", c do
+      c.conn
+      |> log_in_user(c.member)
+      |> post_beacon(%{c.payload | url: "https://app.test" <> account_path(c.other)})
+
+      assert custom_events(c.other.id) == []
+    end
+
+    test "is not copied without a session or while impersonating", c do
+      post_beacon(c.conn, c.payload)
+      c |> impersonating() |> post_beacon(c.payload)
+
+      assert custom_events(c.account.id) == []
+      assert length(custom_events(Analytics.app_workspace_id())) == 2
+    end
+
+    test "a page view is not copied: the account hook records those", c do
+      c.conn |> log_in_user(c.member) |> post_beacon(%{c.payload | event_type: "pageview"})
 
       assert events(c.account.id) == []
     end

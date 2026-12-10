@@ -19,7 +19,7 @@ for {key, entries} <- [
            ]}
       ],
       root_head: [analytics: {GoodBase.AnalyticsWeb.Head, :script}],
-      account_on_mount: [analytics: GoodBase.AnalyticsWeb.AccountPageViews]
+      account_on_mount: [analytics: GoodBase.AnalyticsWeb.AccountTracking]
     ] do
   Application.put_env(
     :goodbase_web,
