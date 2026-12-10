@@ -752,9 +752,9 @@ commented out):
 
 plus the `dashboard_nav` item under them. A later `features:` or `sources:`
 line replaces an earlier one, so add these modules to the lists you already
-have. In `config/runtime.exs`, uncomment the vault block and set
-`WEBHOOKS_CLOAK_KEY` in production (`openssl rand -base64 32`); a release
-without it refuses to start. Dev and test use fixed keys.
+have. In production, set `WEBHOOKS_CLOAK_KEY` to the key that encrypts signing
+secrets (`openssl rand -base64 32`); with webhooks on, a release without it
+refuses to start. Dev and test use fixed keys from `dev.exs` and `test.exs`.
 
 Then mount the routes in your routers:
 
@@ -906,16 +906,17 @@ An endpoint's signing secret rotates from its page, the API or MCP. The old
 secret keeps signing next to the new one for 24 hours, so receivers can switch
 without missing events.
 
-To rotate the Cloak key that encrypts secrets at rest, add the new cipher as
-`default`, keep the old one under its own tag, deploy, then run
-`GoodBase.Webhooks.Release.reencrypt/0` in the release (`mix
-goodbase_webhooks.reencrypt` in dev) and remove the old cipher.
+To rotate the key that encrypts secrets at rest, move the current value to
+`WEBHOOKS_CLOAK_KEY_PREVIOUS`, set a new `WEBHOOKS_CLOAK_KEY`, deploy, then run
+`GoodBase.Webhooks.Release.reencrypt/0` in the release and unset
+`WEBHOOKS_CLOAK_KEY_PREVIOUS`. In dev, list both keys under `ciphers:` in
+`dev.exs` and run `mix goodbase_webhooks.reencrypt`.
 
 ### Removing it
 
-Delete `apps/goodbase_webhooks`, remove the config, router and `runtime.exs`
-lines that name it (in `config.exs`, `user_app.exs`, `dev.exs`, `test.exs` and
-`runtime.exs`),
+Delete `apps/goodbase_webhooks`, remove the config and router lines that name
+it (in `config.exs`, `user_app.exs`, `dev.exs` and `test.exs`, and your
+routers),
 delete `clients/cli/src/commands/webhooks.rs`, its `help/webhook-*.txt` files
 and its two lines in `commands.rs`, then run `mix deps.unlock --unused` to drop
 Cloak. The other apps do not name it. An existing database keeps the webhook

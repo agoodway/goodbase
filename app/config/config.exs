@@ -314,7 +314,7 @@ config :goodbase, GoodBase.Horde,
 
 # Webhooks (apps/goodbase_webhooks): to turn it on, put these lines in
 # config/user_app.exs with your own sources, mount the routes in your routers,
-# and uncomment the vault block in runtime.exs. See the README's "Webhooks"
+# and set WEBHOOKS_CLOAK_KEY in production. See the README's "Webhooks"
 # section. A later
 # `features:` or `sources:` line replaces an earlier one, so with routines on
 # too, list both apps' modules in one line.

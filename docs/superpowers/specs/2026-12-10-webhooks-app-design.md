@@ -121,7 +121,7 @@ A half-done setup is loud: mounted API routes whose permissions are not in the c
 
 ### Removing it
 
-Delete `apps/goodbase_webhooks`, remove the config, router and `runtime.exs` lines that name it, delete `clients/cli/src/commands/webhooks.rs` and its line in `commands.rs`, and run `mix deps.unlock --unused` to drop Cloak. goodbase and goodbase_web compile unchanged. The tables stay in an existing database, which is harmless.
+Delete `apps/goodbase_webhooks`, remove the config and router lines that name it, delete `clients/cli/src/commands/webhooks.rs` and its line in `commands.rs`, and run `mix deps.unlock --unused` to drop Cloak. goodbase and goodbase_web compile unchanged. The tables stay in an existing database, which is harmless.
 
 ### Event types
 
@@ -230,18 +230,11 @@ It runs when an endpoint is saved (an invalid URL is a changeset error on `url`)
 
 ### Signing secrets
 
-`GoodBase.Webhooks.Vault` (`use Cloak.Vault, otp_app: :goodbase_webhooks`) holds an AES-GCM cipher. `runtime.exs` gets, commented out with the rest:
-
-```elixir
-config :goodbase_webhooks, GoodBase.Webhooks.Vault,
-  ciphers: [default: {Cloak.Ciphers.AES.GCM, tag: "AES.GCM.V1", key: Base64.decode64!(webhooks_key), iv_length: 12}]
-```
-
-`webhooks_key` comes from `WEBHOOKS_CLOAK_KEY` in production, and raising when it is unset there, so a release never stores secrets unencrypted. Dev and test configs set fixed keys. `GoodBase.Webhooks.Encrypted.Binary` (`use Cloak.Ecto.Binary, vault: GoodBase.Webhooks.Vault`) types `secret` and `previous_secret`.
+`GoodBase.Webhooks.Vault` (`use Cloak.Vault, otp_app: :goodbase_webhooks`) holds AES-GCM ciphers. Configured `ciphers:` win, and dev and test configs set fixed keys. Otherwise the vault's `init/1` reads `WEBHOOKS_CLOAK_KEY` when it starts, plus `WEBHOOKS_CLOAK_KEY_PREVIOUS` during a key rotation, and tags each cipher with a hash of its key. So a product turns webhooks on in production by setting one variable, with no edit to `runtime.exs`. When `GoodBase.Webhooks.Permissions` is in the catalog and the key is unset, the vault refuses to start, so a release with webhooks on never runs without a key. With webhooks off it starts without ciphers, and every encryption raises, so a secret is never stored in plain text. `GoodBase.Webhooks.Encrypted.Binary` (`use Cloak.Ecto.Binary, vault: GoodBase.Webhooks.Vault`) types `secret` and `previous_secret`.
 
 A secret is `"whsec_" <> Base.encode64(:crypto.strong_rand_bytes(32))`. Rotating moves the current secret to `previous_secret` with `previous_secret_expires_at` 24 hours ahead and sets a new one. A second rotation inside the 24 hours replaces the previous secret.
 
-Rotating the Cloak key: add the new cipher as `default`, keep the old one under its tag, deploy, then run `GoodBase.Webhooks.Release.reencrypt/0` (`mix goodbase_webhooks.reencrypt` in dev), which rewrites every endpoint's secrets with the default cipher.
+Rotating the Cloak key: move the current key to `WEBHOOKS_CLOAK_KEY_PREVIOUS`, set a new `WEBHOOKS_CLOAK_KEY`, deploy, then run `GoodBase.Webhooks.Release.reencrypt/0` (`mix goodbase_webhooks.reencrypt` in dev), which rewrites every endpoint's secrets with the default cipher, and unset the previous key.
 
 Schemas redact the secret fields (`redact: true`), and `"secret"` is already in the debug log's redact keys.
 
