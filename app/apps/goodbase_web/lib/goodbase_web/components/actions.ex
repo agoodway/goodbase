@@ -239,7 +239,9 @@ defmodule GoodBaseWeb.Components.Actions do
           this.panel.addEventListener("toggle", (e) => {
             if (e.target !== this.panel || e.newState !== "open") return
             const list = items()
-            const first = list.find((i) => i.getAttribute("aria-current") === "true") || list[0]
+            const first =
+              list.find((i) => ["true", "page"].includes(i.getAttribute("aria-current"))) ||
+              list[0]
             if (first) first.focus()
           })
 

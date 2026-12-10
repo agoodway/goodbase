@@ -47,3 +47,20 @@ unless GoodBase.Webhooks.Example in webhook_sources do
     Keyword.put(config, :sources, webhook_sources ++ [GoodBase.Webhooks.Example])
   )
 end
+
+# Ensure the example inbound handler is available for these tests alongside any
+# handlers a user app configured in config/user_app.exs.
+inbound_config = Application.get_env(:goodbase_webhooks, GoodBase.Webhooks.Inbound, [])
+inbound_handlers = Keyword.get(inbound_config, :handlers, [])
+
+unless GoodBase.Webhooks.Inbound.Example in inbound_handlers do
+  Application.put_env(
+    :goodbase_webhooks,
+    GoodBase.Webhooks.Inbound,
+    Keyword.put(
+      inbound_config,
+      :handlers,
+      inbound_handlers ++ [GoodBase.Webhooks.Inbound.Example]
+    )
+  )
+end

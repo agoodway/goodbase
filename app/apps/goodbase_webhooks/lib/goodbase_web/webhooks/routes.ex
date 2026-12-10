@@ -41,6 +41,22 @@ defmodule GoodBaseWeb.Webhooks.Routes do
     end
   end
 
+  @doc "Superadmin inbound webhook pages, under `admin_scope` (`/admin/inbound-webhooks`)."
+  defmacro inbound_webhook_admin_routes do
+    quote do
+      scope "/", alias: false do
+        live "/inbound-webhooks", GoodBaseWeb.Webhooks.Inbound.EndpointsLive, :index
+        live "/inbound-webhooks/new", GoodBaseWeb.Webhooks.Inbound.EndpointsLive, :new
+        live "/inbound-webhooks/:id", GoodBaseWeb.Webhooks.Inbound.EndpointLive, :show
+        live "/inbound-webhooks/:id/edit", GoodBaseWeb.Webhooks.Inbound.EndpointLive, :edit
+
+        live "/inbound-webhooks/:id/events/:event_id",
+             GoodBaseWeb.Webhooks.Inbound.EndpointLive,
+             :event
+      end
+    end
+  end
+
   @doc "The `/api/v1` operations, piped through `:api_authenticated`."
   defmacro webhook_api_routes do
     quote do
@@ -70,6 +86,35 @@ defmodule GoodBaseWeb.Webhooks.Routes do
         post "/webhook-deliveries/:id/redeliver",
              GoodBaseWeb.Webhooks.Api.DeliveryController,
              :redeliver
+      end
+    end
+  end
+
+  @doc "Superadmin inbound webhook `/api/v1/admin/inbound-webhooks` operations, piped through `:api_authenticated`."
+  defmacro inbound_webhook_api_routes do
+    quote do
+      scope "/api/v1/admin/inbound-webhooks", alias: false do
+        pipe_through :api_authenticated
+
+        get "/handlers", GoodBaseWeb.Webhooks.Inbound.Api.HandlerController, :index
+
+        get "/endpoints", GoodBaseWeb.Webhooks.Inbound.Api.EndpointController, :index
+        post "/endpoints", GoodBaseWeb.Webhooks.Inbound.Api.EndpointController, :create
+        get "/endpoints/:id", GoodBaseWeb.Webhooks.Inbound.Api.EndpointController, :show
+        patch "/endpoints/:id", GoodBaseWeb.Webhooks.Inbound.Api.EndpointController, :update
+        delete "/endpoints/:id", GoodBaseWeb.Webhooks.Inbound.Api.EndpointController, :delete
+
+        get "/endpoints/:id/secret",
+            GoodBaseWeb.Webhooks.Inbound.Api.EndpointSecretController,
+            :show
+
+        post "/endpoints/:id/secret/rotate",
+             GoodBaseWeb.Webhooks.Inbound.Api.EndpointSecretController,
+             :rotate
+
+        get "/events", GoodBaseWeb.Webhooks.Inbound.Api.EventController, :index
+        get "/events/:id", GoodBaseWeb.Webhooks.Inbound.Api.EventController, :show
+        post "/events/:id/replay", GoodBaseWeb.Webhooks.Inbound.Api.EventController, :replay
       end
     end
   end

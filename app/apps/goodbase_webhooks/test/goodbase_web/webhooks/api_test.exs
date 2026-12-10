@@ -239,7 +239,7 @@ defmodule GoodBaseWeb.Webhooks.ApiTest do
 
     operations =
       for {path, item} <- paths,
-          String.contains?(path, "webhook"),
+          String.starts_with?(path, "/api/v1/webhook-"),
           method <- [:get, :post, :patch, :delete],
           operation = Map.get(item, method),
           operation != nil,

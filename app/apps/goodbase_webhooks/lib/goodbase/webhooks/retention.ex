@@ -9,17 +9,24 @@ defmodule GoodBase.Webhooks.Retention do
 
   alias GoodBase.Repo
   alias GoodBase.Webhooks.Event
+  alias GoodBase.Webhooks.Inbound.Event, as: InboundEvent
 
-  @doc "Deletes expired events. Returns counts."
+  @doc "Deletes expired outbound and inbound events. Returns counts."
   @spec run(DateTime.t()) :: map()
   def run(now \\ DateTime.utc_now()) do
-    days =
-      :goodbase_webhooks
-      |> Application.get_env(GoodBase.Webhooks, [])
-      |> Keyword.get(:retention_days, 30)
+    config = Application.get_env(:goodbase_webhooks, GoodBase.Webhooks, [])
+    days = Keyword.get(config, :retention_days, 30)
+    inbound_days = Keyword.get(config, :inbound_retention_days, days)
 
-    cutoff = DateTime.add(now, -days * 86_400)
-    {deleted, _} = Repo.delete_all(from e in Event, where: e.inserted_at < ^cutoff)
-    %{"deleted" => deleted}
+    outbound_cutoff = DateTime.add(now, -days * 86_400)
+    inbound_cutoff = DateTime.add(now, -inbound_days * 86_400)
+
+    {outbound_deleted, _} =
+      Repo.delete_all(from e in Event, where: e.inserted_at < ^outbound_cutoff)
+
+    {inbound_deleted, _} =
+      Repo.delete_all(from e in InboundEvent, where: e.received_at < ^inbound_cutoff)
+
+    %{"deleted" => outbound_deleted + inbound_deleted}
   end
 end

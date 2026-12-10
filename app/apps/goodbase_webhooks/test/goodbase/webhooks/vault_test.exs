@@ -21,6 +21,11 @@ defmodule GoodBase.Webhooks.VaultTest do
   end
 
   defp webhooks_off do
+    outbound_off()
+    inbound_off()
+  end
+
+  defp outbound_off do
     config = Application.get_env(:goodbase, GoodBase.Authorization)
     on_exit(fn -> Application.put_env(:goodbase, GoodBase.Authorization, config) end)
     features = List.delete(config[:features], GoodBase.Webhooks.Permissions)
@@ -30,6 +35,19 @@ defmodule GoodBase.Webhooks.VaultTest do
       GoodBase.Authorization,
       Keyword.put(config, :features, features)
     )
+  end
+
+  defp inbound_off do
+    prev = Application.get_env(:goodbase_webhooks, GoodBase.Webhooks.Inbound)
+
+    on_exit(fn ->
+      case prev do
+        nil -> Application.delete_env(:goodbase_webhooks, GoodBase.Webhooks.Inbound)
+        val -> Application.put_env(:goodbase_webhooks, GoodBase.Webhooks.Inbound, val)
+      end
+    end)
+
+    Application.put_env(:goodbase_webhooks, GoodBase.Webhooks.Inbound, handlers: [])
   end
 
   test "configured ciphers win over the variable" do
@@ -73,6 +91,11 @@ defmodule GoodBase.Webhooks.VaultTest do
     assert_raise RuntimeError, ~r/WEBHOOKS_CLOAK_KEY is not set/, fn -> Vault.init([]) end
 
     System.put_env(@env, "")
+    assert_raise RuntimeError, ~r/WEBHOOKS_CLOAK_KEY is not set/, fn -> Vault.init([]) end
+  end
+
+  test "with only inbound webhooks on, a missing key still stops the vault from starting" do
+    outbound_off()
     assert_raise RuntimeError, ~r/WEBHOOKS_CLOAK_KEY is not set/, fn -> Vault.init([]) end
   end
 

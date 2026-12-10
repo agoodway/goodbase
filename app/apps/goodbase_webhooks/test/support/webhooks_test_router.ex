@@ -11,4 +11,8 @@ defmodule WebhooksTestWeb.Router do
   account_scope SomeProductWeb do
     webhook_routes()
   end
+
+  admin_scope SomeProductWeb.Admin do
+    inbound_webhook_admin_routes()
+  end
 end

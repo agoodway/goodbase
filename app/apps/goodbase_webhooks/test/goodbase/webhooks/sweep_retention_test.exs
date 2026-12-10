@@ -3,11 +3,14 @@ defmodule GoodBase.Webhooks.SweepRetentionTest do
 
   import GoodBase.AccountsFixtures
   import GoodBase.AuthorizationFixtures
+  import GoodBase.InboundWebhooksFixtures
   import GoodBase.WebhooksFixtures
 
   alias GoodBase.Notifications.Notification
   alias GoodBase.Webhooks
   alias GoodBase.Webhooks.{Attempt, Delivery, Event, NotificationSource, Retention, Sweep}
+  alias GoodBase.Webhooks.Inbound.Attempt, as: InboundAttempt
+  alias GoodBase.Webhooks.Inbound.Event, as: InboundEvent
 
   setup do
     account = account_fixture()
@@ -74,6 +77,44 @@ defmodule GoodBase.Webhooks.SweepRetentionTest do
     refute Repo.get(Delivery, old)
     assert Repo.get(Delivery, young)
     assert Repo.aggregate(Attempt, :count) == 1
+  end
+
+  test "sweep and retention also cover inbound webhook events" do
+    ep = inbound_endpoint_fixture()
+    overdue = inbound_event_fixture(ep, next_attempt_at: ago(120))
+    recent = inbound_event_fixture(ep, next_attempt_at: ago(30))
+    leased = inbound_event_fixture(ep, next_attempt_at: ago(120), lease_until: ago(-30))
+
+    assert Sweep.run() == %{"enqueued" => 1}
+
+    [%{"ids" => ids}] =
+      Repo.all(
+        from r in "runs",
+          prefix: "pgflow",
+          where: r.flow_slug == "webhook_inbound_process",
+          order_by: [desc: r.started_at],
+          limit: 1,
+          select: r.input
+      )
+
+    assert ids == [overdue.id]
+    refute recent.id in ids
+    refute leased.id in ids
+
+    old_in = inbound_event_fixture(ep, received_at: ago(31 * 86_400))
+    young_in = inbound_event_fixture(ep, received_at: ago(29 * 86_400))
+
+    Repo.insert!(%InboundAttempt{
+      event_id: old_in.id,
+      attempted_at: ago(0),
+      outcome: :processed,
+      duration_ms: 1
+    })
+
+    assert Retention.run() == %{"deleted" => 1}
+    refute Repo.get(InboundEvent, old_in.id)
+    assert Repo.get(InboundEvent, young_in.id)
+    assert Repo.aggregate(InboundAttempt, :count) == 0
   end
 
   describe "notification source" do

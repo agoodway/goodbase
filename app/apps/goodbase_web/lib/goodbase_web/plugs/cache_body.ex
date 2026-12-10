@@ -1,13 +1,21 @@
 defmodule GoodBaseWeb.Plugs.CacheBody do
   @moduledoc """
-  `Plug.Parsers` body reader that caps and keeps the raw body of
-  `POST /oauth/register`.
+  `Plug.Parsers` body reader that caps and keeps the raw body of:
 
-  Dynamic client registration is open to anonymous callers, so its body is
-  limited to `dcr_body_limit` bytes instead of the parser default. The raw body
-  is stored in `conn.assigns.raw_body` for `GoodBase.Oauth.Registration`,
-  which rejects one over the limit. Every other request is read unchanged.
+    * `POST /oauth/register` — limited to `dcr_body_limit` bytes for
+      `GoodBase.Oauth.Registration`.
+    * `POST /webhooks/in/*` (when `GoodBaseWeb.WebhookReceiver.plug/0` is set)
+      — limited to `GoodBaseWeb.WebhookReceiver.max_body_bytes/0` bytes. The
+      exact wire bytes are stored in `conn.assigns.raw_body`, and bodies over
+      the limit set `conn.assigns.raw_body_too_large` to `true` without
+      retaining them. Returning a harmless empty/object stub to `Plug.Parsers`
+      lets the webhook receiver plug rate-limit and verify signatures before
+      decoding JSON.
+
+  Every other request is read unchanged.
   """
+
+  alias GoodBaseWeb.WebhookReceiver
 
   @doc "Reads the request body. See the module documentation."
   @spec read_body(Plug.Conn.t(), keyword()) ::
@@ -23,7 +31,45 @@ defmodule GoodBaseWeb.Plugs.CacheBody do
     end
   end
 
+  def read_body(%Plug.Conn{method: "POST", path_info: ["webhooks", "in", _ | _]} = conn, opts) do
+    if WebhookReceiver.plug() do
+      read_webhook_body(conn, opts)
+    else
+      Plug.Conn.read_body(conn, opts)
+    end
+  end
+
   def read_body(conn, opts), do: Plug.Conn.read_body(conn, opts)
+
+  defp read_webhook_body(conn, opts) do
+    limit = WebhookReceiver.max_body_bytes()
+
+    case Plug.Conn.read_body(conn, Keyword.put(opts, :length, limit + 1)) do
+      {:ok, body, conn} when byte_size(body) <= limit ->
+        {:ok, stub_body(conn), Plug.Conn.assign(conn, :raw_body, body)}
+
+      {:ok, _oversized, conn} ->
+        {:ok, stub_body(conn), Plug.Conn.assign(conn, :raw_body_too_large, true)}
+
+      {:more, _oversized, conn} ->
+        {:ok, stub_body(conn), Plug.Conn.assign(conn, :raw_body_too_large, true)}
+
+      {:error, _reason} = error ->
+        error
+    end
+  end
+
+  # Keeps Plug.Parsers from raising on malformed JSON or wasting CPU before
+  # the receiver plug rate-limits and verifies signatures.
+  defp stub_body(conn) do
+    case Plug.Conn.get_req_header(conn, "content-type") do
+      [type | _] ->
+        if String.contains?(String.downcase(type), "json"), do: "{}", else: ""
+
+      [] ->
+        ""
+    end
+  end
 
   defp dcr_body_limit do
     :goodbase |> Application.fetch_env!(GoodBase.Oauth) |> Keyword.get(:dcr_body_limit, 16_384)

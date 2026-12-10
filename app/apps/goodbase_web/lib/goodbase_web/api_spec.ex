@@ -82,9 +82,15 @@ defmodule GoodBaseWeb.ApiSpec do
   defp with_access(operation, nil), do: operation
 
   defp with_access(operation, rule) do
-    access = %{"scope" => rule.scope, "permission" => rule.permission}
+    access =
+      %{"scope" => rule.scope, "permission" => rule.permission}
+      |> maybe_put_superadmin(rule)
+
     %{operation | extensions: Map.put(operation.extensions || %{}, "x-access", access)}
   end
+
+  defp maybe_put_superadmin(access, %{superadmin: true}), do: Map.put(access, "superadmin", true)
+  defp maybe_put_superadmin(access, _rule), do: access
 
   defp rule_for(path, verb) do
     Enum.find_value(routes(), fn route ->

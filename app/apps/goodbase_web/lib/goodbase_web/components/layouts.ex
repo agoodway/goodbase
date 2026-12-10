@@ -55,10 +55,12 @@ defmodule GoodBaseWeb.Layouts do
   @doc """
   Renders the admin layout: a top nav, the page title and the content.
 
-  Nav items come from `config :goodbase_web, :admin_nav`, a keyword list of
-  `key: [label: "...", path: "..."]`. A user app adds an item under its own
-  key and passes that key as `active` on its pages. `key: false` removes an
-  item, including a built-in one.
+  Nav entries come from `config :goodbase_web, :admin_nav`, a keyword list
+  whose entries are either dropdown groups (`key: [label: "...", items: [...]]`)
+  or direct links (`key: [label: "...", path: "..."]`). Keyword config
+  deep-merges, so a user app can add an item to an existing group, add a new
+  group or top-level link, and pass its item key as `active` on its pages.
+  `key: false` removes an item or a group.
 
   ## Examples
 
@@ -77,12 +79,12 @@ defmodule GoodBaseWeb.Layouts do
   slot :inner_block, required: true
 
   def admin(assigns) do
-    items = admin_nav_items()
+    entries = admin_nav_entries()
     home = admin_home_path() || ~p"/dashboard"
 
     assigns =
       assign(assigns,
-        items: items,
+        nav_entries: entries,
         home: home,
         email: assigns.current_scope.user.email
       )
@@ -105,32 +107,54 @@ defmodule GoodBaseWeb.Layouts do
               <%!-- Items wrap onto another row when they outgrow this one, so
                    none hides under the actions or out of sight. --%>
               <div class="hidden min-w-0 flex-wrap items-center gap-1 md:flex">
-                <.link
-                  :for={{key, item} <- @items}
-                  id={"admin-nav-#{key}"}
-                  navigate={item[:path]}
-                  aria-current={key == @active && "page"}
-                  class={[
-                    "nav-item nav-item-bar-bottom shrink-0 whitespace-nowrap py-1.5",
-                    key == @active && "active"
-                  ]}
-                >
-                  {item[:label]}
-                </.link>
+                <%= for entry <- @nav_entries do %>
+                  <%= case entry do %>
+                    <% {:link, key, item} -> %>
+                      <.link
+                        id={"admin-nav-#{key}"}
+                        navigate={item[:path]}
+                        aria-current={key == @active && "page"}
+                        class={[
+                          "nav-item nav-item-inline shrink-0 py-1.5",
+                          key == @active && "active"
+                        ]}
+                      >
+                        {item[:label]}
+                      </.link>
+                    <% {:group, key, group} -> %>
+                      <% group_active =
+                        Enum.any?(group[:items], fn {item_key, _} -> item_key == @active end) %>
+                      <.menu
+                        id={"admin-nav-group-#{key}"}
+                        label={group[:label]}
+                        position="start"
+                        trigger_class={[
+                          "nav-item nav-item-inline shrink-0 gap-1.5 py-1.5",
+                          group_active && "active"
+                        ]}
+                        panel_class="w-48"
+                      >
+                        <:trigger>
+                          <span>{group[:label]}</span>
+                          <.icon name="hero-chevron-down-micro" class="size-3.5" />
+                        </:trigger>
+                        <li :for={{item_key, item} <- group[:items]}>
+                          <.link
+                            id={"admin-nav-#{item_key}"}
+                            navigate={item[:path]}
+                            aria-current={item_key == @active && "page"}
+                            class="menu-item"
+                          >
+                            {item[:label]}
+                          </.link>
+                        </li>
+                      </.menu>
+                  <% end %>
+                <% end %>
               </div>
             </div>
 
             <div class="hidden shrink-0 items-center gap-3 md:flex">
-              <.button
-                id="admin-back-to-app"
-                href={~p"/dashboard"}
-                variant="ghost"
-                size="sm"
-                icon="hero-arrow-uturn-left-mini"
-              >
-                Back to app
-              </.button>
-
               <.theme_toggle />
 
               <div id="admin-user-menu">
@@ -146,11 +170,19 @@ defmodule GoodBaseWeb.Layouts do
                     <.icon name="hero-chevron-down-micro" class="size-3.5" />
                   </:trigger>
                   <li class="block truncate px-2.5 py-2 font-mono text-xs text-muted">{@email}</li>
+                  <.menu_separator />
+                  <li>
+                    <.link id="admin-back-to-app" href={~p"/dashboard"} class="menu-item">
+                      <.icon name="hero-arrow-uturn-left-mini" class="size-4 text-muted" />
+                      Back to app
+                    </.link>
+                  </li>
                   <li>
                     <.link href={~p"/users/settings"} class="menu-item">
                       <.icon name="hero-cog-6-tooth-mini" class="size-4 text-muted" /> Settings
                     </.link>
                   </li>
+                  <.menu_separator />
                   <li>
                     <.link href={~p"/users/log-out"} method="delete" class="menu-item">
                       <.icon
@@ -182,16 +214,35 @@ defmodule GoodBaseWeb.Layouts do
         </div>
 
         <div id="admin-mobile-menu" class="hidden border-t border-base-300 md:hidden">
-          <div :if={@items != []} class="space-y-1 px-2 py-2">
-            <.link
-              :for={{key, item} <- @items}
-              id={"admin-mobile-nav-#{key}"}
-              navigate={item[:path]}
-              aria-current={key == @active && "page"}
-              class={["nav-item", key == @active && "active"]}
-            >
-              {item[:label]}
-            </.link>
+          <div :if={@nav_entries != []} class="space-y-1 px-2 py-2">
+            <%= for entry <- @nav_entries do %>
+              <%= case entry do %>
+                <% {:link, key, item} -> %>
+                  <.link
+                    id={"admin-mobile-nav-#{key}"}
+                    navigate={item[:path]}
+                    aria-current={key == @active && "page"}
+                    class={["nav-item", key == @active && "active"]}
+                  >
+                    {item[:label]}
+                  </.link>
+                <% {:group, key, group} -> %>
+                  <div id={"admin-mobile-nav-group-#{key}"} class="pt-1 first:pt-0">
+                    <div class="nav-section-header">
+                      {"// #{group[:label]}"}
+                    </div>
+                    <.link
+                      :for={{item_key, item} <- group[:items]}
+                      id={"admin-mobile-nav-#{item_key}"}
+                      navigate={item[:path]}
+                      aria-current={item_key == @active && "page"}
+                      class={["nav-item", item_key == @active && "active"]}
+                    >
+                      {item[:label]}
+                    </.link>
+                  </div>
+              <% end %>
+            <% end %>
           </div>
           <div class="border-t border-base-300 px-2 py-3">
             <div class="flex items-center gap-3 px-3 pb-2">
@@ -231,25 +282,53 @@ defmodule GoodBaseWeb.Layouts do
   """
   @spec admin_home_path() :: String.t() | nil
   def admin_home_path do
-    case admin_nav_items() do
-      [{_key, first} | _rest] -> first[:path]
-      [] -> nil
+    case first_admin_nav_item(admin_nav_entries()) do
+      {_key, item} -> item[:path]
+      nil -> nil
     end
   end
 
-  # Entries that are switched off (`key: false`) or malformed are skipped, so a
-  # config mistake cannot take the admin section down.
-  defp admin_nav_items do
+  defp first_admin_nav_item([]), do: nil
+  defp first_admin_nav_item([{:link, key, item} | _rest]), do: {key, item}
+  defp first_admin_nav_item([{:group, _key, group} | _rest]), do: hd(group[:items])
+
+  # Entries that are switched off (`key: false`), groups with no valid items,
+  # or malformed entries are skipped, so a config mistake cannot take the admin
+  # section down.
+  defp admin_nav_entries do
     case Application.get_env(:goodbase_web, :admin_nav, []) do
-      items when is_list(items) ->
-        for {key, item} when is_atom(key) and is_list(item) <- items,
-            Keyword.keyword?(item),
-            is_binary(item[:label]) and is_binary(item[:path]),
-            do: {key, item}
+      entries when is_list(entries) ->
+        Enum.flat_map(entries, &parse_admin_nav_entry/1)
 
       _other ->
         []
     end
+  end
+
+  defp parse_admin_nav_entry({key, entry}) when is_atom(key) and is_list(entry) do
+    cond do
+      not Keyword.keyword?(entry) ->
+        []
+
+      is_binary(entry[:label]) and is_list(entry[:items]) ->
+        items = parse_admin_nav_links(entry[:items])
+        if items == [], do: [], else: [{:group, key, [label: entry[:label], items: items]}]
+
+      is_binary(entry[:label]) and is_binary(entry[:path]) ->
+        [{:link, key, entry}]
+
+      true ->
+        []
+    end
+  end
+
+  defp parse_admin_nav_entry(_other), do: []
+
+  defp parse_admin_nav_links(items) do
+    for {key, item} when is_atom(key) and is_list(item) <- items,
+        Keyword.keyword?(item),
+        is_binary(item[:label]) and is_binary(item[:path]),
+        do: {key, item}
   end
 
   defp toggle_admin_menu do

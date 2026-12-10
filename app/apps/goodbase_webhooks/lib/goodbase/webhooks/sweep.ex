@@ -15,21 +15,25 @@ defmodule GoodBase.Webhooks.Sweep do
   alias GoodBase.Notifications.RunLock
   alias GoodBase.Repo
   alias GoodBase.Webhooks.{Delivery, Endpoint}
+  alias GoodBase.Webhooks.Inbound
+  alias GoodBase.Webhooks.Inbound.Event, as: InboundEvent
 
   @batch 500
   @grace 60
 
-  @doc "Runs one sweep. Returns counts."
+  @doc "Runs one sweep across outbound deliveries and inbound events. Returns counts."
   @spec run() :: map()
   def run, do: RunLock.run("webhook_sweep", fn -> sweep(DateTime.utc_now()) end)
 
   defp sweep(now) do
-    ids =
+    cutoff = DateTime.add(now, -@grace)
+
+    outbound_ids =
       from(d in Delivery,
         join: e in Endpoint,
         on: e.id == d.endpoint_id,
         where: d.status == :pending and e.enabled,
-        where: d.next_attempt_at < ^DateTime.add(now, -@grace),
+        where: d.next_attempt_at < ^cutoff,
         where: is_nil(d.lease_until) or d.lease_until < ^now,
         order_by: d.next_attempt_at,
         limit: @batch,
@@ -37,8 +41,21 @@ defmodule GoodBase.Webhooks.Sweep do
       )
       |> Repo.all()
 
-    if ids != [], do: GoodBase.Webhooks.enqueue!(%{"ids" => ids})
+    if outbound_ids != [], do: GoodBase.Webhooks.enqueue!(%{"ids" => outbound_ids})
 
-    %{"enqueued" => length(ids)}
+    inbound_ids =
+      from(ev in InboundEvent,
+        where: ev.status == :pending,
+        where: ev.next_attempt_at < ^cutoff,
+        where: is_nil(ev.lease_until) or ev.lease_until < ^now,
+        order_by: ev.next_attempt_at,
+        limit: @batch,
+        select: ev.id
+      )
+      |> Repo.all()
+
+    if inbound_ids != [], do: Inbound.enqueue!(%{"ids" => inbound_ids})
+
+    %{"enqueued" => length(outbound_ids) + length(inbound_ids)}
   end
 end

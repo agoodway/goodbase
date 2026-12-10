@@ -13,6 +13,7 @@ defmodule GoodBase.Webhooks.Release do
 
   alias GoodBase.Repo
   alias GoodBase.Webhooks.{Endpoint, Vault}
+  alias GoodBase.Webhooks.Inbound.Endpoint, as: InboundEndpoint
 
   @doc "Starts the repo and the vault, then re-encrypts every endpoint's secrets. Returns the count."
   @spec reencrypt() :: non_neg_integer()
@@ -32,10 +33,14 @@ defmodule GoodBase.Webhooks.Release do
     count
   end
 
-  @doc "Re-encrypts every endpoint's secrets with the default cipher. The vault must be running."
+  @doc "Re-encrypts every outbound and inbound endpoint's secrets with the default cipher. The vault must be running."
   @spec reencrypt_all() :: non_neg_integer()
   def reencrypt_all do
-    from(e in Endpoint, order_by: e.id)
+    reencrypt_schema(Endpoint) + reencrypt_schema(InboundEndpoint)
+  end
+
+  defp reencrypt_schema(schema) do
+    from(e in schema, order_by: e.id)
     |> Repo.all()
     |> Enum.reduce(0, fn endpoint, count ->
       endpoint

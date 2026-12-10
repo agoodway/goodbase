@@ -84,7 +84,7 @@ op("create", Post, "/widgets").body(),        // widgets create --body '{"name":
 
 ## Webhooks
 
-`webhook-endpoints`, `webhook-deliveries` and `webhook-event-types` wrap the routes of the optional webhooks app (`app/apps/goodbase_webhooks`). They live in `src/commands/webhooks.rs`, which upstream maintains. The routes exist only on a server whose product mounts `webhook_api_routes()`; elsewhere these commands get a 404. Once you mount them, `just cli spec` adds them to `openapi.json` and the commands already cover them.
+`webhook-endpoints`, `webhook-deliveries`, `webhook-event-types`, `inbound-webhook-handlers`, `inbound-webhook-endpoints`, and `inbound-webhook-events` wrap the routes of the optional webhooks app (`app/apps/goodbase_webhooks`). They live in `src/commands/webhooks.rs`, which upstream maintains. The routes exist only on a server whose product mounts `webhook_api_routes()` or `inbound_webhook_api_routes()`; elsewhere these commands get a 404. Once you mount them, `just cli spec` adds them to `openapi.json` and the commands already cover them.
 
 ## Development
 

@@ -994,12 +994,80 @@ To rotate the key that encrypts secrets at rest, move the current value to
 `WEBHOOKS_CLOAK_KEY_PREVIOUS`. In dev, list both keys under `ciphers:` in
 `dev.exs` and run `mix goodbase_webhooks.reencrypt`.
 
+### Inbound webhooks
+
+`apps/goodbase_webhooks` also receives webhooks from external services,
+independently of outbound webhooks. Superadmins manage installation-wide
+endpoints at `/admin/inbound-webhooks` and `/api/v1/admin/inbound-webhooks/*`;
+each endpoint gets an opaque URL (`/webhooks/in/whin_<random>`) and an
+encrypted signing secret (either generated or pasted from an external provider).
+
+Turn it on in `config/user_app.exs`:
+
+    config :goodbase_webhooks, GoodBase.Webhooks.Inbound,
+      handlers: [MyApp.Webhooks.Resend]
+
+    config :goodbase_web, :webhook_receiver_plug, GoodBaseWeb.Webhooks.Inbound.Plug
+
+    config :goodbase_web, :admin_nav,
+      system: [
+        items: [
+          inbound_webhooks: [label: "Inbound webhooks", path: "/admin/inbound-webhooks"]
+        ]
+      ]
+
+and mount the admin and API route macros in your routers:
+
+    # MyAppWeb.Router
+    admin_scope MyAppWeb.Admin do
+      inbound_webhook_admin_routes()
+    end
+
+    # MyAppWeb.ApiRouter
+    inbound_webhook_api_routes()
+
+Write one handler module per integration. Everything integration-specific lives
+there:
+
+    defmodule MyApp.Webhooks.Resend do
+      use GoodBase.Webhooks.Inbound.Handler,
+        key: "resend",
+        name: "Resend",
+        description: "Email delivery and bounce events."
+
+      @impl true
+      def handle_event(%{event_type: "email.bounced", payload: payload}) do
+        MyApp.Mail.mark_bounced(payload["data"]["to"])
+        :ok
+      end
+
+      def handle_event(_event), do: :ignore
+    end
+
+`verifier:` defaults to `:standard_webhooks`. Built-in options are
+`:standard_webhooks`, `{:hmac_sha256, header: "...", prefix: "...", encoding: :hex | :base64, timestamp_header: "..."}`,
+`:bearer`, `{:header_secret, header: "..."}`, `:custom` (implement `verify/3`),
+and `:configurable` (superadmin picks a built-in verifier per endpoint in the
+UI or API). Optional callbacks `extract_metadata/2` and `handle_challenge/3`
+let a handler extract custom event IDs/types or answer synchronous handshake
+probes before queueing.
+
+Accepted requests are stored in `inbound_webhook_events` with atomic
+`(endpoint_id, external_id)` deduplication, sensitive headers stripped, and
+processed asynchronously by `ProcessJob` with backoff retries and manual replay.
+Rejected requests (bad signature, stale timestamp, disabled or unknown token,
+oversized body, rate-limited) write nothing to Postgres and emit
+`[:goodbase_webhooks, :inbound, :rejected]` telemetry to `/admin/debug-log`.
+Rate limits use `:inbound_webhook_ip` (300/min) and `:inbound_webhook_endpoint`
+(120/min) under `GoodBase.RateLimit` and can be overridden in config.
+
 ### Removing it
 
 Delete `apps/goodbase_webhooks`, remove the config and router lines that name
 it (in `config.exs`, `user_app.exs`, `dev.exs` and `test.exs`, and your
 routers),
-delete `clients/cli/src/commands/webhooks.rs`, its `help/webhook-*.txt` files
+delete `clients/cli/src/commands/webhooks.rs`, its `help/webhook-*.txt` and
+`help/inbound-webhook-*.txt` files
 and its two lines in `commands.rs`, then run `mix deps.unlock --unused` to drop
 Cloak. The other apps do not name it. An existing database keeps the webhook
 tables, which does no harm.

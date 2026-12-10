@@ -20,6 +20,7 @@ defmodule GoodBase.Webhooks.Vault do
   use Cloak.Vault, otp_app: :goodbase_webhooks
 
   alias GoodBase.Authorization.Catalog
+  alias GoodBase.Webhooks.Inbound.Catalog, as: InboundCatalog
 
   @env "WEBHOOKS_CLOAK_KEY"
   @previous_env "WEBHOOKS_CLOAK_KEY_PREVIOUS"
@@ -34,13 +35,17 @@ defmodule GoodBase.Webhooks.Vault do
         previous = if encoded = env(@previous_env), do: [previous: cipher(@previous_env, encoded)]
         {:ok, Keyword.put(config, :ciphers, [default: cipher(@env, key)] ++ (previous || []))}
 
-      GoodBase.Webhooks.Permissions in Catalog.features() ->
+      webhooks_enabled?() ->
         raise "#{@env} is not set. Webhooks is on, so its signing secrets need a key: " <>
                 "set #{@env} to a base64-encoded 32-byte value (`openssl rand -base64 32`)."
 
       true ->
         {:ok, config}
     end
+  end
+
+  defp webhooks_enabled? do
+    GoodBase.Webhooks.Permissions in Catalog.features() or InboundCatalog.handlers() != []
   end
 
   # An unset or blank variable is nil.

@@ -5,4 +5,5 @@ defmodule WebhooksTestWeb.ApiRouter do
   import GoodBaseWeb.Webhooks.Routes
 
   webhook_api_routes()
+  inbound_webhook_api_routes()
 end

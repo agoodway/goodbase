@@ -69,6 +69,13 @@ defmodule GoodBaseWeb.Router do
     post "/:token", NotificationUnsubscribeController, :create
   end
 
+  ## Public inbound webhook receiver hook (no session, CSRF, CORS, or API key).
+  ## Forwards to `config :goodbase_web, :webhook_receiver_plug`; answers 404 when unset.
+
+  scope "/webhooks/in" do
+    post "/*path", GoodBaseWeb.WebhookReceiver, []
+  end
+
   ## MCP and OAuth for MCP clients. Switched off with `config :goodbase, GoodBase.MCP, enabled: false`.
 
   if Application.compile_env(:goodbase, [GoodBase.MCP, :enabled], true) do

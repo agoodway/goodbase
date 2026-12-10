@@ -67,15 +67,33 @@ defmodule GoodBaseWeb.LayoutsAdminTest do
     assert count(render_admin(%{scope: scope}), "#admin-actions") == 0
   end
 
-  test "renders one desktop and one mobile link per configured item", %{scope: scope} do
+  test "renders dropdown groups and direct links for desktop and mobile", %{scope: scope} do
     html = render_admin(%{scope: scope})
 
+    assert count(html, "#admin-nav-group-system-trigger") == 1
+    assert count(html, "#admin-nav-group-configuration-trigger") == 1
     assert attr_of(html, "#admin-nav-debug_log", "href") == ["/admin/debug-log"]
+    assert attr_of(html, "#admin-nav-users", "href") == ["/admin/users"]
     assert attr_of(html, "#admin-mobile-nav-debug_log", "href") == ["/admin/debug-log"]
     assert html |> LazyHTML.query("#admin-nav-debug_log") |> LazyHTML.text() =~ "Debug log"
+
+    assert html |> LazyHTML.query("#admin-mobile-nav-group-system") |> LazyHTML.text() =~
+             "// System"
   end
 
-  test "marks only the active item as the current page", %{scope: scope} do
+  test "marks the active group trigger and active item as current page", %{scope: scope} do
+    html = render_admin(%{scope: scope, active: :workflows})
+
+    assert count(html, ~s|#admin-nav-workflows[aria-current="page"]|) == 1
+    assert count(html, ~s|#admin-mobile-nav-workflows[aria-current="page"]|) == 1
+    assert [sys_classes] = attr_of(html, "#admin-nav-group-system-trigger", "class")
+    assert "active" in String.split(sys_classes)
+    assert [cfg_classes] = attr_of(html, "#admin-nav-group-configuration-trigger", "class")
+    refute "active" in String.split(cfg_classes)
+    assert count(html, "#admin-nav-debug_log[aria-current]") == 0
+  end
+
+  test "marks only the active flat item as the current page", %{scope: scope} do
     Application.put_env(:goodbase_web, :admin_nav,
       debug_log: [label: "Debug log", path: "/admin/debug-log"],
       billing: [label: "Billing", path: "/admin/billing"]
@@ -106,18 +124,36 @@ defmodule GoodBaseWeb.LayoutsAdminTest do
     assert count(html, "#admin-title") == 1
   end
 
-  test "skips nav entries that are switched off or malformed", %{scope: scope} do
+  test "skips nav entries and empty groups that are switched off or malformed", %{scope: scope} do
     Application.put_env(:goodbase_web, :admin_nav,
       debug_log: false,
       broken: "/admin/broken",
       no_path: [label: "No path"],
+      emptied: [label: "Emptied", items: [only: false]],
+      group: [
+        label: "Group",
+        items: [
+          disabled: false,
+          valid: [label: "Valid", path: "/admin/valid"]
+        ]
+      ],
       billing: [label: "Billing", path: "/admin/billing"]
     )
 
     html = render_admin(%{scope: scope})
 
-    assert attr_of(html, ~s|a[id^="admin-nav-"]|, "id") == ["admin-nav-billing"]
-    assert attr_of(html, ~s|a[id^="admin-mobile-nav-"]|, "id") == ["admin-mobile-nav-billing"]
+    assert count(html, "#admin-nav-group-emptied-trigger") == 0
+    assert count(html, "#admin-nav-group-group-trigger") == 1
+
+    assert attr_of(html, ~s|a[id^="admin-nav-"]|, "id") == [
+             "admin-nav-valid",
+             "admin-nav-billing"
+           ]
+
+    assert attr_of(html, ~s|a[id^="admin-mobile-nav-"]|, "id") == [
+             "admin-mobile-nav-valid",
+             "admin-mobile-nav-billing"
+           ]
   end
 
   test "renders with no links when admin_nav is not a keyword list", %{scope: scope} do
@@ -137,10 +173,11 @@ defmodule GoodBaseWeb.LayoutsAdminTest do
     assert html |> LazyHTML.query(".truncate") |> LazyHTML.text() =~ email
   end
 
-  test "links back to the app, to settings and to sign out", %{scope: scope} do
+  test "links back to the app inside the user dropdown, plus settings and sign out",
+       %{scope: scope} do
     html = render_admin(%{scope: scope})
 
-    assert attr_of(html, "#admin-back-to-app", "href") == ["/dashboard"]
+    assert attr_of(html, "#admin-user-menu #admin-back-to-app", "href") == ["/dashboard"]
     assert count(html, ~s|#admin-user-menu a[href="/users/settings"]|) == 1
     assert count(html, ~s|#admin-user-menu a[href="/users/log-out"][data-method="delete"]|) == 1
     assert count(html, ~s|#admin-mobile-menu a[href="/users/log-out"][data-method="delete"]|) == 1
@@ -162,14 +199,19 @@ defmodule GoodBaseWeb.LayoutsAdminTest do
     account_user_fixture(user, account, :owner)
     path = ~p"/dashboard/accounts/#{account.slug}"
 
-    Application.put_env(:goodbase_web, :admin_nav, Keyword.put(original, :debug_log, false))
+    without_debug_log = put_in(original, [:system, :items, :debug_log], false)
+
+    Application.put_env(:goodbase_web, :admin_nav, without_debug_log)
     {:ok, view, _html} = live(conn, path)
-    assert has_element?(view, "#dashboard-admin-link[href='/admin/feature-flags']")
+    assert has_element?(view, "#dashboard-admin-link[href='/admin/workflows']")
 
     root = conn |> get(~p"/") |> html_response(200) |> LazyHTML.from_document()
 
-    assert root |> LazyHTML.query(~s|#admin-link[href="/admin/feature-flags"]|) |> Enum.count() ==
-             1
+    assert root |> LazyHTML.query(~s|#admin-link[href="/admin/workflows"]|) |> Enum.count() == 1
+
+    Application.put_env(:goodbase_web, :admin_nav, Keyword.put(original, :system, false))
+    {:ok, view, _html} = live(conn, path)
+    assert has_element?(view, "#dashboard-admin-link[href='/admin/feature-flags']")
 
     Application.put_env(
       :goodbase_web,

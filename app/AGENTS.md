@@ -179,11 +179,11 @@ An MCP endpoint serves each account at `/accounts/:account_slug/mcp`. The upstre
 
 ## Webhooks
 
-`apps/goodbase_webhooks` (optional, upstream) delivers a user app's events to each account's signed HTTPS endpoints. The README's "Webhooks" section covers turning it on.
+`apps/goodbase_webhooks` (optional, upstream) delivers a user app's events to each account's signed HTTPS endpoints and receives verified inbound webhooks at `/webhooks/in/whin_<random>`. The README's "Webhooks" section covers turning either half on.
 
-- Declare event types in a `GoodBase.Webhooks.Source` module in the user app, listed in `config :goodbase_webhooks, GoodBase.Webhooks, sources: [...]`. Never edit `GoodBase.Webhooks.*`.
-- Call `GoodBase.Webhooks.emit/4` inside the transaction of the change it reports, so a rollback sends nothing.
-- Never insert or update webhook rows yourself; go through `GoodBase.Webhooks`, which scopes, authorizes and audits.
+- Outbound: declare event types in a `GoodBase.Webhooks.Source` module in the user app, listed in `config :goodbase_webhooks, GoodBase.Webhooks, sources: [...]`, and call `GoodBase.Webhooks.emit/4` inside the transaction of the change it reports so a rollback sends nothing.
+- Inbound: implement one `GoodBase.Webhooks.Inbound.Handler` module per integration in the user app, listed in `config :goodbase_webhooks, GoodBase.Webhooks.Inbound, handlers: [...]`, keeping integration-specific verification (`verify/3`), metadata extraction (`extract_metadata/2`), challenge handling (`handle_challenge/3`), and `handle_event/1` in that module. Set `config :goodbase_web, :webhook_receiver_plug, GoodBaseWeb.Webhooks.Inbound.Plug` and mount `inbound_webhook_admin_routes()` / `inbound_webhook_api_routes()`.
+- Never edit `GoodBase.Webhooks.*` or insert/update webhook rows directly; go through `GoodBase.Webhooks` or `GoodBase.Webhooks.Inbound`, which scope, authorize, and audit. Rejected inbound requests must never write to Postgres; they emit `[:goodbase_webhooks, :inbound, :rejected]` telemetry only.
 - Never log, render or return a signing secret outside `create_endpoint/2`'s result, `reveal_secret/2` and `rotate_secret/2`. MCP returns one only from `create_webhook_endpoint`.
 
 ## Support
@@ -202,7 +202,7 @@ The API lives under `/api/v1`, authenticates with API keys, and documents itself
 
 - A user app's routes live in its own router, never in `GoodBaseWeb.Router`. The router does `use GoodBaseWeb.ApiRouter` and is named by `config :goodbase_web, :api_router, MyAppWeb.ApiRouter`. The upstream router forwards every `/api/v1` request that its own routes do not take to it, after the `:api` pipeline (JSON, CORS, spec). The README's "JSON API" section has a worked example.
 - In the user router, write paths in full (`scope "/api/v1", MyAppWeb.Api`) and pipe every route through `:api_authenticated`. Do not pipe through `:api`. Upstream routes win a clash of verb and path, and the upstream preflight route answers every `OPTIONS`.
-- Every API controller does `use GoodBaseWeb.ApiAccess` and declares each action with `access :action, scope: :read | :write, permission: "feature:action" | nil`, the same rule shape as an MCP tool (`GoodBase.Authorization.Rule`). The key needs `api:read` or `api:write` (write does not imply read); the member needs the permission. `:goodbase_web` refuses to start if a keyed route reaches an action without a rule or names a permission outside the catalog.
+- Every API controller does `use GoodBaseWeb.ApiAccess` and declares each action with `access :action, scope: :read | :write, permission: "feature:action" | nil` (or `access :action, scope: :read | :write, superadmin: true` for installation-wide admin routes), the same rule shape as an MCP tool (`GoodBase.Authorization.Rule`). The key needs `api:read` or `api:write` (write does not imply read); the member needs the permission (or superadmin status). `:goodbase_web` refuses to start if a keyed route reaches an action without a rule or names a permission outside the catalog.
 - The user router's `/api/v1` routes are part of `GoodBaseWeb.ApiSpec`, the one spec served at `/api/v1/openapi` and written by `just cli spec`. The served spec is cached on first request: restart the dev server to see a new route.
 - Upstream's own routes pipe through `[:api, :api_authenticated]` in `GoodBaseWeb.Router`.
 - The plug assigns `current_api_key`, `current_account_user`, `current_user`, `current_account` and `current_scope`. Scope every query to `current_account`.
@@ -297,11 +297,16 @@ Screens for the people who operate the installation live under `/admin`, open to
 - Link into the admin section from elsewhere with `Layouts.admin_home_path/0` (the first `admin_nav` item, nil when there is none), never a fixed admin path.
 - Render an admin LiveView inside `<Layouts.admin flash={@flash} current_scope={@current_scope} title="..." active={:key}>`, not `Layouts.app`. An optional `<:actions>` slot sits beside the title.
 - A user app routes it inside `admin_scope MyAppWeb.Admin do ... end` in its browser router (see "Account-scoped routes"). That gives it the same pipelines and `live_session` hooks as upstream's `/admin` pages: superadmins only, a 404 for anyone else signed in.
-- A user app adds a nav item from config, and passes its key as `active`:
+- A user app adds a nav item (as a top-level link or inside a dropdown group) from config, and passes its key as `active`:
 
-      config :goodbase_web, :admin_nav, billing: [label: "Billing", path: "/admin/billing"]
+      config :goodbase_web, :admin_nav,
+        billing: [label: "Billing", path: "/admin/billing"]
 
-  Keyword config merges by key, so the built-in items stay. `key: false` removes an item. Entries without a string `:label` and `:path` are skipped.
+      # Or inside an existing dropdown group (deep-merged by key):
+      config :goodbase_web, :admin_nav,
+        system: [items: [inbound_webhooks: [label: "Inbound webhooks", path: "/admin/inbound-webhooks"]]]
+
+  Keyword config deep-merges by key, so the built-in groups and items stay. `key: false` removes an item or a group. Empty groups and malformed entries are skipped.
 
 <!-- phoenix-gen-auth-start -->
 ## Authentication

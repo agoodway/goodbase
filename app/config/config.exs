@@ -137,16 +137,28 @@ config :goodbase_web, :cors_origins, []
 # user app sets its own, and can add `logo: "/images/logo.svg"`.
 config :goodbase_web, :brand, name: "GoodBase", mark: "GB"
 
-# Admin nav items. A user app adds its own under a new key; keyword config
-# merges by key, so the defaults stay.
+# Admin nav: dropdown groups (`label` + `items`) and direct links (`label` +
+# `path`), shown in this order. Keyword config deep-merges, so a user app can
+# add an item to an existing group, add a new group or top-level link, or turn
+# any entry off with `key: false`.
 config :goodbase_web, :admin_nav,
-  debug_log: [label: "Debug log", path: "/admin/debug-log"],
-  feature_flags: [label: "Feature flags", path: "/admin/feature-flags"],
-  email_templates: [label: "Email templates", path: "/admin/email-templates"],
-  users: [label: "Users", path: "/admin/users"],
-  workflows: [label: "Workflows", path: "/admin/workflows"],
-  settings: [label: "Settings", path: "/admin/settings"],
-  components: [label: "Components", path: "/admin/components"]
+  system: [
+    label: "System",
+    items: [
+      debug_log: [label: "Debug log", path: "/admin/debug-log"],
+      workflows: [label: "Workflows", path: "/admin/workflows"],
+      components: [label: "Components", path: "/admin/components"]
+    ]
+  ],
+  configuration: [
+    label: "Configuration",
+    items: [
+      feature_flags: [label: "Feature flags", path: "/admin/feature-flags"],
+      email_templates: [label: "Email templates", path: "/admin/email-templates"],
+      settings: [label: "Settings", path: "/admin/settings"]
+    ]
+  ],
+  users: [label: "Users", path: "/admin/users"]
 
 if app_enabled?.(:goodbase_issues) do
   config :goodbase_web, :admin_nav, errors: [label: "Errors", path: "/admin/errors"]
@@ -479,6 +491,20 @@ config :goodbase, GoodBase.Horde,
 #
 # To serve only its MCP tools, or add its components to your own server:
 # config :goodbase, GoodBase.MCP, server: GoodBase.Webhooks.MCP.Server
+#
+# Inbound webhooks (apps/goodbase_webhooks): works independently of outbound
+# webhooks. Put these lines in config/user_app.exs with your handler modules,
+# mount inbound_webhook_admin_routes() in admin_scope and
+# inbound_webhook_api_routes() in your ApiRouter, and set WEBHOOKS_CLOAK_KEY
+# in production:
+# config :goodbase_webhooks, GoodBase.Webhooks.Inbound, handlers: [MyApp.Webhooks.Resend]
+# config :goodbase_web, :webhook_receiver_plug, GoodBaseWeb.Webhooks.Inbound.Plug
+# config :goodbase_web, :admin_nav,
+#   system: [
+#     items: [
+#       inbound_webhooks: [label: "Inbound webhooks", path: "/admin/inbound-webhooks"]
+#     ]
+#   ]
 
 # Support (apps/goodbase_support): opt-in chat widget, customer ticket portal,
 # /admin/support console, and optional AI responder. Exclude `:goodbase_support`
@@ -542,6 +568,9 @@ if config_env() in [:dev, :test] do
 
   if app_enabled?.(:goodbase_webhooks) do
     config :goodbase_webhooks, GoodBase.Webhooks, sources: [GoodBase.Webhooks.Example]
+
+    config :goodbase_webhooks, GoodBase.Webhooks.Inbound,
+      handlers: [GoodBase.Webhooks.Inbound.Example]
   end
 end
 

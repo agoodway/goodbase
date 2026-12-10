@@ -291,15 +291,10 @@
     background: var(--color-primary);
   }
 
-  /* Items laid out in a row, as in the admin top nav, mark the active one
-     with the bar along the bottom instead. */
-  .nav-item-bar-bottom.active::before {
-    top: auto;
-    bottom: 0;
-    left: 20%;
-    width: 60%;
-    height: 2px;
-  }
+  /* Items laid out in a row, as in the admin top nav, stay on one line and
+     rely on the active tint without the sidebar's edge bar. */
+  .nav-item-inline { white-space: nowrap; }
+  .nav-item-inline.active::before { display: none; }
 
   .skip-link {
     position: absolute;
@@ -451,6 +446,11 @@
 
   .menu-trigger:hover { background: color-mix(in oklch, var(--color-base-content) 7%, transparent); }
 
+  .menu-trigger.nav-item.active:hover {
+    background: color-mix(in oklch, var(--color-primary) 16%, transparent);
+    color: var(--color-primary);
+  }
+
   .menu-panel {
     padding: 0.25rem;
     border: 1px solid var(--line);
@@ -473,6 +473,17 @@
   :where(a, button).menu-item:hover,
   .menu-item:focus-visible {
     background: color-mix(in oklch, var(--color-base-content) 8%, transparent);
+  }
+
+  .menu-item[aria-current="page"] {
+    background: color-mix(in oklch, var(--color-primary) 12%, transparent);
+    color: var(--color-primary);
+    font-weight: 500;
+  }
+
+  .menu-item[aria-current="page"]:hover,
+  .menu-item[aria-current="page"]:focus-visible {
+    background: color-mix(in oklch, var(--color-primary) 18%, transparent);
   }
 
   .menu-item:focus-visible { outline-offset: -2px; }

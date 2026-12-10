@@ -15,7 +15,12 @@ defmodule GoodBase.Webhooks.Supervisor do
   alias PgFlow.Queries.Pgmq
   alias PgFlow.Signal.Notify
 
-  @jobs [GoodBase.Webhooks.DeliverJob, GoodBase.Webhooks.SweepJob, GoodBase.Webhooks.RetentionJob]
+  @jobs [
+    GoodBase.Webhooks.DeliverJob,
+    GoodBase.Webhooks.Inbound.ProcessJob,
+    GoodBase.Webhooks.SweepJob,
+    GoodBase.Webhooks.RetentionJob
+  ]
 
   @doc "Starts the supervisor."
   @spec start_link(keyword()) :: Supervisor.on_start()

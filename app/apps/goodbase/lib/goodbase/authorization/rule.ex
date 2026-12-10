@@ -21,10 +21,14 @@ defmodule GoodBase.Authorization.Rule do
   alias GoodBase.Authorization.Catalog
 
   @enforce_keys [:scope, :permission]
-  defstruct [:scope, :permission]
+  defstruct [:scope, :permission, superadmin: false]
 
   @type kind :: :read | :write
-  @type t :: %__MODULE__{scope: String.t(), permission: String.t() | nil}
+  @type t :: %__MODULE__{
+          scope: String.t(),
+          permission: String.t() | nil,
+          superadmin: boolean()
+        }
 
   @kinds [:read, :write]
 
@@ -40,9 +44,14 @@ defmodule GoodBase.Authorization.Rule do
   def scope_name(channel, kind) when kind in @kinds, do: "#{channel}:#{kind}"
 
   @doc "The rule for `kind` and `permission` on `channel`."
-  @spec new(String.t(), kind(), String.t() | nil) :: t()
-  def new(channel, kind, permission),
-    do: %__MODULE__{scope: scope_name(channel, kind), permission: permission}
+  @spec new(String.t(), kind(), String.t() | nil, keyword()) :: t()
+  def new(channel, kind, permission, opts \\ []) do
+    %__MODULE__{
+      scope: scope_name(channel, kind),
+      permission: permission,
+      superadmin: Keyword.get(opts, :superadmin, false)
+    }
+  end
 
   @doc """
   Validates the options of an `access` declaration at compile time and
@@ -62,6 +71,45 @@ defmodule GoodBase.Authorization.Rule do
     end
 
     {fetch_scope!(label, opts), fetch_permission!(label, opts)}
+  end
+
+  @doc """
+  Validates the options of an `access` declaration that also allows
+  `superadmin: true` for installation-wide operations. Returns
+  `{kind, permission, [superadmin: boolean()]}`.
+
+  When `superadmin: true`, `permission:` must be omitted or `nil`.
+  """
+  @spec validate_options!(String.t(), term()) :: {kind(), String.t() | nil, keyword()}
+  def validate_options!(label, opts) do
+    unless Keyword.keyword?(opts) do
+      raise ArgumentError,
+            "#{label}: expects options, as in scope: :read, permission: \"things:view\""
+    end
+
+    scope = fetch_scope!(label, opts)
+
+    case Keyword.fetch(opts, :superadmin) do
+      {:ok, true} ->
+        case Keyword.get(opts, :permission) do
+          nil ->
+            {scope, nil, [superadmin: true]}
+
+          other ->
+            raise ArgumentError,
+                  "#{label}: superadmin: true cannot be combined with permission: #{inspect(other)}"
+        end
+
+      {:ok, false} ->
+        {scope, fetch_permission!(label, opts), [superadmin: false]}
+
+      {:ok, other} ->
+        raise ArgumentError,
+              "#{label}: superadmin: must be a boolean, got: #{Macro.to_string(other)}"
+
+      :error ->
+        {scope, fetch_permission!(label, opts), [superadmin: false]}
+    end
   end
 
   defp fetch_scope!(label, opts) do
@@ -107,10 +155,13 @@ defmodule GoodBase.Authorization.Rule do
   def scope_granted?(%__MODULE__{scope: scope}, granted), do: scope in granted
 
   @doc """
-  Whether the scope holds the rule's permission. Holding Owner holds them
-  all; `permission: nil` needs none.
+  Whether the scope holds the rule's permission. When `superadmin: true`,
+  the user must be a superadmin regardless of account role. Otherwise,
+  holding Owner holds every permission, and `permission: nil` needs none.
   """
   @spec permitted?(t(), GoodBase.Accounts.Scope.t()) :: boolean()
+  def permitted?(%__MODULE__{superadmin: true}, %{user: %{superadmin: true}}), do: true
+  def permitted?(%__MODULE__{superadmin: true}, _scope), do: false
   def permitted?(%__MODULE__{permission: nil}, _scope), do: true
   def permitted?(_rule, %{owner?: true}), do: true
 

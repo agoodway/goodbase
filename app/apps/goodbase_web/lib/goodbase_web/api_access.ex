@@ -59,8 +59,8 @@ defmodule GoodBaseWeb.ApiAccess do
       [] ->
         :ok
 
-      [{action, _scope, _permission} | _] ->
-        raise ArgumentError, "access #{inspect(action)} is declared more than once"
+      [dup | _] ->
+        raise ArgumentError, "access #{inspect(elem(dup, 0))} is declared more than once"
     end
 
     quote do
@@ -81,10 +81,10 @@ defmodule GoodBaseWeb.ApiAccess do
               ~s|access :index, scope: :read, permission: "things:view"|
     end
 
-    {scope, permission} = Rule.validate!("access #{inspect(action)}", opts)
+    {scope, permission, rule_opts} = Rule.validate_options!("access #{inspect(action)}", opts)
 
     quote do
-      @goodbase_api_access unquote(Macro.escape({action, scope, permission}))
+      @goodbase_api_access unquote(Macro.escape({action, scope, permission, rule_opts}))
     end
   end
 
@@ -95,8 +95,12 @@ defmodule GoodBaseWeb.ApiAccess do
   @spec rules(module()) :: %{atom() => Rule.t()} | nil
   def rules(controller) do
     if Code.ensure_loaded?(controller) and function_exported?(controller, :__api_access__, 0) do
-      Map.new(controller.__api_access__(), fn {action, scope, permission} ->
-        {action, Rule.new(@channel, scope, permission)}
+      Map.new(controller.__api_access__(), fn
+        {action, scope, permission, opts} ->
+          {action, Rule.new(@channel, scope, permission, opts)}
+
+        {action, scope, permission} ->
+          {action, Rule.new(@channel, scope, permission)}
       end)
     end
   end
