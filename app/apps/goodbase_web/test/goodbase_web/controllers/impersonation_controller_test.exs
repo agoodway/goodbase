@@ -155,12 +155,10 @@ defmodule GoodBaseWeb.ImpersonationControllerTest do
       assert_error_sent 404, fn -> get(c.conn, ~p"/admin/debug-log") end
     end
 
-    test "credential and OAuth pages are refused", c do
-      for path <- [~p"/users/settings", ~p"/oauth/authorize?client_id=x"] do
-        conn = get(c.conn, path)
-        assert redirected_to(conn) == ~p"/dashboard", path
-        assert Phoenix.Flash.get(conn.assigns.flash, :error) == "Unavailable while impersonating."
-      end
+    test "credential pages are refused", c do
+      conn = get(c.conn, ~p"/users/settings")
+      assert redirected_to(conn) == ~p"/dashboard"
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) == "Unavailable while impersonating."
 
       hashed = Repo.reload!(c.admin).hashed_password
 
@@ -174,6 +172,13 @@ defmodule GoodBaseWeb.ImpersonationControllerTest do
 
       assert redirected_to(conn) == ~p"/dashboard"
       assert Repo.reload!(c.admin).hashed_password == hashed
+    end
+
+    @tag :mcp
+    test "OAuth authorize page is refused", c do
+      conn = get(c.conn, "/oauth/authorize?client_id=x")
+      assert redirected_to(conn) == ~p"/dashboard"
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) == "Unavailable while impersonating."
     end
 
     test "creating an API key is refused", c do

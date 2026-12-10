@@ -1,6 +1,8 @@
 defmodule GoodBase.MCP.ToolsTest do
   use ExUnit.Case, async: true
 
+  @moduletag :mcp
+
   alias Arbor.MCP.Server.RequestContext
   alias GoodBase.Accounts.{Account, Scope, User}
   alias GoodBase.MCP.{Context, DefaultServer}

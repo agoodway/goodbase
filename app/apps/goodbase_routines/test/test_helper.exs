@@ -2,6 +2,7 @@
 {:ok, _} = Application.ensure_all_started(:goodbase_web)
 
 ExUnit.start()
+GoodBase.FeatureTags.configure_exclusions()
 Ecto.Adapters.SQL.Sandbox.mode(GoodBase.Repo, :manual)
 
 # Add the routines feature (as a product turning routines on does) and the

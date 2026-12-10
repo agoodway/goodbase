@@ -2,6 +2,7 @@
 {:ok, _} = Application.ensure_all_started(:goodbase_web)
 
 ExUnit.start()
+GoodBase.FeatureTags.configure_exclusions()
 Ecto.Adapters.SQL.Sandbox.mode(GoodBase.Repo, :manual)
 
 # Add the webhooks feature (as a product turning webhooks on does) and the

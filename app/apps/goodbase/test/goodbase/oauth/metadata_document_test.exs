@@ -1,6 +1,8 @@
 defmodule GoodBase.Oauth.MetadataDocumentTest do
   use ExUnit.Case, async: true
 
+  @moduletag :mcp
+
   alias GoodBase.Oauth.MetadataDocument
 
   @url "https://client.example/oauth/client.json"

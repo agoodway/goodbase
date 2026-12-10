@@ -2,6 +2,8 @@ defmodule GoodBase.Oauth.MetadataCacheTest do
   # Not async: mutates global GoodBase.Oauth application env for TTL tests.
   use ExUnit.Case, async: false
 
+  @moduletag :mcp
+
   import GoodBase.OauthHelpers
 
   alias GoodBase.Cache

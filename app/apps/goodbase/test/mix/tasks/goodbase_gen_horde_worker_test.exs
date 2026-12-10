@@ -1,6 +1,8 @@
 defmodule Mix.Tasks.Goodbase.Gen.HordeWorkerTest do
   use ExUnit.Case, async: false
 
+  @moduletag :horde
+
   alias Mix.Tasks.Goodbase.Gen.HordeWorker
 
   setup do

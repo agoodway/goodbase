@@ -1,6 +1,8 @@
 defmodule GoodBaseWeb.OauthTest do
   use GoodBaseWeb.ConnCase, async: false
 
+  @moduletag :mcp
+
   import GoodBase.AccountsFixtures
   import GoodBase.AuthorizationFixtures
   import GoodBaseWeb.OauthFlow

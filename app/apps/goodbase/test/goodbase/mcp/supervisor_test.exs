@@ -2,6 +2,8 @@ defmodule GoodBase.MCP.SupervisorTest do
   # Not async: these tests change global application env and :persistent_term.
   use ExUnit.Case, async: false
 
+  @moduletag :mcp
+
   import GoodBase.MCPEnv
 
   alias GoodBase.Authorization.Rule

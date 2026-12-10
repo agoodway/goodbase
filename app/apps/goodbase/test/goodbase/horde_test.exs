@@ -1,6 +1,8 @@
 defmodule GoodBase.HordeTest do
   use ExUnit.Case, async: false
 
+  @moduletag :horde
+
   import ExUnit.CaptureLog
 
   alias GoodBase.Horde, as: BaseHorde

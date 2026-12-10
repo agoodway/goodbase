@@ -1,6 +1,8 @@
 defmodule GoodBase.Horde.UserAppExampleTest do
   use ExUnit.Case, async: false
 
+  @moduletag :horde
+
   alias GoodBase.Horde, as: BaseHorde
   alias UserApp.{Reconciler, SessionWorker}
 

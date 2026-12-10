@@ -1,6 +1,8 @@
 defmodule GoodBase.MCPTest do
   use GoodBase.DataCase, async: true
 
+  @moduletag :mcp
+
   import GoodBase.AccountsFixtures
   import GoodBase.AuthorizationFixtures
 

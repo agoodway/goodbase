@@ -1,6 +1,8 @@
 defmodule GoodBase.Oauth.ProvisioningTest do
   use GoodBase.DataCase, async: false
 
+  @moduletag :mcp
+
   import GoodBase.AccountsFixtures
   import GoodBase.MCPEnv, only: [put_mcp_env: 1]
   import GoodBase.OauthHelpers

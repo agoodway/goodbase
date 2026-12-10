@@ -1,4 +1,5 @@
 ExUnit.start()
+GoodBase.FeatureTags.configure_exclusions()
 Ecto.Adapters.SQL.Sandbox.mode(GoodBase.Repo, :manual)
 
 # Add the fixture feature (a stand-in for a user app's) to the configured ones.

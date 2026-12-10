@@ -1,6 +1,8 @@
 defmodule GoodBase.Oauth.ClientsTest do
   use GoodBase.DataCase, async: true
 
+  @moduletag :mcp
+
   alias Boruta.Ecto.Client
   alias GoodBase.Oauth
   alias GoodBase.Oauth.Clients

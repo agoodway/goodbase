@@ -1,6 +1,8 @@
 defmodule GoodBase.MCP.PolicyTest do
   use ExUnit.Case, async: true
 
+  @moduletag :mcp
+
   alias GoodBase.Accounts.Scope
   alias GoodBase.Authorization.Rule
   alias GoodBase.MCP.Policy

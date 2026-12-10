@@ -1,6 +1,8 @@
 defmodule GoodBase.Oauth.ResourceOwnersTest do
   use GoodBase.DataCase, async: true
 
+  @moduletag :mcp
+
   import GoodBase.AccountsFixtures
 
   alias Boruta.Oauth.ResourceOwner

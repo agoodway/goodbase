@@ -2,6 +2,8 @@ defmodule GoodBase.MCPConfigTest do
   # Not async: these tests change the global GoodBase.MCP application env.
   use ExUnit.Case, async: false
 
+  @moduletag :mcp
+
   import GoodBase.MCPEnv, only: [put_mcp_env: 1]
 
   alias GoodBase.MCP

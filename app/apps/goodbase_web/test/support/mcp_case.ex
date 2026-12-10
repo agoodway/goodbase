@@ -30,6 +30,7 @@ defmodule GoodBaseWeb.MCPCase do
   using do
     quote do
       @endpoint GoodBaseWeb.Endpoint
+      @moduletag :mcp
 
       import GoodBase.AccountsFixtures
       import GoodBase.AuthorizationFixtures

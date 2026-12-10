@@ -108,6 +108,8 @@ defmodule GoodBaseWeb.RateLimitTest do
   end
 
   describe "OAuth token endpoints" do
+    @describetag :mcp
+
     test "limits /oauth/token, /oauth/revoke, and /oauth/introspect by IP while leaving OPTIONS open",
          %{conn: conn} do
       enable_buckets(oauth_token: [scale: 60_000, limit: 2])
@@ -137,6 +139,7 @@ defmodule GoodBaseWeb.RateLimitTest do
   end
 
   describe "MCP endpoint" do
+    @describetag :mcp
     test "limits per account and user with 429, Retry-After, and CORS headers" do
       :ok = Oauth.Provisioning.provision()
       enable_buckets(mcp: [scale: 60_000, limit: 1])

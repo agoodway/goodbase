@@ -1,6 +1,8 @@
 defmodule GoodBase.Oauth.RegistrationTest do
   use GoodBase.DataCase, async: false
 
+  @moduletag :mcp
+
   import GoodBase.AccountsFixtures, only: [user_scope_fixture: 0]
   import GoodBase.OauthHelpers
 
