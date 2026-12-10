@@ -31,6 +31,15 @@ settings override the defaults; keyword lists deep-merge, so
 environment files still win for the settings they make. The config examples
 below go in `config/user_app.exs` unless they say otherwise.
 
+## Contributing
+
+Before writing code or opening a pull request, you must open an RFC-style
+GitHub issue to discuss the proposed change; pull requests without one will be
+rejected. See [Contributing in the root README](../README.md#contributing), or
+use the repository's `opening-rfc-issues` skill
+([`.agents/skills/opening-rfc-issues/SKILL.md`](../.agents/skills/opening-rfc-issues/SKILL.md))
+to draft and open the issue.
+
 ## Worktrees and their databases
 
 Each [workie](https://github.com/agoodway/workie) worktree gets its own dev
