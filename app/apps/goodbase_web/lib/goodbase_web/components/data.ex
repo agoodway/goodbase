@@ -29,6 +29,11 @@ defmodule GoodBaseWeb.Components.Data do
   one cell that spans them, such as a note for a row with nothing to
   show there. Below `md` the cell shows without a label.
 
+  Give a column `sort` to make its header a link that patches to another
+  order: `%{direction: :asc | :desc | nil, patch: path}`. The header shows
+  the current direction and carries `aria-sort`; the page owns the order
+  and builds `patch` (usually the other direction of that field).
+
   Pass `row_open` (a function of the row) with a `:details` slot to show a
   full-width row directly below each row for which it returns true, with
   the id `<row id>-details`. The caller owns the open state and the
@@ -64,6 +69,11 @@ defmodule GoodBaseWeb.Components.Data do
   slot :col, required: true do
     attr :label, :string
     attr :class, :any
+
+    attr :sort, :map,
+      doc:
+        "makes the header a sort link: `%{direction: :asc | :desc | nil, patch: path}`, " <>
+          "where `patch` is the URL the header patches to"
   end
 
   slot :action, doc: "the slot for showing user actions in the last table column"
@@ -89,7 +99,15 @@ defmodule GoodBaseWeb.Components.Data do
       <table>
         <thead>
           <tr>
-            <th :for={col <- @col}>{col[:label]}</th>
+            <th :for={col <- @col} aria-sort={col[:sort] && aria_sort(col[:sort][:direction])}>
+              <.link :if={col[:sort]} patch={col[:sort][:patch]} class="data-table-sort">
+                {col[:label]}
+                <.icon name={sort_icon(col[:sort][:direction])} class="size-3.5" />
+              </.link>
+              <%= if !col[:sort] do %>
+                {col[:label]}
+              <% end %>
+            </th>
             <th :if={@action != []}>
               <span class="sr-only">{gettext("Actions")}</span>
             </th>
@@ -139,6 +157,14 @@ defmodule GoodBaseWeb.Components.Data do
     </div>
     """
   end
+
+  defp aria_sort(:asc), do: "ascending"
+  defp aria_sort(:desc), do: "descending"
+  defp aria_sort(_direction), do: "none"
+
+  defp sort_icon(:asc), do: "hero-chevron-up-mini"
+  defp sort_icon(:desc), do: "hero-chevron-down-mini"
+  defp sort_icon(_direction), do: "hero-chevron-up-down-mini"
 
   defp span_index(nil, _item, cols), do: length(cols)
   defp span_index(span_from, item, cols), do: span_from.(item) || length(cols)

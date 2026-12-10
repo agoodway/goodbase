@@ -71,7 +71,7 @@ applies. A feature-local copy of a pattern is a bug.
 | Source | Responsibility |
 | --- | --- |
 | [app.css](app/apps/goodbase_web/assets/css/app.css) | Theme tokens, fonts, and the component classes, grouped under one heading per pattern module |
-| [`GoodBaseWeb.Components.*`](app/apps/goodbase_web/lib/goodbase_web/components/) | The pattern modules: `Actions`, `Conversation`, `Forms`, `Dialogs`, `Data`, `Status`, `Page`. All imported in `html_helpers/0` in `goodbase_web.ex`, so templates call `<.button>`, `<.table>` and so on directly |
+| [`GoodBaseWeb.Components.*`](app/apps/goodbase_web/lib/goodbase_web/components/) | The pattern modules: `Actions`, `Conversation`, `Forms`, `Dialogs`, `Data`, `Status`, `Page`, `Views`. All imported in `html_helpers/0` in `goodbase_web.ex`, so templates call `<.button>`, `<.table>` and so on directly |
 | [CoreComponents](app/apps/goodbase_web/lib/goodbase_web/components/core_components.ex) | The base pieces the pattern modules build on: `icon/1`, the `show/2` and `hide/2` transitions, error translation |
 | [Layouts](app/apps/goodbase_web/lib/goodbase_web/components/layouts.ex) | Public layout, dashboard shell, admin layout, sidebar, theme toggle, flash group. Aliased in `html_helpers/0`. `<.flash_group>` is rendered only here |
 | [root.html.heex](app/apps/goodbase_web/lib/goodbase_web/components/layouts/root.html.heex) | Theme script, skip link, and the site-wide top bar that `:without_root_menu` hides |
@@ -227,7 +227,9 @@ or `GoodBaseWeb.CoreComponents` for `Core`.
 | `upload/1` | Forms | Every LiveView file upload: a drop zone stating what it accepts, then each file's progress, cancel button and errors | A bare `live_file_input`, `file-input` and `progress` classes |
 | `header/1` | Page | Page title, optional icon, subtitle, actions | A hand-written `<h1>` row |
 | `panel/1` | Page | Every card section, with an optional title and icon | `card`, bordered `div` sections |
-| `table/1` | Data | Every data table, including its empty state | `table table-zebra`, hand-written `<table>` |
+| `table/1` | Data | Every data table, including its empty state; a column's `sort` makes its header a sort link | `table table-zebra`, hand-written `<table>` |
+| `view_nav/1`, `view_bar/1` | Views | A list page's saved views: the switcher (`layout` `menu` or `list`), the current view, Modified, Save, Save as new view and Reset | A hand-built views dropdown or toolbar |
+| `save_view_dialog/1`, `delete_view_dialog/1`, `manage_views/1`, `column_picker/1` | Views | Naming, deleting, reordering and renaming saved views, and choosing a list's columns | Hand-built view forms and column checklists |
 | `list/1` | Data | Label/value rows | Hand-written `<dl>` or flex rows |
 | `status_badge/1` | Status | Every status. Kinds `neutral`, `primary`, `error`; optional `dot` | `badge badge-*` |
 | `tag/1` | Status | A short literal value that keeps its casing: a key prefix, a step number | `<code class="...">` chips |

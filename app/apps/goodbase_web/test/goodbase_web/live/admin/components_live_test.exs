@@ -37,6 +37,59 @@ defmodule GoodBaseWeb.Admin.ComponentsLiveTest do
       refute has_element?(view, "#kit-load-more")
     end
 
+    test "a sortable header patches the order into the URL", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/admin/components")
+
+      assert has_element?(view, "#kit-table th[aria-sort=ascending]", "Name")
+      view |> element("#kit-table th a", "Joined") |> render_click()
+      assert_patch(view, "/admin/components?sort=joined.asc")
+      assert has_element?(view, "#kit-table th[aria-sort=ascending]", "Joined")
+      assert has_element?(view, "#kit-table th[aria-sort=none]", "Name")
+
+      ids =
+        view
+        |> render()
+        |> LazyHTML.from_fragment()
+        |> LazyHTML.query("#kit-sortable tr")
+        |> LazyHTML.attribute("id")
+
+      assert ids == ["kit-row-ada", "kit-row-grace", "kit-row-alan"]
+
+      {:ok, view, _html} = live(conn, ~p"/admin/components?sort=bogus")
+      assert has_element?(view, "#kit-table th[aria-sort=ascending]", "Name")
+    end
+
+    test "the saved views controls toggle and move columns and open their dialogs", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/admin/components")
+
+      view |> element("#kit-columns-toggle-confirmed") |> render_click()
+
+      assert view |> element("#kit-column-readout") |> render() =~
+               "email, roles, joined, confirmed"
+
+      view |> element("#kit-columns-up-confirmed") |> render_click()
+
+      assert view |> element("#kit-column-readout") |> render() =~
+               "email, roles, confirmed, joined"
+
+      assert view |> element("#kit-columns-announcement") |> render() =~
+               "Confirmed moved to position 3 of 4."
+
+      # The required column can't be toggled off, even by a forged event.
+      render_click(view, "toggle_column", %{"column" => "email"})
+      assert view |> element("#kit-column-readout") |> render() =~ "email, roles"
+
+      view |> element("#kit-view-bar-save-as") |> render_click()
+      assert has_element?(view, "#kit-save-view #kit-save-view-owner-account")
+      view |> element("#kit-save-view-cancel") |> render_click()
+      refute has_element?(view, "#kit-save-view")
+
+      view |> element("#kit-manage-views-delete-kit-view-open") |> render_click()
+      assert has_element?(view, "#kit-delete-view", "Open invites")
+      view |> element("#kit-delete-view-confirm") |> render_click()
+      refute has_element?(view, "#kit-delete-view")
+    end
+
     test "a sheet opens on its side and closes", %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/admin/components")
 

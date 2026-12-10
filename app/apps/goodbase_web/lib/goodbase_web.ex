@@ -118,6 +118,7 @@ defmodule GoodBaseWeb do
       import GoodBaseWeb.Components.Forms
       import GoodBaseWeb.Components.Page
       import GoodBaseWeb.Components.Status
+      import GoodBaseWeb.Components.Views
 
       # Common modules used in templates
       alias GoodBaseWeb.Layouts

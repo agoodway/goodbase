@@ -893,6 +893,110 @@ node at once. Names are lowercase letters, digits and underscores, starting
 with a letter, and cannot be renamed. In a test, create the flag you need with
 `GoodBase.FeatureFlags.create_flag(%{name: "new_checkout", enabled: true})`.
 
+## Saved views
+
+A list page can let members choose its columns, their order and the sort,
+filter it with LiveFilter, and save that setup as a named view. A view is
+personal ("Just me") or shared with the account ("Everyone"). Any member who
+can open the page manages their own views; shared views need `views:manage`,
+which Admin holds by default. The account Users page
+(`GoodBaseWeb.AccountUsersLive`) is the reference.
+
+The whole state lives in the URL, so any list, saved or modified, can be
+shared as a link. A saved view that no longer fits the page, such as one
+filtered by a role that was deleted, opens without that part and says so.
+
+### Adding views to a list in your app
+
+Describe the page with a page type. Its filters are the URL parameters
+LiveFilter writes, each with a `GoodBase.Views.Param` type; the same list
+decides what the URL and a saved view may hold.
+
+    defmodule MyApp.Views.Pages.Orders do
+      use GoodBase.Views.Page
+
+      @impl true
+      def key, do: "orders"
+
+      @impl true
+      def permission, do: "orders:view"
+
+      @impl true
+      def filters do
+        [
+          {"status", {:pattern, ~r/\Aeq\.(open|paid|refunded)\z/}},
+          {"customer", :uuid}
+        ]
+      end
+
+      @impl true
+      def columns, do: ~w(number customer total status placed)
+
+      @impl true
+      def default_columns, do: ~w(number customer total status)
+
+      @impl true
+      def required_columns, do: ["number"]
+
+      @impl true
+      def sorts, do: ~w(placed.desc placed.asc total.desc total.asc)
+
+      @impl true
+      def built_in_views do
+        [
+          %{key: "all", label: "All", filters: %{},
+            columns: default_columns(), sort: "placed.desc"},
+          %{key: "open", label: "Open", filters: %{"status" => "eq.open"},
+            columns: default_columns(), sort: "placed.desc"}
+        ]
+      end
+    end
+
+The `customer` filter names a record, so also write `validate_refs/2`, which
+refuses to save a customer of another account, and `resolve/2`, which drops
+one that no longer exists when the view opens
+(`GoodBase.Views.Pages.Members` does both for roles).
+
+List it in your config. The upstream Members page is always present and must
+not be listed:
+
+    config :goodbase, GoodBase.Views, pages: [MyApp.Views.Pages.Orders]
+
+When `:goodbase` starts, every page type is checked, and a duplicate or
+malformed key, a permission outside the catalog, default columns outside
+`columns/0` or an empty `sorts/0` raises `ArgumentError`. Keys are stored on
+views, so never rename one.
+
+In the LiveView, load the state in `handle_params` and pass its filters to
+LiveFilter:
+
+    def handle_params(_params, url, socket) do
+      scope = socket.assigns.current_scope
+      query = Plug.Conn.Query.decode(URI.parse(url).query || "")
+
+      state =
+        GoodBaseWeb.ViewState.load(Orders, query, fn id ->
+          with {:ok, view} <- GoodBase.Views.get_view(scope, "orders", id) do
+            {definition, dropped} = GoodBase.Views.resolve(scope, view)
+            {:ok, definition, dropped}
+          else
+            _ -> :error
+          end
+        end)
+
+      # LiveFilter.from_params(state.filters, config), then your context
+      # function with state.sort and the translated filters...
+    end
+
+Every change patches the URL to `ViewState.params/3`: `filters:` from
+`{:livefilter, :updated, params}`, `columns:` from the column picker,
+`sort:` (or `ViewState.sort_link/3` for a header's `sort` attribute) and
+`view:` from the views menu. Render the controls from
+`GoodBaseWeb.Components.Views` (`view_bar`, `view_nav`, `manage_views`,
+`column_picker`, `save_view_dialog`, `delete_view_dialog`) and save with
+`GoodBase.Views.create_view/3` and `update_view/3`. Subscribe with
+`GoodBase.Views.subscribe/2` to reload when someone changes a shared view.
+
 ## Email
 
 `GoodBase.Mailer` sends login links and account notices. `config/runtime.exs`

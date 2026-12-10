@@ -5,6 +5,8 @@
     ~r/^GoodBaseWeb.Telemetry$/,
     ~r/^GoodBaseWeb.Endpoint$/,
     ~r/^GoodBase.DataCase$/,
+    # Doctor counts the defaults `__using__` injects as this module's undocumented functions.
+    ~r/^GoodBase.Views.Page$/,
     ~r/^GoodBaseWeb.ConnCase$/
   ],
   ignore_paths: [

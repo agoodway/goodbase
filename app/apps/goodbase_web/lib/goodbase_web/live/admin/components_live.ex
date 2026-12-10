@@ -52,7 +52,11 @@ defmodule GoodBaseWeb.Admin.ComponentsLive do
        import_done: 420,
        events_shown: 3,
        keys: @keys,
-       dialog: nil
+       dialog: nil,
+       kit_columns: ~w(email roles joined),
+       kit_column_note: nil,
+       kit_dialog: nil,
+       kit_view_form: to_form(%{"name" => "", "owner" => "personal"}, as: :view)
      )
      |> allow_upload(:attachment,
        accept: ~w(.png .jpg .pdf),
@@ -70,6 +74,53 @@ defmodule GoodBaseWeb.Admin.ComponentsLive do
       Process.sleep(3_000)
       {:ok, %{members: ["Grace Hopper", "Ada Lovelace", "Alan Turing"]}}
     end)
+  end
+
+  @kit_rows [
+    %{id: "kit-row-ada", name: "Ada Lovelace", joined: ~D[2026-03-14]},
+    %{id: "kit-row-alan", name: "Alan Turing", joined: ~D[2026-11-02]},
+    %{id: "kit-row-grace", name: "Grace Hopper", joined: ~D[2026-07-21]}
+  ]
+  @kit_sorts ~w(name.asc name.desc joined.asc joined.desc)
+  @kit_column_options [
+    {"email", "Email"},
+    {"roles", "Roles"},
+    {"joined", "Joined"},
+    {"confirmed", "Confirmed"}
+  ]
+  @kit_column_keys Enum.map(@kit_column_options, &elem(&1, 0))
+  @kit_views [
+    %{id: "kit-view-open", name: "Open invites", user_id: nil},
+    %{id: "kit-view-admins", name: "Admins", user_id: nil},
+    %{id: "kit-view-mine", name: "My recent joins", user_id: "me"}
+  ]
+
+  # The sortable table's order lives in the URL, as on a real list page.
+  @impl true
+  def handle_params(params, _url, socket) do
+    sort = if params["sort"] in @kit_sorts, do: params["sort"], else: "name.asc"
+    [field, direction] = String.split(sort, ".")
+    field = String.to_existing_atom(field)
+    direction = String.to_existing_atom(direction)
+    sorter = if field == :joined, do: {direction, Date}, else: direction
+    rows = Enum.sort_by(@kit_rows, &Map.fetch!(&1, field), sorter)
+
+    {:noreply, assign(socket, kit_sort: sort, kit_rows: rows)}
+  end
+
+  defp kit_views, do: @kit_views
+  defp kit_column_options, do: @kit_column_options
+
+  defp kit_sort(current, field) do
+    direction =
+      cond do
+        current == field <> ".asc" -> :asc
+        current == field <> ".desc" -> :desc
+        true -> nil
+      end
+
+    next = if direction == :asc, do: "desc", else: "asc"
+    %{direction: direction, patch: "/admin/components?sort=#{field}.#{next}"}
   end
 
   @impl true
@@ -118,6 +169,42 @@ defmodule GoodBaseWeb.Admin.ComponentsLive do
 
   def handle_event("flash", _params, socket),
     do: {:noreply, put_flash(socket, :info, "Key Production worker renamed.")}
+
+  def handle_event("toggle_column", %{"column" => column}, socket)
+      when column in @kit_column_keys and column != "email" do
+    columns = socket.assigns.kit_columns
+
+    columns =
+      if column in columns, do: List.delete(columns, column), else: columns ++ [column]
+
+    {:noreply, assign(socket, kit_columns: columns, kit_column_note: nil)}
+  end
+
+  def handle_event("move_column", %{"column" => column, "direction" => direction}, socket)
+      when direction in ~w(up down) do
+    columns = socket.assigns.kit_columns
+    index = Enum.find_index(columns, &(&1 == column))
+    target = if direction == "up", do: index && index - 1, else: index && index + 1
+
+    if (index && target >= 1) and target < length(columns) do
+      moved = columns |> List.delete_at(index) |> List.insert_at(target, column)
+      label = @kit_column_options |> List.keyfind(column, 0) |> elem(1)
+      note = "#{label} moved to position #{target + 1} of #{length(moved)}."
+      {:noreply, assign(socket, kit_columns: moved, kit_column_note: note)}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_event("open_save_as", _params, socket),
+    do: {:noreply, assign(socket, :kit_dialog, :save)}
+
+  def handle_event("delete_view", _params, socket),
+    do: {:noreply, assign(socket, :kit_dialog, :delete)}
+
+  def handle_event(event, _params, socket)
+      when event in ~w(close_view_dialog save_view_as confirm_delete_view),
+      do: {:noreply, assign(socket, :kit_dialog, nil)}
 
   def handle_event(_event, _params, socket), do: {:noreply, socket}
 
@@ -341,6 +428,68 @@ defmodule GoodBaseWeb.Admin.ComponentsLive do
             Show a flash
           </.button>
         </div>
+      </.panel>
+
+      <.panel id="kit-views" title="Saved views" icon="hero-bookmark">
+        <.view_bar id="kit-view-bar" name="Admins" modified savable>
+          <:views>
+            <.view_nav
+              id="kit-view-nav"
+              built_in={[
+                %{id: "kit-nav-all", label: "All", patch: "/admin/components", current: false}
+              ]}
+              account={[
+                %{
+                  id: "kit-nav-open",
+                  label: "Open invites",
+                  patch: "/admin/components",
+                  current: false
+                },
+                %{id: "kit-nav-admins", label: "Admins", patch: "/admin/components", current: true}
+              ]}
+              personal={[
+                %{
+                  id: "kit-nav-mine",
+                  label: "My recent joins",
+                  patch: "/admin/components",
+                  current: false
+                }
+              ]}
+            />
+          </:views>
+          <:actions>
+            <.manage_views id="kit-manage-views" views={kit_views()} />
+            <.column_picker
+              id="kit-columns"
+              options={kit_column_options()}
+              columns={@kit_columns}
+              required={["email"]}
+              announcement={@kit_column_note}
+            />
+          </:actions>
+        </.view_bar>
+        <p class="mt-3 text-sm text-muted">
+          Shown columns: <span id="kit-column-readout">{Enum.join(@kit_columns, ", ")}</span>
+        </p>
+        <.save_view_dialog
+          :if={@kit_dialog == :save}
+          id="kit-save-view"
+          form={@kit_view_form}
+          show_owner
+        />
+        <.delete_view_dialog :if={@kit_dialog == :delete} id="kit-delete-view" name="Open invites" />
+      </.panel>
+
+      <.panel id="kit-table" title="Sortable table" icon="hero-table-cells">
+        <.table id="kit-sortable" rows={@kit_rows} row_id={& &1.id}>
+          <:col :let={row} label="Name" sort={kit_sort(@kit_sort, "name")}>{row.name}</:col>
+          <:col :let={row} label="Joined" sort={kit_sort(@kit_sort, "joined")}>
+            {Calendar.strftime(row.joined, "%Y-%m-%d")}
+          </:col>
+          <:col :let={row} label="Initials">
+            {row.name |> String.split() |> Enum.map_join(&String.first/1)}
+          </:col>
+        </.table>
       </.panel>
 
       <.panel id="kit-loading" title="Skeletons" icon="hero-arrow-path">

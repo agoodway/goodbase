@@ -2,7 +2,7 @@ defmodule GoodBase.Authorization.CatalogTest do
   use ExUnit.Case, async: false
 
   alias GoodBase.Authorization.{Catalog, Permission}
-  alias GoodBase.Authorization.Features.{ApiKeys, Mcp, Members, Roles}
+  alias GoodBase.Authorization.Features.{ApiKeys, Mcp, Members, Roles, Views}
   alias GoodBase.AuthorizationFixtures.FixtureFeature
 
   defmodule DupA do
@@ -46,24 +46,24 @@ defmodule GoodBase.Authorization.CatalogTest do
   end
 
   test "grouped/0 lists upstream features first, then the configured ones" do
-    assert [{Members, _}, {Roles, _}, {Mcp, _}, {ApiKeys, _}, {FixtureFeature, _}] =
+    assert [{Members, _}, {Roles, _}, {Mcp, _}, {ApiKeys, _}, {Views, _}, {FixtureFeature, _}] =
              Catalog.grouped()
 
     with_features([DupA])
-    assert Catalog.features() == [Members, Roles, Mcp, ApiKeys, DupA]
+    assert Catalog.features() == [Members, Roles, Mcp, ApiKeys, Views, DupA]
   end
 
   test "an empty or missing config leaves only the upstream features" do
     with_features([])
-    assert Catalog.features() == [Members, Roles, Mcp, ApiKeys]
+    assert Catalog.features() == [Members, Roles, Mcp, ApiKeys, Views]
 
     Application.delete_env(:goodbase, GoodBase.Authorization)
-    assert Catalog.features() == [Members, Roles, Mcp, ApiKeys]
+    assert Catalog.features() == [Members, Roles, Mcp, ApiKeys, Views]
     assert Catalog.validate!() == :ok
   end
 
   test "names/0 holds every permission name" do
-    assert MapSet.size(Catalog.names()) == 12
+    assert MapSet.size(Catalog.names()) == 13
     assert MapSet.member?(Catalog.names(), "fixture:restricted")
   end
 
@@ -73,6 +73,8 @@ defmodule GoodBase.Authorization.CatalogTest do
 
     assert "roles:manage" in Catalog.template(:admin)
     assert "members:impersonate" in Catalog.template(:admin)
+    assert "views:manage" in Catalog.template(:admin)
+    refute "views:manage" in Catalog.template(:member)
     assert "api_keys:manage" in Catalog.template(:admin)
     refute "api_keys:manage" in Catalog.template(:member)
     refute "fixture:restricted" in Catalog.template(:admin)

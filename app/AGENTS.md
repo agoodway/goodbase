@@ -192,6 +192,20 @@ Use [LiveFilter](https://hexdocs.pm/livefilter) for every list a user can filter
 - Trust nothing from the URL. Apply a filter only when its operator is one you offered and its value parses; skip the rest without raising. A value that does not parse yet stays in the bar, so a half-typed id is not wiped.
 - A user app's LiveViews need no asset setup: the hooks and classes are in the upstream bundles.
 
+## Saved views
+
+A list whose filters, columns and order members can save as named views uses `GoodBase.Views`. `GoodBaseWeb.AccountUsersLive` is the reference, with page type `GoodBase.Views.Pages.Members`. The README's "Saved views" section has a worked example.
+
+- Write a page type with `use GoodBase.Views.Page` and list it under `config :goodbase, GoodBase.Views, pages: [...]`. Listing the upstream Members page raises. Start-up checks every page type (`GoodBase.Views.Catalog.validate!/0`).
+- Page keys are stored on views and never renamed.
+- Its `filters/0` is the allowlist the LiveView reads from the URL too, so a URL and a saved view accept the same values. Write each filter's type with `GoodBase.Views.Param` to match the parameter LiveFilter writes (`ilike` values keep their `*` wildcards).
+- When a filter names records, write `validate_refs/2` (saving fails for a record outside the scope's account) and `resolve/2` (loading drops one that is gone, and reports it).
+- In `handle_params`, call `GoodBaseWeb.ViewState.load/3` with the query string only, never path parameters. Feed its `filters` to `LiveFilter.from_params/2` as "Filtering lists" says. When `replace` is set, `push_patch` to it with `replace: true`.
+- Every change goes through `ViewState.params/3` and a `push_patch`: filter updates, column toggles and moves, sort headers (`ViewState.sort_link/3`) and view picks. The URL is the state.
+- Render the controls from `GoodBaseWeb.Components.Views` and handle the events they push. Render columns with `:for` over the state's `columns` and a private cell component.
+- Subscribe with `Views.subscribe/2` once connected, and reload on `{:views_changed, page}`. Then add a catch-all `handle_info/2`.
+- Never query from the LiveView. The page type only validates; the list's context function takes plain options.
+
 ## Email templates
 
 Every email goes through `GoodBase.EmailTemplates`: Liquid (Solid) templates with built-in defaults that superadmins override at `/admin/email-templates`. The README's "Email templates" section has a worked example.

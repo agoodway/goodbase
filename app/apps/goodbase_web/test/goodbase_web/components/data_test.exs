@@ -82,4 +82,52 @@ defmodule GoodBaseWeb.Components.DataTest do
     assert html |> texts(".ui-stat-value") |> Enum.map(&String.trim/1) == ["12", "4,210"]
     assert texts(html, ".ui-stat-description") == ["+8% on yesterday"]
   end
+
+  describe "table sort" do
+    test "a sortable header links to its patch and states its direction" do
+      assigns = %{rows: [%{email: "a@example.com", joined: "2026-12-01"}]}
+
+      html =
+        parse(~H"""
+        <.table id="sorted" rows={@rows}>
+          <:col :let={row} label="Email" sort={%{direction: :asc, patch: "/u?sort=email.desc"}}>
+            {row.email}
+          </:col>
+          <:col :let={row} label="Joined" sort={%{direction: nil, patch: "/u?sort=joined.desc"}}>
+            {row.joined}
+          </:col>
+          <:col :let={row} label="Plain">{row.email}</:col>
+        </.table>
+        """)
+
+      [email, joined, plain] = LazyHTML.query(html, "thead th") |> Enum.to_list()
+
+      assert LazyHTML.attribute(email, "aria-sort") == ["ascending"]
+      assert email |> LazyHTML.query("a") |> LazyHTML.attribute("href") == ["/u?sort=email.desc"]
+      assert email |> LazyHTML.query("a") |> LazyHTML.attribute("data-phx-link") == ["patch"]
+      assert email |> LazyHTML.query(".hero-chevron-up-mini") |> Enum.count() == 1
+
+      assert LazyHTML.attribute(joined, "aria-sort") == ["none"]
+      assert joined |> LazyHTML.query(".hero-chevron-up-down-mini") |> Enum.count() == 1
+
+      assert LazyHTML.attribute(plain, "aria-sort") == []
+      assert plain |> LazyHTML.query("a") |> Enum.count() == 0
+      assert LazyHTML.text(plain) =~ "Plain"
+    end
+
+    test "a descending column says so" do
+      assigns = %{rows: [%{email: "a@example.com"}]}
+
+      html =
+        parse(~H"""
+        <.table id="sorted" rows={@rows}>
+          <:col :let={row} label="Email" sort={%{direction: :desc, patch: "/u"}}>{row.email}</:col>
+        </.table>
+        """)
+
+      th = LazyHTML.query(html, "thead th")
+      assert LazyHTML.attribute(th, "aria-sort") == ["descending"]
+      assert th |> LazyHTML.query(".hero-chevron-down-mini") |> Enum.count() == 1
+    end
+  end
 end

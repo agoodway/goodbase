@@ -1,6 +1,6 @@
 defmodule GoodBase.Authorization.Catalog do
   @moduledoc """
-  The permission catalog: the upstream features (Members, Roles, Mcp, then ApiKeys) followed
+  The permission catalog: the upstream features (Members, Roles, Mcp, ApiKeys, then Views) followed
   by any additional feature modules listed in
   `config :goodbase, GoodBase.Authorization, features: [...]`. The configured
   list holds only a user app's own features; upstream features are always present.
@@ -16,7 +16,8 @@ defmodule GoodBase.Authorization.Catalog do
     GoodBase.Authorization.Features.Members,
     GoodBase.Authorization.Features.Roles,
     GoodBase.Authorization.Features.Mcp,
-    GoodBase.Authorization.Features.ApiKeys
+    GoodBase.Authorization.Features.ApiKeys,
+    GoodBase.Authorization.Features.Views
   ]
 
   @doc "The upstream features followed by the configured ones, in display order."

@@ -14,6 +14,8 @@ defmodule GoodBase.Application do
     # After the permission catalog: kinds may name a permission.
     GoodBase.Notifications.Catalog.validate!()
     GoodBase.EmailTemplates.Catalog.validate!()
+    # After the permission catalog: a page type names its permission.
+    GoodBase.Views.Catalog.validate!()
     GoodBase.DebugLog.register(capture: [GoodBase.EmailTemplates.fallback_event()])
 
     children =

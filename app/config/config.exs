@@ -234,6 +234,10 @@ config :goodbase, GoodBase.Notifications,
   retention_days: 90,
   links: GoodBaseWeb.NotificationLinks
 
+# Saved views. A user app lists its own GoodBase.Views.Page modules in
+# `pages`; the upstream Members page is always present and must not be listed.
+config :goodbase, GoodBase.Views, pages: []
+
 config :goodbase, GoodBase.Oauth,
   issuer: "http://localhost:4000",
   redirect_uri: "http://127.0.0.1/callback",

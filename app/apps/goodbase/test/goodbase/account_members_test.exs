@@ -56,6 +56,93 @@ defmodule GoodBase.AccountMembersTest do
     end
   end
 
+  describe "list_account_members/2" do
+    setup ctx do
+      # Joined times a second apart, in the order owner, admin, member.
+      for {au, offset} <- [{ctx.owner_au, 0}, {ctx.admin_au, 1}, {ctx.member_au, 2}] do
+        at = DateTime.add(~U[2026-01-01 00:00:00Z], offset)
+
+        GoodBase.Repo.update_all(from(a in GoodBase.Accounts.AccountUser, where: a.id == ^au.id),
+          set: [inserted_at: at]
+        )
+      end
+
+      :ok
+    end
+
+    defp ids(members), do: Enum.map(members, & &1.id)
+
+    test "filters by email: contains ignoring case, or exactly", ctx do
+      admin_email = GoodBase.Repo.preload(ctx.admin_au, :user).user.email
+      fragment = admin_email |> String.split("@") |> hd() |> String.upcase()
+
+      assert ids(Accounts.list_account_members(ctx.account.id, email: {:contains, fragment})) ==
+               [ctx.admin_au.id]
+
+      assert ids(Accounts.list_account_members(ctx.account.id, email: {:eq, admin_email})) ==
+               [ctx.admin_au.id]
+
+      # Emails are citext, so an exact match ignores case too, but is still whole.
+      upper =
+        Accounts.list_account_members(ctx.account.id, email: {:eq, String.upcase(admin_email)})
+
+      assert ids(upper) == [ctx.admin_au.id]
+      assert Accounts.list_account_members(ctx.account.id, email: {:eq, fragment}) == []
+    end
+
+    test "treats % and _ in a contains filter literally", ctx do
+      assert Accounts.list_account_members(ctx.account.id, email: {:contains, "%"}) == []
+      assert Accounts.list_account_members(ctx.account.id, email: {:contains, "_"}) == []
+      assert length(Accounts.list_account_members(ctx.account.id, email: {:contains, ""})) == 3
+    end
+
+    test "filters by role", ctx do
+      custom = role_fixture(ctx.account)
+      assign_role(ctx.member_au, custom)
+      assign_role(ctx.owner_au, role_key(ctx.account, "admin"))
+
+      assert ids(Accounts.list_account_members(ctx.account.id, role_id: custom.id)) ==
+               [ctx.member_au.id]
+
+      admins =
+        Accounts.list_account_members(ctx.account.id, role_id: role_key(ctx.account, "admin").id)
+
+      assert ids(admins) == [ctx.owner_au.id, ctx.admin_au.id]
+      # The filter picks members; each still shows every role it holds.
+      assert ctx.owner_au.id
+             |> then(fn id -> Enum.find(admins, &(&1.id == id)) end)
+             |> Map.fetch!(:roles)
+             |> length() == 2
+    end
+
+    test "sorts by joined or email, either way", ctx do
+      assert ids(Accounts.list_account_members(ctx.account.id, sort: {:joined, :desc})) ==
+               [ctx.member_au.id, ctx.admin_au.id, ctx.owner_au.id]
+
+      by_email =
+        [ctx.owner_au, ctx.admin_au, ctx.member_au]
+        |> GoodBase.Repo.preload(:user)
+        |> Enum.sort_by(&String.downcase(&1.user.email))
+        |> ids()
+
+      assert ids(Accounts.list_account_members(ctx.account.id, sort: {:email, :asc})) == by_email
+
+      assert ids(Accounts.list_account_members(ctx.account.id, sort: {:email, :desc})) ==
+               Enum.reverse(by_email)
+
+      assert ids(Accounts.list_account_members(ctx.account.id, [])) ==
+               [ctx.owner_au.id, ctx.admin_au.id, ctx.member_au.id]
+    end
+
+    test "never lists another account's members", ctx do
+      other = account_fixture()
+      account_user_fixture(user_fixture(), other, :member)
+      role = role_key(other, "member")
+
+      assert Accounts.list_account_members(ctx.account.id, role_id: role.id) == []
+    end
+  end
+
   describe "get_account_member/2" do
     test "returns a member of the account", ctx do
       assert {:ok, member} = Accounts.get_account_member(ctx.account.id, ctx.member_au.id)

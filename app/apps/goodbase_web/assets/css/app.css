@@ -1008,6 +1008,19 @@
     white-space: nowrap;
   }
 
+  /* A sortable header: the label and its direction, inheriting the header's type. */
+  .data-table-sort {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    color: inherit;
+    text-transform: inherit;
+    letter-spacing: inherit;
+  }
+  .data-table-sort:hover { color: var(--color-base-content); }
+  .data-table th[aria-sort="none"] .data-table-sort .hero-chevron-up-down-mini { opacity: 0.5; }
+  .data-table th[aria-sort="ascending"], .data-table th[aria-sort="descending"] { color: var(--color-base-content); }
+
   /* Only rows that can be clicked react to the pointer. */
   .data-table-row-link { cursor: pointer; transition: background-color 0.08s ease-out; }
   .data-table-row-link:hover { background: color-mix(in oklch, var(--color-base-content) 4%, transparent); }
@@ -1459,6 +1472,17 @@
     font-weight: 500;
     letter-spacing: 0;
   }
+
+  /* ==== Views (GoodBaseWeb.Components.Views) ==== */
+
+  .ui-view-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
+  .ui-view-name { min-width: 0; font-size: 1.125rem; font-weight: 600; overflow-wrap: anywhere; }
+  .ui-view-current { min-width: 0; max-width: 20rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .ui-view-nav { display: grid; gap: 0.75rem; }
+  .ui-view-nav .menu-item[aria-current="page"],
+  .ui-menu-items .menu-item[aria-current="true"] { color: var(--color-primary); font-weight: 600; }
+  .ui-view-row { display: flex; align-items: center; gap: 0.25rem; padding: 0.125rem 0.25rem; }
+  .ui-view-others { display: grid; gap: 0.125rem; margin-top: 0.5rem; padding-top: 0.5rem; border-top: 1px solid var(--line-soft); }
 
   /* ==== Conversation (GoodBaseWeb.Components.Conversation) ==== */
 

@@ -18,7 +18,7 @@ defmodule GoodBase.Accounts do
 
   alias GoodBase.Audit
   alias GoodBase.Authorization
-  alias GoodBase.Authorization.Role
+  alias GoodBase.Authorization.{AccountUserRole, Role}
   alias GoodBase.Notifications
 
   ## Database getters
@@ -541,23 +541,68 @@ defmodule GoodBase.Accounts do
   ## Account members
 
   @doc """
-  Lists an account's memberships with their users and roles, oldest first (at
-  most 200). The roles are loaded in a second query, ordered like
+  Lists an account's memberships with their users and roles (at most 200).
+  The roles are loaded in a second query, ordered like
   `GoodBase.Authorization.list_roles/1`.
+
+  ## Options
+
+    * `:email` - `{:contains, text}` (ignoring case, `%` and `_` taken
+      literally) or `{:eq, text}` (the whole email, ignoring case)
+    * `:role_id` - only members holding this role; each still lists every
+      role it holds
+    * `:sort` - `{:joined | :email, :asc | :desc}`; oldest first by default
   """
-  @spec list_account_members(Ecto.UUID.t()) :: [AccountUser.t()]
-  def list_account_members(account_id) do
+  @spec list_account_members(Ecto.UUID.t(), keyword()) :: [AccountUser.t()]
+  def list_account_members(account_id, opts \\ []) do
     roles_query = Authorization.order_roles(Role)
 
-    Repo.all(
-      from au in AccountUser,
-        where: au.account_id == ^account_id,
-        join: u in assoc(au, :user),
-        order_by: [asc: au.inserted_at, asc: au.id],
-        limit: 200,
-        preload: [user: u, roles: ^roles_query]
+    from(au in AccountUser,
+      as: :member,
+      where: au.account_id == ^account_id,
+      join: u in assoc(au, :user),
+      as: :user,
+      limit: 200,
+      preload: [user: u, roles: ^roles_query]
     )
+    |> filter_members(opts)
+    |> order_members(Keyword.get(opts, :sort, {:joined, :asc}))
+    |> Repo.all()
   end
+
+  defp filter_members(query, opts) do
+    Enum.reduce(opts, query, fn
+      {:email, {:contains, text}}, query ->
+        pattern = "%" <> String.replace(text, ~r/[\\%_]/, "\\\\\\0") <> "%"
+        where(query, [user: u], ilike(u.email, ^pattern))
+
+      {:email, {:eq, text}}, query ->
+        where(query, [user: u], u.email == ^text)
+
+      {:role_id, role_id}, query ->
+        where(
+          query,
+          [au],
+          exists(
+            from aur in AccountUserRole,
+              where: aur.account_user_id == parent_as(:member).id and aur.role_id == ^role_id
+          )
+        )
+
+      {:sort, _sort}, query ->
+        query
+    end)
+  end
+
+  defp order_members(query, {:joined, direction}),
+    do: order_by(query, [au], [{^direction, au.inserted_at}, {^direction, au.id}])
+
+  defp order_members(query, {:email, direction}),
+    do:
+      order_by(query, [user: u], [
+        {^direction, fragment("lower(?)", u.email)},
+        {^direction, u.id}
+      ])
 
   @doc """
   Gets one membership of the account by its id, with its user and roles.
@@ -670,21 +715,30 @@ defmodule GoodBase.Accounts do
              :ok <- guard_not_self(scope, target),
              :ok <- Authorization.guard_member_change(resolved, target),
              :ok <- guard_owner_leaving(scope, target) do
-          :ok = GoodBase.Notifications.delete_member_data(target.account_id, target.user_id)
-
-          :ok =
-            Audit.log(scope, "member.removed", {"account_user", target.id},
-              metadata: %{"user_id" => target.user_id}
-            )
-
-          Repo.delete(target)
+          delete_member(scope, target)
         end
       end)
 
     case result do
-      {:ok, _deleted} -> :ok
-      {:error, reason} -> {:error, reason}
+      {:ok, {deleted, pages}} ->
+        GoodBase.Views.broadcast_personal(deleted.account_id, deleted.user_id, pages)
+
+      {:error, reason} ->
+        {:error, reason}
     end
+  end
+
+  # Returns the page types whose personal views went with the member, to broadcast once committed.
+  defp delete_member(scope, target) do
+    :ok = GoodBase.Notifications.delete_member_data(target.account_id, target.user_id)
+    {:ok, pages} = GoodBase.Views.delete_personal_views(target.account_id, target.user_id)
+
+    :ok =
+      Audit.log(scope, "member.removed", {"account_user", target.id},
+        metadata: %{"user_id" => target.user_id}
+      )
+
+    with {:ok, deleted} <- Repo.delete(target), do: {:ok, {deleted, pages}}
   end
 
   defp guard_not_self(scope, target),

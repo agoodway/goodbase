@@ -15,3 +15,6 @@ end
 
 # Add the fixture notification source (a stand-in for a user app's).
 GoodBase.NotificationsFixtures.install_fixture_source()
+
+# Add the fixture view page type (a stand-in for a user app's).
+GoodBase.ViewsFixtures.install_fixture_page()
