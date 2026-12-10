@@ -76,6 +76,15 @@ defmodule GoodBaseWeb.UserLive.LoginTest do
   end
 
   describe "login navigation" do
+    test "offers registration from the header", %{conn: conn} do
+      {:ok, _lv, html} = live(conn, ~p"/users/log-in")
+
+      document = LazyHTML.from_document(html)
+
+      assert document |> LazyHTML.query(~s|#register-link[href="/users/register"]|) |> Enum.any?()
+      assert document |> LazyHTML.query(~s|#login-link[href="/users/log-in"]|) |> Enum.any?()
+    end
+
     test "redirects to registration page when the Register button is clicked", %{conn: conn} do
       {:ok, lv, _html} = live(conn, ~p"/users/log-in")
 

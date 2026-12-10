@@ -30,6 +30,9 @@ defmodule GoodBaseWeb.UserLive.ConfirmationTest do
       {:ok, _lv, html} = live(conn, ~p"/users/log-in/#{token}")
       refute html =~ "Confirm my account"
       assert html =~ "Keep me logged in on this device"
+      document = LazyHTML.from_document(html)
+      refute document |> LazyHTML.query("#register-link") |> Enum.any?()
+      refute document |> LazyHTML.query("#login-link") |> Enum.any?()
     end
 
     test "renders login page for already logged in user", %{conn: conn, confirmed_user: user} do

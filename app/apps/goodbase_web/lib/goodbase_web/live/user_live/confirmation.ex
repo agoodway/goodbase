@@ -80,8 +80,14 @@ defmodule GoodBaseWeb.UserLive.Confirmation do
     if user = Accounts.get_user_by_magic_link_token(token) do
       form = to_form(%{"token" => token}, as: "user")
 
-      {:ok, assign(socket, page_title: "Log in", user: user, form: form, trigger_submit: false),
-       temporary_assigns: [form: nil]}
+      {:ok,
+       assign(socket,
+         page_title: "Log in",
+         user: user,
+         form: form,
+         trigger_submit: false,
+         root_menu_auth: false
+       ), temporary_assigns: [form: nil]}
     else
       {:ok,
        socket

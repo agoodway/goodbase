@@ -83,8 +83,24 @@
             Log out
           </.button>
         <% else %>
-          <.button href={~p"/users/register"} variant="ghost" size="sm">Register</.button>
-          <.button href={~p"/users/log-in"} variant="primary" size="sm">Log in</.button>
+          <.button
+            :if={assigns[:root_menu_auth] != false}
+            id="register-link"
+            href={~p"/users/register"}
+            variant="ghost"
+            size="sm"
+          >
+            Register
+          </.button>
+          <.button
+            :if={assigns[:root_menu_auth] != false}
+            id="login-link"
+            href={~p"/users/log-in"}
+            variant="primary"
+            size="sm"
+          >
+            Log in
+          </.button>
         <% end %>
         <.theme_toggle />
       </nav>
