@@ -60,6 +60,7 @@ defmodule GoodBaseWeb.Router do
     pipe_through :browser
 
     get "/", PageController, :home
+    get "/storage/files/:token", StorageController, :show
   end
 
   scope "/notifications/unsubscribe", GoodBaseWeb do
@@ -269,6 +270,7 @@ defmodule GoodBaseWeb.Router do
     live "/email-templates/layout", EmailTemplatesLive.Layout, :edit
     live "/email-templates/:key", EmailTemplatesLive.Edit, :edit
     live "/users", UsersLive.Index, :index
+    live "/files", FilesLive.Index, :index
     live "/workflows", WorkflowsLive.Index, :index
     live "/workflows/runs", WorkflowsLive.Runs, :index
     live "/workflows/runs/:id", WorkflowsLive.Show, :show

@@ -15,6 +15,7 @@ defmodule GoodBase.Application do
     GoodBase.EmailTemplates.Catalog.validate!()
     # After the permission catalog: a page type names its permission.
     GoodBase.Views.Catalog.validate!()
+    GoodBase.Storage.Catalog.validate!()
     GoodBase.Settings.Catalog.validate!()
     GoodBase.DebugLog.register(capture: [GoodBase.EmailTemplates.fallback_event()])
 
@@ -24,6 +25,7 @@ defmodule GoodBase.Application do
         GoodBase.Repo,
         {Phoenix.PubSub, name: GoodBase.PubSub},
         GoodBase.Settings.Cache,
+        GoodBase.Storage.MemoryStore,
         GoodBase.Cache,
         GoodBase.DebugLog.Supervisor,
         {DNSCluster, query: Application.get_env(:goodbase, :dns_cluster_query) || :ignore}

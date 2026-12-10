@@ -66,7 +66,16 @@ defmodule GoodBase.SettingsTest do
     assert {:error, "must be at most 3 characters"} = Settings.put("brand:mark", "ACME", scope)
     assert {:error, "must be on or off"} = Settings.put("debug_log:enabled", "yes", scope)
     assert {:error, :not_found} = Settings.put("brand:nope", "x", scope)
+
+    assert {:error, "must be one of local, s3, r2, tigris, custom"} =
+             Settings.put("storage:provider", "dropbox", scope)
+
     assert Repo.aggregate(Override, :count) == 0
+
+    assert :ok = Settings.put("storage:provider", "r2", scope)
+    assert Settings.get("storage:provider") == "r2"
+    assert :ok = Settings.put("storage:public_url", "", scope)
+    assert Settings.get("storage:public_url") == ""
 
     assert :ok = Settings.put("debug_log:retention_days", "7", scope)
     assert GoodBase.DebugLog.Settings.get(:retention_days) == 7

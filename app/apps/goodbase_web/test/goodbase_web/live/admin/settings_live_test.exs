@@ -185,5 +185,26 @@ defmodule GoodBaseWeb.Admin.SettingsLiveTest do
       refute has_element?(view, "#settings-discard-brand")
       assert has_element?(view, "#brand_name[value=GoodBase]")
     end
+
+    test "renders Storage settings with provider select and Test connection action", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/admin/settings?section=storage")
+      assert has_element?(view, "#settings-storage")
+      assert has_element?(view, "select#storage_provider")
+      assert has_element?(view, "#settings-test-storage", "Test connection")
+
+      view
+      |> form("#settings-form-storage",
+        storage: %{provider: "tigris", bucket: "demo-bucket", public_url: ""}
+      )
+      |> render_submit()
+
+      assert Settings.get("storage:provider") == "tigris"
+      assert Settings.get("storage:bucket") == "demo-bucket"
+      assert has_element?(view, "#setting-origin-storage-provider", "Overridden")
+
+      # Test connection against unconfigured tigris credentials reports a clean error
+      html = view |> element("#settings-test-storage") |> render_click()
+      assert html =~ "Storage connection failed"
+    end
   end
 end

@@ -15,6 +15,8 @@ defmodule GoodBase.Settings.Setting do
       setting's value changes there
     * `:min`, `:max` - bounds for an integer
     * `:max_length` - the longest a string may be
+    * `:allow_blank` - allow an empty string for a `:string` setting (default `false`)
+    * `:options` - allowed string values (each a string or `{label, value}` tuple), rendered as a `<select>` on `/admin/settings`
   """
 
   @enforce_keys [:key, :label, :type, :default]
@@ -30,10 +32,13 @@ defmodule GoodBase.Settings.Setting do
     :min,
     :max,
     :max_length,
+    :options,
+    allow_blank: false,
     description: ""
   ]
 
   @type type :: :boolean | :integer | :string
+  @type option :: String.t() | {String.t(), String.t()}
   @type t :: %__MODULE__{
           key: String.t(),
           label: String.t(),
@@ -46,7 +51,9 @@ defmodule GoodBase.Settings.Setting do
           on_change: (-> term()) | nil,
           min: integer() | nil,
           max: integer() | nil,
-          max_length: pos_integer() | nil
+          max_length: pos_integer() | nil,
+          options: [option()] | nil,
+          allow_blank: boolean()
         }
 
   @doc """
@@ -75,15 +82,27 @@ defmodule GoodBase.Settings.Setting do
 
   def cast(%__MODULE__{type: :integer}, _value), do: {:error, "must be a whole number"}
 
-  def cast(%__MODULE__{type: :string, max_length: max_length}, value) when is_binary(value) do
+  def cast(
+        %__MODULE__{
+          type: :string,
+          max_length: max_length,
+          allow_blank: allow_blank,
+          options: options
+        },
+        value
+      )
+      when is_binary(value) do
     value = String.trim(value)
 
     cond do
-      value == "" ->
+      value == "" and not allow_blank ->
         {:error, "can't be blank"}
 
       max_length && String.length(value) > max_length ->
         {:error, "must be at most #{max_length} characters"}
+
+      is_list(options) and value not in option_values(options) ->
+        {:error, "must be one of #{Enum.join(option_values(options), ", ")}"}
 
       true ->
         {:ok, value}
@@ -91,4 +110,22 @@ defmodule GoodBase.Settings.Setting do
   end
 
   def cast(%__MODULE__{type: :string}, _value), do: {:error, "must be text"}
+
+  @doc "Returns `options` formatted for `Phoenix.HTML.Form.options_for_select/2`."
+  @spec select_options(t()) :: [{String.t(), String.t()}]
+  def select_options(%__MODULE__{options: options}) when is_list(options) do
+    Enum.map(options, fn
+      {label, value} -> {label, value}
+      value when is_binary(value) -> {value, value}
+    end)
+  end
+
+  def select_options(%__MODULE__{}), do: []
+
+  defp option_values(options) do
+    Enum.map(options, fn
+      {_label, value} -> value
+      value -> value
+    end)
+  end
 end

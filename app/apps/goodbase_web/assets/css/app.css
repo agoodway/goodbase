@@ -805,6 +805,39 @@
 
   .ui-upload-drop:has(:focus-visible) { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 
+  .ui-upload-drop-disabled {
+    cursor: not-allowed;
+    opacity: 0.7;
+    background: var(--color-base-200);
+  }
+
+  .ui-upload-drop-disabled:hover {
+    border-color: color-mix(in oklch, var(--color-base-content) 30%, var(--color-base-100));
+    background: var(--color-base-200);
+  }
+
+  .ui-upload-files { margin-bottom: 0.5rem; }
+
+  .ui-upload-file {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--line);
+    background: var(--color-base-100);
+  }
+
+  .ui-upload-file + .ui-upload-file { margin-top: 0.375rem; }
+
+  .ui-upload-preview {
+    width: 2rem;
+    height: 2rem;
+    flex-shrink: 0;
+    object-fit: cover;
+    border: 1px solid var(--line);
+    border-radius: 0.125rem;
+  }
+
   .ui-upload-entries { margin-top: 0.5rem; }
 
   .ui-upload-entry {
@@ -815,7 +848,8 @@
   .ui-upload-entry + .ui-upload-entry { margin-top: 0.375rem; }
   .ui-upload-entry .ui-field-error { margin-top: 0.25rem; }
 
-  .ui-upload-cancel {
+  .ui-upload-cancel,
+  .ui-upload-remove {
     display: flex;
     padding: 0.125rem;
     border-radius: 0.125rem;
@@ -823,7 +857,8 @@
     cursor: pointer;
   }
 
-  .ui-upload-cancel:hover { color: var(--color-base-content); }
+  .ui-upload-cancel:hover,
+  .ui-upload-remove:hover { color: var(--color-base-content); }
 
   .ui-progress {
     display: block;

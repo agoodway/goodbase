@@ -56,12 +56,23 @@ defmodule GoodBaseWeb.Admin.ComponentsLive do
        kit_columns: ~w(email roles joined),
        kit_column_note: nil,
        kit_dialog: nil,
-       kit_view_form: to_form(%{"name" => "", "owner" => "personal"}, as: :view)
+       kit_view_form: to_form(%{"name" => "", "owner" => "personal"}, as: :view),
+       kit_files: [
+         %{
+           id: "sample-1",
+           filename: "quarterly-report.pdf",
+           byte_size: 482_100,
+           content_type: "application/pdf",
+           url: nil,
+           image?: false
+         }
+       ]
      )
      |> allow_upload(:attachment,
        accept: ~w(.png .jpg .pdf),
        max_entries: 3,
-       max_file_size: 2_000_000
+       max_file_size: 2_000_000,
+       validator: &Waffle.LiveView.validate/1
      )
      |> load_members()}
   end
@@ -161,6 +172,11 @@ defmodule GoodBaseWeb.Admin.ComponentsLive do
 
   def handle_event("cancel-upload", %{"ref" => ref}, socket),
     do: {:noreply, cancel_upload(socket, :attachment, ref)}
+
+  def handle_event("remove-sample-file", %{"id" => id}, socket) do
+    files = Enum.reject(socket.assigns.kit_files, &(&1.id == id))
+    {:noreply, assign(socket, :kit_files, files)}
+  end
 
   def handle_event("open_dialog", %{"kind" => kind}, socket) when kind in ~w(editor confirm),
     do: {:noreply, assign(socket, :dialog, kind)}
@@ -665,7 +681,10 @@ defmodule GoodBaseWeb.Admin.ComponentsLive do
           <.upload
             upload={@uploads.attachment}
             label="Attachments"
-            hint="Pick a large or .txt file to see the errors."
+            hint="Pick an image for preview, or a large/.txt file to see validation errors."
+            preview
+            files={@kit_files}
+            on_remove="remove-sample-file"
           />
         </form>
       </.panel>

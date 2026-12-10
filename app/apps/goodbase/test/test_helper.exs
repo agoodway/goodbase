@@ -1,6 +1,7 @@
 # Tests stub these per process, e.g. to turn email off or fail a send.
 Mimic.copy(GoodBase.Notifications)
 Mimic.copy(GoodBase.Mailer)
+Mimic.copy(ExAws)
 
 ExUnit.start()
 GoodBase.FeatureTags.configure_exclusions()

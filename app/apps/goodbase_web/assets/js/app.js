@@ -25,6 +25,7 @@ import {LiveSocket} from "phoenix_live_view"
 import {hooks as colocatedHooks} from "phoenix-colocated/goodbase_web"
 import {hooks as liveFilterHooks} from "livefilter/priv/static/live_filter.js"
 import {hooks as userAppHooks} from "./user_app"
+import {uploaders} from "./uploaders"
 import topbar from "../vendor/topbar"
 
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
@@ -33,6 +34,7 @@ const liveSocket = new LiveSocket("/live", Socket, {
   // The browser's time zone prefills the notification digest schedule.
   params: {_csrf_token: csrfToken, time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone},
   hooks: {...colocatedHooks, ...liveFilterHooks, ...userAppHooks},
+  uploaders,
 })
 
 // Show progress bar on live navigation and form submits

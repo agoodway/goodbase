@@ -6,20 +6,56 @@ defmodule GoodBaseWeb.Components.FormsTest.UploadLive do
   def mount(_params, _session, socket) do
     {:ok,
      socket
-     |> assign(cancelled: nil)
-     |> allow_upload(:avatar, accept: ~w(.png .jpg), max_file_size: 2_000_000)}
+     |> assign(
+       cancelled: nil,
+       removed: nil,
+       disabled?: false,
+       existing_files: [
+         %{
+           id: "file-1",
+           filename: "existing.png",
+           byte_size: 2_048,
+           content_type: "image/png",
+           url: "/storage/files/sample",
+           image?: true
+         }
+       ]
+     )
+     |> allow_upload(:avatar,
+       accept: ~w(.png .jpg),
+       max_file_size: 2_000_000,
+       validator: &Waffle.LiveView.validate/1
+     )}
   end
 
   def render(assigns) do
     ~H"""
     <form id="upload-form" phx-change="validate">
-      <.upload upload={@uploads.avatar} label="Avatar" />
+      <.upload
+        upload={@uploads.avatar}
+        label="Avatar"
+        preview
+        files={@existing_files}
+        on_remove="remove-existing"
+        disabled={@disabled?}
+        disabled_reason="Uploads paused."
+      />
     </form>
+    <button id="toggle-disabled" type="button" phx-click="toggle_disabled">Toggle</button>
     <p :if={@cancelled} id="cancelled">{@cancelled}</p>
+    <p :if={@removed} id="removed">{@removed}</p>
     """
   end
 
   def handle_event("validate", _params, socket), do: {:noreply, socket}
+
+  def handle_event("toggle_disabled", _params, socket),
+    do: {:noreply, assign(socket, :disabled?, not socket.assigns.disabled?)}
+
+  def handle_event("remove-existing", %{"id" => id}, socket) do
+    files = Enum.reject(socket.assigns.existing_files, &(&1.id == id))
+    {:noreply, assign(socket, existing_files: files, removed: id)}
+  end
 
   def handle_event("cancel-upload", %{"ref" => ref, "name" => name}, socket) do
     name = String.to_existing_atom(name)
@@ -70,6 +106,22 @@ defmodule GoodBaseWeb.Components.FormsTest do
                ".ui-upload-entry .ui-field-error",
                "This type of file is not accepted."
              )
+    end
+
+    test "renders existing files with remove action, disabled state, and Waffle errors", %{
+      conn: conn
+    } do
+      {:ok, view, _html} = live_isolated(conn, UploadLive)
+
+      assert has_element?(view, ".ui-upload-file", "existing.png")
+      assert has_element?(view, ".ui-upload-file .ui-upload-preview")
+
+      view |> element(".ui-upload-file .ui-upload-remove") |> render_click()
+      assert has_element?(view, "#removed", "file-1")
+      refute has_element?(view, ".ui-upload-file")
+
+      view |> element("#toggle-disabled") |> render_click()
+      assert has_element?(view, ".ui-upload-drop-disabled", "Uploads paused.")
     end
   end
 

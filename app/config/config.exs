@@ -147,6 +147,7 @@ config :goodbase_web, :admin_nav,
     items: [
       debug_log: [label: "Debug log", path: "/admin/debug-log"],
       workflows: [label: "Workflows", path: "/admin/workflows"],
+      files: [label: "Files", path: "/admin/files"],
       components: [label: "Components", path: "/admin/components"]
     ]
   ],
@@ -391,6 +392,22 @@ config :goodbase, GoodBase.Notifications,
 # Saved views. A user app lists its own GoodBase.Views.Page modules in
 # `pages`; the upstream Members page is always present and must not be listed.
 config :goodbase, GoodBase.Views, pages: []
+
+# Managed cloud/local file storage (GoodBase.Storage, built on Waffle + ExAws + Req).
+# A user app lists its own GoodBase.Storage.Uploader modules in `uploaders`;
+# the upstream General uploader is always present. Non-secret operational
+# settings live in GoodBase.Settings.Sources.Storage (/admin/settings).
+config :ex_aws,
+  http_client: ExAws.Request.Req,
+  json_codec: Jason
+
+config :waffle,
+  storage: GoodBase.Storage.Adapter,
+  http_client: Waffle.HTTPClient.Req
+
+config :goodbase, GoodBase.Storage,
+  uploaders: [],
+  links: GoodBaseWeb.StorageLinks
 
 config :goodbase, GoodBase.Oauth,
   issuer: "http://localhost:4000",

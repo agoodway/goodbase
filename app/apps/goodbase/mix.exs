@@ -57,6 +57,15 @@ defmodule GoodBase.MixProject do
       {:nebulex, "~> 3.1"},
       {:nebulex_distributed, "~> 3.3"},
       {:nebulex_streams, "~> 0.2"},
+      {:waffle, "~> 2.1"},
+      {:waffle_ecto, "~> 0.1"},
+      {:ex_aws, "~> 2.7"},
+      {:ex_aws_s3, "~> 2.5"},
+      {:sweet_xml, "~> 0.6"},
+      # ex_aws 2.7+ declares optional hackney ~> 4.0 while goodbase uses Req
+      # (ExAws.Request.Req). Keep optional hackney compatible with ua_inspector
+      # when goodbase_analytics is active, without pulling hackney in on its own.
+      {:hackney, "~> 1.16", optional: true, override: true},
       {:mimic, "~> 1.10", only: :test}
     ]
   end

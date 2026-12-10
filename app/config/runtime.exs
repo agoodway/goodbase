@@ -247,6 +247,95 @@ if config_env() != :test do
     base_url: env_value.("GOODAUDIT_URL")
 end
 
+# File storage (GoodBase.Storage). Credentials stay strictly in env vars.
+# Non-secret routing and limits can also be tuned in /admin/settings unless
+# locked by their env var here.
+if config_env() != :test do
+  storage_int = fn name, min, max ->
+    case env_value.(name) do
+      nil ->
+        nil
+
+      raw ->
+        case Integer.parse(raw) do
+          {n, ""} when n >= min and n <= max ->
+            n
+
+          _other ->
+            raise ArgumentError,
+                  "#{name} must be a whole number between #{min} and #{max}, got: #{inspect(raw)}"
+        end
+    end
+  end
+
+  storage_provider = env_value.("STORAGE_PROVIDER")
+  storage_cloud? = storage_provider in ~w(s3 r2 tigris custom)
+
+  if storage_provider && storage_provider not in ~w(local s3 r2 tigris custom) do
+    raise ArgumentError,
+          "STORAGE_PROVIDER must be local, s3, r2, tigris, or custom, got: #{inspect(storage_provider)}"
+  end
+
+  storage_access_key_id =
+    env_value.("STORAGE_ACCESS_KEY_ID") || env_value.("AWS_ACCESS_KEY_ID")
+
+  storage_secret_access_key =
+    env_value.("STORAGE_SECRET_ACCESS_KEY") || env_value.("AWS_SECRET_ACCESS_KEY")
+
+  storage_bucket = env_value.("STORAGE_BUCKET") || env_value.("BUCKET_NAME")
+  storage_region = env_value.("STORAGE_REGION") || env_value.("AWS_REGION")
+  storage_endpoint = env_value.("STORAGE_ENDPOINT") || env_value.("AWS_ENDPOINT_URL_S3")
+  storage_r2_account_id = env_value.("STORAGE_R2_ACCOUNT_ID")
+
+  if config_env() == :prod and storage_cloud? do
+    unless storage_access_key_id && storage_secret_access_key do
+      raise ArgumentError,
+            "STORAGE_ACCESS_KEY_ID and STORAGE_SECRET_ACCESS_KEY (or AWS_*) are required for STORAGE_PROVIDER=#{storage_provider}"
+    end
+
+    unless storage_bucket do
+      raise ArgumentError,
+            "STORAGE_BUCKET (or BUCKET_NAME) is required for STORAGE_PROVIDER=#{storage_provider}"
+    end
+
+    if storage_provider == "r2" and is_nil(storage_endpoint) and is_nil(storage_r2_account_id) do
+      raise ArgumentError,
+            "STORAGE_R2_ACCOUNT_ID or STORAGE_ENDPOINT is required for STORAGE_PROVIDER=r2"
+    end
+
+    if storage_provider == "custom" and is_nil(storage_endpoint) do
+      raise ArgumentError,
+            "STORAGE_ENDPOINT is required for STORAGE_PROVIDER=custom"
+    end
+  end
+
+  storage_opts =
+    [
+      enabled: env_flag.("STORAGE_ENABLED"),
+      provider: storage_provider,
+      direct_uploads: env_flag.("STORAGE_DIRECT_UPLOADS"),
+      bucket: storage_bucket,
+      region: storage_region,
+      endpoint: storage_endpoint,
+      public_url: env_value.("STORAGE_PUBLIC_URL"),
+      key_prefix: env_value.("STORAGE_KEY_PREFIX"),
+      path_style: env_flag.("STORAGE_PATH_STYLE"),
+      max_file_size_mb: storage_int.("STORAGE_MAX_FILE_SIZE_MB", 1, 500),
+      signed_url_ttl_seconds: storage_int.("STORAGE_SIGNED_URL_TTL_SECONDS", 30, 604_800),
+      upload_url_ttl_seconds: storage_int.("STORAGE_UPLOAD_URL_TTL_SECONDS", 30, 3_600),
+      access_key_id: storage_access_key_id,
+      secret_access_key: storage_secret_access_key,
+      security_token: env_value.("AWS_SESSION_TOKEN"),
+      r2_account_id: storage_r2_account_id,
+      local_root: env_value.("STORAGE_LOCAL_ROOT")
+    ]
+    |> Enum.reject(fn {_k, v} -> is_nil(v) end)
+
+  if storage_opts != [] do
+    config :goodbase, GoodBase.Storage, storage_opts
+  end
+end
+
 # Issues (apps/goodbase_issues). Local /admin/errors works without cloud vars;
 # cloud forwarding turns on when API URL, API key and project id are all set.
 if config_env() != :test do
@@ -325,7 +414,9 @@ if config_env() != :test do
       GoodBase.Notifications.RetentionJob,
       GoodBase.Notifications.DigestJob,
       GoodBase.Notifications.SendDigestJob,
-      GoodBase.Audit.DeliverJob
+      GoodBase.Audit.DeliverJob,
+      GoodBase.Storage.CleanupPendingJob,
+      GoodBase.Storage.PurgeDeletedJob
     ],
     flows: [],
     max_concurrency: 10,

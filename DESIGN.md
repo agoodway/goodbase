@@ -224,7 +224,7 @@ or `GoodBaseWeb.CoreComponents` for `Core`.
 | `choice_group/1` with `type="radio"` | Forms | Picking exactly one of a few choices that each need a label or description, such as a plan or a delivery mode; `selected` takes the one picked value | `radio` classes, hand-written `type="radio"` inputs |
 | `switch/1` | Forms | An on/off setting: alone it acts at once, such as a flag in a table row; with `field` it submits with a form, with a visible label and optional `:description` | `toggle` classes |
 | `combobox/1` | Forms | A choice among many options, filtered as the person types; `multiple` shows chips, `clearable` adds a clear button | Long `select`s, hand-built autocomplete |
-| `upload/1` | Forms | Every LiveView file upload: a drop zone stating what it accepts, then each file's progress, cancel button and errors | A bare `live_file_input`, `file-input` and `progress` classes |
+| `upload/1` | Forms | Every LiveView file upload: a drop zone stating what it accepts, optional already-stored `files` with `on_remove`, optional `preview` thumbnails, `disabled` state, and each file's progress, cancel button and errors (including Waffle errors) | A bare `live_file_input`, `file-input` and `progress` classes |
 | `header/1` | Page | Page title, optional icon, subtitle, actions | A hand-written `<h1>` row |
 | `panel/1` | Page | Every card section, with an optional title and icon | `card`, bordered `div` sections |
 | `table/1` | Data | Every data table, including its empty state; a column's `sort` makes its header a sort link | `table table-zebra`, hand-written `<table>` |

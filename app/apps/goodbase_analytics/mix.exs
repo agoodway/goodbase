@@ -35,8 +35,10 @@ defmodule GoodBase.Analytics.MixProject do
       # good_analytics asks for pgflow from Hex; goodbase's git checkout wins.
       {:pgflow, github: "agoodway/pgflow", branch: "main", override: true},
       # ua_inspector downloads its databases with hackney 1.x, which pins idna
-      # 6.1; arbor_mcp needs idna 8. Only the download task uses hackney.
-      {:idna, "~> 8.0", override: true}
+      # 6.1; arbor_mcp needs idna 8 and ex_aws 2.7+ declares optional hackney 4.x
+      # (goodbase uses ExAws.Request.Req, so only ua_inspector.download uses hackney).
+      {:idna, "~> 8.0", override: true},
+      {:hackney, "~> 1.16", override: true}
     ]
   end
 

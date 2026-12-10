@@ -59,6 +59,9 @@ config :goodbase, GoodBase.RateLimit, enabled: false
 # exercise caching start a dynamic cache with `bypass_mode: false`.
 config :goodbase, GoodBase.Cache, bypass_mode: true
 
+# Store uploaded files in memory in tests so suites stay fast and isolated.
+config :goodbase, GoodBase.Storage, use_memory_backend: true
+
 # Error capture is off in test. Tests that exercise capture start or enable it.
 if app_enabled?.(:goodbase_issues) do
   config :goodbase_issues,

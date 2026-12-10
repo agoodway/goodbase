@@ -936,12 +936,18 @@ defmodule GoodBaseWeb.Components.Forms do
 
   @doc """
   Renders a file upload field for a LiveView upload: a drop zone that also
-  opens the file picker, what it accepts, and a row per chosen file with
-  its progress, a cancel button and its errors.
+  opens the file picker, what it accepts, an optional list of already-stored
+  files, and a row per chosen file with its optional image preview, progress,
+  cancel button and errors.
 
   Put it in a form with `phx-change`, as LiveView uploads need. Cancel
   pushes `on_cancel` with `ref` (the entry) and `name` (the upload), for
-  `cancel_upload(socket, String.to_existing_atom(name), ref)`.
+  `cancel_upload(socket, String.to_existing_atom(name), ref)` or
+  `GoodBaseWeb.Storage.Upload.cancel_storage_upload/4`.
+
+  Pass `files` as a list of plain maps (`%{id, filename, byte_size, content_type, url, image?}`)
+  to render already-stored files above the drop zone, with `on_remove` pushing
+  `id` when a user removes one. Pass `disabled` when uploads are turned off.
 
   ## Examples
 
@@ -949,14 +955,23 @@ defmodule GoodBaseWeb.Components.Forms do
       allow_upload(socket, :avatar, accept: ~w(.png .jpg), max_file_size: 2_000_000)
 
       <.form for={@form} id="avatar-form" phx-change="validate" phx-submit="save">
-        <.upload upload={@uploads.avatar} label="Avatar" />
+        <.upload upload={@uploads.avatar} label="Avatar" preview />
       </.form>
   """
   attr :upload, Phoenix.LiveView.UploadConfig, required: true
   attr :label, :string, required: true
   attr :hint, :string, default: nil
   attr :on_cancel, :string, default: "cancel-upload"
-  attr :target, :any, default: nil, doc: "the phx-target of the cancel event"
+  attr :target, :any, default: nil, doc: "the phx-target of cancel and remove events"
+  attr :preview, :boolean, default: false, doc: "show thumbnails for chosen image entries"
+  attr :files, :list, default: [], doc: "already-stored files to display alongside the picker"
+
+  attr :on_remove, :string,
+    default: nil,
+    doc: "event pushed with `id` when removing an existing file"
+
+  attr :disabled, :boolean, default: false, doc: "disable the drop zone and file picker"
+  attr :disabled_reason, :string, default: nil, doc: "explanation shown while disabled"
 
   def upload(assigns) do
     assigns =
@@ -969,22 +984,75 @@ defmodule GoodBaseWeb.Components.Forms do
     ~H"""
     <div class="ui-field">
       <span class="ui-field-label" id={"#{@base}-label"}>{@label}</span>
-      <label class="ui-upload-drop" phx-drop-target={@upload.ref}>
+      <ul :if={@files != []} class="ui-upload-files">
+        <li :for={file <- @files} id={"#{@base}-file-#{file.id}"} class="ui-upload-file">
+          <img
+            :if={@preview && file[:image?] && file[:url]}
+            src={file.url}
+            alt={file.filename}
+            class="ui-upload-preview"
+          />
+          <div class="min-w-0 flex-1">
+            <%= if file[:url] do %>
+              <a
+                href={file.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="block truncate font-mono text-xs text-primary hover:underline"
+              >
+                {file.filename}
+              </a>
+            <% else %>
+              <span class="block truncate font-mono text-xs">{file.filename}</span>
+            <% end %>
+            <span :if={file[:byte_size]} class="font-mono text-[11px] text-muted">
+              {format_bytes(file.byte_size)}
+            </span>
+          </div>
+          <button
+            :if={@on_remove}
+            type="button"
+            class="ui-upload-remove"
+            phx-click={@on_remove}
+            phx-value-id={file.id}
+            phx-target={@target}
+            aria-label={gettext("Remove %{name}", name: file.filename)}
+          >
+            <.icon name="hero-x-mark-mini" class="size-4" />
+          </button>
+        </li>
+      </ul>
+      <label
+        class={["ui-upload-drop", @disabled && "ui-upload-drop-disabled"]}
+        phx-drop-target={unless(@disabled, do: @upload.ref)}
+        aria-disabled={@disabled && "true"}
+      >
         <.icon name="hero-arrow-up-tray" class="size-5 text-muted" />
-        <span :if={@upload.max_entries > 1} class="text-sm">
-          {gettext("Drop files here or")}
-          <span class="text-primary">{gettext("choose files")}</span>
-        </span>
-        <span :if={@upload.max_entries == 1} class="text-sm">
-          {gettext("Drop a file here or")}
-          <span class="text-primary">{gettext("choose one")}</span>
-        </span>
-        <span id={"#{@base}-limits"} class="font-mono text-xs text-muted">{@limits}</span>
+        <%= if @disabled do %>
+          <span class="text-sm text-muted">
+            {@disabled_reason || gettext("File uploads are currently disabled.")}
+          </span>
+        <% else %>
+          <span :if={@upload.max_entries > 1} class="text-sm">
+            {gettext("Drop files here or")}
+            <span class="text-primary">{gettext("choose files")}</span>
+          </span>
+          <span :if={@upload.max_entries == 1} class="text-sm">
+            {gettext("Drop a file here or")}
+            <span class="text-primary">{gettext("choose one")}</span>
+          </span>
+          <span id={"#{@base}-limits"} class="font-mono text-xs text-muted">{@limits}</span>
+        <% end %>
         <.live_file_input
           upload={@upload}
+          disabled={@disabled}
           class="sr-only"
           aria-labelledby={"#{@base}-label"}
-          aria-describedby={String.trim("#{@base}-limits #{described_by(@base, @hint, @errors)}")}
+          aria-describedby={
+            String.trim(
+              "#{unless(@disabled, do: "#{@base}-limits")} #{described_by(@base, @hint, @errors)}"
+            )
+          }
         />
       </label>
       <p :if={@hint} id={"#{@base}-hint"} class="ui-field-hint">{@hint}</p>
@@ -992,6 +1060,11 @@ defmodule GoodBaseWeb.Components.Forms do
       <ul :if={@upload.entries != []} class="ui-upload-entries">
         <li :for={entry <- @upload.entries} id={"#{@base}-#{entry.ref}"} class="ui-upload-entry">
           <div class="flex items-center gap-2">
+            <.live_img_preview
+              :if={@preview && image_entry?(entry)}
+              entry={entry}
+              class="ui-upload-preview"
+            />
             <span class="min-w-0 flex-1 truncate font-mono text-xs">{entry.client_name}</span>
             <span class="font-mono text-xs text-muted">{entry.progress}%</span>
             <button
@@ -1024,6 +1097,9 @@ defmodule GoodBaseWeb.Components.Forms do
     """
   end
 
+  defp image_entry?(%{client_type: "image/" <> _}), do: true
+  defp image_entry?(_entry), do: false
+
   defp upload_limits(upload) do
     accept = if is_binary(upload.accept), do: String.replace(upload.accept, ",", ", ")
     size = gettext("up to %{size}", size: format_bytes(upload.max_file_size))
@@ -1045,6 +1121,19 @@ defmodule GoodBaseWeb.Components.Forms do
   defp upload_error(:not_accepted), do: gettext("This type of file is not accepted.")
   defp upload_error(:too_many_files), do: gettext("Too many files. Remove one to continue.")
   defp upload_error(:external_client_failure), do: gettext("The upload failed. Try again.")
+  defp upload_error(:storage_disabled), do: gettext("File uploads are currently disabled.")
+  defp upload_error(:unauthorized), do: gettext("You do not have permission to upload files.")
+  defp upload_error(:invalid_filename), do: gettext("This filename is not allowed.")
+  defp upload_error(:missing_bucket), do: gettext("Storage bucket is not configured.")
+  defp upload_error(:missing_credentials), do: gettext("Storage credentials are not configured.")
+
+  defp upload_error(:direct_upload_unsupported),
+    do: gettext("Direct uploads are not supported by the active storage backend.")
+
+  defp upload_error(%{__struct__: Waffle.LiveView.Error, message: message})
+       when is_binary(message),
+       do: message
+
   defp upload_error(other), do: gettext("The upload failed (%{reason}).", reason: inspect(other))
 
   @doc """

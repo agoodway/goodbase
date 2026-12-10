@@ -32,6 +32,9 @@ erl_crash.dump
 # Dialyzer PLT files
 /priv/plts/
 
+# Local development file uploads
+/apps/goodbase/priv/uploads/
+
 # Editor and IDE
 .idea/
 *.swp

@@ -10,7 +10,7 @@ defmodule GoodBaseWeb.Admin.SettingsLive do
   """
   use GoodBaseWeb, :live_view
 
-  alias GoodBase.Settings
+  alias GoodBase.{Settings, Storage}
   alias GoodBase.Settings.{Catalog, Setting}
   alias Phoenix.LiveView.JS
 
@@ -263,6 +263,26 @@ defmodule GoodBaseWeb.Admin.SettingsLive do
 
       {:error, :not_found} ->
         {:noreply, socket}
+    end
+  end
+
+  def handle_event("test_storage", _params, socket) do
+    cfg = Storage.config()
+
+    case Storage.health_check() do
+      :ok ->
+        target = if cfg.bucket != "", do: "#{cfg.provider} (#{cfg.bucket})", else: cfg.provider
+
+        {:noreply,
+         socket
+         |> clear_flash(:error)
+         |> put_flash(:info, "Storage connection succeeded for #{target}.")}
+
+      {:error, reason} ->
+        {:noreply,
+         socket
+         |> clear_flash(:info)
+         |> put_flash(:error, "Storage connection failed: #{format_storage_error(reason)}.")}
     end
   end
 
@@ -550,6 +570,17 @@ defmodule GoodBaseWeb.Admin.SettingsLive do
             </span>
             <span>{count_label(length(@source.settings), "setting")}</span>
             <.button
+              :if={@source.key == "storage"}
+              id="settings-test-storage"
+              type="button"
+              variant="outline"
+              size="sm"
+              phx-click="test_storage"
+              phx-disable-with="Testing..."
+            >
+              Test connection
+            </.button>
+            <.button
               :if={@has_multiple_groups?}
               id={"settings-toggle-groups-#{@source.key}"}
               type="button"
@@ -828,6 +859,21 @@ defmodule GoodBaseWeb.Admin.SettingsLive do
     """
   end
 
+  defp setting_control(%{setting: %Setting{type: :string, options: options}} = assigns)
+       when is_list(options) do
+    ~H"""
+    <div class="max-w-52">
+      <.input
+        field={@field}
+        type="select"
+        options={Setting.select_options(@setting)}
+        disabled={@locked}
+        aria-describedby={@desc_id}
+      />
+    </div>
+    """
+  end
+
   defp setting_control(assigns) do
     short? = is_integer(assigns.setting.max_length) and assigns.setting.max_length <= 6
     assigns = assign(assigns, :short?, short?)
@@ -908,4 +954,11 @@ defmodule GoodBaseWeb.Admin.SettingsLive do
   defp origin_label(:env), do: "Environment"
   defp origin_label(:config), do: "Config"
   defp origin_label(:default), do: "Default"
+
+  defp format_storage_error(:missing_bucket), do: "bucket name is not configured"
+  defp format_storage_error(:missing_credentials), do: "access key credentials are not set in env"
+  defp format_storage_error(:missing_endpoint), do: "endpoint or R2 account ID is not configured"
+  defp format_storage_error(:invalid_endpoint), do: "custom endpoint URL is invalid"
+  defp format_storage_error({:http_error, status, _body}), do: "HTTP #{status} from provider"
+  defp format_storage_error(reason), do: inspect(reason)
 end

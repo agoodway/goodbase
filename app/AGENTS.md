@@ -275,9 +275,21 @@ Flags are rows in `feature_flags`, managed by superadmins at `/admin/feature-fla
 Installation-wide settings live in `GoodBase.Settings`, and superadmins change them at `/admin/settings` (`GoodBaseWeb.Admin.SettingsLive`) without a deploy. Upstream ships the brand name and mark, the debug log's `enabled` and `retention_days`, rate limiting's `enabled` plus each upstream bucket's limit and window, and the cache's `enabled` and per-feature TTLs (`cache:feature_flags_ttl_seconds`, `cache:email_templates_ttl_seconds`, `cache:oauth_metadata_ttl_seconds`), and `oauth:dcr_allow_any_https`, which lets dynamic client registration accept any `https://` redirect URI. The README's "App settings" section has a worked example.
 
 - Read one with `GoodBase.Settings.get("source:name")`. It reads an ETS cache, never the database, so call it on every render if you need to. A value comes from the environment when the setting's `env` variable is set (the page then shows it read-only), then a superadmin's override, then config at the setting's `config` path, then its default.
-- Add settings in a `GoodBase.Settings.Source` listed under `config :goodbase, GoodBase.Settings, sources: [...]`. Each is a `GoodBase.Settings.Setting` with a `:boolean`, `:integer` or `:string` type. Keys are `"<source key>:<name>"` and never renamed: overrides name them. Listing an upstream source raises.
+- Add settings in a `GoodBase.Settings.Source` listed under `config :goodbase, GoodBase.Settings, sources: [...]`. Each is a `GoodBase.Settings.Setting` with a `:boolean`, `:integer` or `:string` type (optional `options:` renders a `<select>`; `allow_blank: true` permits empty strings). Keys are `"<source key>:<name>"` and never renamed: overrides name them. Listing an upstream source raises.
 - Keep secrets and boot-time values (database, ports, hosts) out: they stay in the environment.
 - Write only through `Settings.put/3` and `reset/2`. They record `setting.updated` and `setting.reset` in the audit log and tell every node. A setting whose change must act at once, as the debug log's `enabled` starts or stops its supervisor, names an `on_change` function, which runs on each node.
+
+## File storage
+
+`GoodBase.Storage` provides managed cloud and local file storage built on Waffle (`waffle` + `waffle_ecto`) and `ExAws.S3` over `Req`, tracked in `stored_files`.
+
+- Supported providers are `local` (dev default), `s3` (AWS S3), `r2` (Cloudflare R2), `tigris` (Tigris), `custom` (any S3-compatible endpoint), and `memory` (test default via `use_memory_backend: true`).
+- Credentials stay in environment variables (`STORAGE_ACCESS_KEY_ID` / `AWS_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY` / `AWS_SECRET_ACCESS_KEY`, `STORAGE_R2_ACCOUNT_ID`). Non-secret operational and destination settings live in `GoodBase.Settings.Sources.Storage` at `/admin/settings` (each lockable by its `STORAGE_*` env var).
+- A user app defines typed uploaders with `use GoodBase.Storage.Uploader` and lists them under `config :goodbase, GoodBase.Storage, uploaders: [...]` in `config/user_app.exs` (upstream always includes `"general"`). Listing an upstream uploader raises at start (`GoodBase.Storage.Catalog.validate!/0`).
+- Permissions are `files:view`, `files:upload`, `files:delete` (Admin, Member) and `files:manage` (Admin). Every write goes through `Authorization.permission_transaction/3`, and private files are served via short-lived signed URLs (presigned S3 GET on cloud providers, signed `Phoenix.Token` via `GET /storage/files/:token` on `local`/`memory`).
+- Wire LiveView uploads to `GoodBaseWeb.Components.Forms.upload/1` using `GoodBaseWeb.Storage.Upload` (`allow_storage_upload/4`, `consume_storage_uploads/4`, `cancel_storage_upload/4`, `present_file/3`). `:original`-only uploaders use direct browser-to-cloud presigned `PUT` (via the `GoodBaseS3` JS uploader in `app.js`, compatible with S3, R2, and Tigris) when `storage:direct_uploads` is enabled on a cloud provider, and fall back to server-side `Waffle.LiveView` uploads on `local` or when transforms are declared.
+- Soft deletes commit safely inside DB transactions; `GoodBase.Storage.CleanupPendingJob` (hourly) and `GoodBase.Storage.PurgeDeletedJob` (daily) remove expired pending uploads and soft-deleted objects asynchronously.
+- Superadmins manage and test uploads across the installation at `/admin/files` (`GoodBaseWeb.Admin.FilesLive.Index`) and test connectivity from `/admin/settings?section=storage`.
 
 ## Distributed processes (Horde)
 
