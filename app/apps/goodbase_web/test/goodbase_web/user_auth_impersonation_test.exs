@@ -195,14 +195,19 @@ defmodule GoodBaseWeb.UserAuthImpersonationTest do
     test "an open page leaves at expiry without an event", c do
       now = DateTime.utc_now()
 
+      # Long enough that the page mounts before expiry under a loaded test run;
+      # a page that mounts after it never impersonates, so it has nothing to leave.
       c.row
-      |> Ecto.Changeset.change(started_at: now, expires_at: DateTime.add(now, 200, :millisecond))
+      |> Ecto.Changeset.change(
+        started_at: now,
+        expires_at: DateTime.add(now, 1_000, :millisecond)
+      )
       |> Repo.update!()
 
       home = ~p"/dashboard/accounts/#{c.account_a.slug}"
       {:ok, view, _html} = live(c.conn, home <> "/users")
 
-      assert_redirect(view, home, 2_000)
+      assert_redirect(view, home, 3_000)
       assert %{end_reason: :expired} = reload(c.row)
     end
   end
