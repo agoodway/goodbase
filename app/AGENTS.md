@@ -186,6 +186,16 @@ An MCP endpoint serves each account at `/accounts/:account_slug/mcp`. The upstre
 - Never insert or update webhook rows yourself; go through `GoodBase.Webhooks`, which scopes, authorizes and audits.
 - Never log, render or return a signing secret outside `create_endpoint/2`'s result, `reveal_secret/2` and `rotate_secret/2`. MCP returns one only from `create_webhook_endpoint`.
 
+## Support
+
+`apps/goodbase_support` (optional, upstream) provides a sticky LiveView chat widget (anonymous and signed-in), customer ticket portal (`/dashboard/accounts/:account_slug/support`), superadmin console (`/admin/support` and `/admin/support/chats`), and an optional AI responder (built-in xAI Grok via `Req`). The README's "Support" section has the setup snippet and options.
+
+- Nothing in `goodbase` or `goodbase_web` depends on `goodbase_support`. It plugs in purely through `config :goodbase_web, :extra_browser_routers`, `:browser_plugs`, `:root_body`, `:dashboard_nav`, `:admin_nav`, and `goodbase`'s `Authorization`, `Notifications`, and `EmailTemplates` registries.
+- Public and internal chat/ticket events stay on separate PubSub topics (`:public` vs `:internal`). Never broadcast or query `:internal` notes on customer/widget channels.
+- Extend bot behaviour via `GoodBase.Support.Responder` (custom bot backend) and `GoodBase.Support.ResponderContext` (product-specific prompt text and extra tools), configured under `config :goodbase_support`.
+- Optional analytics enrichment uses `GoodBase.Support.VisitorContext` (`GoodBase.Support.VisitorContext.GoodAnalytics` soft-detects `GoodAnalytics` via `Code.ensure_loaded?/1` with no compile dependency).
+- Permissions are `support:view` (Admin, Member), `support:create` (Admin, Member), and `support:manage` (Admin). Writes go through `Authorization.permission_transaction/3`, and impersonated scopes are refused on support writes and widget rendering.
+
 ## JSON API
 
 The API lives under `/api/v1`, authenticates with API keys, and documents itself with `open_api_spex` (spec at `/api/v1/openapi`, Swagger UI at `/api/v1/docs`).

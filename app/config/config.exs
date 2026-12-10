@@ -111,6 +111,9 @@ config :goodbase_issues,
 
 config :goodbase, :extra_settings_sources, issues: GoodBase.Issues.SettingsSource
 
+# Support (optional app): its own migrations run on GoodBase.Repo.
+config :goodbase_support, ecto_repos: [GoodBase.Repo]
+
 # Web origins allowed to call the API from a browser. None by default; set
 # per environment (CORS_ORIGINS in production).
 config :goodbase_web, :cors_origins, []
@@ -216,6 +219,14 @@ config :goodbase_web, :pre_parser_plugs,
 # Extra elements rendered in root.html.heex <head> (key: {Module, :function}).
 config :goodbase_web, :root_head,
   issues_browser_reporter: {GoodBase.IssuesWeb.Components, :browser_reporter_meta}
+
+# Plugs appended to the `:browser` pipeline, after `:fetch_current_scope_for_user`:
+# a keyword list of `key: Module` or `key: {Module, opts}`. See `GoodBaseWeb.Plugs.BrowserPlugs`.
+config :goodbase_web, :browser_plugs, []
+
+# Components rendered right before `</body>` in `root.html.heex`: a keyword list
+# of `key: {Module, :function}`. See `GoodBaseWeb.Layouts.root_body/1`.
+config :goodbase_web, :root_body, []
 
 # Configures the endpoint
 config :goodbase_web, GoodBaseWeb.Endpoint,
@@ -380,6 +391,47 @@ config :goodbase, GoodBase.Horde,
 #
 # To serve only its MCP tools, or add its components to your own server:
 # config :goodbase, GoodBase.MCP, server: GoodBase.Webhooks.MCP.Server
+
+# Support (apps/goodbase_support): opt-in chat widget, customer ticket portal,
+# /admin/support console, and optional AI responder. Comment out or remove
+# these lines (and delete apps/goodbase_support) if you do not need support.
+# Merge `features:` / `sources:` if you already list your own. See the README's
+# "Support" section.
+config :goodbase, GoodBase.Authorization, features: [GoodBase.Support.Permissions]
+config :goodbase, GoodBase.Notifications, sources: [GoodBase.Support.Notifications]
+config :goodbase, GoodBase.EmailTemplates, sources: [GoodBase.Support.EmailTemplates]
+
+config :goodbase_web, :extra_browser_routers, support: GoodBase.SupportWeb.Router
+config :goodbase_web, :browser_plugs, support_visitor: GoodBase.SupportWeb.VisitorCookiePlug
+config :goodbase_web, :root_body, support_widget: {GoodBase.SupportWeb.Widget, :launcher}
+
+config :goodbase_web, :dashboard_nav,
+  account: [
+    items: [
+      support: [
+        label: "Support",
+        icon: "hero-lifebuoy",
+        path: "/dashboard/accounts/:account_slug/support",
+        permission: "support:view"
+      ]
+    ]
+  ]
+
+config :goodbase_web, :admin_nav, support: [label: "Support", path: "/admin/support"]
+
+# Optional AI responder: stays off until SUPPORT_BOT_ENABLED=true (and
+# XAI_API_KEY is set) or bot_enabled: true is configured.
+config :goodbase_support,
+  bot_enabled: false,
+  allow_anonymous_bot: true,
+  max_anonymous_bot_turns: 10,
+  on_responder_error: :handoff,
+  unanswered_reminder_minutes: 10,
+  responder: [
+    module: GoodBase.Support.Responders.Grok,
+    model: "grok-4-fast-reasoning",
+    system_prompt: "You are a helpful product support assistant."
+  ]
 
 config :boruta, Boruta.Oauth,
   repo: GoodBase.Repo,

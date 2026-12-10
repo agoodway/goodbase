@@ -91,3 +91,15 @@ config :goodbase_webhooks, GoodBase.Webhooks.Vault,
        key: Base.decode64!("EtkvCoSLNom8Xk8J23RPEbdbctvwkMrLv44dkwXZLWM="),
        iv_length: 12}
   ]
+
+# Keep upstream test suites isolated from optional support registries and web
+# hooks enabled in config/config.exs; apps/goodbase_support's test helpers
+# enable them for its own suite.
+config :goodbase, GoodBase.Authorization, features: []
+config :goodbase, GoodBase.Notifications, sources: []
+config :goodbase, GoodBase.EmailTemplates, sources: []
+config :goodbase_web, :extra_browser_routers, support: false
+config :goodbase_web, :browser_plugs, []
+config :goodbase_web, :root_body, []
+config :goodbase_web, :admin_nav, support: false
+config :goodbase_web, :dashboard_nav, account: [items: [support: false]]

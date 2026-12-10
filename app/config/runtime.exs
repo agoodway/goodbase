@@ -289,6 +289,24 @@ if config_env() != :test do
     project_id: env_value.("GOODISSUES_PROJECT_ID")
 end
 
+# Support (apps/goodbase_support). Only sets keys when their env vars are
+# present so compile-time defaults stand and removing the app leaves no error.
+if admin_alert_email = env_value.("SUPPORT_ADMIN_ALERT_EMAIL") do
+  config :goodbase_support, admin_alert_email: admin_alert_email
+end
+
+support_bot_enabled = env_flag.("SUPPORT_BOT_ENABLED")
+
+if is_boolean(support_bot_enabled) do
+  config :goodbase_support, bot_enabled: support_bot_enabled
+end
+
+xai_api_key = env_value.("XAI_API_KEY")
+
+if xai_api_key do
+  config :goodbase_support, responder: [api_key: xai_api_key]
+end
+
 # Single source for non-test boots (dev, prod, releases). Omitted in test so
 # GoodBase.Application does not start PgFlow workers.
 if config_env() != :test do
@@ -454,6 +472,22 @@ if config_env() == :prod do
     provision_local_client: System.get_env("OAUTH_PROVISION_LOCAL_CLIENT") == "true",
     dcr_initial_access_token: System.get_env("OAUTH_DCR_INITIAL_ACCESS_TOKEN"),
     rate_limit_pepper: System.get_env("OAUTH_RATE_LIMIT_PEPPER") || secret_key_base
+
+  config :goodbase_support,
+    rate_limit_pepper: env_value.("SUPPORT_RATE_LIMIT_PEPPER") || secret_key_base
+
+  responder_module =
+    :goodbase_support
+    |> Application.get_env(:responder, [])
+    |> Keyword.get(:module)
+
+  if support_bot_enabled == true and responder_module == GoodBase.Support.Responders.Grok and
+       is_nil(xai_api_key) do
+    raise """
+    environment variable XAI_API_KEY is missing.
+    Set it when SUPPORT_BOT_ENABLED=true with GoodBase.Support.Responders.Grok.
+    """
+  end
 
   # ## Using releases
   #
