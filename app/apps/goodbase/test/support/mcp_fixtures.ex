@@ -196,3 +196,57 @@ end
 defmodule GoodBase.MCPFixtures.NotAServer do
   @moduledoc false
 end
+
+defmodule GoodBase.MCPFixtures.AdminTools do
+  @moduledoc false
+  use GoodBase.MCP.Tools
+
+  alias GoodBase.MCP.Result
+
+  access "admin_ping", scope: :read, superadmin: true
+
+  tool "admin_ping", "Read-only admin tool" do
+    annotations(readOnlyHint: true)
+    run(fn _args, state -> {:ok, Result.ok(%{pong: true}), state} end)
+  end
+
+  access "admin_write", scope: :write, superadmin: true
+
+  tool "admin_write", "Write admin tool" do
+    param(:note, :string, required: true)
+    run(fn %{note: note}, state -> {:ok, Result.ok(%{saved: note}), state} end)
+  end
+end
+
+defmodule GoodBase.MCPFixtures.AdminServer do
+  @moduledoc false
+  alias GoodBase.MCP.AdminTools.DebugLog
+  alias GoodBase.MCPFixtures.AdminTools
+
+  use GoodBase.MCP.Server,
+    admin: true,
+    name: "fixture-admin",
+    version: "0.0.1",
+    components: [AdminTools, DebugLog]
+end
+
+defmodule GoodBase.MCPFixtures.AccountServerWithAdminTool do
+  @moduledoc false
+  alias GoodBase.MCPFixtures.AdminTools
+
+  use GoodBase.MCP.Server,
+    name: "mixed-account",
+    version: "0.0.1",
+    components: [AdminTools]
+end
+
+defmodule GoodBase.MCPFixtures.AdminServerWithAccountTool do
+  @moduledoc false
+  alias GoodBase.MCPFixtures.NoteTools
+
+  use GoodBase.MCP.Server,
+    admin: true,
+    name: "mixed-admin",
+    version: "0.0.1",
+    components: [NoteTools]
+end

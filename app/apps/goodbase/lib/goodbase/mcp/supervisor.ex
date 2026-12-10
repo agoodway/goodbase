@@ -21,26 +21,49 @@ defmodule GoodBase.MCP.Supervisor do
   def init(_opts) do
     server = MCP.server()
 
-    case Policy.build(server) do
-      {:ok, rules} -> Policy.store(rules)
-      {:error, reason} -> raise ArgumentError, invalid_server_message(server, reason)
+    case Policy.build(server, :account) do
+      {:ok, rules} -> Policy.store(rules, :account)
+      {:error, reason} -> raise ArgumentError, invalid_server_message(:server, server, reason)
     end
 
-    children = [
-      {Arbor.MCP.Server.Runtime,
-       name: MCP.Runtime,
-       transport: :mounted_http,
-       handler: server,
-       handler_args: [],
-       request_timeout_ms: 30_000,
-       services: [replay_cache: []]}
-    ]
+    children = [runtime_child(MCP.Runtime, server)] ++ admin_children()
 
     Supervisor.init(children, strategy: :one_for_one)
   end
 
-  defp invalid_server_message(server, reason) do
-    "invalid MCP server #{inspect(server)} (set by `config :goodbase, GoodBase.MCP, server:`): " <>
+  defp admin_children do
+    case MCP.admin_server() do
+      nil ->
+        Policy.clear(:admin)
+        []
+
+      admin_server ->
+        case Policy.build(admin_server, :admin) do
+          {:ok, rules} ->
+            Policy.store(rules, :admin)
+            [runtime_child(MCP.AdminRuntime, admin_server)]
+
+          {:error, reason} ->
+            raise ArgumentError, invalid_server_message(:admin_server, admin_server, reason)
+        end
+    end
+  end
+
+  defp runtime_child(name, handler) do
+    Supervisor.child_spec(
+      {Arbor.MCP.Server.Runtime,
+       name: name,
+       transport: :mounted_http,
+       handler: handler,
+       handler_args: [],
+       request_timeout_ms: 30_000,
+       services: [replay_cache: []]},
+      id: name
+    )
+  end
+
+  defp invalid_server_message(key, server, reason) do
+    "invalid MCP server #{inspect(server)} (set by `config :goodbase, GoodBase.MCP, #{key}:`): " <>
       reason
   end
 end

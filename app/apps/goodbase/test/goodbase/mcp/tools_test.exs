@@ -5,9 +5,9 @@ defmodule GoodBase.MCP.ToolsTest do
 
   alias Arbor.MCP.Server.RequestContext
   alias GoodBase.Accounts.{Account, Scope, User}
-  alias GoodBase.MCP.{Context, DefaultServer}
-  alias GoodBase.MCP.Tools.Core
-  alias GoodBase.MCPFixtures.{NoteTools, Server}
+  alias GoodBase.MCP.{Context, DefaultAdminServer, DefaultServer}
+  alias GoodBase.MCP.Tools.{AdminCore, Core}
+  alias GoodBase.MCPFixtures.{AdminServer, AdminTools, NoteTools, Server}
 
   describe "access/2" do
     test "requires scope and permission" do
@@ -53,17 +53,58 @@ defmodule GoodBase.MCP.ToolsTest do
 
     test "is collected into __mcp_access__/0 in declaration order" do
       assert NoteTools.__mcp_access__() == [
-               {"list_notes", :read, "members:view"},
-               {"add_note", :write, "members:invite"}
+               {"list_notes", :read, "members:view", false},
+               {"add_note", :write, "members:invite", false}
              ]
+
+      assert AdminTools.__mcp_access__() == [
+               {"admin_ping", :read, nil, true},
+               {"admin_write", :write, nil, true}
+             ]
+    end
+
+    test "rejects superadmin: true combined with permission: or unknown options" do
+      assert_raise ArgumentError, ~r/superadmin: true/, fn ->
+        Code.compile_string("""
+        defmodule GoodBase.MCP.ToolsTest.BadAccess5 do
+          use GoodBase.MCP.Tools
+          access "x", scope: :read, superadmin: true, permission: "members:view"
+        end
+        """)
+      end
+
+      assert_raise ArgumentError, ~r/unknown option/, fn ->
+        Code.compile_string("""
+        defmodule GoodBase.MCP.ToolsTest.BadAccess6 do
+          use GoodBase.MCP.Tools
+          access "x", scope: :read, super_admin: true
+        end
+        """)
+      end
     end
   end
 
   describe "use GoodBase.MCP.Server" do
-    test "prepends Core to the components" do
+    test "prepends Core to account server components and AdminCore to admin servers" do
       tools = Server.__mcp_dsl_component__().tools
       assert Enum.map(tools, & &1.id) == ["whoami", "list_notes", "add_note"]
       assert hd(tools).module == Core
+      assert Server.__goodbase_mcp_audience__() == :account
+
+      admin_tools = AdminServer.__mcp_dsl_component__().tools
+      assert hd(admin_tools).id == "whoami"
+      assert hd(admin_tools).module == AdminCore
+      assert AdminServer.__goodbase_mcp_audience__() == :admin
+    end
+
+    test "rejects a non-boolean admin: option" do
+      assert_raise ArgumentError, ~r/admin: must be a boolean/, fn ->
+        Code.compile_string("""
+        defmodule GoodBase.MCP.ToolsTest.BadAdminOptServer do
+          use GoodBase.MCP.Server, admin: :yes, name: "bad", version: "0.0.1"
+        end
+        """)
+      end
     end
 
     test "a tool name exposed by two components fails to compile" do
@@ -152,6 +193,20 @@ defmodule GoodBase.MCP.ToolsTest do
                "time_zone" => "Asia/Tokyo",
                "account" => %{"time_zone" => "America/Chicago"}
              } = structured(result)
+    end
+
+    test "admin whoami returns the superadmin and scopes with no account" do
+      user = %User{email: "ops@example.com", superadmin: true}
+      ctx = %Context{scope: %Scope{user: user}, oauth_scopes: ["mcp:read"]}
+
+      assert {:ok, result, %{}} =
+               in_request(ctx, fn -> DefaultAdminServer.handle_call_tool("whoami", %{}, %{}) end)
+
+      assert structured(result) == %{
+               "email" => "ops@example.com",
+               "superadmin" => true,
+               "scopes" => ["mcp:read"]
+             }
     end
   end
 

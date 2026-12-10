@@ -87,6 +87,10 @@ defmodule GoodBaseWeb.Router do
       match :*, "/mcp", GoodBaseWeb.MCP.AuthPlug, []
     end
 
+    scope "/admin" do
+      match :*, "/mcp", GoodBaseWeb.MCP.AuthPlug, mode: :admin
+    end
+
     # OAuth discovery documents (RFC 9728 and RFC 8414). Clients probe several
     # spellings of the authorization-server URL.
     scope "/", GoodBaseWeb.Oauth do
@@ -100,6 +104,14 @@ defmodule GoodBaseWeb.Router do
           MetadataController,
           :protected_resource
 
+      get "/.well-known/oauth-protected-resource/admin/mcp",
+          MetadataController,
+          :admin_protected_resource
+
+      get "/admin/mcp/.well-known/oauth-protected-resource",
+          MetadataController,
+          :admin_protected_resource
+
       get "/.well-known/oauth-authorization-server", MetadataController, :authorization_server
 
       get "/.well-known/oauth-authorization-server/accounts/:account_slug/mcp",
@@ -110,8 +122,17 @@ defmodule GoodBaseWeb.Router do
           MetadataController,
           :authorization_server
 
+      get "/.well-known/oauth-authorization-server/admin/mcp",
+          MetadataController,
+          :admin_authorization_server
+
+      get "/admin/mcp/.well-known/oauth-authorization-server",
+          MetadataController,
+          :admin_authorization_server
+
       options "/.well-known/*path", MetadataController, :options
       options "/accounts/:account_slug/mcp/.well-known/*path", MetadataController, :options
+      options "/admin/mcp/.well-known/*path", MetadataController, :options
     end
 
     # OAuth token endpoints. Unauthenticated callers present a code, a refresh
@@ -137,6 +158,13 @@ defmodule GoodBaseWeb.Router do
       options "/token", TokenController, :options
     end
 
+    scope "/admin/oauth", GoodBaseWeb.Oauth do
+      pipe_through [:oauth_public, :oauth_json]
+
+      post "/token", TokenController, :token, private: %{oauth_target: :admin}
+      options "/token", TokenController, :options
+    end
+
     # The authorize endpoint is a browser page for a signed-in user.
     # :require_authenticated_user sends guests to log in and brings them back.
     scope "/oauth", GoodBaseWeb.Oauth do
@@ -149,6 +177,12 @@ defmodule GoodBaseWeb.Router do
       pipe_through [:browser, :require_authenticated_user, :refuse_while_impersonating]
 
       get "/authorize", AuthorizeController, :authorize
+    end
+
+    scope "/admin/oauth", GoodBaseWeb.Oauth do
+      pipe_through [:browser, :require_authenticated_user, :refuse_while_impersonating]
+
+      get "/authorize", AuthorizeController, :authorize, private: %{oauth_target: :admin}
     end
   end
 

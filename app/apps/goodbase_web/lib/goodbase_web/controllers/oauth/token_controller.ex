@@ -22,7 +22,7 @@ defmodule GoodBaseWeb.Oauth.TokenController do
   def token(%Plug.Conn{} = conn, _params) do
     conn =
       conn
-      |> Oauth.bind_account_resource()
+      |> Oauth.bind_resource()
       |> Oauth.bind_stored_client()
       |> Oauth.canonicalize_redirect_uri()
 
@@ -105,11 +105,19 @@ defmodule GoodBaseWeb.Oauth.TokenController do
     resource = Oauth.request_param(conn, "resource")
 
     with :ok <- TokenResource.stamp_value(response.access_token, resource),
-         :ok <- require_complete_owner(response) do
+         :ok <- require_complete_owner(response, resource) do
       render_token(conn, response)
     else
       :incomplete ->
         reject_issued_token(conn, response, :invalid_grant, "resource owner no longer exists")
+
+      :unauthorized ->
+        reject_issued_token(
+          conn,
+          response,
+          :invalid_grant,
+          "resource owner is no longer authorized for this resource"
+        )
 
       :error ->
         reject_issued_token(
@@ -145,11 +153,19 @@ defmodule GoodBaseWeb.Oauth.TokenController do
     end
   end
 
-  defp require_complete_owner(%TokenResponse{token: %{sub: sub}}) do
-    if match?(%User{}, Accounts.get_user(sub)), do: :ok, else: :incomplete
+  defp require_complete_owner(%TokenResponse{token: %{sub: sub}}, resource) do
+    case Accounts.get_user(sub) do
+      %User{} = user ->
+        if resource == Oauth.admin_mcp_url() and not user.superadmin,
+          do: :unauthorized,
+          else: :ok
+
+      nil ->
+        :incomplete
+    end
   end
 
-  defp require_complete_owner(_), do: :incomplete
+  defp require_complete_owner(_, _resource), do: :incomplete
 
   defp reject_issued_token(conn, response, error, description) do
     TokenResource.delete_by_value(response.access_token)

@@ -3,27 +3,74 @@ defmodule GoodBase.MCP.PolicyTest do
 
   @moduletag :mcp
 
-  alias GoodBase.Accounts.Scope
+  alias GoodBase.Accounts.{Scope, User}
   alias GoodBase.Authorization.Rule
   alias GoodBase.MCP.Policy
 
   alias GoodBase.MCPFixtures.{
+    AccountServerWithAdminTool,
+    AdminServer,
+    AdminServerWithAccountTool,
     BadPermissionServer,
     DanglingServer,
     InlineServer,
     NotAServer,
     PromptServer,
     ResourceServer,
+    Server,
     TemplateServer,
     UnruledServer
   }
 
   test "build/1 collects rules from Core and the server's components" do
-    assert {:ok, rules} = Policy.build(GoodBase.MCPFixtures.Server)
+    assert {:ok, rules} = Policy.build(Server)
     assert rules["whoami"] == %Rule{scope: "mcp:read", permission: nil}
     assert rules["list_notes"] == %Rule{scope: "mcp:read", permission: "members:view"}
     assert rules["add_note"] == %Rule{scope: "mcp:write", permission: "members:invite"}
     assert map_size(rules) == 3
+  end
+
+  test "build/2 collects superadmin rules from an admin server and DefaultAdminServer" do
+    assert {:ok, rules} = Policy.build(GoodBase.MCP.DefaultAdminServer, :admin)
+
+    read_tools = ~w(
+      whoami
+      list_debug_log_events list_debug_log_entries get_debug_log_entry
+      get_workflows_overview list_workflow_workers list_workflow_runs get_workflow_run
+      list_settings
+      list_feature_flags get_feature_flag
+      list_users get_user
+    )
+
+    write_tools = ~w(
+      update_setting reset_setting
+      create_feature_flag set_feature_flag_enabled
+      add_feature_flag_account remove_feature_flag_account
+    )
+
+    for tool <- read_tools do
+      assert rules[tool] == %Rule{scope: "mcp:read", permission: nil, superadmin: true}, tool
+    end
+
+    for tool <- write_tools do
+      assert rules[tool] == %Rule{scope: "mcp:write", permission: nil, superadmin: true}, tool
+    end
+
+    assert map_size(rules) == length(read_tools) + length(write_tools)
+  end
+
+  test "build/2 rejects servers and tools whose audience does not match" do
+    assert {:error, msg} = Policy.build(AdminServer, :account)
+    assert msg =~ "admin MCP server"
+
+    assert {:error, msg} = Policy.build(Server, :admin)
+    assert msg =~ "account MCP server"
+
+    assert {:error, msg} = Policy.build(AccountServerWithAdminTool, :account)
+    assert msg =~ "admin_ping" and msg =~ "superadmin: true"
+
+    assert {:error, msg} = Policy.build(AdminServerWithAccountTool, :admin)
+    assert msg =~ "list_notes" and msg =~ "superadmin: true"
   end
 
   test "the default server exposes only whoami" do
@@ -141,8 +188,24 @@ defmodule GoodBase.MCP.PolicyTest do
                Policy.authorize_permissions(r, call("add_note", 9), scope(["members:view"]))
     end
 
-    test "an owner holds every permission", %{rules: r} do
+    test "an owner holds every account permission, but not superadmin rules", %{rules: r} do
       assert :ok = Policy.authorize_permissions(r, call("add_note", 1), %Scope{owner?: true})
+
+      {:ok, admin_rules} = Policy.build(AdminServer, :admin)
+
+      assert {:error, [%{id: 1, tool: "admin_ping", permission: nil}]} =
+               Policy.authorize_permissions(
+                 admin_rules,
+                 call("admin_ping", 1),
+                 %Scope{user: %User{superadmin: false}, owner?: true}
+               )
+
+      assert :ok =
+               Policy.authorize_permissions(
+                 admin_rules,
+                 call("admin_ping", 1),
+                 %Scope{user: %User{superadmin: true}}
+               )
     end
 
     test "a batch reports every refused call", %{rules: r} do

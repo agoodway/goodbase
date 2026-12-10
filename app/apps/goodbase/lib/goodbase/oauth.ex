@@ -6,6 +6,7 @@ defmodule GoodBase.Oauth do
   alias Boruta.Ecto.Client
   alias GoodBase.AccountContext
   alias GoodBase.Accounts.Account
+  alias GoodBase.MCP
   alias GoodBase.MCP.Policy
   alias GoodBase.Oauth.Clients
   alias GoodBase.Oauth.Provisioning
@@ -33,6 +34,10 @@ defmodule GoodBase.Oauth do
   def account_mcp_url(slug) when is_binary(slug) do
     issuer() <> "/accounts/" <> slug <> "/mcp"
   end
+
+  @doc "Canonical MCP resource URL for the superadmin endpoint (`/admin/mcp`)."
+  @spec admin_mcp_url() :: String.t()
+  def admin_mcp_url, do: issuer() <> "/admin/mcp"
 
   @doc "Seeded public client redirect URI."
   @spec redirect_uri() :: String.t()
@@ -75,13 +80,32 @@ defmodule GoodBase.Oauth do
     end
   end
 
-  @doc "True when `resource` is the exact MCP URL of an active account."
+  @doc "True when `resource` is an active account's MCP URL or (when enabled) `/admin/mcp`."
   @spec valid_resource?(term()) :: boolean()
   def valid_resource?(value) when is_binary(value) do
-    match?({:ok, _}, fetch_account_resource(value))
+    match?({:ok, _}, fetch_resource(value))
   end
 
   def valid_resource?(_), do: false
+
+  @doc """
+  Resolves an MCP resource URL to `{:account, account}` or `:admin`.
+
+  `:admin` is only resolved when `GoodBase.MCP.admin_enabled?/0` is true.
+  """
+  @spec fetch_resource(term()) :: {:ok, {:account, Account.t()} | :admin} | :error
+  def fetch_resource(resource) when is_binary(resource) do
+    if MCP.admin_enabled?() and resource == admin_mcp_url() do
+      {:ok, :admin}
+    else
+      case fetch_account_resource(resource) do
+        {:ok, account} -> {:ok, {:account, account}}
+        :error -> :error
+      end
+    end
+  end
+
+  def fetch_resource(_), do: :error
 
   @doc "Resolves an active account from an exact MCP resource URL."
   @spec fetch_account_resource(term()) :: {:ok, Account.t()} | :error
@@ -145,6 +169,12 @@ defmodule GoodBase.Oauth do
     issuer() <> "/.well-known/oauth-protected-resource/accounts/" <> slug <> "/mcp"
   end
 
+  @doc "RFC 9728 path-inserted metadata URL for the superadmin MCP endpoint."
+  @spec admin_protected_resource_metadata_url() :: String.t()
+  def admin_protected_resource_metadata_url do
+    issuer() <> "/.well-known/oauth-protected-resource/admin/mcp"
+  end
+
   @doc "Dynamic client registration endpoint."
   @spec registration_endpoint() :: String.t()
   def registration_endpoint, do: issuer() <> "/oauth/register"
@@ -159,12 +189,27 @@ defmodule GoodBase.Oauth do
   @spec account_issuer(String.t()) :: String.t()
   def account_issuer(slug) when is_binary(slug), do: account_mcp_url(slug)
 
+  @doc "Issuer of the admin MCP authorization server: the `/admin/mcp` URL."
+  @spec admin_issuer() :: String.t()
+  def admin_issuer, do: admin_mcp_url()
+
   @doc "RFC 9728 protected-resource metadata for an account slug."
   @spec protected_resource_metadata(String.t()) :: map()
   def protected_resource_metadata(slug) when is_binary(slug) do
     %{
       "resource" => account_mcp_url(slug),
       "authorization_servers" => [account_issuer(slug)],
+      "scopes_supported" => scopes(),
+      "bearer_methods_supported" => ["header"]
+    }
+  end
+
+  @doc "RFC 9728 protected-resource metadata for the superadmin MCP endpoint."
+  @spec admin_protected_resource_metadata() :: map()
+  def admin_protected_resource_metadata do
+    %{
+      "resource" => admin_mcp_url(),
+      "authorization_servers" => [admin_issuer()],
       "scopes_supported" => scopes(),
       "bearer_methods_supported" => ["header"]
     }
@@ -181,6 +226,12 @@ defmodule GoodBase.Oauth do
   @spec authorization_server_metadata(String.t()) :: map()
   def authorization_server_metadata(slug) when is_binary(slug) do
     authorization_server_metadata(account_issuer(slug), issuer() <> "/accounts/" <> slug)
+  end
+
+  @doc "RFC 8414 authorization-server metadata for the superadmin MCP server."
+  @spec admin_authorization_server_metadata() :: map()
+  def admin_authorization_server_metadata do
+    authorization_server_metadata(admin_issuer(), issuer() <> "/admin")
   end
 
   defp authorization_server_metadata(issuer, endpoint_base) do
@@ -206,16 +257,28 @@ defmodule GoodBase.Oauth do
   end
 
   @doc """
-  Binds a request on an account's OAuth endpoints (`/accounts/:account_slug/oauth/*`)
-  to the account's MCP URL: sets `resource` to it when absent, and assigns
-  `:oauth_invalid_target` when the request names another resource. Leaves a
-  request on the installation-wide endpoints unchanged.
+  Binds a request on a resource-scoped OAuth endpoint (`/accounts/:account_slug/oauth/*`
+  or `/admin/oauth/*`) to that endpoint's MCP URL: sets `resource` when absent,
+  and assigns `:oauth_invalid_target` when the request names another resource
+  or admin MCP is disabled. Leaves requests on `/oauth/*` unchanged.
   """
-  @spec bind_account_resource(Plug.Conn.t()) :: Plug.Conn.t()
-  def bind_account_resource(%Plug.Conn{path_params: %{"account_slug" => slug}} = conn)
+  @spec bind_resource(Plug.Conn.t()) :: Plug.Conn.t()
+  def bind_resource(%Plug.Conn{path_params: %{"account_slug" => slug}} = conn)
       when is_binary(slug) do
-    resource = account_mcp_url(slug)
+    bind_expected_resource(conn, account_mcp_url(slug))
+  end
 
+  def bind_resource(%Plug.Conn{private: %{oauth_target: :admin}} = conn) do
+    if MCP.admin_enabled?() do
+      bind_expected_resource(conn, admin_mcp_url())
+    else
+      Plug.Conn.assign(conn, :oauth_invalid_target, true)
+    end
+  end
+
+  def bind_resource(%Plug.Conn{} = conn), do: conn
+
+  defp bind_expected_resource(conn, resource) do
     case request_param(conn, "resource") do
       absent when absent in [nil, ""] -> replace_param(conn, "resource", resource)
       ^resource -> conn
@@ -223,13 +286,12 @@ defmodule GoodBase.Oauth do
     end
   end
 
-  def bind_account_resource(%Plug.Conn{} = conn), do: conn
-
   @doc "Issuer of the authorization server whose endpoint `conn` reached."
   @spec request_issuer(Plug.Conn.t()) :: String.t()
   def request_issuer(%Plug.Conn{path_params: %{"account_slug" => slug}}) when is_binary(slug),
     do: account_issuer(slug)
 
+  def request_issuer(%Plug.Conn{private: %{oauth_target: :admin}}), do: admin_issuer()
   def request_issuer(%Plug.Conn{}), do: issuer()
 
   @doc "Adds the RFC 9207 `iss` parameter to an authorization response URL."

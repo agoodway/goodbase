@@ -505,6 +505,23 @@ defmodule GoodBase.Accounts do
   end
 
   @doc """
+  Lists all of a user's account memberships, preloaded with each account
+  (active or suspended) and the user's ordered roles in that account.
+  """
+  @spec list_user_memberships(User.t()) :: [AccountUser.t()]
+  def list_user_memberships(%User{id: user_id}) do
+    roles_query = Authorization.order_roles(Role)
+
+    from(au in AccountUser,
+      where: au.user_id == ^user_id,
+      join: a in assoc(au, :account),
+      order_by: [asc: a.name, asc: a.id],
+      preload: [account: a, roles: ^roles_query]
+    )
+    |> Repo.all()
+  end
+
+  @doc """
   Gets a single account by ID. Returns `nil` when it does not exist.
   """
   def get_account(id) when is_binary(id) do

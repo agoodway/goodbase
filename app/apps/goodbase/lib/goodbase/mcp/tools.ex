@@ -30,8 +30,8 @@ defmodule GoodBase.MCP.Tools do
       Module.register_attribute(__MODULE__, :goodbase_mcp_access, accumulate: true)
       @before_compile GoodBase.MCP.Tools
 
-      @doc "The `access` rules declared in this module, as `{tool, scope, permission}`."
-      @spec __mcp_access__() :: [{String.t(), :read | :write, String.t() | nil}]
+      @doc "The `access` rules declared in this module, as `{tool, scope, permission, superadmin?}`."
+      @spec __mcp_access__() :: [{String.t(), :read | :write, String.t() | nil, boolean()}]
       def __mcp_access__, do: __goodbase_mcp_access__()
     end
   end
@@ -44,7 +44,7 @@ defmodule GoodBase.MCP.Tools do
       [] ->
         :ok
 
-      [{tool, _scope, _permission} | _] ->
+      [{tool, _scope, _permission, _superadmin?} | _] ->
         raise ArgumentError, "access #{inspect(tool)} is declared more than once"
     end
 
@@ -60,10 +60,11 @@ defmodule GoodBase.MCP.Tools do
 
   - `scope:` is required: `:read` needs the `mcp:read` OAuth scope, `:write`
     needs `mcp:write`. Write does not imply read.
-  - `permission:` is required: a permission name from the
-    `GoodBase.Authorization` catalog, or `nil` for any member who may connect.
+  - Either `permission:` (a permission name from the `GoodBase.Authorization`
+    catalog, or `nil` for any member who may connect) or `superadmin: true`
+    (for tools on an admin MCP server) is required, never both.
 
-  Raises `ArgumentError` at compile time when either is missing or invalid.
+  Raises `ArgumentError` at compile time when an option is missing or invalid.
   The rule is not sent to clients.
   """
   defmacro access(tool, opts) do
@@ -81,7 +82,7 @@ defmodule GoodBase.MCP.Tools do
               ~s|access "list_things", scope: :read, permission: "things:view"|
     end
 
-    {scope, permission} = Rule.validate!("access #{inspect(tool)}", opts)
-    {tool, scope, permission}
+    {scope, permission, rule_opts} = Rule.validate_options!("access #{inspect(tool)}", opts)
+    {tool, scope, permission, Keyword.get(rule_opts, :superadmin, false)}
   end
 end

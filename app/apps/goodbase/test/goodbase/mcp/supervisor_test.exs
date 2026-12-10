@@ -58,4 +58,28 @@ defmodule GoodBase.MCP.SupervisorTest do
     assert %{"list_notes" => %Rule{scope: "mcp:read"}, "add_note" => %Rule{scope: "mcp:write"}} =
              Policy.rules()
   end
+
+  test "with admin_server unset, AdminRuntime is not started and admin rules are cleared" do
+    refute Process.whereis(GoodBase.MCP.AdminRuntime)
+    assert_raise RuntimeError, ~r/GoodBase.MCP.Supervisor/, fn -> Policy.rules(:admin) end
+  end
+
+  test "put_admin_mcp_server/1 starts AdminRuntime and stores admin rules" do
+    put_admin_mcp_server(GoodBase.MCP.DefaultAdminServer)
+
+    assert Process.whereis(GoodBase.MCP.AdminRuntime)
+
+    assert %{
+             "whoami" => %Rule{scope: "mcp:read", superadmin: true},
+             "list_debug_log_entries" => %Rule{scope: "mcp:read", superadmin: true}
+           } = Policy.rules(:admin)
+  end
+
+  test "init/1 raises naming admin_server: when admin_server is invalid" do
+    put_mcp_env(admin_server: GoodBase.MCPFixtures.Server)
+
+    assert_raise ArgumentError, ~r/config :goodbase, GoodBase.MCP, admin_server:/, fn ->
+      GoodBase.MCP.Supervisor.init([])
+    end
+  end
 end

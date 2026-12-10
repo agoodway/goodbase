@@ -14,8 +14,9 @@ defmodule GoodBase.MCP.Policy do
   alias GoodBase.Authorization.Rule
   alias GoodBase.MCP.Context
 
+  @type audience :: :account | :admin
   @type rules :: %{String.t() => Rule.t()}
-  @type refusal :: %{id: term(), tool: String.t(), permission: String.t()}
+  @type refusal :: %{id: term(), tool: String.t(), permission: String.t() | nil}
   @type rpc_refusal :: %{id: term(), code: integer(), message: String.t()}
 
   # JSON-RPC error codes.
@@ -29,27 +30,42 @@ defmodule GoodBase.MCP.Policy do
   @unsupported [resource_templates: "resource template", resources: "resource", prompts: "prompt"]
 
   @rules_key {__MODULE__, :rules}
+  @admin_rules_key {__MODULE__, :admin_rules}
 
   @doc """
   Returns what `GoodBase.MCP.Supervisor` validated and stored at start for
-  the running server. Raises before it has started, rather than judge every
-  request against an empty map.
+  the running server of `audience` (`:account` by default, or `:admin`).
+  Raises before it has started, rather than judge every request against an
+  empty map.
   """
-  @spec rules() :: rules()
-  def rules do
-    case :persistent_term.get(@rules_key, nil) do
+  @spec rules(audience()) :: rules()
+  def rules(audience \\ :account) when audience in [:account, :admin] do
+    case :persistent_term.get(rules_key(audience), nil) do
       rules when is_map(rules) ->
         rules
 
       nil ->
-        raise "no MCP access rules are stored: GoodBase.MCP.Supervisor has not started " <>
-                "(is `config :goodbase, GoodBase.MCP, enabled:` false?)"
+        raise "no MCP #{audience} access rules are stored: GoodBase.MCP.Supervisor has not started " <>
+                "(is `config :goodbase, GoodBase.MCP, enabled:` false or `admin_server:` unset?)"
     end
   end
 
-  @doc "Stores `rules` as the running server's rules."
-  @spec store(rules()) :: :ok
-  def store(rules) when is_map(rules), do: :persistent_term.put(@rules_key, rules)
+  @doc "Stores `rules` as the running server's rules for `audience` (`:account` or `:admin`)."
+  @spec store(rules(), audience()) :: :ok
+  def store(rules, audience \\ :account)
+      when is_map(rules) and audience in [:account, :admin] do
+    :persistent_term.put(rules_key(audience), rules)
+  end
+
+  @doc "Clears stored rules for `audience`."
+  @spec clear(audience()) :: :ok
+  def clear(audience) when audience in [:account, :admin] do
+    :persistent_term.erase(rules_key(audience))
+    :ok
+  end
+
+  defp rules_key(:account), do: @rules_key
+  defp rules_key(:admin), do: @admin_rules_key
 
   @doc "Every MCP OAuth scope."
   @spec scopes() :: [String.t()]
@@ -64,23 +80,27 @@ defmodule GoodBase.MCP.Policy do
   def granted(_scope), do: []
 
   @doc """
-  Builds the tool-to-rule map for `server`, a `GoodBase.MCP.Server` module.
+  Builds the tool-to-rule map for `server`, a `GoodBase.MCP.Server` module
+  matching `audience` (`:account` by default, or `:admin`).
 
   Returns an error naming the problem when `server` is not such a module,
+  has the wrong audience (`admin: true` on an account server or vice versa),
   declares a resource, resource template or prompt, declares a tool in its
   own body, exposes a tool with no `access` rule, has an `access` rule for a
-  tool it does not expose, or names a permission outside the
-  `GoodBase.Authorization` catalog. Never raises.
+  tool it does not expose, mixes superadmin and account rules across
+  audiences, or names a permission outside the `GoodBase.Authorization`
+  catalog. Never raises.
   """
-  @spec build(module()) :: {:ok, rules()} | {:error, String.t()}
-  def build(server) do
-    with :ok <- ensure_server(server),
+  @spec build(module(), audience()) :: {:ok, rules()} | {:error, String.t()}
+  def build(server, audience \\ :account) when audience in [:account, :admin] do
+    with :ok <- ensure_server(server, audience),
          info = server.__mcp_dsl_component__(),
          :ok <- only_tools(server, info),
          :ok <- no_inline_tools(server, info.tools),
          declared = declared_rules(server, info.tools),
          :ok <- every_tool_ruled(info.tools, declared),
          :ok <- every_rule_used(info.tools, declared),
+         :ok <- matching_audience_rules(declared, audience),
          :ok <- known_permissions(declared) do
       {:ok, Map.new(declared, fn {_module, tool, rule} -> {tool, rule} end)}
     end
@@ -221,12 +241,22 @@ defmodule GoodBase.MCP.Policy do
 
   defp rule_for(_rules, _body), do: nil
 
-  defp ensure_server(server) do
-    if is_atom(server) and Code.ensure_loaded?(server) and
-         function_exported?(server, :__goodbase_mcp_server__, 0) do
-      :ok
-    else
-      {:error, "#{inspect(server)} is not a module that uses GoodBase.MCP.Server"}
+  defp ensure_server(server, audience) do
+    cond do
+      not (is_atom(server) and Code.ensure_loaded?(server) and
+               function_exported?(server, :__goodbase_mcp_server__, 0)) ->
+        {:error, "#{inspect(server)} is not a module that uses GoodBase.MCP.Server"}
+
+      server.__goodbase_mcp_audience__() != audience ->
+        expected =
+          if audience == :admin, do: "admin: true", else: "admin: false (an account server)"
+
+        {:error,
+         "#{inspect(server)} is an #{server.__goodbase_mcp_audience__()} MCP server; " <>
+           "expected #{expected}"}
+
+      true ->
+        :ok
     end
   end
 
@@ -264,8 +294,32 @@ defmodule GoodBase.MCP.Policy do
     for module <- modules,
         Code.ensure_loaded?(module),
         function_exported?(module, :__mcp_access__, 0),
-        {tool, scope, permission} <- module.__mcp_access__() do
-      {module, tool, Rule.new(@channel, scope, permission)}
+        {tool, scope, permission, superadmin} <- module.__mcp_access__() do
+      {module, tool, Rule.new(@channel, scope, permission, superadmin: superadmin)}
+    end
+  end
+
+  defp matching_audience_rules(declared, :account) do
+    case Enum.find(declared, fn {_module, _tool, rule} -> rule.superadmin end) do
+      nil ->
+        :ok
+
+      {module, tool, _rule} ->
+        {:error,
+         "tool #{inspect(tool)} in #{inspect(module)} declares superadmin: true, " <>
+           "which belongs on an admin MCP server (`admin: true`), not an account server"}
+    end
+  end
+
+  defp matching_audience_rules(declared, :admin) do
+    case Enum.find(declared, fn {_module, _tool, rule} -> not rule.superadmin end) do
+      nil ->
+        :ok
+
+      {module, tool, _rule} ->
+        {:error,
+         "tool #{inspect(tool)} in #{inspect(module)} is on an admin MCP server " <>
+           "and must declare superadmin: true"}
     end
   end
 

@@ -46,10 +46,32 @@ defmodule GoodBaseWeb.OauthFlow do
     )
   end
 
-  @doc "GETs `/oauth/authorize` with `params` as the signed-in `user`."
-  @spec authorize(GoodBase.Accounts.User.t(), map()) :: Plug.Conn.t()
-  def authorize(user, params) do
-    build_conn() |> GoodBaseWeb.ConnCase.log_in_user(user) |> get("/oauth/authorize", params)
+  @doc """
+  Authorize request params for the local client and `/admin/mcp`,
+  merged with `overrides`. Asks for `mcp:read` unless overridden.
+  """
+  @spec admin_authorize_params(map()) :: map()
+  def admin_authorize_params(overrides \\ %{}) do
+    {_verifier, challenge} = pkce_pair()
+
+    Map.merge(
+      %{
+        "response_type" => "code",
+        "client_id" => Oauth.client_id(),
+        "redirect_uri" => Oauth.redirect_uri(),
+        "code_challenge" => challenge,
+        "code_challenge_method" => "S256",
+        "scope" => "mcp:read",
+        "resource" => Oauth.admin_mcp_url()
+      },
+      overrides
+    )
+  end
+
+  @doc "GETs `path` (default `/oauth/authorize`) with `params` as the signed-in `user`."
+  @spec authorize(GoodBase.Accounts.User.t(), map(), String.t()) :: Plug.Conn.t()
+  def authorize(user, params, path \\ "/oauth/authorize") do
+    build_conn() |> GoodBaseWeb.ConnCase.log_in_user(user) |> get(path, params)
   end
 
   @doc "Clicks Allow on the consent screen an authorize request redirected to."
@@ -121,5 +143,46 @@ defmodule GoodBaseWeb.OauthFlow do
   @spec access_token(GoodBase.Accounts.User.t(), map(), keyword()) :: String.t()
   def access_token(user, account, opts \\ []) do
     token_response(user, account, opts)["access_token"]
+  end
+
+  @doc """
+  Runs the full OAuth flow as `user` for `/admin/mcp` through
+  `/admin/oauth/authorize` and `/admin/oauth/token` (without an account or
+  explicit `resource` parameter) and returns the token JSON response.
+
+  Options: `:scope` (default `"mcp:read mcp:write"`).
+  """
+  @spec admin_token_response(GoodBase.Accounts.User.t(), keyword()) :: map()
+  def admin_token_response(user, opts \\ []) do
+    {verifier, challenge} = pkce_pair()
+
+    params =
+      admin_authorize_params(%{
+        "code_challenge" => challenge,
+        "scope" => Keyword.get(opts, :scope, "mcp:read mcp:write")
+      })
+      |> Map.delete("resource")
+
+    code =
+      user
+      |> authorize(params, "/admin/oauth/authorize")
+      |> allow_consent()
+      |> code_from_redirect()
+
+    build_conn()
+    |> post("/admin/oauth/token", %{
+      "grant_type" => "authorization_code",
+      "code" => code,
+      "redirect_uri" => Oauth.redirect_uri(),
+      "client_id" => Oauth.client_id(),
+      "code_verifier" => verifier
+    })
+    |> json_response(200)
+  end
+
+  @doc "Like `admin_token_response/2`, but returns only the access token."
+  @spec admin_access_token(GoodBase.Accounts.User.t(), keyword()) :: String.t()
+  def admin_access_token(user, opts \\ []) do
+    admin_token_response(user, opts)["access_token"]
   end
 end

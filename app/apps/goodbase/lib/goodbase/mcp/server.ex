@@ -12,12 +12,25 @@ defmodule GoodBase.MCP.Server do
 
       config :goodbase, GoodBase.MCP, server: MyApp.MCP.Server
 
+  For the superadmin endpoint (`/admin/mcp`), pass `admin: true`:
+
+      defmodule MyApp.MCP.AdminServer do
+        use GoodBase.MCP.Server,
+          admin: true,
+          name: "my-app-admin",
+          version: "1.0.0",
+          components: [GoodBase.MCP.AdminTools.DebugLog]
+      end
+
+      config :goodbase, GoodBase.MCP, admin_server: MyApp.MCP.AdminServer
+
   It uses `Arbor.MCP.Server.Handler` and `Arbor.MCP.Server.DSL`, passing
   `name`, `version`, `instructions` and `components` through, with
-  `GoodBase.MCP.Tools.Core` always first among the components. `init/1`
-  starts with an empty state map and may be overridden. `tools/list` shows
-  only the tools the request may call: its token holds the tool's scope and
-  its member the tool's permission.
+  `GoodBase.MCP.Tools.Core` (or `GoodBase.MCP.Tools.AdminCore` when
+  `admin: true`) always first among the components. `init/1` starts with an
+  empty state map and may be overridden. `tools/list` shows only the tools
+  the request may call: its token holds the tool's scope and its caller
+  holds the tool's permission (or superadmin access on an admin server).
 
   Declare tools in `GoodBase.MCP.Tools` component modules, not here: a tool
   declared in the server module has no `access` rule, and
@@ -27,7 +40,15 @@ defmodule GoodBase.MCP.Server do
 
   @doc false
   defmacro __using__(opts) do
-    components = [GoodBase.MCP.Tools.Core | expand_components(opts, __CALLER__)]
+    {admin?, opts} = Keyword.pop(opts, :admin, false)
+
+    unless is_boolean(admin?) do
+      raise ArgumentError, "admin: must be a boolean, got: #{inspect(admin?)}"
+    end
+
+    audience = if admin?, do: :admin, else: :account
+    core = if admin?, do: GoodBase.MCP.Tools.AdminCore, else: GoodBase.MCP.Tools.Core
+    components = [core | expand_components(opts, __CALLER__)]
     opts = Keyword.put(opts, :components, components)
 
     quote do
@@ -47,7 +68,7 @@ defmodule GoodBase.MCP.Server do
         alias GoodBase.MCP.{Context, Policy}
 
         with {:ok, tools, next_cursor, state} <- super(cursor, state) do
-          rules = Policy.rules()
+          rules = Policy.rules(unquote(audience))
           context = Context.current()
           tools = Enum.filter(tools, &Policy.callable?(rules, &1.name, context))
           {:ok, tools, next_cursor, state}
@@ -58,7 +79,11 @@ defmodule GoodBase.MCP.Server do
       @spec __goodbase_mcp_server__() :: true
       def __goodbase_mcp_server__, do: true
 
-      @doc "The component modules, `GoodBase.MCP.Tools.Core` first, for `GoodBase.MCP.Policy`."
+      @doc "The endpoint audience (`:account` or `:admin`), for `GoodBase.MCP.Policy`."
+      @spec __goodbase_mcp_audience__() :: :account | :admin
+      def __goodbase_mcp_audience__, do: unquote(audience)
+
+      @doc "The component modules, core tools first, for `GoodBase.MCP.Policy`."
       @spec __goodbase_mcp_components__() :: [module()]
       def __goodbase_mcp_components__, do: unquote(components)
     end

@@ -18,6 +18,7 @@ defmodule GoodBase.Authorization.Rule do
   lets any member who may use the channel through.
   """
 
+  alias GoodBase.Accounts.Scope
   alias GoodBase.Authorization.Catalog
 
   @enforce_keys [:scope, :permission]
@@ -31,6 +32,7 @@ defmodule GoodBase.Authorization.Rule do
         }
 
   @kinds [:read, :write]
+  @option_keys [:scope, :permission, :superadmin]
 
   @doc "The scope kinds a rule may name."
   @spec kinds() :: [kind()]
@@ -59,9 +61,9 @@ defmodule GoodBase.Authorization.Rule do
   in `access "list_things"`.
 
   `scope:` must be `:read` or `:write`. `permission:` must be a literal
-  permission name or `nil`; both are required. The name is checked against
-  the catalog later, when the rules are collected: the catalog includes the
-  user app's features, which may not be compiled yet.
+  permission name or `nil`. The name is checked against the catalog later,
+  when the rules are collected: the catalog includes the user app's
+  features, which may not be compiled yet.
   """
   @spec validate!(String.t(), term()) :: {kind(), String.t() | nil}
   def validate!(label, opts) do
@@ -78,7 +80,8 @@ defmodule GoodBase.Authorization.Rule do
   `superadmin: true` for installation-wide operations. Returns
   `{kind, permission, [superadmin: boolean()]}`.
 
-  When `superadmin: true`, `permission:` must be omitted or `nil`.
+  When `superadmin: true`, `permission:` must be omitted or `nil`. Unknown
+  options raise.
   """
   @spec validate_options!(String.t(), term()) :: {kind(), String.t() | nil, keyword()}
   def validate_options!(label, opts) do
@@ -87,6 +90,7 @@ defmodule GoodBase.Authorization.Rule do
             "#{label}: expects options, as in scope: :read, permission: \"things:view\""
     end
 
+    reject_unknown_options!(label, opts)
     scope = fetch_scope!(label, opts)
 
     case Keyword.fetch(opts, :superadmin) do
@@ -109,6 +113,18 @@ defmodule GoodBase.Authorization.Rule do
 
       :error ->
         {scope, fetch_permission!(label, opts), [superadmin: false]}
+    end
+  end
+
+  defp reject_unknown_options!(label, opts) do
+    case Keyword.keys(opts) -- @option_keys do
+      [] ->
+        :ok
+
+      unknown ->
+        raise ArgumentError,
+              "#{label}: unknown option(s) #{inspect(Enum.uniq(unknown))}; " <>
+                "expected :scope with :permission or superadmin: true"
     end
   end
 
@@ -138,7 +154,7 @@ defmodule GoodBase.Authorization.Rule do
 
       :error ->
         raise ArgumentError,
-              "#{label}: permission: is required; " <>
+              "#{label}: permission: is required (or pass superadmin: true); " <>
                 "write permission: nil to allow any member who may use the channel"
     end
   end
@@ -156,10 +172,12 @@ defmodule GoodBase.Authorization.Rule do
 
   @doc """
   Whether the scope holds the rule's permission. When `superadmin: true`,
-  the user must be a superadmin regardless of account role. Otherwise,
-  holding Owner holds every permission, and `permission: nil` needs none.
+  the user must be a non-impersonating superadmin regardless of account role.
+  Otherwise, holding Owner holds every permission, and `permission: nil`
+  needs none.
   """
-  @spec permitted?(t(), GoodBase.Accounts.Scope.t()) :: boolean()
+  @spec permitted?(t(), Scope.t()) :: boolean()
+  def permitted?(%__MODULE__{superadmin: true}, %{impersonator: %{}}), do: false
   def permitted?(%__MODULE__{superadmin: true}, %{user: %{superadmin: true}}), do: true
   def permitted?(%__MODULE__{superadmin: true}, _scope), do: false
   def permitted?(%__MODULE__{permission: nil}, _scope), do: true

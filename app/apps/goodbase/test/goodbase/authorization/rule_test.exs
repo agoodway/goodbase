@@ -1,7 +1,7 @@
 defmodule GoodBase.Authorization.RuleTest do
   use ExUnit.Case, async: true
 
-  alias GoodBase.Accounts.Scope
+  alias GoodBase.Accounts.{Scope, User}
   alias GoodBase.Authorization.Rule
 
   test "names a scope per channel" do
@@ -19,7 +19,13 @@ defmodule GoodBase.Authorization.RuleTest do
     assert Rule.validate!("access :x", scope: :read, permission: nil) == {:read, nil}
     assert Rule.validate!("access :x", scope: :write, permission: "a:b") == {:write, "a:b"}
 
-    for opts <- [[permission: nil], [scope: :admin, permission: nil], [scope: :read], :oops] do
+    for opts <- [
+          [permission: nil],
+          [scope: :admin, permission: nil],
+          [scope: :read],
+          [scope: :read, permission: :all],
+          :oops
+        ] do
       assert_raise ArgumentError, ~r/access :x/, fn -> Rule.validate!("access :x", opts) end
     end
   end
@@ -37,7 +43,9 @@ defmodule GoodBase.Authorization.RuleTest do
     for opts <- [
           [scope: :read, permission: "members:view", superadmin: true],
           [scope: :read, superadmin: "yes"],
-          [scope: :read, superadmin: false]
+          [scope: :read, superadmin: false],
+          [scope: :read, permission: nil, extra: true],
+          [scope: :read, super_admin: true]
         ] do
       assert_raise ArgumentError, ~r/access :x/, fn ->
         Rule.validate_options!("access :x", opts)
@@ -60,6 +68,22 @@ defmodule GoodBase.Authorization.RuleTest do
     assert Rule.permitted?(superadmin_rule, %Scope{user: %{superadmin: true}})
     refute Rule.permitted?(superadmin_rule, %Scope{user: %{superadmin: false}, owner?: true})
     refute Rule.permitted?(superadmin_rule, %Scope{user: nil, owner?: true})
+  end
+
+  test "a superadmin rule rejects impersonated scopes and is not satisfied by account owner?" do
+    admin_rule = Rule.new("mcp", :read, nil, superadmin: true)
+
+    assert Rule.permitted?(admin_rule, %Scope{user: %User{superadmin: true}})
+    refute Rule.permitted?(admin_rule, %Scope{user: %User{superadmin: false}, owner?: true})
+    refute Rule.permitted?(admin_rule, %Scope{owner?: true})
+    refute Rule.permitted?(admin_rule, %Scope{})
+
+    impersonated = %Scope{
+      user: %User{superadmin: true},
+      impersonator: %{user: %User{superadmin: true}}
+    }
+
+    refute Rule.permitted?(admin_rule, impersonated)
   end
 
   test "finds a permission outside the catalog" do

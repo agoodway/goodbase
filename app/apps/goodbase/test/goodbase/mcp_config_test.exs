@@ -31,4 +31,16 @@ defmodule GoodBase.MCPConfigTest do
     put_mcp_env(server: MyApp.Server)
     assert MCP.server() == MyApp.Server
   end
+
+  test "admin_server/0 defaults to nil and admin_enabled?/0 requires enabled and admin_server" do
+    assert MCP.admin_server() == nil
+    refute MCP.admin_enabled?()
+
+    put_mcp_env(admin_server: GoodBase.MCP.DefaultAdminServer)
+    assert MCP.admin_server() == GoodBase.MCP.DefaultAdminServer
+    assert MCP.admin_enabled?()
+
+    put_mcp_env(enabled: false, admin_server: GoodBase.MCP.DefaultAdminServer)
+    refute MCP.admin_enabled?()
+  end
 end

@@ -40,8 +40,8 @@ defmodule GoodBaseWeb.Oauth.ConsentLive do
     end
   end
 
-  # Only the two authorize routes; anything else falls back to the shared one.
   defp authorize_path("/oauth/authorize" = path), do: path
+  defp authorize_path("/admin/oauth/authorize" = path), do: path
 
   defp authorize_path("/accounts/" <> rest = path) do
     if String.match?(rest, ~r{\A[a-z0-9-]+/oauth/authorize\z}), do: path, else: "/oauth/authorize"
@@ -54,15 +54,15 @@ defmodule GoodBaseWeb.Oauth.ConsentLive do
   end
 
   defp assign_consent(socket, user, query, original_redirect, identity_basis, consent_nonce) do
-    case {Oauth.get_client(query["client_id"]), Oauth.fetch_account_resource(query["resource"])} do
-      {%{} = client, {:ok, account}} ->
-        assign_client_consent(
+    case {Oauth.get_client(query["client_id"]), Oauth.fetch_resource(query["resource"])} do
+      {%{} = client, {:ok, target}} ->
+        assign_target_consent(
           socket,
           user,
           query,
           original_redirect,
           client,
-          account,
+          target,
           identity_basis,
           consent_nonce
         )
@@ -72,24 +72,24 @@ defmodule GoodBaseWeb.Oauth.ConsentLive do
     end
   end
 
-  defp assign_client_consent(
+  defp assign_target_consent(
          socket,
          user,
          query,
          original_redirect,
          client,
-         account,
+         target,
          identity_basis,
          consent_nonce
        ) do
-    if match?({:ok, _}, GoodBase.MCP.connect_scope(user, account)) do
-      assign_member_consent(
+    if authorized_for_target?(user, target) do
+      assign_authorized_consent(
         socket,
         user,
         query,
         original_redirect,
         client,
-        account,
+        target,
         identity_basis,
         consent_nonce
       )
@@ -98,13 +98,19 @@ defmodule GoodBaseWeb.Oauth.ConsentLive do
     end
   end
 
-  defp assign_member_consent(
+  defp authorized_for_target?(user, {:account, account}),
+    do: match?({:ok, _}, GoodBase.MCP.connect_scope(user, account))
+
+  defp authorized_for_target?(user, :admin),
+    do: match?({:ok, _}, GoodBase.MCP.connect_admin_scope(user))
+
+  defp assign_authorized_consent(
          socket,
          user,
          query,
          original_redirect,
          client,
-         account,
+         target,
          identity_basis,
          consent_nonce
        ) do
@@ -112,6 +118,12 @@ defmodule GoodBaseWeb.Oauth.ConsentLive do
     uris = List.wrap(client.redirect_uris)
     scopes = Oauth.requested_scopes(query["scope"])
     basis = identity_basis || Oauth.identity_basis(client)
+
+    {account, resource, admin?} =
+      case target do
+        {:account, account} -> {account, Oauth.account_mcp_url(account.slug), false}
+        :admin -> {nil, Oauth.admin_mcp_url(), true}
+      end
 
     assign(socket,
       page_title: "Authorize application",
@@ -122,8 +134,10 @@ defmodule GoodBaseWeb.Oauth.ConsentLive do
       identity_basis: basis,
       consent_nonce: consent_nonce,
       handle: user.email,
+      target: target,
       account: account,
-      resource: Oauth.account_mcp_url(account.slug),
+      admin?: admin?,
+      resource: resource,
       hostname: redirect_hostname(redirect_uri),
       scopes: scopes,
       loopback_only?: uris != [] and Enum.all?(uris, &Oauth.loopback_http?/1)
@@ -136,7 +150,13 @@ defmodule GoodBaseWeb.Oauth.ConsentLive do
     <Layouts.app flash={@flash} current_scope={@current_scope}>
       <article id="oauth-consent" class="space-y-4" aria-labelledby="oauth-consent-title">
         <.header icon="hero-shield-check">
-          <span id="oauth-consent-title">Allow {@client_name} to access {@account.name}?</span>
+          <span id="oauth-consent-title">
+            <%= if @admin? do %>
+              Allow {@client_name} to access installation admin tools?
+            <% else %>
+              Allow {@client_name} to access {@account.name}?
+            <% end %>
+          </span>
           <:subtitle>
             <span id="oauth-consent-identity">
               Signed in as <span class="font-medium text-base-content">{@handle}</span>
@@ -156,7 +176,7 @@ defmodule GoodBaseWeb.Oauth.ConsentLive do
               </span>
               <div class="min-w-0 space-y-1">
                 <p class="text-sm font-semibold">{scope_title(scope)}</p>
-                <p class="text-sm text-muted">{scope_description(scope)}</p>
+                <p class="text-sm text-muted">{scope_description(scope, @admin?)}</p>
                 <.tag>{scope}</.tag>
               </div>
             </li>
@@ -165,7 +185,12 @@ defmodule GoodBaseWeb.Oauth.ConsentLive do
 
         <.panel id="oauth-consent-details" title="Connection details" icon="hero-link">
           <.list>
-            <:item title="Account">
+            <:item :if={@admin?} title="Access level">
+              <span id="oauth-consent-admin" class="font-medium">
+                Installation admin (superadmin)
+              </span>
+            </:item>
+            <:item :if={not @admin?} title="Account">
               <span id="oauth-consent-account" class="font-medium">{@account.name}</span>
             </:item>
             <:item title="MCP destination">
@@ -217,10 +242,9 @@ defmodule GoodBaseWeb.Oauth.ConsentLive do
   def handle_event("allow", _params, socket) do
     user = socket.assigns.current_scope.user
     query = socket.assigns.query
-    account = socket.assigns.account
+    target = socket.assigns.target
 
-    if match?({:ok, _}, GoodBase.MCP.connect_scope(user, account)) and
-         Oauth.valid_resource?(query["resource"]) do
+    if authorized_for_target?(user, target) and Oauth.valid_resource?(query["resource"]) do
       Consent.grant!(
         user,
         query["client_id"],
@@ -284,13 +308,19 @@ defmodule GoodBaseWeb.Oauth.ConsentLive do
   defp scope_title("mcp:write"), do: "Write through MCP"
   defp scope_title(scope), do: scope
 
-  defp scope_description("mcp:read"),
+  defp scope_description("mcp:read", true),
+    do: "Use the tools that read installation-wide admin data."
+
+  defp scope_description("mcp:write", true),
+    do: "Use the tools that change installation-wide admin data."
+
+  defp scope_description("mcp:read", false),
     do: "Use the tools that read this account's data."
 
-  defp scope_description("mcp:write"),
+  defp scope_description("mcp:write", false),
     do: "Use the tools that change this account's data."
 
-  defp scope_description(_), do: "Requested OAuth scope"
+  defp scope_description(_, _), do: "Requested OAuth scope"
 
   defp scope_icon("mcp:write"), do: "hero-play"
   defp scope_icon(_scope), do: "hero-eye"
@@ -310,6 +340,7 @@ defmodule GoodBaseWeb.Oauth.ConsentLive do
   # RFC 9207: the issuer of the server whose authorize endpoint the client called.
   defp issuer(socket) do
     case socket.assigns.authorize_path do
+      "/admin/oauth/authorize" -> Oauth.admin_issuer()
       "/accounts/" <> rest -> rest |> String.split("/") |> hd() |> Oauth.account_issuer()
       _ -> Oauth.issuer()
     end

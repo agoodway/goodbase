@@ -16,17 +16,19 @@ defmodule GoodBase.MCPEnv do
   alias GoodBase.MCP.Policy
 
   @doc """
-  Merges `opts` into the `GoodBase.MCP` env, restoring env and the stored
-  `GoodBase.MCP.Policy.rules/0` on exit. The running runtime is not touched.
+  Merges `opts` into the `GoodBase.MCP` env, restoring env and stored
+  `GoodBase.MCP.Policy` rules on exit. The running runtime is not touched.
   """
   @spec put_mcp_env(keyword()) :: :ok
   def put_mcp_env(opts) do
     original = Application.fetch_env(:goodbase, GoodBase.MCP)
-    original_rules = Policy.rules()
+    original_account_rules = Policy.rules(:account)
+    original_admin_rules = :persistent_term.get({Policy, :admin_rules}, :missing)
 
     on_exit(fn ->
       restore_env(original)
-      Policy.store(original_rules)
+      Policy.store(original_account_rules, :account)
+      restore_admin_rules(original_admin_rules)
     end)
 
     merge_env(opts)
@@ -40,6 +42,24 @@ defmodule GoodBase.MCPEnv do
   """
   @spec put_mcp_server(module()) :: :ok
   def put_mcp_server(server) when is_atom(server) do
+    put_mcp_servers(server: server)
+  end
+
+  @doc """
+  Serves `admin_server` (or disables admin MCP when `nil`) from the running
+  app, restarting `GoodBase.MCP.Supervisor` and restoring on exit.
+  """
+  @spec put_admin_mcp_server(module() | nil) :: :ok
+  def put_admin_mcp_server(admin_server) when is_atom(admin_server) do
+    put_mcp_servers(admin_server: admin_server)
+  end
+
+  @doc """
+  Merges `opts` (such as `server:` and/or `admin_server:`) into the
+  `GoodBase.MCP` env and restarts `GoodBase.MCP.Supervisor`, restoring on exit.
+  """
+  @spec put_mcp_servers(keyword()) :: :ok
+  def put_mcp_servers(opts) when is_list(opts) do
     original = Application.fetch_env(:goodbase, GoodBase.MCP)
 
     on_exit(fn ->
@@ -47,9 +67,12 @@ defmodule GoodBase.MCPEnv do
       restart_mcp_supervisor()
     end)
 
-    merge_env(server: server)
+    merge_env(opts)
     restart_mcp_supervisor()
   end
+
+  defp restore_admin_rules(:missing), do: Policy.clear(:admin)
+  defp restore_admin_rules(rules), do: Policy.store(rules, :admin)
 
   defp restart_mcp_supervisor do
     :ok = Supervisor.terminate_child(GoodBase.Supervisor, GoodBase.MCP.Supervisor)

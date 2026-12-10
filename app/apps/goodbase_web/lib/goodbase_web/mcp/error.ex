@@ -78,10 +78,14 @@ defmodule GoodBaseWeb.MCP.Error do
   def permission_denied(conn, [_ | _] = refusals) do
     rpc_refused(
       conn,
-      for(
-        %{id: id, permission: permission} <- refusals,
-        do: %{id: id, code: @permission_denied, message: "Missing permission: #{permission}"}
-      )
+      for %{id: id, permission: permission} <- refusals do
+        message =
+          if is_binary(permission),
+            do: "Missing permission: #{permission}",
+            else: "Superadmin access required"
+
+        %{id: id, code: @permission_denied, message: message}
+      end
     )
   end
 
@@ -160,8 +164,11 @@ defmodule GoodBaseWeb.MCP.Error do
   end
 
   defp www_authenticate(conn, error, description, opts) do
-    slug = conn.assigns.mcp_account.slug
-    metadata = Oauth.protected_resource_metadata_url(slug)
+    metadata =
+      case conn.assigns[:mcp_mode] do
+        :admin -> Oauth.admin_protected_resource_metadata_url()
+        _ -> Oauth.protected_resource_metadata_url(conn.assigns.mcp_account.slug)
+      end
 
     [
       ~s(Bearer realm="goodbase"),

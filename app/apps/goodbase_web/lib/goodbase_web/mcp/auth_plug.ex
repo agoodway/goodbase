@@ -51,11 +51,32 @@ defmodule GoodBaseWeb.MCP.AuthPlug do
   alias Plug.Conn.Utils, as: ConnUtils
 
   @impl Plug
-  def init(opts), do: opts
+  def init(opts) do
+    mode = Keyword.get(opts, :mode, :account)
+
+    unless mode in [:account, :admin] do
+      raise ArgumentError, "GoodBaseWeb.MCP.AuthPlug :mode must be :account or :admin"
+    end
+
+    mode
+  end
 
   @impl Plug
-  def call(%Plug.Conn{method: "OPTIONS"} = conn, _opts), do: dispatch(conn)
-  def call(conn, _opts), do: authorize_bearer(conn)
+  def call(conn, :admin) do
+    if MCP.admin_enabled?() do
+      call_mode(conn, :admin)
+    else
+      Error.not_found(conn)
+    end
+  end
+
+  def call(conn, :account), do: call_mode(conn, :account)
+
+  defp call_mode(%Plug.Conn{method: "OPTIONS"} = conn, mode),
+    do: conn |> assign(:mcp_mode, mode) |> dispatch(mode)
+
+  defp call_mode(conn, mode),
+    do: conn |> assign(:mcp_mode, mode) |> authorize_bearer(mode)
 
   @doc "Resolver `Arbor.MCP.HttpPlug` calls for the per-request context of tool handlers."
   @spec application_context(Plug.Conn.t()) :: Context.t() | nil
@@ -65,9 +86,15 @@ defmodule GoodBaseWeb.MCP.AuthPlug do
   @spec principal_id(Plug.Conn.t(), term(), term()) :: String.t() | nil
   def principal_id(conn, _request, _claims), do: scope_id(conn, :user)
 
-  @doc "The request's tenant: the account's id. Called by `Arbor.MCP.HttpPlug`."
+  @doc "The request's tenant: the account's id, or `\"admin\"` for `/admin/mcp`."
   @spec tenant_id(Plug.Conn.t(), term(), term()) :: String.t() | nil
-  def tenant_id(conn, _request, _claims), do: scope_id(conn, :account)
+  def tenant_id(conn, _request, _claims) do
+    case conn.assigns[:mcp_scope] do
+      %Context{scope: %{account: %{id: id}}} -> id
+      %Context{} -> "admin"
+      nil -> nil
+    end
+  end
 
   defp scope_id(conn, key) do
     case conn.assigns[:mcp_scope] do
@@ -76,14 +103,14 @@ defmodule GoodBaseWeb.MCP.AuthPlug do
     end
   end
 
-  defp authorize_bearer(conn) do
-    resource = Oauth.account_mcp_url(conn.assigns.mcp_account.slug)
+  defp authorize_bearer(conn, mode) do
+    resource = resource_url(conn, mode)
 
     with {:ok, value} <- bearer_token(conn),
          {:ok, token} <- AccessToken.authorize(value: value),
          true <- TokenResource.matches_value?(value, resource),
          %User{} = user <- Accounts.get_user(token.sub) do
-      authorize_member(conn, user, token, %AuthInfo{
+      authorize_member(conn, mode, user, token, %AuthInfo{
         token: value,
         client_id: token.client && token.client.id,
         subject: token.sub,
@@ -100,12 +127,15 @@ defmodule GoodBaseWeb.MCP.AuthPlug do
     end
   end
 
-  defp authorize_member(conn, user, token, auth_info) do
-    granted = auth_info.scopes
-    rules = Policy.rules()
+  defp resource_url(conn, :account), do: Oauth.account_mcp_url(conn.assigns.mcp_account.slug)
+  defp resource_url(_conn, :admin), do: Oauth.admin_mcp_url()
 
-    with {:ok, scope} <- connect(conn, user),
-         :ok <- check_rate_limit(conn, scope),
+  defp authorize_member(conn, mode, user, token, auth_info) do
+    granted = auth_info.scopes
+    rules = Policy.rules(mode)
+
+    with {:ok, scope} <- connect(conn, mode, user),
+         :ok <- check_rate_limit(conn, mode, scope),
          {:ok, body} <- request_body(conn),
          :ok <- authorize_scopes(conn, rules, body, granted),
          :ok <- authorize_methods(conn, rules, body),
@@ -114,23 +144,39 @@ defmodule GoodBaseWeb.MCP.AuthPlug do
       |> assign(:mcp_scope, %Context{scope: scope, oauth_scopes: granted})
       |> assign(:mcp_token_client_id, token.client && token.client.id)
       |> HttpPlug.put_auth_info(auth_info)
-      |> dispatch()
+      |> dispatch(mode)
     else
       {:halt, conn} -> conn
     end
   end
 
-  defp connect(conn, user) do
+  defp connect(conn, :account, user) do
     case MCP.connect_scope(user, conn.assigns.mcp_account) do
       {:ok, scope} -> {:ok, scope}
       {:error, :unauthorized} -> {:halt, Error.not_found(conn)}
     end
   end
 
-  defp check_rate_limit(conn, scope) do
+  defp connect(conn, :admin, user) do
+    case MCP.connect_admin_scope(user) do
+      {:ok, scope} -> {:ok, scope}
+      {:error, :unauthorized} -> {:halt, Error.not_found(conn)}
+    end
+  end
+
+  defp check_rate_limit(conn, :account, scope) do
     key = "#{scope.account.id}:#{scope.user.id}"
 
     case RateLimit.check(:mcp, key, account_id: scope.account.id) do
+      {:allow, _count} -> :ok
+      {:deny, retry_after_ms} -> {:halt, Error.too_many_requests(conn, retry_after_ms)}
+    end
+  end
+
+  defp check_rate_limit(conn, :admin, scope) do
+    key = "admin:#{scope.user.id}"
+
+    case RateLimit.check(:mcp, key) do
       {:allow, _count} -> :ok
       {:deny, retry_after_ms} -> {:halt, Error.too_many_requests(conn, retry_after_ms)}
     end
@@ -201,7 +247,7 @@ defmodule GoodBaseWeb.MCP.AuthPlug do
   # (Arbor.MCP.HttpPlug, read_or_cached_body/2). Nothing upstream may decide
   # the body Arbor runs other than the `body_params` checked above, so it is
   # dropped.
-  defp dispatch(conn) do
+  defp dispatch(conn, mode) do
     mounted = %{
       conn
       | script_name: conn.script_name ++ conn.path_info,
@@ -209,26 +255,29 @@ defmodule GoodBaseWeb.MCP.AuthPlug do
         assigns: Map.delete(conn.assigns, :raw_body)
     }
 
-    HttpPlug.call(mounted, http_opts())
+    HttpPlug.call(mounted, http_opts(mode))
   end
 
-  defp http_opts do
+  defp http_opts(mode) do
     config = Application.get_env(:goodbase, GoodBase.MCP, [])
+    cache_key = {__MODULE__, mode}
 
-    case :persistent_term.get(__MODULE__, nil) do
+    case :persistent_term.get(cache_key, nil) do
       {^config, opts} ->
         opts
 
       _stale ->
-        opts = build(config)
-        :persistent_term.put(__MODULE__, {config, opts})
+        opts = build(config, mode)
+        :persistent_term.put(cache_key, {config, opts})
         opts
     end
   end
 
-  defp build(config) do
+  defp build(config, mode) do
+    runtime = if mode == :admin, do: MCP.AdminRuntime, else: MCP.Runtime
+
     HttpPlug.init(
-      runtime: MCP.Runtime,
+      runtime: runtime,
       path: "/mcp",
       protocol_mode: :prefer_modern,
       allowed_hosts: Keyword.get(config, :allowed_hosts, :any),

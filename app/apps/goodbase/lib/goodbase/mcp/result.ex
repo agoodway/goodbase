@@ -17,6 +17,7 @@ defmodule GoodBase.MCP.Result do
   @doc "Converts structs, atoms, dates and decimals into JSON-encodable values."
   @spec jsonable(term()) :: term()
   def jsonable(%DateTime{} = value), do: DateTime.to_iso8601(value)
+  def jsonable(%NaiveDateTime{} = value), do: NaiveDateTime.to_iso8601(value)
   def jsonable(%Decimal{} = value), do: Decimal.to_float(value)
   def jsonable(%_{} = struct), do: struct |> Map.from_struct() |> jsonable()
 

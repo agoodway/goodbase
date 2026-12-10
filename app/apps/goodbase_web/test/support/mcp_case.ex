@@ -69,9 +69,21 @@ defmodule GoodBaseWeb.MCPCase do
   @spec access_token(GoodBase.Accounts.User.t(), map(), keyword()) :: String.t()
   defdelegate access_token(user, account, opts \\ []), to: GoodBaseWeb.OauthFlow
 
+  @doc """
+  Runs the OAuth flow as `user` for `/admin/mcp` and returns the access token.
+
+  Options: `:scope` (default both MCP scopes).
+  """
+  @spec admin_access_token(GoodBase.Accounts.User.t(), keyword()) :: String.t()
+  defdelegate admin_access_token(user, opts \\ []), to: GoodBaseWeb.OauthFlow
+
   @doc "The MCP path of an account."
   @spec mcp_path(%{slug: String.t()}) :: String.t()
   def mcp_path(account), do: "/accounts/#{account.slug}/mcp"
+
+  @doc "The superadmin MCP path."
+  @spec admin_mcp_path() :: String.t()
+  def admin_mcp_path, do: "/admin/mcp"
 
   @doc """
   A stateless MCP `tools/call` request for tool `name` with request id `id`.
@@ -115,6 +127,16 @@ defmodule GoodBaseWeb.MCPCase do
   """
   @spec post_mcp(Plug.Conn.t(), map(), String.t() | nil, term(), keyword()) :: Plug.Conn.t()
   def post_mcp(conn, account, token, body, opts \\ []) do
+    post_mcp_path(conn, mcp_path(account), token, body, opts)
+  end
+
+  @doc "Like `post_mcp/5`, targeting `/admin/mcp`."
+  @spec post_admin_mcp(Plug.Conn.t(), String.t() | nil, term(), keyword()) :: Plug.Conn.t()
+  def post_admin_mcp(conn, token, body, opts \\ []) do
+    post_mcp_path(conn, admin_mcp_path(), token, body, opts)
+  end
+
+  defp post_mcp_path(conn, path, token, body, opts) do
     content_type = Keyword.get(opts, :content_type, "application/json")
     encoded = if is_binary(body), do: body, else: Jason.encode!(body)
 
@@ -127,9 +149,9 @@ defmodule GoodBaseWeb.MCPCase do
       Enum.reduce(headers, conn, fn {key, value}, conn -> put_req_header(conn, key, value) end)
 
     if content_type do
-      post(conn, mcp_path(account), encoded)
+      post(conn, path, encoded)
     else
-      post_without_content_type(conn, mcp_path(account), encoded)
+      post_without_content_type(conn, path, encoded)
     end
   end
 
@@ -181,6 +203,20 @@ defmodule GoodBaseWeb.MCPCase do
   @spec call_tool(map(), String.t(), map()) :: map()
   def call_tool(mcp, name, arguments \\ %{}) do
     conn = post_mcp(build_conn(), mcp.account, mcp.token, call(name, 1, arguments))
+    extract_structured_content(conn, name)
+  end
+
+  @doc """
+  Calls an admin tool on `/admin/mcp` with `token` and returns its structured
+  content. Fails on any other response, including a tool error.
+  """
+  @spec call_admin_tool(String.t(), String.t(), map()) :: map()
+  def call_admin_tool(token, name, arguments \\ %{}) do
+    conn = post_admin_mcp(build_conn(), token, call(name, 1, arguments))
+    extract_structured_content(conn, name)
+  end
+
+  defp extract_structured_content(conn, name) do
     body = json_response(conn, 200)
 
     assert %{"result" => %{"structuredContent" => content} = result} = body

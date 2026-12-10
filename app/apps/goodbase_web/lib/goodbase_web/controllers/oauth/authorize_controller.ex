@@ -17,7 +17,7 @@ defmodule GoodBaseWeb.Oauth.AuthorizeController do
   @doc "Starts the authorization-code + PKCE flow."
   def authorize(%Plug.Conn{} = conn, _params) do
     conn
-    |> Oauth.bind_account_resource()
+    |> Oauth.bind_resource()
     |> Oauth.bind_resolved_client()
     |> Oauth.canonicalize_redirect_uri()
     |> Oauth.canonicalize_scope()
@@ -65,20 +65,23 @@ defmodule GoodBaseWeb.Oauth.AuthorizeController do
   end
 
   defp authorize_resource(conn, user) do
-    case Oauth.fetch_account_resource(conn.query_params["resource"]) do
-      {:ok, account} ->
-        authorize_membership(conn, user, account)
+    case Oauth.fetch_resource(conn.query_params["resource"]) do
+      {:ok, {:account, account}} ->
+        authorize_access(conn, user, GoodBase.MCP.connect_scope(user, account))
+
+      {:ok, :admin} ->
+        authorize_access(conn, user, GoodBase.MCP.connect_admin_scope(user))
 
       :error ->
         invalid_target(conn)
     end
   end
 
-  defp authorize_membership(conn, user, account) do
+  defp authorize_access(conn, user, scope_result) do
     resource_owner = ResourceOwners.to_resource_owner(user)
 
     cond do
-      not match?({:ok, _}, GoodBase.MCP.connect_scope(user, account)) ->
+      not match?({:ok, _}, scope_result) ->
         invalid_target(conn)
 
       requested_scopes(conn) == [] ->

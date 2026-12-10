@@ -6,6 +6,8 @@ defmodule GoodBase.MCPTest do
   import GoodBase.AccountsFixtures
   import GoodBase.AuthorizationFixtures
 
+  alias GoodBase.Accounts
+  alias GoodBase.Accounts.Scope
   alias GoodBase.Authorization
   alias GoodBase.MCP
 
@@ -24,6 +26,26 @@ defmodule GoodBase.MCPTest do
 
     test "a non-member is unauthorized" do
       assert {:error, :unauthorized} = MCP.connect_scope(user_fixture(), account_fixture())
+    end
+  end
+
+  describe "connect_admin_scope/1" do
+    test "a superadmin gets a user-only scope with no account" do
+      user = superadmin_fixture()
+      assert {:ok, scope} = MCP.connect_admin_scope(user)
+      assert scope.user.id == user.id
+      assert scope.account == nil
+      assert Scope.superadmin?(scope)
+    end
+
+    test "a non-superadmin is unauthorized" do
+      assert {:error, :unauthorized} = MCP.connect_admin_scope(user_fixture())
+    end
+
+    test "a stale superadmin struct is unauthorized after revocation" do
+      user = superadmin_fixture()
+      {:ok, _revoked} = Accounts.set_superadmin(user, false)
+      assert {:error, :unauthorized} = MCP.connect_admin_scope(user)
     end
   end
 
