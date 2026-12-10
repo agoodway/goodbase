@@ -96,8 +96,23 @@ defmodule GoodBase.Settings.Cache do
 
   def handle_info(_message, state), do: {:noreply, state}
 
-  defp schedule_reload(:ok), do: Process.send_after(self(), :reload, @reload_ms)
-  defp schedule_reload(:error), do: Process.send_after(self(), :reload, @retry_ms)
+  defp schedule_reload(status) do
+    case reload_interval(status) do
+      ms when is_integer(ms) and ms > 0 -> Process.send_after(self(), :reload, ms)
+      _disabled -> :ok
+    end
+  end
+
+  defp reload_interval(:ok) do
+    :goodbase |> Application.get_env(__MODULE__, []) |> Keyword.get(:reload_ms, @reload_ms)
+  end
+
+  defp reload_interval(:error) do
+    case reload_interval(:ok) do
+      ms when is_integer(ms) and ms > 0 -> @retry_ms
+      _disabled -> nil
+    end
+  end
 
   # Runs `fun`, then the on_change of every setting whose value it changed.
   # Returns what `fun` returned.

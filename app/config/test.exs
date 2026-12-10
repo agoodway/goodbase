@@ -62,6 +62,11 @@ config :goodbase, GoodBase.Cache, bypass_mode: true
 # Store uploaded files in memory in tests so suites stay fast and isolated.
 config :goodbase, GoodBase.Storage, use_memory_backend: true
 
+# Disable the periodic settings reload timer in test: once test_helper.exs puts
+# Repo into :manual sandbox mode, a 60s :reload timer hits DBConnection.OwnershipError
+# and can take down GoodBase.Supervisor during long umbrella runs.
+config :goodbase, GoodBase.Settings.Cache, reload_ms: nil
+
 # Error capture is off in test. Tests that exercise capture start or enable it.
 if app_enabled?.(:goodbase_issues) do
   config :goodbase_issues,
