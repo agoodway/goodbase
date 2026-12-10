@@ -15,6 +15,10 @@
     <link phx-track-static rel="stylesheet" href={~p"/assets/css/app.css"} />
     <script defer phx-track-static type="text/javascript" src={~p"/assets/js/app.js"}>
     </script>
+    <.root_head
+      current_scope={assigns[:current_scope]}
+      current_account={assigns[:current_account]}
+    />
     <script>
       (() => {
         // data-theme is always an explicit light or dark so every style follows

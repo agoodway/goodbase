@@ -140,17 +140,55 @@ defmodule GoodBaseWeb.BrowserRouter do
   @spec router() :: module() | nil
   def router, do: Application.get_env(:goodbase_web, :browser_router)
 
+  @doc """
+  Additional browser routers from `config :goodbase_web, :extra_browser_routers`,
+  a keyword list of `key: RouterModule` (`key: false` removes an entry).
+
+  Used by optional upstream apps so they can mount `/admin` or `/dashboard`
+  routes without taking the user app's `:browser_router` slot.
+  """
+  @spec extra_routers() :: [module()]
+  def extra_routers do
+    case Application.get_env(:goodbase_web, :extra_browser_routers, []) do
+      entries when is_list(entries) ->
+        for {key, mod} when is_atom(key) and is_atom(mod) and not is_boolean(mod) <- entries,
+            Code.ensure_loaded?(mod) and function_exported?(mod, :__routes__, 0),
+            do: mod
+
+      _other ->
+        []
+    end
+  end
+
   @impl Plug
   def init(opts), do: opts
 
   # `GoodBaseWeb.Router` reaches this through `match` with a wildcard, not
-  # `forward`, so nothing moves into `script_name` and the user router sees
-  # the full path.
+  # `forward`, so nothing moves into `script_name` and each router sees the
+  # full path. The user router is tried first, then extra routers in config order.
   @impl Plug
   def call(conn, _opts) do
-    case router() do
+    path = "/" <> Enum.join(conn.path_info, "/")
+
+    case Enum.find(all_routers(), &matches?(&1, conn, path)) do
       nil -> raise Phoenix.Router.NoRouteError, conn: conn, router: GoodBaseWeb.Router
-      router -> router.call(conn, router.init([]))
+      matched -> matched.call(conn, matched.init([]))
     end
+  end
+
+  defp all_routers do
+    case router() do
+      mod when is_atom(mod) and not is_nil(mod) ->
+        if Code.ensure_loaded?(mod) and function_exported?(mod, :__routes__, 0),
+          do: [mod | extra_routers()],
+          else: extra_routers()
+
+      _other ->
+        extra_routers()
+    end
+  end
+
+  defp matches?(router_mod, conn, path) do
+    Phoenix.Router.route_info(router_mod, conn.method, path, conn.host) != :error
   end
 end

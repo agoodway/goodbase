@@ -14,4 +14,14 @@ defmodule UserAppWeb.TopBar do
 
   @doc "A widget with nothing to show."
   def nothing(assigns), do: ~H""
+
+  @doc "A `<meta>` element for `Layouts.root_head/1` tests."
+  def head_meta(assigns) do
+    ~H"""
+    <meta
+      name="user-app-head"
+      content={(@current_scope && @current_scope.user.email) || "anonymous"}
+    />
+    """
+  end
 end

@@ -451,7 +451,7 @@ defmodule GoodBaseWeb.Layouts do
   attr :current_account, :map, default: nil
 
   def top_bar_widgets(assigns) do
-    assigns = assign(assigns, :widgets, top_bar_widget_funs())
+    assigns = assign(assigns, :widgets, configured_component_funs(:dashboard_top_bar))
 
     ~H"""
     <div
@@ -464,11 +464,33 @@ defmodule GoodBaseWeb.Layouts do
     """
   end
 
-  defp top_bar_widget_funs do
-    case Application.get_env(:goodbase_web, :dashboard_top_bar, []) do
-      widgets when is_list(widgets) ->
+  @doc """
+  Extra `<head>` elements configured under `config :goodbase_web, :root_head`,
+  a keyword list of `key: {Module, :function}`, rendered in that order inside
+  `root.html.heex`.
+
+  Each function component receives `current_scope` and `current_account`
+  (either may be nil). Keyword config merges by key; `key: false` removes an
+  entry. Entries that do not name an exported one-argument function are skipped.
+  """
+  attr :current_scope, :map, default: nil
+  attr :current_account, :map, default: nil
+
+  def root_head(assigns) do
+    assigns = assign(assigns, :entries, configured_component_funs(:root_head))
+
+    ~H"""
+    <%= for {_key, fun} <- @entries do %>
+      {fun.(%{__changed__: nil, current_scope: @current_scope, current_account: @current_account})}
+    <% end %>
+    """
+  end
+
+  defp configured_component_funs(config_key) do
+    case Application.get_env(:goodbase_web, config_key, []) do
+      entries when is_list(entries) ->
         for {key, {module, function}} when is_atom(key) and is_atom(module) and is_atom(function) <-
-              widgets,
+              entries,
             Code.ensure_loaded?(module) and function_exported?(module, function, 1),
             do: {key, Function.capture(module, function, 1)}
 

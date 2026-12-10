@@ -9,7 +9,7 @@
 @source "../js";
 @source "../../lib/goodbase_web";
 /* A user app's templates, so it can build on these classes with no asset setup of its own. */
-@source "../../../*/lib";
+@source "../../../*/lib/**/*.{ex,heex}";
 /* Nav and menu items name their hero icons in config, upstream's and a user app's. */
 @source "../../../../config";
 /* LiveFilter (the filter bar) ships its classes in its own templates. */
