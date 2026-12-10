@@ -16,12 +16,48 @@ This is an Elixir umbrella project. It is composed of multiple apps:
 * [GoodBaseWeb](apps/goodbase_web) - The Phoenix web interface
 * [GoodBase.Routines](apps/goodbase_routines) - Optional: flows, actions and
   agents as MCP tools (see "Routines")
+* [GoodBase.Webhooks](apps/goodbase_webhooks) - Optional: signed outbound
+  webhooks (see "Webhooks")
 * [GoodBase.Issues](apps/goodbase_issues) - Optional: local error tracking
   under `/admin/errors` and optional GoodIssues Cloud forwarding (see "Error tracking")
+* [GoodBase.Support](apps/goodbase_support) - Optional: sticky chat widget,
+  ticket portal, and admin console (see "Support")
 * [GoodBase.Analytics](apps/goodbase_analytics) - Optional: page view and
   event tracking with GoodAnalytics (see "Analytics")
 
 Each app has its own README and configuration.
+
+### Scoping optional apps
+
+To exclude optional upstream apps you do not use without deleting their
+directories or editing upstream files, create `app/user_apps.exs` (which
+upstream never ships, like `config/user_app.exs`):
+
+```elixir
+# Exclude unused optional apps:
+[exclude: [:goodbase_webhooks, :goodbase_routines]]
+
+# Or list every active app explicitly (:goodbase and :goodbase_web are required):
+# [only: [:goodbase, :goodbase_web, :my_app]]
+```
+
+Excluded apps are omitted from Mix's umbrella `:apps` list, so `mix compile`,
+`mix test`, `mix ecto.migrate`, `mix format`, `mix credo`, `mix doctor`, and
+`mix dialyzer` skip them, and `config/*.exs` leaves their hooks unwired.
+`mix check` also skips `deps.unlock --unused` while the umbrella is scoped so
+`mix.lock` stays aligned with upstream.
+
+For one-off runs or CI, environment variables override `app/user_apps.exs`:
+
+* `GOODBASE_APPS=all` enables every app under `apps/`
+* `GOODBASE_APPS=goodbase,goodbase_web,my_app` acts like `[only: ...]`
+* `GOODBASE_EXCLUDE_APPS=goodbase_webhooks,goodbase_routines` acts like `[exclude: ...]`
+
+Core toggleable features inside `goodbase` and `goodbase_web` use ExUnit tags
+(`:mcp` and `:horde`). When you set `enabled: false` for `GoodBase.MCP` or
+`GoodBase.Horde` in `config/user_app.exs`, `test/test_helper.exs` excludes the
+matching tag automatically (and you can also pass `--exclude mcp` or
+`--exclude horde` to `mix test`).
 
 Your product is a separate app beside these; see
 [GETTING_STARTED.md](../GETTING_STARTED.md). Its config goes in

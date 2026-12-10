@@ -283,10 +283,17 @@ if config_env() != :test do
       end
   end
 
-  config :goodbase_issues,
-    api_url: env_value.("GOODISSUES_API_URL"),
-    api_key: env_value.("GOODISSUES_API_KEY"),
-    project_id: env_value.("GOODISSUES_PROJECT_ID")
+  if api_url = env_value.("GOODISSUES_API_URL") do
+    config :goodbase_issues, api_url: api_url
+  end
+
+  if api_key = env_value.("GOODISSUES_API_KEY") do
+    config :goodbase_issues, api_key: api_key
+  end
+
+  if project_id = env_value.("GOODISSUES_PROJECT_ID") do
+    config :goodbase_issues, project_id: project_id
+  end
 end
 
 # Support (apps/goodbase_support). Only sets keys when their env vars are
@@ -463,13 +470,15 @@ if config_env() == :prod do
 
   # Signs GoodAnalytics' referral cookie and hashes its API keys
   # (apps/goodbase_analytics).
-  config :good_analytics,
-    api_key_secret:
-      System.get_env("GA_API_KEY_SECRET") ||
-        raise("""
-        environment variable GA_API_KEY_SECRET is missing.
-        You can generate one by calling: mix phx.gen.secret
-        """)
+  if Application.spec(:goodbase_analytics) != nil do
+    config :good_analytics,
+      api_key_secret:
+        System.get_env("GA_API_KEY_SECRET") ||
+          raise("""
+          environment variable GA_API_KEY_SECRET is missing.
+          You can generate one by calling: mix phx.gen.secret
+          """)
+  end
 
   config :goodbase_web, GoodBaseWeb.Endpoint,
     http: [
@@ -493,8 +502,10 @@ if config_env() == :prod do
     dcr_initial_access_token: System.get_env("OAUTH_DCR_INITIAL_ACCESS_TOKEN"),
     rate_limit_pepper: System.get_env("OAUTH_RATE_LIMIT_PEPPER") || secret_key_base
 
-  config :goodbase_support,
-    rate_limit_pepper: env_value.("SUPPORT_RATE_LIMIT_PEPPER") || secret_key_base
+  if Application.spec(:goodbase_support) != nil do
+    config :goodbase_support,
+      rate_limit_pepper: env_value.("SUPPORT_RATE_LIMIT_PEPPER") || secret_key_base
+  end
 
   responder_module =
     :goodbase_support

@@ -8,7 +8,7 @@ The repo is split by who maintains the code, so that users can rebase on upstrea
 
 - **Upstream apps**: `apps/goodbase` and `apps/goodbase_web`, plus the optional `apps/goodbase_routines` (depends only on `apps/goodbase`), `apps/goodbase_webhooks` (depends on `apps/goodbase` and `apps/goodbase_web`), `apps/goodbase_issues` (depends on `apps/goodbase` and `apps/goodbase_web`), `apps/goodbase_support` (depends on `apps/goodbase` and `apps/goodbase_web`), and `apps/goodbase_analytics` (depends on `apps/goodbase` and `apps/goodbase_web`). A user may delete any optional app. We maintain these. Users leave them unmodified.
 - **User app**: a separate app the user adds under `apps/`. All of their product code lives there.
-- **User config**: `app/config/user_app.exs`, which `config.exs` imports when it exists. Upstream never ships or edits it. A user app's config goes there, never in the upstream config files.
+- **User config**: `app/config/user_app.exs`, which `config.exs` imports when it exists, and `app/user_apps.exs`, which `mix.exs` reads to choose which optional apps are active (`[exclude: [...]]` or `[only: [...]]`). Upstream never ships or edits either file. A user app's config goes in `user_app.exs`, never in the upstream config files.
 
 Every change to an upstream app must keep a user's rebase clean:
 

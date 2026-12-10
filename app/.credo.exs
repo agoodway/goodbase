@@ -1,18 +1,20 @@
+unless Code.ensure_loaded?(GoodBase.UmbrellaApps) do
+  Code.require_file("umbrella_apps.exs", __DIR__)
+end
+
+included_app_files =
+  __DIR__
+  |> GoodBase.UmbrellaApps.active_app_paths()
+  |> Enum.flat_map(fn app_dir ->
+    ["#{app_dir}/lib/", "#{app_dir}/src/", "#{app_dir}/test/", "#{app_dir}/web/"]
+  end)
+
 %{
   configs: [
     %{
       name: "default",
       files: %{
-        included: [
-          "lib/",
-          "src/",
-          "test/",
-          "web/",
-          "apps/*/lib/",
-          "apps/*/src/",
-          "apps/*/test/",
-          "apps/*/web/"
-        ],
+        included: ["lib/", "src/", "test/", "web/"] ++ included_app_files,
         excluded: [~r"/_build/", ~r"/deps/", ~r"/node_modules/"]
       },
       plugins: [],

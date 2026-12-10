@@ -9,6 +9,13 @@
 # move said applications out of the umbrella.
 import Config
 
+unless Code.ensure_loaded?(GoodBase.UmbrellaApps) do
+  Code.require_file("../umbrella_apps.exs", __DIR__)
+end
+
+active_apps = GoodBase.UmbrellaApps.active_apps(Path.expand("..", __DIR__))
+app_enabled? = &(&1 in active_apps)
+
 config :goodbase, :scopes,
   user: [
     default: true,
@@ -92,27 +99,35 @@ config :goodbase_web,
   generators: [context_app: :goodbase, binary_id: true]
 
 # Routines (optional app): its own migrations run on GoodBase.Repo.
-config :goodbase_routines, ecto_repos: [GoodBase.Repo]
+if app_enabled?.(:goodbase_routines) do
+  config :goodbase_routines, ecto_repos: [GoodBase.Repo]
+end
 
 # Webhooks (optional app): its own migrations run on GoodBase.Repo.
-config :goodbase_webhooks, ecto_repos: [GoodBase.Repo]
+if app_enabled?.(:goodbase_webhooks) do
+  config :goodbase_webhooks, ecto_repos: [GoodBase.Repo]
+end
 
 # Issues (optional app): local error tracking under /admin/errors and optional
-# GoodIssues Cloud forwarding. Delete apps/goodbase_issues and these config
-# lines if you do not want it.
-config :goodbase_issues,
-  ecto_repos: [GoodBase.Repo],
-  local_enabled: true,
-  browser_enabled: true,
-  retention_days: 30,
-  local_capacity: 128,
-  cloud_enabled: true,
-  async: true
+# GoodIssues Cloud forwarding. Exclude `:goodbase_issues` in `app/user_apps.exs`
+# (or delete `apps/goodbase_issues`) if you do not want it.
+if app_enabled?.(:goodbase_issues) do
+  config :goodbase_issues,
+    ecto_repos: [GoodBase.Repo],
+    local_enabled: true,
+    browser_enabled: true,
+    retention_days: 30,
+    local_capacity: 128,
+    cloud_enabled: true,
+    async: true
 
-config :goodbase, :extra_settings_sources, issues: GoodBase.Issues.SettingsSource
+  config :goodbase, :extra_settings_sources, issues: GoodBase.Issues.SettingsSource
+end
 
 # Support (optional app): its own migrations run on GoodBase.Repo.
-config :goodbase_support, ecto_repos: [GoodBase.Repo]
+if app_enabled?.(:goodbase_support) do
+  config :goodbase_support, ecto_repos: [GoodBase.Repo]
+end
 
 # Web origins allowed to call the API from a browser. None by default; set
 # per environment (CORS_ORIGINS in production).
@@ -131,8 +146,11 @@ config :goodbase_web, :admin_nav,
   users: [label: "Users", path: "/admin/users"],
   workflows: [label: "Workflows", path: "/admin/workflows"],
   settings: [label: "Settings", path: "/admin/settings"],
-  errors: [label: "Errors", path: "/admin/errors"],
   components: [label: "Components", path: "/admin/components"]
+
+if app_enabled?.(:goodbase_issues) do
+  config :goodbase_web, :admin_nav, errors: [label: "Errors", path: "/admin/errors"]
+end
 
 # Dashboard sidebar: sections of items, shown in this order. Keyword config
 # deep-merges, so a user app adds an item to a section, or a new section,
@@ -215,16 +233,24 @@ config :goodbase_web, :user_menu,
 config :goodbase_web, :dashboard_top_bar, []
 
 # Extra browser routers for optional upstream apps (user apps use :browser_router).
-config :goodbase_web, :extra_browser_routers, issues: GoodBase.IssuesWeb.Router
+config :goodbase_web, :extra_browser_routers, []
 
 # Pre-parser endpoint plugs (key: {PlugModule, opts}); see `GoodBaseWeb.Plugs.EndpointPlugs`.
-config :goodbase_web, :pre_parser_plugs,
-  issues_static: {GoodBase.IssuesWeb.Plugs.Static, []},
-  issues_browser_errors: {GoodBase.IssuesWeb.Plugs.BrowserErrorForward, []}
+config :goodbase_web, :pre_parser_plugs, []
 
 # Extra elements rendered in root.html.heex <head> (key: {Module, :function}).
-config :goodbase_web, :root_head,
-  issues_browser_reporter: {GoodBase.IssuesWeb.Components, :browser_reporter_meta}
+config :goodbase_web, :root_head, []
+
+if app_enabled?.(:goodbase_issues) do
+  config :goodbase_web, :extra_browser_routers, issues: GoodBase.IssuesWeb.Router
+
+  config :goodbase_web, :pre_parser_plugs,
+    issues_static: {GoodBase.IssuesWeb.Plugs.Static, []},
+    issues_browser_errors: {GoodBase.IssuesWeb.Plugs.BrowserErrorForward, []}
+
+  config :goodbase_web, :root_head,
+    issues_browser_reporter: {GoodBase.IssuesWeb.Components, :browser_reporter_meta}
+end
 
 # Plugs appended to the `:browser` pipeline, after `:fetch_current_scope_for_user`:
 # a keyword list of `key: Module` or `key: {Module, opts}`. See `GoodBaseWeb.Plugs.BrowserPlugs`.
@@ -243,41 +269,43 @@ config :goodbase_web, :account_on_mount, []
 # tracking plug, the browser client and its endpoint to every page. See the
 # README's "Analytics" section; config/runtime.exs sets api_key_secret.
 # :account_on_mount records each account page view in the account's workspace.
-config :goodbase_analytics, ecto_repos: [GoodBase.Repo]
-config :good_analytics, repo: GoodBase.Repo
-config :ua_inspector, remote_release: "6.5.2"
-config :goodbase_web, :browser_plugs, analytics: GoodBase.AnalyticsWeb.TrackingPlug
+if app_enabled?.(:goodbase_analytics) do
+  config :goodbase_analytics, ecto_repos: [GoodBase.Repo]
+  config :good_analytics, repo: GoodBase.Repo
+  config :ua_inspector, remote_release: "6.5.2"
+  config :goodbase_web, :browser_plugs, analytics: GoodBase.AnalyticsWeb.TrackingPlug
 
-config :goodbase_web, :pre_parser_plugs,
-  analytics_beacon: {GoodBase.AnalyticsWeb.Beacon, []},
-  analytics_js:
-    {Plug.Static,
-     [
-       at: "/ga/js",
-       from: {:good_analytics, "priv/static/js"},
-       only: ~w(good-analytics.js thumbmark.js vendor)
-     ]}
+  config :goodbase_web, :pre_parser_plugs,
+    analytics_beacon: {GoodBase.AnalyticsWeb.Beacon, []},
+    analytics_js:
+      {Plug.Static,
+       [
+         at: "/ga/js",
+         from: {:good_analytics, "priv/static/js"},
+         only: ~w(good-analytics.js thumbmark.js vendor)
+       ]}
 
-config :goodbase_web, :root_head, analytics: {GoodBase.AnalyticsWeb.Head, :script}
-config :goodbase_web, :account_on_mount, analytics: GoodBase.AnalyticsWeb.AccountTracking
-# The report pages: /admin/analytics for the app workspace, and each
-# account's at /dashboard/accounts/:slug/analytics for holders of
-# analytics:view.
-config :goodbase_web, :extra_browser_routers, analytics: GoodBase.AnalyticsWeb.Router
-config :goodbase_web, :admin_nav, analytics: [label: "Analytics", path: "/admin/analytics"]
-config :goodbase, :extra_permission_features, analytics: GoodBase.Analytics.Permissions
+  config :goodbase_web, :root_head, analytics: {GoodBase.AnalyticsWeb.Head, :script}
+  config :goodbase_web, :account_on_mount, analytics: GoodBase.AnalyticsWeb.AccountTracking
+  # The report pages: /admin/analytics for the app workspace, and each
+  # account's at /dashboard/accounts/:slug/analytics for holders of
+  # analytics:view.
+  config :goodbase_web, :extra_browser_routers, analytics: GoodBase.AnalyticsWeb.Router
+  config :goodbase_web, :admin_nav, analytics: [label: "Analytics", path: "/admin/analytics"]
+  config :goodbase, :extra_permission_features, analytics: GoodBase.Analytics.Permissions
 
-config :goodbase_web, :dashboard_nav,
-  account: [
-    items: [
-      analytics: [
-        label: "Analytics",
-        icon: "hero-chart-bar",
-        path: "/dashboard/accounts/:account_slug/analytics",
-        permission: "analytics:view"
+  config :goodbase_web, :dashboard_nav,
+    account: [
+      items: [
+        analytics: [
+          label: "Analytics",
+          icon: "hero-chart-bar",
+          path: "/dashboard/accounts/:account_slug/analytics",
+          permission: "analytics:view"
+        ]
       ]
     ]
-  ]
+end
 
 # Configures the endpoint
 config :goodbase_web, GoodBaseWeb.Endpoint,
@@ -453,45 +481,50 @@ config :goodbase, GoodBase.Horde,
 # config :goodbase, GoodBase.MCP, server: GoodBase.Webhooks.MCP.Server
 
 # Support (apps/goodbase_support): opt-in chat widget, customer ticket portal,
-# /admin/support console, and optional AI responder. Comment out or remove
-# these lines (and delete apps/goodbase_support) if you do not need support.
-# Merge `features:` / `sources:` if you already list your own. See the README's
+# /admin/support console, and optional AI responder. Exclude `:goodbase_support`
+# in `app/user_apps.exs` (or delete `apps/goodbase_support`) if you do not need
+# support. In `:test`, upstream suites stay isolated and `goodbase_support`'s
+# own test helpers enable its registries and web hooks. See the README's
 # "Support" section.
-config :goodbase, GoodBase.Authorization, features: [GoodBase.Support.Permissions]
-config :goodbase, GoodBase.Notifications, sources: [GoodBase.Support.Notifications]
-config :goodbase, GoodBase.EmailTemplates, sources: [GoodBase.Support.EmailTemplates]
+if app_enabled?.(:goodbase_support) and config_env() != :test do
+  config :goodbase, GoodBase.Authorization, features: [GoodBase.Support.Permissions]
+  config :goodbase, GoodBase.Notifications, sources: [GoodBase.Support.Notifications]
+  config :goodbase, GoodBase.EmailTemplates, sources: [GoodBase.Support.EmailTemplates]
 
-config :goodbase_web, :extra_browser_routers, support: GoodBase.SupportWeb.Router
-config :goodbase_web, :browser_plugs, support_visitor: GoodBase.SupportWeb.VisitorCookiePlug
-config :goodbase_web, :root_body, support_widget: {GoodBase.SupportWeb.Widget, :launcher}
+  config :goodbase_web, :extra_browser_routers, support: GoodBase.SupportWeb.Router
+  config :goodbase_web, :browser_plugs, support_visitor: GoodBase.SupportWeb.VisitorCookiePlug
+  config :goodbase_web, :root_body, support_widget: {GoodBase.SupportWeb.Widget, :launcher}
 
-config :goodbase_web, :dashboard_nav,
-  account: [
-    items: [
-      support: [
-        label: "Support",
-        icon: "hero-lifebuoy",
-        path: "/dashboard/accounts/:account_slug/support",
-        permission: "support:view"
+  config :goodbase_web, :dashboard_nav,
+    account: [
+      items: [
+        support: [
+          label: "Support",
+          icon: "hero-lifebuoy",
+          path: "/dashboard/accounts/:account_slug/support",
+          permission: "support:view"
+        ]
       ]
     ]
-  ]
 
-config :goodbase_web, :admin_nav, support: [label: "Support", path: "/admin/support"]
+  config :goodbase_web, :admin_nav, support: [label: "Support", path: "/admin/support"]
+end
 
 # Optional AI responder: stays off until SUPPORT_BOT_ENABLED=true (and
 # XAI_API_KEY is set) or bot_enabled: true is configured.
-config :goodbase_support,
-  bot_enabled: false,
-  allow_anonymous_bot: true,
-  max_anonymous_bot_turns: 10,
-  on_responder_error: :handoff,
-  unanswered_reminder_minutes: 10,
-  responder: [
-    module: GoodBase.Support.Responders.Grok,
-    model: "grok-4-fast-reasoning",
-    system_prompt: "You are a helpful product support assistant."
-  ]
+if app_enabled?.(:goodbase_support) do
+  config :goodbase_support,
+    bot_enabled: false,
+    allow_anonymous_bot: true,
+    max_anonymous_bot_turns: 10,
+    on_responder_error: :handoff,
+    unanswered_reminder_minutes: 10,
+    responder: [
+      module: GoodBase.Support.Responders.Grok,
+      model: "grok-4-fast-reasoning",
+      system_prompt: "You are a helpful product support assistant."
+    ]
+end
 
 config :boruta, Boruta.Oauth,
   repo: GoodBase.Repo,
@@ -501,11 +534,15 @@ config :boruta, Boruta.Oauth,
 # Routines and Webhooks: default to the example modules in dev and test before
 # config/user_app.exs loads, so a user app's own config replaces them.
 if config_env() in [:dev, :test] do
-  config :goodbase_routines, GoodBase.Routines.Registry,
-    apps: [:goodbase_routines],
-    namespaces: [GoodBase.Routines.Example]
+  if app_enabled?.(:goodbase_routines) do
+    config :goodbase_routines, GoodBase.Routines.Registry,
+      apps: [:goodbase_routines],
+      namespaces: [GoodBase.Routines.Example]
+  end
 
-  config :goodbase_webhooks, GoodBase.Webhooks, sources: [GoodBase.Webhooks.Example]
+  if app_enabled?.(:goodbase_webhooks) do
+    config :goodbase_webhooks, GoodBase.Webhooks, sources: [GoodBase.Webhooks.Example]
+  end
 end
 
 # A user app's config goes in config/user_app.exs, which upstream never ships,

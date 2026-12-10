@@ -1,7 +1,18 @@
+unless Code.ensure_loaded?(GoodBase.UmbrellaApps) do
+  Code.require_file("umbrella_apps.exs", __DIR__)
+end
+
 defmodule GoodBase.Umbrella.MixProject do
   use Mix.Project
 
   def project do
+    apps_opt =
+      if GoodBase.UmbrellaApps.scoped?(__DIR__) do
+        [apps: GoodBase.UmbrellaApps.active_apps(__DIR__)]
+      else
+        []
+      end
+
     [
       apps_path: "apps",
       version: "0.1.0",
@@ -13,7 +24,7 @@ defmodule GoodBase.Umbrella.MixProject do
         plt_file: {:no_warn, "priv/plts/dialyzer.plt"},
         plt_add_apps: [:ex_unit, :mix]
       ]
-    ]
+    ] ++ apps_opt
   end
 
   def cli do
@@ -74,27 +85,32 @@ defmodule GoodBase.Umbrella.MixProject do
       ],
       "ecto.setup": ["ecto.create", "ecto.migrate", "run apps/goodbase/priv/repo/seeds.exs"],
       "ecto.reset": ["ecto.drop", "ecto.setup"],
-      check: [
-        "compile --warnings-as-errors",
-        "deps.unlock --unused",
-        "format --check-formatted",
-        "credo --strict",
-        "doctor",
-        "sobelow --root apps/goodbase_web --config",
-        "dialyzer",
-        "test"
-      ],
+      check:
+        [
+          "compile --warnings-as-errors"
+        ] ++
+          if(GoodBase.UmbrellaApps.scoped?(__DIR__), do: [], else: ["deps.unlock --unused"]) ++
+          [
+            "format --check-formatted",
+            "credo --strict",
+            "doctor",
+            "sobelow --root apps/goodbase_web --config",
+            "dialyzer",
+            "test"
+          ],
       precommit: ["check"],
       "ecto.migrate": ["ecto.migrate" <> migrations_paths()],
       "ecto.rollback": ["ecto.rollback" <> migrations_paths()]
     ]
   end
 
-  # Every app's migrations run on GoodBase.Repo, in timestamp order. Without
-  # these paths, Ecto only reads the repo's own app's directory.
+  # Every active app's migrations run on GoodBase.Repo, in timestamp order.
+  # Without these paths, Ecto only reads the repo's own app's directory.
   defp migrations_paths do
-    "apps/*/priv/repo/migrations"
-    |> Path.wildcard()
+    __DIR__
+    |> GoodBase.UmbrellaApps.active_app_paths()
+    |> Enum.map(&Path.join(&1, "priv/repo/migrations"))
+    |> Enum.filter(&File.dir?/1)
     |> Enum.map_join(&" --migrations-path #{&1}")
   end
 end

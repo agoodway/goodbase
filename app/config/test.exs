@@ -1,5 +1,12 @@
 import Config
 
+unless Code.ensure_loaded?(GoodBase.UmbrellaApps) do
+  Code.require_file("../umbrella_apps.exs", __DIR__)
+end
+
+active_apps = GoodBase.UmbrellaApps.active_apps(Path.expand("..", __DIR__))
+app_enabled? = &(&1 in active_apps)
+
 # Only in tests, remove the complexity from the password hashing algorithm
 config :bcrypt_elixir, :log_rounds, 1
 
@@ -53,11 +60,13 @@ config :goodbase, GoodBase.RateLimit, enabled: false
 config :goodbase, GoodBase.Cache, bypass_mode: true
 
 # Error capture is off in test. Tests that exercise capture start or enable it.
-config :goodbase_issues,
-  local_enabled: false,
-  cloud_enabled: false,
-  browser_enabled: false,
-  async: false
+if app_enabled?.(:goodbase_issues) do
+  config :goodbase_issues,
+    local_enabled: false,
+    cloud_enabled: false,
+    browser_enabled: false,
+    async: false
+end
 
 # In test we don't send emails
 config :goodbase, GoodBase.Mailer, adapter: Swoosh.Adapters.Test
@@ -78,46 +87,38 @@ config :phoenix,
 
 config :goodbase_web, :cors_origins, ["http://allowed.test"]
 
-# Webhooks: allow plain-http receivers on this machine.
-config :goodbase_webhooks, GoodBase.Webhooks, allow_hosts: ["localhost", "127.0.0.1"]
+if app_enabled?.(:goodbase_webhooks) do
+  # Webhooks: allow plain-http receivers on this machine.
+  config :goodbase_webhooks, GoodBase.Webhooks, allow_hosts: ["localhost", "127.0.0.1"]
 
-# Webhooks: a fixed key for signing secrets, for this environment only.
-# Production reads WEBHOOKS_CLOAK_KEY in runtime.exs.
-config :goodbase_webhooks, GoodBase.Webhooks.Vault,
-  ciphers: [
-    default:
-      {Cloak.Ciphers.AES.GCM,
-       tag: "AES.GCM.V1",
-       key: Base.decode64!("EtkvCoSLNom8Xk8J23RPEbdbctvwkMrLv44dkwXZLWM="),
-       iv_length: 12}
-  ]
+  # Webhooks: a fixed key for signing secrets, for this environment only.
+  # Production reads WEBHOOKS_CLOAK_KEY in runtime.exs.
+  config :goodbase_webhooks, GoodBase.Webhooks.Vault,
+    ciphers: [
+      default:
+        {Cloak.Ciphers.AES.GCM,
+         tag: "AES.GCM.V1",
+         key: Base.decode64!("EtkvCoSLNom8Xk8J23RPEbdbctvwkMrLv44dkwXZLWM="),
+         iv_length: 12}
+    ]
+end
 
-# Keep upstream test suites isolated from optional support registries and web
-# hooks enabled in config/config.exs; apps/goodbase_support's test helpers
-# enable them for its own suite.
-config :goodbase, GoodBase.Authorization, features: []
-config :goodbase, GoodBase.Notifications, sources: []
-config :goodbase, GoodBase.EmailTemplates, sources: []
-config :goodbase_web, :extra_browser_routers, support: false
-config :goodbase_web, :browser_plugs, []
-config :goodbase_web, :root_body, []
-config :goodbase_web, :admin_nav, support: false
-config :goodbase_web, :dashboard_nav, account: [items: [support: false]]
-
-# Analytics: GoodAnalytics' signing secret, and no partition checks against
-# the sandboxed repo. The other apps' tests run without the analytics hooks;
-# apps/goodbase_analytics/test/test_helper.exs turns them, and identification,
-# on.
-config :good_analytics, api_key_secret: "test-only-good-analytics-secret"
-config :good_analytics, auto_create_partitions: false
-config :goodbase_web, :browser_plugs, analytics: false
-config :goodbase_web, :pre_parser_plugs, analytics_beacon: false, analytics_js: false
-config :goodbase_web, :root_head, analytics: false
-config :goodbase_web, :account_on_mount, analytics: false
-config :goodbase_web, :extra_browser_routers, analytics: false
-config :goodbase_web, :admin_nav, analytics: false
-config :goodbase_web, :dashboard_nav, account: [items: [analytics: false]]
-config :goodbase, :extra_permission_features, analytics: false
-# Nor do the other apps' sign-ups and log-ins identify visitors: a test that
-# commits a user outside the sandbox would leave analytics rows behind.
-config :goodbase_analytics, GoodBase.Analytics.Identity, enabled: false
+if app_enabled?.(:goodbase_analytics) do
+  # Analytics: GoodAnalytics' signing secret, and no partition checks against
+  # the sandboxed repo. The other apps' tests run without the analytics hooks;
+  # apps/goodbase_analytics/test/test_helper.exs turns them, and identification,
+  # on.
+  config :good_analytics, api_key_secret: "test-only-good-analytics-secret"
+  config :good_analytics, auto_create_partitions: false
+  config :goodbase_web, :browser_plugs, analytics: false
+  config :goodbase_web, :pre_parser_plugs, analytics_beacon: false, analytics_js: false
+  config :goodbase_web, :root_head, analytics: false
+  config :goodbase_web, :account_on_mount, analytics: false
+  config :goodbase_web, :extra_browser_routers, analytics: false
+  config :goodbase_web, :admin_nav, analytics: false
+  config :goodbase_web, :dashboard_nav, account: [items: [analytics: false]]
+  config :goodbase, :extra_permission_features, analytics: false
+  # Nor do the other apps' sign-ups and log-ins identify visitors: a test that
+  # commits a user outside the sandbox would leave analytics rows behind.
+  config :goodbase_analytics, GoodBase.Analytics.Identity, enabled: false
+end

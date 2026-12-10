@@ -1,5 +1,12 @@
 import Config
 
+unless Code.ensure_loaded?(GoodBase.UmbrellaApps) do
+  Code.require_file("../umbrella_apps.exs", __DIR__)
+end
+
+active_apps = GoodBase.UmbrellaApps.active_apps(Path.expand("..", __DIR__))
+app_enabled? = &(&1 in active_apps)
+
 # Configure your database
 config :goodbase, GoodBase.Repo,
   username: "postgres",
@@ -84,19 +91,23 @@ config :goodbase, GoodBase.Oauth,
   provision_local_client: true,
   rate_limit_pepper: "dev-only-oauth-rate-limit-pepper"
 
-# Webhooks: allow plain-http receivers on this machine.
-config :goodbase_webhooks, GoodBase.Webhooks, allow_hosts: ["localhost", "127.0.0.1"]
+if app_enabled?.(:goodbase_webhooks) do
+  # Webhooks: allow plain-http receivers on this machine.
+  config :goodbase_webhooks, GoodBase.Webhooks, allow_hosts: ["localhost", "127.0.0.1"]
 
-# Webhooks: a fixed key for signing secrets, for this environment only.
-# Production reads WEBHOOKS_CLOAK_KEY in runtime.exs.
-config :goodbase_webhooks, GoodBase.Webhooks.Vault,
-  ciphers: [
-    default:
-      {Cloak.Ciphers.AES.GCM,
-       tag: "AES.GCM.V1",
-       key: Base.decode64!("Ypxz9COEJJLNcRY1z0YSGYsqS9Oaca/fdsWY7+9A53s="),
-       iv_length: 12}
-  ]
+  # Webhooks: a fixed key for signing secrets, for this environment only.
+  # Production reads WEBHOOKS_CLOAK_KEY in runtime.exs.
+  config :goodbase_webhooks, GoodBase.Webhooks.Vault,
+    ciphers: [
+      default:
+        {Cloak.Ciphers.AES.GCM,
+         tag: "AES.GCM.V1",
+         key: Base.decode64!("Ypxz9COEJJLNcRY1z0YSGYsqS9Oaca/fdsWY7+9A53s="),
+         iv_length: 12}
+    ]
+end
 
-# Analytics: GoodAnalytics' signing secret (GA_API_KEY_SECRET in production).
-config :good_analytics, api_key_secret: "dev-only-good-analytics-secret"
+if app_enabled?.(:goodbase_analytics) do
+  # Analytics: GoodAnalytics' signing secret (GA_API_KEY_SECRET in production).
+  config :good_analytics, api_key_secret: "dev-only-good-analytics-secret"
+end

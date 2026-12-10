@@ -37,7 +37,7 @@ defmodule GoodBase.Webhooks.MixProject do
     ]
   end
 
-  # Run from this app, `ecto.migrate` passes every umbrella app's path, so the
+  # Run from this app, `ecto.migrate` passes goodbase's path first, so the
   # tables this app's migrations reference exist first. Arguments given to the
   # alias, such as `--quiet`, are appended.
   defp aliases do
@@ -45,7 +45,6 @@ defmodule GoodBase.Webhooks.MixProject do
       setup: ["deps.get", "ecto.migrate"],
       "ecto.migrate": [
         "ecto.migrate --migrations-path ../goodbase/priv/repo/migrations " <>
-          "--migrations-path ../goodbase_routines/priv/repo/migrations " <>
           "--migrations-path priv/repo/migrations"
       ],
       test: ["ecto.create --quiet", "ecto.migrate --quiet", "test"]

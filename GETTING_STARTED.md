@@ -217,7 +217,7 @@ compile yours.
 | MCP tools | `app/README.md`, "Adding tools in your app" |
 | Notifications and email templates | `app/README.md`, "Adding notifications in your app" and "Adding email templates in your app" |
 | JavaScript hooks and CSS | `apps/goodbase_web/assets/js/user_app.js` and `assets/css/user_app.css`, which upstream ships empty and never edits |
-| No Routines | `app/README.md`, "Removing it" under "Routines" |
+| Exclude optional apps | `app/user_apps.exs` (`app/README.md`, "Scoping optional apps") |
 
 Keep Goodbase's module names (`GoodBase`, `GoodBaseWeb`). Your product's name
 comes from `:brand`, so renaming the modules would only make every upstream
