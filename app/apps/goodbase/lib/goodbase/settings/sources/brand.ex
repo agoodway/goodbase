@@ -11,6 +11,9 @@ defmodule GoodBase.Settings.Sources.Brand do
   def name, do: "Brand"
 
   @impl true
+  def description, do: "Product name and mark displayed across pages, navigation and API docs."
+
+  @impl true
   def settings do
     [
       %Setting{

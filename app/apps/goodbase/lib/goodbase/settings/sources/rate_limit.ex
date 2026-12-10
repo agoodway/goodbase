@@ -8,32 +8,37 @@ defmodule GoodBase.Settings.Sources.RateLimit do
   alias GoodBase.Settings.Setting
 
   @buckets [
-    {:login_ip, "Login attempts per IP", "POST /users/log-in requests from one IP address.", 20,
-     300},
-    {:login_email, "Login attempts per email", "Password login attempts for one email address.",
-     10, 300},
-    {:magic_link_ip, "Magic-link requests per IP", "Magic-link emails requested from one IP.", 20,
-     900},
-    {:magic_link_email, "Magic-link requests per email",
+    {"Login", :login_ip, "Login attempts per IP",
+     "POST /users/log-in requests from one IP address.", 20, 300},
+    {"Login", :login_email, "Login attempts per email",
+     "Password login attempts for one email address.", 10, 300},
+    {"Magic links", :magic_link_ip, "Magic-link requests per IP",
+     "Magic-link emails requested from one IP.", 20, 900},
+    {"Magic links", :magic_link_email, "Magic-link requests per email",
      "Magic-link emails sent to one email address.", 5, 900},
-    {:registration_ip, "Registrations per IP", "Account sign-up attempts from one IP.", 10,
-     3_600},
-    {:registration_email, "Registrations per email",
+    {"Registration", :registration_ip, "Registrations per IP",
+     "Account sign-up attempts from one IP.", 10, 3_600},
+    {"Registration", :registration_email, "Registrations per email",
      "Account sign-up attempts for one email address.", 5, 3_600},
-    {:api, "API requests per key", "Authenticated /api/v1 requests per API key.", 120, 60},
-    {:oauth_token, "OAuth token requests per IP",
+    {"API & integrations", :api, "API requests per key",
+     "Authenticated /api/v1 requests per API key.", 120, 60},
+    {"API & integrations", :oauth_token, "OAuth token requests per IP",
      "Requests to /oauth/token, /oauth/revoke and /oauth/introspect from one IP.", 60, 60},
-    {:mcp, "MCP requests per member", "Authenticated /accounts/:slug/mcp requests per member.",
-     120, 60}
+    {"API & integrations", :mcp, "MCP requests per member",
+     "Authenticated /accounts/:slug/mcp requests per member.", 120, 60}
   ]
 
-  @bucket_names Enum.map(@buckets, &elem(&1, 0))
+  @bucket_names Enum.map(@buckets, &elem(&1, 1))
 
   @impl true
   def key, do: "rate_limit"
 
   @impl true
   def name, do: "Rate limiting"
+
+  @impl true
+  def description,
+    do: "Master enforcement toggle and per-bucket request limits and counting windows."
 
   @doc "Upstream bucket names managed through app settings."
   @spec bucket_names() :: [atom()]
@@ -56,10 +61,11 @@ defmodule GoodBase.Settings.Sources.RateLimit do
     ]
   end
 
-  defp bucket_settings({bucket, label, description, default_limit, default_window}) do
+  defp bucket_settings({group, bucket, label, description, default_limit, default_window}) do
     [
       %Setting{
         key: "rate_limit:#{bucket}_limit",
+        group: group,
         label: label,
         description: "#{description} Set to 0 to disable this limit.",
         type: :integer,
@@ -70,6 +76,7 @@ defmodule GoodBase.Settings.Sources.RateLimit do
       },
       %Setting{
         key: "rate_limit:#{bucket}_window_seconds",
+        group: group,
         label: "#{label} window (seconds)",
         description: "Length of the counting window in seconds.",
         type: :integer,

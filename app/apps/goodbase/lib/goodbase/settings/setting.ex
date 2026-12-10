@@ -4,6 +4,7 @@ defmodule GoodBase.Settings.Setting do
 
     * `:key` - `"<source key>:<name>"`, never renamed: overrides name it
     * `:label`, `:description` - shown on `/admin/settings`
+    * `:group` - optional sub-section heading inside a large source on `/admin/settings`
     * `:type` - `:boolean`, `:integer` or `:string`
     * `:default` - the value when neither config nor an override sets one
     * `:config` - where config may set it, as `[app, key | path]`, such as
@@ -20,6 +21,7 @@ defmodule GoodBase.Settings.Setting do
   defstruct [
     :key,
     :label,
+    :group,
     :type,
     :default,
     :config,
@@ -35,6 +37,7 @@ defmodule GoodBase.Settings.Setting do
   @type t :: %__MODULE__{
           key: String.t(),
           label: String.t(),
+          group: String.t() | nil,
           description: String.t(),
           type: type(),
           default: boolean() | integer() | String.t(),

@@ -65,7 +65,7 @@ defmodule GoodBaseWeb.Admin.SettingsLiveTest do
 
     test "a setting the environment sets is read-only", %{conn: conn} do
       System.put_env("DEBUG_LOG_RETENTION_DAYS", "30")
-      {:ok, view, _html} = live(conn, ~p"/admin/settings")
+      {:ok, view, _html} = live(conn, ~p"/admin/settings?section=debug_log")
 
       assert has_element?(view, "#debug_log_retention_days[disabled]")
       assert has_element?(view, "#setting-origin-debug_log-retention_days", "Environment")
@@ -79,9 +79,10 @@ defmodule GoodBaseWeb.Admin.SettingsLiveTest do
     end
 
     test "saves and resets rate limiting overrides from the Rate limiting panel", %{conn: conn} do
-      {:ok, view, _html} = live(conn, ~p"/admin/settings")
+      {:ok, view, _html} = live(conn, ~p"/admin/settings?section=rate_limit")
 
       assert has_element?(view, "#settings-rate_limit")
+      assert has_element?(view, "#settings-toggle-groups-rate_limit", "Collapse all")
       assert has_element?(view, "#setting-rate_limit-enabled")
       assert has_element?(view, "#setting-rate_limit-api_limit")
       assert has_element?(view, "#setting-rate_limit-api_window_seconds")
@@ -102,8 +103,9 @@ defmodule GoodBaseWeb.Admin.SettingsLiveTest do
     end
 
     test "saves cache settings", %{conn: conn} do
-      {:ok, view, _html} = live(conn, ~p"/admin/settings")
+      {:ok, view, _html} = live(conn, ~p"/admin/settings?section=cache")
       assert has_element?(view, "#settings-form-cache")
+      refute has_element?(view, "#settings-toggle-groups-cache")
 
       view
       |> form("#settings-form-cache",
@@ -122,6 +124,66 @@ defmodule GoodBaseWeb.Admin.SettingsLiveTest do
       assert has_element?(view, "#setting-origin-cache-feature_flags_ttl_seconds", "Overridden")
       assert has_element?(view, "#setting-origin-cache-email_templates_ttl_seconds", "Default")
       assert has_element?(view, "#setting-origin-cache-oauth_metadata_ttl_seconds", "Config")
+    end
+
+    test "switches sections from the source rail and falls back on unknown sections", %{
+      conn: conn
+    } do
+      {:ok, view, _html} = live(conn, ~p"/admin/settings?section=nonexistent")
+      assert has_element?(view, "#settings-brand")
+      refute has_element?(view, "#settings-cache")
+
+      view |> element("#settings-nav-cache") |> render_click()
+      assert has_element?(view, "#settings-cache")
+      refute has_element?(view, "#settings-brand")
+    end
+
+    test "searches across all sources and filters by overridden or environment-locked", %{
+      conn: conn,
+      scope: scope
+    } do
+      :ok = Settings.put("brand:name", "Acme", scope)
+      System.put_env("CACHE_ENABLED", "true")
+
+      {:ok, view, _html} = live(conn, ~p"/admin/settings")
+
+      view |> form("#settings-search", %{q: "ttl"}) |> render_change()
+      assert has_element?(view, "#settings-filter-banner")
+      assert has_element?(view, "#settings-cache")
+      assert has_element?(view, "#setting-cache-feature_flags_ttl_seconds")
+      refute has_element?(view, "#settings-brand")
+
+      view |> element("#settings-search-clear") |> render_click()
+      refute has_element?(view, "#settings-filter-banner")
+      assert has_element?(view, "#settings-brand")
+
+      view |> element("#settings-filter-overridden") |> render_click()
+      assert has_element?(view, "#setting-brand-name")
+      refute has_element?(view, "#setting-brand-mark")
+
+      view |> element("#settings-filter-locked") |> render_click()
+      assert has_element?(view, "#setting-cache-enabled")
+      refute has_element?(view, "#setting-brand-name")
+
+      view |> form("#settings-search", %{q: "definitely_no_match"}) |> render_change()
+      assert has_element?(view, "#settings-empty")
+
+      view |> element("#settings-clear-filters") |> render_click()
+      refute has_element?(view, "#settings-empty")
+      assert has_element?(view, "#settings-brand")
+    end
+
+    test "tracks unsaved changes and discards them", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/admin/settings")
+      refute has_element?(view, "#settings-discard-brand")
+
+      view |> form("#settings-form-brand", brand: %{name: "Edited"}) |> render_change()
+      assert has_element?(view, "#settings-discard-brand")
+      assert has_element?(view, "#brand_name[value=Edited]")
+
+      view |> element("#settings-discard-brand") |> render_click()
+      refute has_element?(view, "#settings-discard-brand")
+      assert has_element?(view, "#brand_name[value=GoodBase]")
     end
   end
 end

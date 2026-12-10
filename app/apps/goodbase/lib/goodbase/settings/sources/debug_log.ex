@@ -11,6 +11,9 @@ defmodule GoodBase.Settings.Sources.DebugLog do
   def name, do: "Debug log"
 
   @impl true
+  def description, do: "Telemetry event capture and retention window for /admin/debug-log."
+
+  @impl true
   def settings do
     [
       %Setting{

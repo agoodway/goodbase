@@ -70,8 +70,8 @@ defmodule GoodBaseWeb.Components.Forms do
   attr :hint, :string, default: nil, doc: "help text shown below a text-like input"
 
   attr :rest, :global,
-    include: ~w(accept autocomplete capture cols disabled form list max maxlength min minlength
-                multiple pattern placeholder readonly required rows size step)
+    include: ~w(accept aria-describedby autocomplete capture cols disabled form list max maxlength
+                min minlength multiple pattern placeholder readonly required rows size step)
 
   def input(%{field: %Phoenix.HTML.FormField{} = field} = assigns) do
     errors = if Phoenix.Component.used_input?(field), do: field.errors, else: []
@@ -172,6 +172,20 @@ defmodule GoodBaseWeb.Components.Forms do
 
   # All other inputs text, datetime-local, url, password, etc. are handled here...
   def input(assigns) do
+    {external_described_by, rest} = Map.pop(assigns.rest, :"aria-describedby")
+
+    assigns =
+      assign(assigns,
+        rest: rest,
+        aria_describedby:
+          described_by(
+            assigns.id || assigns.name,
+            assigns.hint,
+            assigns.errors,
+            external_described_by
+          )
+      )
+
     ~H"""
     <div class="ui-field">
       <label :if={@label} for={@id} class="ui-field-label">{@label}</label>
@@ -185,7 +199,7 @@ defmodule GoodBaseWeb.Components.Forms do
           @errors != [] && (@error_class || "ui-input-error")
         ]}
         aria-invalid={@errors != [] && "true"}
-        aria-describedby={described_by(@id || @name, @hint, @errors)}
+        aria-describedby={@aria_describedby}
         {@rest}
       />
       <p :if={@hint} id={"#{@id || @name}-hint"} class="ui-field-hint">{@hint}</p>
@@ -240,10 +254,16 @@ defmodule GoodBaseWeb.Components.Forms do
     """
   end
 
-  defp described_by(base, nil, errors), do: error_ids(base, errors)
+  defp described_by(base, hint, errors, external \\ nil) do
+    ids =
+      [external, hint && "#{base}-hint", error_ids(base, errors)]
+      |> Enum.filter(& &1)
 
-  defp described_by(base, _hint, errors),
-    do: Enum.join(["#{base}-hint" | List.wrap(error_ids(base, errors))], " ")
+    case ids do
+      [] -> nil
+      list -> Enum.join(list, " ")
+    end
+  end
 
   attr :base, :string, required: true
   attr :errors, :list, required: true
@@ -388,10 +408,11 @@ defmodule GoodBaseWeb.Components.Forms do
   attr :name, :string, default: nil, doc: "the submitted name, making the switch a form field"
   attr :checked, :boolean, default: false
   attr :label, :string, required: true, doc: "the accessible name, shown in a form"
+  attr :inline, :boolean, default: false, doc: "show On/Off text instead of the label in a form"
   attr :on_label, :string, default: "On"
   attr :off_label, :string, default: "Off"
   attr :errors, :list, default: []
-  attr :rest, :global, include: ~w(disabled form)
+  attr :rest, :global, include: ~w(disabled form aria-describedby)
   slot :description
 
   def switch(%{field: %Phoenix.HTML.FormField{} = field} = assigns) do
@@ -404,11 +425,58 @@ defmodule GoodBaseWeb.Components.Forms do
     |> switch()
   end
 
-  def switch(%{name: name} = assigns) when is_binary(name) do
+  def switch(%{name: name, inline: true} = assigns) when is_binary(name) do
+    {external_described_by, rest} = Map.pop(assigns.rest, :"aria-describedby")
+
     assigns =
       assign(assigns,
+        rest: rest,
+        describedby:
+          [external_described_by, error_ids(assigns.id, assigns.errors)]
+          |> Enum.filter(& &1)
+          |> Enum.join(" ")
+      )
+
+    ~H"""
+    <div class="ui-switch-inline">
+      <input
+        type="hidden"
+        name={@name}
+        value="false"
+        disabled={@rest[:disabled]}
+        form={@rest[:form]}
+      />
+      <label class="ui-switch-row">
+        <input
+          type="checkbox"
+          role="switch"
+          id={@id}
+          name={@name}
+          value="true"
+          class="ui-switch"
+          checked={@checked}
+          aria-label={@label}
+          aria-invalid={@errors != [] && "true"}
+          aria-describedby={@describedby != "" && @describedby}
+          {@rest}
+        />
+        <span aria-hidden="true" class="ui-switch-state ui-switch-state-off">{@off_label}</span>
+        <span aria-hidden="true" class="ui-switch-state ui-switch-state-on">{@on_label}</span>
+      </label>
+      <.field_errors base={@id} errors={@errors} />
+    </div>
+    """
+  end
+
+  def switch(%{name: name} = assigns) when is_binary(name) do
+    {external_described_by, rest} = Map.pop(assigns.rest, :"aria-describedby")
+
+    assigns =
+      assign(assigns,
+        rest: rest,
         describedby:
           [
+            external_described_by,
             assigns.description != [] && "#{assigns.id}-description",
             error_ids(assigns.id, assigns.errors)
           ]
@@ -418,7 +486,13 @@ defmodule GoodBaseWeb.Components.Forms do
 
     ~H"""
     <div class="ui-field">
-      <input type="hidden" name={@name} value="false" disabled={@rest[:disabled]} form={@rest[:form]} />
+      <input
+        type="hidden"
+        name={@name}
+        value="false"
+        disabled={@rest[:disabled]}
+        form={@rest[:form]}
+      />
       <label for={@id} class="ui-switch-field">
         <input
           type="checkbox"

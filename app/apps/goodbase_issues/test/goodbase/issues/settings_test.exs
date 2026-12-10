@@ -124,7 +124,7 @@ defmodule GoodBase.Issues.SettingsTest do
     setup :register_and_log_in_superadmin
 
     test "renders, saves, and resets error tracking overrides", %{conn: conn} do
-      {:ok, view, _html} = live(conn, ~p"/admin/settings")
+      {:ok, view, _html} = live(conn, ~p"/admin/settings?section=issues")
 
       assert has_element?(view, "#settings-issues")
       assert has_element?(view, "#setting-issues-local_enabled")

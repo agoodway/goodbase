@@ -98,4 +98,24 @@ defmodule GoodBaseWeb.Components.FormsTest do
     assert html |> LazyHTML.query("input[checked]") |> LazyHTML.attribute("id") == ["plan-pro"]
     assert html |> LazyHTML.query("input[type=checkbox]") |> Enum.count() == 0
   end
+
+  test "an inline form switch submits false when unchecked and keeps On/Off state text" do
+    form = to_form(%{"enabled" => "true"}, as: :settings)
+    assigns = %{form: form}
+
+    html =
+      ~H"""
+      <.switch field={@form[:enabled]} label="Enable cache" inline aria-describedby="cache-desc" />
+      """
+      |> rendered_to_string()
+      |> LazyHTML.from_fragment()
+
+    assert html |> LazyHTML.query("input[type=hidden][value=false]") |> Enum.count() == 1
+    switch = LazyHTML.query(html, "input[role=switch]")
+    assert LazyHTML.attribute(switch, "name") == ["settings[enabled]"]
+    assert LazyHTML.attribute(switch, "aria-label") == ["Enable cache"]
+    assert LazyHTML.attribute(switch, "aria-describedby") == ["cache-desc"]
+    assert html |> LazyHTML.query(".ui-switch-state-on") |> LazyHTML.text() == "On"
+    assert html |> LazyHTML.query(".ui-switch-state-off") |> LazyHTML.text() == "Off"
+  end
 end

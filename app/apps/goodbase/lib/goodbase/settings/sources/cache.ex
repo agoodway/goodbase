@@ -11,6 +11,9 @@ defmodule GoodBase.Settings.Sources.Cache do
   def name, do: "Cache"
 
   @impl true
+  def description, do: "In-memory read-through caching and per-feature time-to-live bounds."
+
+  @impl true
   def settings do
     [
       %Setting{

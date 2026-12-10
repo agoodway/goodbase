@@ -14,6 +14,10 @@ defmodule GoodBase.Issues.SettingsSource do
   def name, do: "Error tracking"
 
   @impl true
+  def description,
+    do: "Server and browser error capture, GoodIssues Cloud forwarding and retention."
+
+  @impl true
   def settings do
     [
       %Setting{

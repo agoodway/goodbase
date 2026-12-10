@@ -14,6 +14,11 @@ defmodule GoodBase.Settings.Source do
   @doc "Human-readable group name on the admin screen."
   @callback name() :: String.t()
 
+  @doc "Optional short description shown below the group heading on `/admin/settings`."
+  @callback description() :: String.t()
+
   @doc "The settings this source declares, in display order."
   @callback settings() :: [Setting.t()]
+
+  @optional_callbacks description: 0
 end
