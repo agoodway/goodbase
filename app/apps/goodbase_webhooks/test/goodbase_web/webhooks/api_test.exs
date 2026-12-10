@@ -49,7 +49,7 @@ defmodule GoodBaseWeb.Webhooks.ApiTest do
 
     body = conn |> get("/api/v1/webhook-event-types") |> json_response(200)
     assert_schema(body, "WebhookEventTypeListResponse")
-    assert [%{"key" => "example", "types" => [_, _]}] = body["data"]
+    assert Enum.any?(body["data"], &match?(%{"key" => "example", "types" => [_, _]}, &1))
 
     body = conn |> get("/api/v1/webhook-endpoints") |> json_response(200)
     assert_schema(body, "WebhookEndpointListResponse")

@@ -60,4 +60,38 @@ defmodule GoodBase.Routines.RegistryTest do
     assert Registry.actions() == [Greet]
     assert Registry.flows() == [GreetingFlow]
   end
+
+  describe "environment config" do
+    @config_dir Path.expand("../../../../../config", __DIR__)
+
+    test "dev.exs and test.exs preserve a user app's configured apps and namespaces" do
+      user_config = [
+        goodbase_routines: [{Registry, [apps: [:my_app], namespaces: [MyApp.Routines]]}]
+      ]
+
+      for env <- [:dev, :test] do
+        env_config = Config.Reader.read!(Path.join(@config_dir, "#{env}.exs"), env: env)
+        merged = Config.Reader.merge(user_config, env_config)
+        registry = merged[:goodbase_routines][Registry]
+
+        assert registry[:apps] == [:my_app]
+        assert registry[:namespaces] == [MyApp.Routines]
+      end
+    end
+
+    test "config.exs defaults to the example routines in dev and test only" do
+      unless File.exists?(Path.join(@config_dir, "user_app.exs")) do
+        for env <- [:dev, :test] do
+          config = Config.Reader.read!(Path.join(@config_dir, "config.exs"), env: env)
+          registry = config[:goodbase_routines][Registry]
+
+          assert registry[:apps] == [:goodbase_routines]
+          assert registry[:namespaces] == [GoodBase.Routines.Example]
+        end
+
+        prod = Config.Reader.read!(Path.join(@config_dir, "config.exs"), env: :prod)
+        refute Keyword.has_key?(prod[:goodbase_routines] || [], Registry)
+      end
+    end
+  end
 end

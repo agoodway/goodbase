@@ -77,8 +77,8 @@ defmodule GoodBase.Webhooks.MCPToolsTest do
   end
 
   test "endpoints can be listed by type, updated, tested and deleted", %{mcp: mcp} do
-    assert {:ok, %{"sources" => [%{"key" => "example", "types" => [_, _]}]}} =
-             tool(mcp, "list_webhook_event_types")
+    assert {:ok, %{"sources" => sources}} = tool(mcp, "list_webhook_event_types")
+    assert Enum.any?(sources, &match?(%{"key" => "example", "types" => [_, _]}, &1))
 
     id = create(mcp)["id"]
 

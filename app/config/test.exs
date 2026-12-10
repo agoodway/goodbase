@@ -78,15 +78,8 @@ config :phoenix,
 
 config :goodbase_web, :cors_origins, ["http://allowed.test"]
 
-# Routines: the tool tests use the examples.
-config :goodbase_routines, GoodBase.Routines.Registry,
-  apps: [:goodbase_routines],
-  namespaces: [GoodBase.Routines.Example]
-
-# Webhooks: the example source, and plain-http receivers on this machine.
-config :goodbase_webhooks, GoodBase.Webhooks,
-  sources: [GoodBase.Webhooks.Example],
-  allow_hosts: ["localhost", "127.0.0.1"]
+# Webhooks: allow plain-http receivers on this machine.
+config :goodbase_webhooks, GoodBase.Webhooks, allow_hosts: ["localhost", "127.0.0.1"]
 
 # Webhooks: a fixed key for signing secrets, for this environment only.
 # Production reads WEBHOOKS_CLOAK_KEY in runtime.exs.

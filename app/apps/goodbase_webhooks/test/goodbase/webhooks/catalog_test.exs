@@ -134,4 +134,36 @@ defmodule GoodBase.Webhooks.CatalogTest do
       assert_raise ArgumentError, message, &Catalog.validate!/0
     end
   end
+
+  describe "environment config" do
+    @config_dir Path.expand("../../../../../config", __DIR__)
+
+    test "dev.exs and test.exs preserve a user app's configured sources" do
+      user_config = [goodbase_webhooks: [{GoodBase.Webhooks, [sources: [Good]]}]]
+
+      for env <- [:dev, :test] do
+        env_config = Config.Reader.read!(Path.join(@config_dir, "#{env}.exs"), env: env)
+        merged = Config.Reader.merge(user_config, env_config)
+        webhooks = merged[:goodbase_webhooks][GoodBase.Webhooks]
+
+        assert webhooks[:sources] == [Good]
+        assert "localhost" in webhooks[:allow_hosts]
+      end
+    end
+
+    test "config.exs defaults to the example source in dev and test only" do
+      unless File.exists?(Path.join(@config_dir, "user_app.exs")) do
+        for env <- [:dev, :test] do
+          config = Config.Reader.read!(Path.join(@config_dir, "config.exs"), env: env)
+
+          assert config[:goodbase_webhooks][GoodBase.Webhooks][:sources] == [
+                   GoodBase.Webhooks.Example
+                 ]
+        end
+
+        prod = Config.Reader.read!(Path.join(@config_dir, "config.exs"), env: :prod)
+        refute Keyword.has_key?(prod[:goodbase_webhooks][GoodBase.Webhooks] || [], :sources)
+      end
+    end
+  end
 end

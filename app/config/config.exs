@@ -386,6 +386,16 @@ config :boruta, Boruta.Oauth,
   issuer: "http://localhost:4000",
   contexts: [resource_owners: GoodBase.Oauth.ResourceOwners]
 
+# Routines and Webhooks: default to the example modules in dev and test before
+# config/user_app.exs loads, so a user app's own config replaces them.
+if config_env() in [:dev, :test] do
+  config :goodbase_routines, GoodBase.Routines.Registry,
+    apps: [:goodbase_routines],
+    namespaces: [GoodBase.Routines.Example]
+
+  config :goodbase_webhooks, GoodBase.Webhooks, sources: [GoodBase.Webhooks.Example]
+end
+
 # A user app's config goes in config/user_app.exs, which upstream never ships,
 # so rebasing on upstream does not conflict over it. It loads after the
 # defaults above, so its settings win, and before the environment files, so

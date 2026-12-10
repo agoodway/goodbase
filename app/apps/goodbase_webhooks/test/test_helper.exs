@@ -33,3 +33,16 @@ unless GoodBase.Webhooks.NotificationSource in sources do
     Keyword.put(config, :sources, sources ++ [GoodBase.Webhooks.NotificationSource])
   )
 end
+
+# Ensure the example webhook source is available for these tests alongside any
+# sources a user app configured in config/user_app.exs.
+config = Application.get_env(:goodbase_webhooks, GoodBase.Webhooks, [])
+webhook_sources = Keyword.get(config, :sources, [])
+
+unless GoodBase.Webhooks.Example in webhook_sources do
+  Application.put_env(
+    :goodbase_webhooks,
+    GoodBase.Webhooks,
+    Keyword.put(config, :sources, webhook_sources ++ [GoodBase.Webhooks.Example])
+  )
+end

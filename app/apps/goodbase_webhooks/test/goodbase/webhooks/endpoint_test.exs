@@ -54,12 +54,12 @@ defmodule GoodBase.Webhooks.EndpointTest do
       changeset =
         Endpoint.changeset(%Endpoint{}, %{
           url: "https://93.184.215.14",
-          event_types: ["example:nope", "orders:*", "example:ping"]
+          event_types: ["example:nope", "unknown_source:*", "example:ping"]
         })
 
       assert %{event_types: [message]} = errors_on(changeset)
       assert message =~ "example:nope"
-      assert message =~ "orders:*"
+      assert message =~ "unknown_source:*"
       refute message =~ "example:ping"
     end
 
