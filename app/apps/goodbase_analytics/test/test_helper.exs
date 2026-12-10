@@ -26,3 +26,6 @@ for {key, entries} <- [
     Keyword.merge(Application.get_env(:goodbase_web, key, []), entries)
   )
 end
+
+# config/test.exs leaves identification off for the same reason.
+GoodBase.Analytics.Identity.attach()

@@ -43,6 +43,10 @@ defmodule GoodBaseWeb.UserAuth do
 
   Redirects to the session's `:user_return_to` path
   or falls back to the `signed_in_path/1`.
+
+  Emits the telemetry event `[:goodbase_web, :user_auth, :logged_in]` with
+  `%{conn: conn, user: user}` as metadata, so another app can react to a
+  log-in, with the request's cookies, without upstream naming it.
   """
   def log_in_user(conn, user, params \\ %{}) do
     user_return_to = get_session(conn, :user_return_to)

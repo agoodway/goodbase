@@ -106,9 +106,13 @@ config :goodbase_web, :dashboard_nav, account: [items: [support: false]]
 
 # Analytics: GoodAnalytics' signing secret, and no partition checks against
 # the sandboxed repo. The other apps' tests run without the analytics hooks;
-# apps/goodbase_analytics/test/test_helper.exs turns them on.
+# apps/goodbase_analytics/test/test_helper.exs turns them, and identification,
+# on.
 config :good_analytics, api_key_secret: "test-only-good-analytics-secret"
 config :good_analytics, auto_create_partitions: false
 config :goodbase_web, :browser_plugs, analytics: false
 config :goodbase_web, :pre_parser_plugs, analytics_beacon: false, analytics_js: false
 config :goodbase_web, :root_head, analytics: false
+# Nor do the other apps' sign-ups and log-ins identify visitors: a test that
+# commits a user outside the sandbox would leave analytics rows behind.
+config :goodbase_analytics, GoodBase.Analytics.Identity, enabled: false

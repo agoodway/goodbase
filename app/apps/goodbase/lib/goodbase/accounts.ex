@@ -89,6 +89,10 @@ defmodule GoodBase.Accounts do
   @doc """
   Registers a user.
 
+  On success it emits the telemetry event
+  `[:goodbase, :accounts, :user_registered]` with `%{user: user}` as
+  metadata, so another app can react to a sign-up without upstream naming it.
+
   ## Examples
 
       iex> register_user(%{field: value})
@@ -99,9 +103,10 @@ defmodule GoodBase.Accounts do
 
   """
   def register_user(attrs) do
-    %User{}
-    |> User.email_changeset(attrs)
-    |> Repo.insert()
+    with {:ok, user} <- %User{} |> User.email_changeset(attrs) |> Repo.insert() do
+      :telemetry.execute([:goodbase, :accounts, :user_registered], %{}, %{user: user})
+      {:ok, user}
+    end
   end
 
   ## Superadmin

@@ -92,6 +92,17 @@ defmodule GoodBase.AccountsTest do
       assert is_nil(user.confirmed_at)
       assert is_nil(user.password)
     end
+
+    test "emits user_registered for a new user only" do
+      ref =
+        :telemetry_test.attach_event_handlers(self(), [[:goodbase, :accounts, :user_registered]])
+
+      {:ok, user} = Accounts.register_user(valid_user_attributes())
+      assert_received {[:goodbase, :accounts, :user_registered], ^ref, %{}, %{user: ^user}}
+
+      {:error, _changeset} = Accounts.register_user(%{email: user.email})
+      refute_received {[:goodbase, :accounts, :user_registered], ^ref, _, _}
+    end
   end
 
   describe "sudo_mode?/2" do

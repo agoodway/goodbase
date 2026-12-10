@@ -1,6 +1,7 @@
 defmodule GoodBase.Analytics.Application do
   @moduledoc """
-  Starts a worker for each of GoodAnalytics' flows when goodbase runs PgFlow.
+  Attaches `GoodBase.Analytics.Identity`'s handlers, and starts a worker for
+  each of GoodAnalytics' flows when goodbase runs PgFlow.
 
   goodbase starts PgFlow from its own config, before this app starts, so this
   app cannot add its flows to that config. `PgFlow.start_worker/1` adds them
@@ -13,6 +14,8 @@ defmodule GoodBase.Analytics.Application do
 
   require Logger
 
+  alias GoodBase.Analytics.Identity
+
   @flows [
     GoodAnalytics.Flows.CreatePartitions,
     GoodAnalytics.Flows.ConnectorPlanning,
@@ -22,6 +25,9 @@ defmodule GoodBase.Analytics.Application do
 
   @impl true
   def start(_type, _args) do
+    if Application.get_env(:goodbase_analytics, Identity, [])[:enabled] != false,
+      do: Identity.attach()
+
     Supervisor.start_link(worker_children(),
       strategy: :one_for_one,
       name: GoodBase.Analytics.Supervisor

@@ -987,6 +987,14 @@ The endpoint always records into the app workspace. It never reads the
 `workspace_id` a payload names, so a page cannot write into another
 workspace.
 
+Visitors become users at sign-up and log-in. `GoodBase.Analytics.Identity`
+handles two telemetry events, which your app can handle too:
+`[:goodbase, :accounts, :user_registered]` records a `lead` for the new
+user, and `[:goodbase_web, :user_auth, :logged_in]` identifies the visitor
+the browser's tracking cookies name as the user. GoodAnalytics then merges
+the two, so the page views before sign-up, and the source that brought the
+visitor, belong to the user.
+
 ### Setting it up
 
 `mix setup` runs the migration that creates its tables. GoodAnalytics parses
