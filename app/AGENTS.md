@@ -245,7 +245,7 @@ Flags are rows in `feature_flags`, managed by superadmins at `/admin/feature-fla
 
 ## App settings
 
-Installation-wide settings live in `GoodBase.Settings`, and superadmins change them at `/admin/settings` (`GoodBaseWeb.Admin.SettingsLive`) without a deploy. Upstream ships the brand name and mark, the debug log's `enabled` and `retention_days`, and rate limiting's `enabled` plus each upstream bucket's limit and window.
+Installation-wide settings live in `GoodBase.Settings`, and superadmins change them at `/admin/settings` (`GoodBaseWeb.Admin.SettingsLive`) without a deploy. Upstream ships the brand name and mark, the debug log's `enabled` and `retention_days`, and rate limiting's `enabled` plus each upstream bucket's limit and window. The README's "App settings" section has a worked example.
 
 - Read one with `GoodBase.Settings.get("source:name")`. It reads an ETS cache, never the database, so call it on every render if you need to. A value comes from the environment when the setting's `env` variable is set (the page then shows it read-only), then a superadmin's override, then config at the setting's `config` path, then its default.
 - Add settings in a `GoodBase.Settings.Source` listed under `config :goodbase, GoodBase.Settings, sources: [...]`. Each is a `GoodBase.Settings.Setting` with a `:boolean`, `:integer` or `:string` type. Keys are `"<source key>:<name>"` and never renamed: overrides name them. Listing an upstream source raises.

@@ -1083,6 +1083,134 @@ node at once. Names are lowercase letters, digits and underscores, starting
 with a letter, and cannot be renamed. In a test, create the flag you need with
 `GoodBase.FeatureFlags.create_flag(%{name: "new_checkout", enabled: true})`.
 
+## App settings
+
+`GoodBase.Settings` holds installation-wide settings that superadmins change at
+`/admin/settings` without a deploy. Upstream ships the product brand
+(`brand:name`, `brand:mark`), the debug log (`debug_log:enabled`,
+`debug_log:retention_days`), and rate limiting (`rate_limit:enabled`, plus each
+upstream bucket's limit and window). Each read hits a per-node ETS cache
+(`GoodBase.Settings.Cache`) and never queries the database, so calling
+`GoodBase.Settings.get/1` on every render is cheap.
+
+A setting resolves to the first of:
+
+1. The environment: when a setting names an `env` variable and
+   `System.get_env/1` returns a non-empty value, `/admin/settings` shows it
+   read-only and it resolves to its `config` value (or `default`). Your
+   `config/runtime.exs` still reads that variable into the `config` path.
+2. A superadmin's override, stored in `app_settings`, cached in ETS, and kept
+   in sync across nodes over `GoodBase.PubSub` with a 60-second reload fallback.
+3. Application config at `config: [app, key | path]`. Configured values that
+   fail type casting are skipped.
+4. The `default` declared on the setting.
+
+Keep secrets and boot-time values (database URLs, ports, hosts) in environment
+variables rather than app settings.
+
+### Adding app settings in your app
+
+Declare a group of settings in a `GoodBase.Settings.Source` module returning
+`%GoodBase.Settings.Setting{}` structs:
+
+```elixir
+defmodule MyApp.Settings.Billing do
+  @behaviour GoodBase.Settings.Source
+
+  alias GoodBase.Settings.Setting
+
+  @impl true
+  def key, do: "billing"
+
+  @impl true
+  def name, do: "Billing"
+
+  @impl true
+  def settings do
+    [
+      %Setting{
+        key: "billing:trial_days",
+        label: "Trial length (days)",
+        description: "Days before a new account requires a payment method.",
+        type: :integer,
+        default: 14,
+        config: [:my_app, MyApp.Billing, :trial_days],
+        env: "BILLING_TRIAL_DAYS",
+        min: 0,
+        max: 90
+      },
+      %Setting{
+        key: "billing:sync_enabled",
+        label: "Background billing sync",
+        description: "Keep subscription state synced with the payment provider.",
+        type: :boolean,
+        default: true,
+        on_change: &MyApp.Billing.SyncSupervisor.sync/0
+      },
+      %Setting{
+        key: "billing:support_email",
+        label: "Billing contact email",
+        description: "Shown on invoices and payment failure notices.",
+        type: :string,
+        default: "billing@example.com",
+        max_length: 120
+      }
+    ]
+  end
+end
+```
+
+Each setting requires `:key`, `:label`, `:type` (`:boolean`, `:integer`, or
+`:string`), and a `:default` that passes validation for its type. Keys match
+`"<source key>:<name>"` in lowercase letters, digits, and underscores, and are
+never renamed because overrides in `app_settings` name them (orphaned rows are
+ignored). Integers accept `:min` and `:max`; strings are trimmed, cannot be
+blank, and accept `:max_length`.
+
+List only your own source modules in `config/user_app.exs`:
+
+```elixir
+config :goodbase, GoodBase.Settings, sources: [MyApp.Settings.Billing]
+```
+
+Upstream's `Brand`, `DebugLog`, and `RateLimit` sources are always present and
+must not be listed. When `:goodbase` starts,
+`GoodBase.Settings.Catalog.validate!/0` checks every source and raises
+`ArgumentError` on a listed upstream source, a duplicate or malformed key, an
+unknown type, or an invalid default. Registered sources automatically get a
+panel at `/admin/settings` with validation, origin badges, and per-setting
+reset.
+
+Read a setting anywhere by key (unknown keys raise `ArgumentError`):
+
+```elixir
+GoodBase.Settings.get("billing:trial_days")
+```
+
+To customize upstream's brand defaults before any override, set
+`config :goodbase_web, :brand, name: "Acme", mark: "AC"` in
+`config/user_app.exs`; superadmins can still override both at `/admin/settings`.
+
+### Reacting to changes, writes and tests
+
+Set `:on_change` to a zero-arity function when changing a setting must take
+effect right away instead of on the next read. `GoodBase.Settings.Cache` runs
+it on every node where the resolved value changed (after local writes and after
+PubSub or periodic reloads), rescuing and logging any error. See
+`GoodBase.DebugLog.Supervisor.sync/0` for the pattern.
+
+Programmatic writes go through `GoodBase.Settings.put/3` and
+`GoodBase.Settings.reset/2`, never directly to `app_settings`. Both validate
+the value, refuse env-locked settings with `{:error, :locked}`, record
+`setting.updated` or `setting.reset` in the audit log, update the local ETS
+cache, and broadcast to the cluster.
+
+Because `GoodBase.Settings.Cache` is one ETS table per node, tests that write
+overrides should run with `async: false` and clear modified keys in `on_exit`
+with `GoodBase.Settings.Cache.delete/1`, alongside restoring any
+`Application.put_env/3` or `System.put_env/2` changes. See
+`apps/goodbase/test/goodbase/settings_test.exs`.
+
 ## Saved views
 
 A list page can let members choose its columns, their order and the sort,
