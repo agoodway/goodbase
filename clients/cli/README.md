@@ -82,6 +82,10 @@ op("create", Post, "/widgets").body(),        // widgets create --body '{"name":
 - `.public()` sends no API key.
 - Without `.view(...)` the response prints as indented JSON. A view is a function in `app.rs` from the response to the text to print. `--json` always prints the response unchanged.
 
+## Webhooks
+
+`webhook-endpoints`, `webhook-deliveries` and `webhook-event-types` wrap the routes of the optional webhooks app (`app/apps/goodbase_webhooks`). They live in `src/commands/webhooks.rs`, which upstream maintains. The routes exist only on a server whose product mounts `webhook_api_routes()`; elsewhere these commands get a 404. Once you mount them, `just cli spec` adds them to `openapi.json` and the commands already cover them.
+
 ## Development
 
 ```sh

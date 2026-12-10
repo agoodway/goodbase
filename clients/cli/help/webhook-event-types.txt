@@ -1,0 +1,19 @@
+{bin} webhook-event-types — The event types webhook endpoints can subscribe to.
+
+Usage:
+  {bin} webhook-event-types list [--json] [--env <name>]
+
+Subcommands:
+  list       Each source's event types with a sample of their data
+             (default if no subcommand given)
+
+Options:
+  --json             Print the API response unchanged
+  --env <name>       Use a named environment
+
+Exit Codes:
+  0    Success
+  1    Error (invalid arguments, missing configuration, or an API error)
+
+Examples:
+  {bin} webhook-event-types

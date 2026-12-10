@@ -1,0 +1,41 @@
+{bin} webhook-endpoints — The account's webhook endpoints.
+
+Usage:
+  {bin} webhook-endpoints list [--json] [--env <name>]
+  {bin} webhook-endpoints get <id> [--json] [--env <name>]
+  {bin} webhook-endpoints create --body <json> [--json] [--env <name>]
+  {bin} webhook-endpoints update <id> --body <json> [--json] [--env <name>]
+  {bin} webhook-endpoints delete <id> [--json] [--env <name>]
+  {bin} webhook-endpoints secret <id> [--json] [--env <name>]
+  {bin} webhook-endpoints rotate-secret <id> [--json] [--env <name>]
+  {bin} webhook-endpoints test <id> --body <json> [--json] [--env <name>]
+
+Subcommands:
+  list           The account's endpoints, oldest first
+                 (default if no subcommand given)
+  get            One endpoint, without its secret
+  create         A new endpoint; the response holds its secret, shown once
+  update         Change url, description, event_types or enabled
+  delete         Delete an endpoint and its delivery log
+  secret         Reveal the signing secret (needs an api:write key)
+  rotate-secret  Issue a new secret; the old one signs for 24 more hours
+  test           Send a test event of one type to this endpoint
+
+Options:
+  --body <json>      create: {"url": ..., "event_types": [...], "description": ...}
+                     update: any of those fields, and "enabled"
+                     test: {"type": "<event type>"}
+                     event_types are names from webhook-event-types, or a
+                     whole source as "<key>:*"
+  --json             Print the API response unchanged
+  --env <name>       Use a named environment
+
+Exit Codes:
+  0    Success
+  1    Error (invalid arguments, missing configuration, or an API error)
+
+Examples:
+  {bin} webhook-endpoints
+  {bin} webhook-endpoints create --body '{"url": "https://example.com/hook", "event_types": ["orders:*"]}'
+  {bin} webhook-endpoints update 0193... --body '{"enabled": false}'
+  {bin} webhook-endpoints test 0193... --body '{"type": "orders:paid"}'

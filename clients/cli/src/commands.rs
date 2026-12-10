@@ -1,8 +1,9 @@
 //! Every API resource and operation the CLI has a command for. Option
 //! validation, request building, output and help all read from these tables.
 //!
-//! There are two tables. `base` holds the commands that come with the
-//! starter. `app` is yours: add your product's commands there.
+//! There are three tables. `base` holds the commands that come with the
+//! starter, and `webhooks` those of the optional webhooks app. `app` is
+//! yours: add your product's commands there.
 //!
 //! To wrap a new endpoint, add an operation (or a resource) to
 //! `commands/app.rs`, describe it in `help/<resource>.txt`, and refresh
@@ -11,6 +12,7 @@
 
 pub mod app;
 pub mod base;
+pub mod webhooks;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Method {
@@ -140,9 +142,12 @@ impl Operation {
     }
 }
 
-/// Every resource: the starter's, then yours.
+/// Every resource: the starter's, the optional webhooks app's, then yours.
 pub fn all() -> impl Iterator<Item = &'static Resource> {
-    base::RESOURCES.iter().chain(app::RESOURCES)
+    base::RESOURCES
+        .iter()
+        .chain(webhooks::RESOURCES)
+        .chain(app::RESOURCES)
 }
 pub fn find(name: &str) -> Option<&'static Resource> {
     all().find(|resource| resource.name == name)
