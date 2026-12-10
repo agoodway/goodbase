@@ -1342,6 +1342,84 @@ the entry and retries for about eight hours, so a GoodAudit outage never fails
 the change, and a rolled-back change sends nothing. For reads and other
 GoodAudit calls, use `GoodauditEx` with `GoodBase.Audit.client/0`.
 
+## Distributed processes (Horde)
+
+`GoodBase.Horde` starts a shared `GoodBase.Horde.Registry`,
+`GoodBase.Horde.DynamicSupervisor`, and `GoodBase.Horde.ClusterMonitor` under
+`GoodBase.Horde.Supervisor`. Both the registry and dynamic supervisor use
+`members: :auto`, so visible BEAM nodes connected through `DNSCluster` join
+and leave the Horde cluster automatically.
+
+### Generating a worker in your user app
+
+Use `mix goodbase.gen.horde_worker` to scaffold a keyed worker or cluster
+singleton (plus its ExUnit test) inside your user app under `apps/`:
+
+```bash
+mix goodbase.gen.horde_worker MyApp.SessionWorker --app my_app
+mix goodbase.gen.horde_worker MyApp.Reconciler --app my_app --singleton
+```
+
+The generator refuses upstream apps (`goodbase`, `goodbase_web`,
+`goodbase_routines`, `goodbase_webhooks`) and prints the `:allowed_modules` and
+singleton bootstrap snippets. Reference implementations live in
+`apps/goodbase/test/support/user_app/session_worker.ex` and `reconciler.ex`.
+
+### Running a distributed worker or cluster singleton
+
+Prefix registry keys with a domain tag so subsystems do not collide, and start
+or locate processes through `GoodBase.Horde`:
+
+```elixir
+defmodule MyApp.SessionWorker do
+  use GenServer
+
+  def via(session_id), do: GoodBase.Horde.via({:session_worker, session_id})
+
+  def start_link(session_id) do
+    GenServer.start_link(__MODULE__, session_id, name: via(session_id))
+  end
+
+  def ensure_started(session_id) do
+    child_spec = Supervisor.child_spec({__MODULE__, session_id}, id: {:session_worker, session_id})
+    GoodBase.Horde.ensure_started({:session_worker, session_id}, child_spec)
+  end
+
+  @impl true
+  def init(session_id), do: {:ok, %{session_id: session_id}}
+end
+```
+
+`GoodBase.Horde.whereis/1` returns the registered `pid` or `nil`, `lookup/1`
+returns `[{pid, value}]`, and `start_child/1`, `terminate_child/1`,
+`which_children/0`, and `count_children/0` wrap the dynamic supervisor.
+
+### Locking down modules and cluster nodes
+
+Restrict which modules may run under `GoodBase.Horde.DynamicSupervisor` in
+`config/user_app.exs` (an empty list permits any module; override with `[]` in
+`config/test.exs` if tests spawn ad-hoc processes):
+
+```elixir
+config :goodbase, GoodBase.Horde,
+  allowed_modules: [MyApp.SessionWorker, MyApp.Reconciler]
+```
+
+To reject unexpected BEAM nodes as defense in depth alongside your Erlang
+cookie and private network, set `CLUSTER_TRUSTED_SUFFIXES` (or
+`trusted_suffixes:` in config) to comma-separated node name suffixes such as
+`.internal,.fly.dev`. `GoodBase.Horde.ClusterMonitor` logs and disconnects nodes
+that do not match, and emits `[:goodbase, :horde, :node, :up | :rejected | :down]`
+telemetry events (pass `GoodBase.Horde.node_events()` to
+`GoodBase.DebugLog.register/1` to capture them in the debug log).
+
+In production, `DNS_CLUSTER_QUERY` accepts a single DNS query (`myapp.internal`)
+or comma-separated entries with optional `basename=` prefixes
+(`web=web.internal,worker=worker.internal`).
+
+Pass extra Horde options with `registry_options:` or `supervisor_options:`, or
+turn the subtree off with `config :goodbase, GoodBase.Horde, enabled: false`.
+
 ## Learn more
 
 * Official website: https://www.phoenixframework.org/

@@ -275,8 +275,8 @@ end
 #     ]
 # end
 
-# MCP server. Unset or blank variables mean any host and no extra origins.
-mcp_list = fn name ->
+# Comma-separated environment variable parsed into trimmed, non-empty strings.
+env_list = fn name ->
   name
   |> System.get_env()
   |> to_string()
@@ -286,13 +286,22 @@ mcp_list = fn name ->
   |> Enum.reject(&(&1 == ""))
 end
 
+# MCP server. Unset or blank variables mean any host and no extra origins.
 config :goodbase, GoodBase.MCP,
   allowed_hosts:
-    (case mcp_list.("MCP_ALLOWED_HOSTS") do
+    (case env_list.("MCP_ALLOWED_HOSTS") do
        [] -> :any
        hosts -> hosts
      end),
-  allowed_origins: mcp_list.("MCP_ALLOWED_ORIGINS")
+  allowed_origins: env_list.("MCP_ALLOWED_ORIGINS")
+
+# Horde cluster node validation. Unset or blank leaves compile-time config intact.
+if config_env() != :test do
+  case env_list.("CLUSTER_TRUSTED_SUFFIXES") do
+    [] -> :ok
+    suffixes -> config :goodbase, GoodBase.Horde, trusted_suffixes: suffixes
+  end
+end
 
 # OAuth introspection client, read in every environment. The id must be a
 # UUID. Only prod requires it (require_introspection_client, below).
@@ -456,5 +465,39 @@ if config_env() == :prod do
   #
   # Check `Plug.SSL` for all available options in `force_ssl`.
 
-  config :goodbase, :dns_cluster_query, System.get_env("DNS_CLUSTER_QUERY")
+  # Accepts a single DNS query ("myapp.internal") or comma-separated entries,
+  # each optionally prefixed with "basename=" for cross-basename discovery
+  # ("web=web.internal,worker=worker.internal").
+  dns_cluster_query =
+    case env_list.("DNS_CLUSTER_QUERY") do
+      [] ->
+        nil
+
+      entries ->
+        parsed =
+          Enum.map(entries, fn entry ->
+            case String.split(entry, "=", parts: 2) do
+              [basename, query] ->
+                basename = String.trim(basename)
+                query = String.trim(query)
+
+                if basename == "" or query == "" do
+                  raise ArgumentError,
+                        "DNS_CLUSTER_QUERY entry #{inspect(entry)} must be a query or basename=query"
+                end
+
+                {basename, query}
+
+              [query] ->
+                query
+            end
+          end)
+
+        case parsed do
+          [single] when is_binary(single) -> single
+          list -> list
+        end
+    end
+
+  config :goodbase, :dns_cluster_query, dns_cluster_query
 end

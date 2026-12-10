@@ -296,6 +296,16 @@ config :goodbase_web, GoodBaseWeb.ClientIP,
 
 config :goodbase, GoodBase.MCP, enabled: true, allowed_hosts: :any, allowed_origins: []
 
+# Distributed processes via Horde (GoodBase.Horde). A user app starts
+# cluster-wide processes through GoodBase.Horde and can lock down which
+# modules may run (`allowed_modules: [...]`) and which BEAM nodes may join
+# (`trusted_suffixes: [...]`, or CLUSTER_TRUSTED_SUFFIXES at runtime) in
+# config/user_app.exs.
+config :goodbase, GoodBase.Horde,
+  enabled: true,
+  allowed_modules: [],
+  trusted_suffixes: []
+
 # Routines (apps/goodbase_routines): to serve its tools, put both lines in
 # config/user_app.exs. With your own MCP server, add its tool components there
 # instead. See the README's "Routines" section.

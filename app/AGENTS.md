@@ -243,6 +243,17 @@ Installation-wide settings live in `GoodBase.Settings`, and superadmins change t
 - Keep secrets and boot-time values (database, ports, hosts) out: they stay in the environment.
 - Write only through `Settings.put/3` and `reset/2`. They record `setting.updated` and `setting.reset` in the audit log and tell every node. A setting whose change must act at once, as the debug log's `enabled` starts or stops its supervisor, names an `on_change` function, which runs on each node.
 
+## Distributed processes (Horde)
+
+`GoodBase.Horde` owns the shared distributed registry (`GoodBase.Horde.Registry`), dynamic supervisor (`GoodBase.Horde.DynamicSupervisor`), and node monitor (`GoodBase.Horde.ClusterMonitor`) under `GoodBase.Horde.Supervisor`. The README's "Distributed processes (Horde)" section has a worked example.
+
+- Name distributed processes with `GoodBase.Horde.via({:domain_tag, id})` and look them up with `GoodBase.Horde.whereis/1` or `lookup/1`. Prefix keys with a domain tag so subsystems do not collide.
+- Start workers with `GoodBase.Horde.start_child/1` or idempotent singletons/keyed workers with `GoodBase.Horde.ensure_started/2`, which normalizes `{:already_started, pid}` races.
+- Restrict which modules may be supervised with `config :goodbase, GoodBase.Horde, allowed_modules: [MyApp.Worker]` in `config/user_app.exs` (empty list allows all). Any other module returns `{:error, :module_not_allowed}`.
+- Restrict joining BEAM nodes with `CLUSTER_TRUSTED_SUFFIXES` (or `trusted_suffixes:` in config). `ClusterMonitor` disconnects untrusted nodes and emits `[:goodbase, :horde, :node, :up | :rejected | :down]` telemetry (listed by `GoodBase.Horde.node_events/0`).
+- Pass extra Horde init options through `registry_options:` and `supervisor_options:`, or disable the subtree with `enabled: false`. Never edit `GoodBase.Horde.*` in a user app.
+- Scaffold a worker or singleton in a user app with `mix goodbase.gen.horde_worker MyApp.Worker --app my_app` (add `--singleton` for a cluster singleton). `UserApp.SessionWorker` and `UserApp.Reconciler` in `apps/goodbase/test/support/user_app/` are the reference implementations.
+
 ## Admin section
 
 Screens for the people who operate the installation live under `/admin`, open to superadmins only.

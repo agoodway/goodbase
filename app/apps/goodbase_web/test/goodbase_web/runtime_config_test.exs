@@ -2,7 +2,7 @@ defmodule GoodBaseWeb.RuntimeConfigTest do
   use ExUnit.Case, async: false
 
   @runtime_config Path.expand("../../../../config/runtime.exs", __DIR__)
-  @env_vars ~w(PHX_HOST PHX_SCHEME PHX_URL_PORT PORT DEBUG_LOG_ENABLED DEBUG_LOG_RETENTION_DAYS TELEMETRY_ENABLED DATABASE_URL MCP_ALLOWED_HOSTS MCP_ALLOWED_ORIGINS OAUTH_INTROSPECTION_CLIENT_ID OAUTH_INTROSPECTION_CLIENT_SECRET SECRET_KEY_BASE MAILER_ADAPTER MAIL_FROM MAIL_FROM_NAME SMTP_HOST SMTP_PORT SMTP_USERNAME SMTP_PASSWORD SMTP_SSL SMTP_TLS MAILER_API_KEY MAILER_DOMAIN MAILER_BASE_URL)
+  @env_vars ~w(PHX_HOST PHX_SCHEME PHX_URL_PORT PORT DEBUG_LOG_ENABLED DEBUG_LOG_RETENTION_DAYS TELEMETRY_ENABLED DATABASE_URL MCP_ALLOWED_HOSTS MCP_ALLOWED_ORIGINS OAUTH_INTROSPECTION_CLIENT_ID OAUTH_INTROSPECTION_CLIENT_SECRET SECRET_KEY_BASE MAILER_ADAPTER MAIL_FROM MAIL_FROM_NAME SMTP_HOST SMTP_PORT SMTP_USERNAME SMTP_PASSWORD SMTP_SSL SMTP_TLS MAILER_API_KEY MAILER_DOMAIN MAILER_BASE_URL DNS_CLUSTER_QUERY CLUSTER_TRUSTED_SUFFIXES)
 
   setup do
     original = Map.new(@env_vars, &{&1, System.get_env(&1)})
@@ -301,6 +301,69 @@ defmodule GoodBaseWeb.RuntimeConfigTest do
     test "unset, the flag is left to compile-time config" do
       assert telemetry_config() == nil
     end
+  end
+
+  describe "Horde and DNS cluster" do
+    setup do
+      System.delete_env("DNS_CLUSTER_QUERY")
+      System.delete_env("CLUSTER_TRUSTED_SUFFIXES")
+    end
+
+    test "CLUSTER_TRUSTED_SUFFIXES splits and trims in dev, leaves compile-time config when unset, and is ignored in test" do
+      assert horde_config(:dev) == nil
+
+      System.put_env("CLUSTER_TRUSTED_SUFFIXES", " .internal , , .fly.dev ")
+      assert horde_config(:dev)[:trusted_suffixes] == [".internal", ".fly.dev"]
+      assert horde_config(:test) == nil
+    end
+
+    test "DNS_CLUSTER_QUERY parses single, multi, and basename=query entries in prod" do
+      System.put_env("DATABASE_URL", "ecto://postgres:postgres@localhost/goodbase_prod")
+      System.put_env("SECRET_KEY_BASE", String.duplicate("k", 64))
+      System.put_env("MAILER_ADAPTER", "postmark")
+      System.put_env("MAILER_API_KEY", "pm-key")
+
+      assert dns_cluster_query(:prod) == nil
+
+      System.put_env("DNS_CLUSTER_QUERY", "myapp.internal")
+      assert dns_cluster_query(:prod) == "myapp.internal"
+
+      System.put_env(
+        "DNS_CLUSTER_QUERY",
+        "web=web.internal, , worker=worker.internal, other.internal"
+      )
+
+      assert dns_cluster_query(:prod) == [
+               {"web", "web.internal"},
+               {"worker", "worker.internal"},
+               "other.internal"
+             ]
+    end
+
+    test "malformed basename=query in DNS_CLUSTER_QUERY raises" do
+      System.put_env("DATABASE_URL", "ecto://postgres:postgres@localhost/goodbase_prod")
+      System.put_env("SECRET_KEY_BASE", String.duplicate("k", 64))
+      System.put_env("MAILER_ADAPTER", "postmark")
+      System.put_env("MAILER_API_KEY", "pm-key")
+
+      for bad <- ["=app.internal", "web="] do
+        System.put_env("DNS_CLUSTER_QUERY", bad)
+
+        assert_raise ArgumentError, ~r/DNS_CLUSTER_QUERY/, fn ->
+          dns_cluster_query(:prod)
+        end
+      end
+    end
+  end
+
+  defp horde_config(env) do
+    {config, _imports} = Config.Reader.read_imports!(@runtime_config, env: env, target: :host)
+    get_in(config, [:goodbase, GoodBase.Horde])
+  end
+
+  defp dns_cluster_query(env) do
+    {config, _imports} = Config.Reader.read_imports!(@runtime_config, env: env, target: :host)
+    get_in(config, [:goodbase, :dns_cluster_query])
   end
 
   defp repo_config(env) do

@@ -27,7 +27,10 @@ defmodule GoodBase.Application do
         GoodBase.Settings.Cache,
         GoodBase.DebugLog.Supervisor,
         {DNSCluster, query: Application.get_env(:goodbase, :dns_cluster_query) || :ignore}
-      ] ++ GoodBase.MCP.children() ++ pgflow_children()
+      ] ++
+        GoodBase.Horde.children() ++
+        GoodBase.MCP.children() ++
+        pgflow_children()
 
     Supervisor.start_link(children, strategy: :one_for_one, name: GoodBase.Supervisor)
   end
