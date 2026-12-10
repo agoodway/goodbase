@@ -254,9 +254,24 @@ config :goodbase_web, :pre_parser_plugs,
 
 config :goodbase_web, :root_head, analytics: {GoodBase.AnalyticsWeb.Head, :script}
 config :goodbase_web, :account_on_mount, analytics: GoodBase.AnalyticsWeb.AccountTracking
-# The report pages: /admin/analytics for the app workspace.
+# The report pages: /admin/analytics for the app workspace, and each
+# account's at /dashboard/accounts/:slug/analytics for holders of
+# analytics:view.
 config :goodbase_web, :extra_browser_routers, analytics: GoodBase.AnalyticsWeb.Router
 config :goodbase_web, :admin_nav, analytics: [label: "Analytics", path: "/admin/analytics"]
+config :goodbase, :extra_permission_features, analytics: GoodBase.Analytics.Permissions
+
+config :goodbase_web, :dashboard_nav,
+  account: [
+    items: [
+      analytics: [
+        label: "Analytics",
+        icon: "hero-chart-bar",
+        path: "/dashboard/accounts/:account_slug/analytics",
+        permission: "analytics:view"
+      ]
+    ]
+  ]
 
 # Configures the endpoint
 config :goodbase_web, GoodBaseWeb.Endpoint,
@@ -311,6 +326,10 @@ config :pgflow, repo: GoodBase.Repo
 # its own feature modules here; the upstream features (Members, Roles) are
 # always present and must not be listed.
 config :goodbase, GoodBase.Authorization, features: []
+# Optional upstream apps add theirs under their own key here instead, so a
+# user app's `features:` list never replaces them. See
+# GoodBase.Authorization.Catalog.
+config :goodbase, :extra_permission_features, []
 
 # A full time zone database, so digest schedules can be kept in local time.
 config :elixir, :time_zone_database, Tz.TimeZoneDatabase

@@ -12,9 +12,18 @@ defmodule GoodBase.AnalyticsWeb.Report do
         workspace_id={GoodBase.Analytics.app_workspace_id()}
       />
 
+  `sections` names what to show beside the headline counts and the chart
+  (default: all):
+
+    * `:engagement` - engaged sessions and average session length, which
+      need the browser's engagement pings
+    * `:sources`, `:entry_pages`, `:devices`, `:countries`, `:events` - the
+      ranked lists
+
   The person picks the range and the chart's metric in the component. The
-  data loads in the background, so the page renders at once. Days are UTC
-  days, as every time in the app is shown in UTC.
+  data loads in the background, so the page renders at once, and loads again
+  only when `workspace_id` or `sections` change. Days are UTC days, as every
+  time in the app is shown in UTC.
   """
   use GoodBaseWeb, :live_component
 
@@ -37,10 +46,18 @@ defmodule GoodBase.AnalyticsWeb.Report do
     {:ok, assign(socket, range: "30d", metric: "visitors")}
   end
 
+  @sections [:engagement, :sources, :entry_pages, :devices, :countries, :events]
+
   @impl true
   def update(assigns, socket) do
-    socket = assign(socket, assigns)
-    {:ok, socket |> load_report() |> load_chart()}
+    before = Map.take(socket.assigns, [:workspace_id, :sections])
+    socket = socket |> assign(:sections, @sections) |> assign(assigns)
+
+    if Map.take(socket.assigns, [:workspace_id, :sections]) == before do
+      {:ok, socket}
+    else
+      {:ok, socket |> load_report() |> load_chart()}
+    end
   end
 
   @impl true
@@ -61,10 +78,10 @@ defmodule GoodBase.AnalyticsWeb.Report do
   end
 
   defp load_report(socket) do
-    %{workspace_id: workspace_id, range: range} = socket.assigns
+    %{workspace_id: workspace_id, range: range, sections: sections} = socket.assigns
 
     assign_async(socket, :report, fn ->
-      {:ok, %{report: report(workspace_id, window(range))}}
+      {:ok, %{report: report(workspace_id, window(range), sections)}}
     end)
   end
 
@@ -76,37 +93,48 @@ defmodule GoodBase.AnalyticsWeb.Report do
     end)
   end
 
-  defp report(workspace_id, window) do
+  # Queries only the lists that are shown.
+  defp report(workspace_id, window, sections) do
     opts = [window: window]
-    kpis = Analytics.kpis(workspace_id, opts)
-    sessions = Analytics.session_metrics(workspace_id, opts)
 
-    %{
-      kpis: kpis,
-      sources: breakdown(workspace_id, :source_platform, :users, opts, &source_label/1),
-      devices:
-        breakdown(
-          workspace_id,
-          :device_type,
-          :users,
-          opts,
-          &(&1 |> other_label() |> String.capitalize())
-        ),
-      countries: breakdown(workspace_id, :country, :users, opts, &other_label/1),
-      entry_pages:
-        sessions.entry_pages
-        |> Enum.sort_by(fn {path, count} -> {-count, path} end)
-        |> Enum.take(@top)
-        |> Enum.map(fn {path, count} -> %{label: path, value: count} end),
-      events:
-        breakdown(
-          workspace_id,
-          :event_name,
-          :events,
-          opts ++ [filters: [event_type: "custom"]],
-          & &1
-        )
-    }
+    for section <- sections,
+        section != :engagement,
+        into: %{kpis: Analytics.kpis(workspace_id, opts)} do
+      {section, list(section, workspace_id, opts)}
+    end
+  end
+
+  defp list(:sources, workspace_id, opts),
+    do: breakdown(workspace_id, :source_platform, :users, opts, &source_label/1)
+
+  defp list(:devices, workspace_id, opts),
+    do:
+      breakdown(
+        workspace_id,
+        :device_type,
+        :users,
+        opts,
+        &(&1 |> other_label() |> String.capitalize())
+      )
+
+  defp list(:countries, workspace_id, opts),
+    do: breakdown(workspace_id, :country, :users, opts, &other_label/1)
+
+  defp list(:events, workspace_id, opts),
+    do:
+      breakdown(
+        workspace_id,
+        :event_name,
+        :events,
+        opts ++ [filters: [event_type: "custom"]],
+        & &1
+      )
+
+  defp list(:entry_pages, workspace_id, opts) do
+    Analytics.session_metrics(workspace_id, opts).entry_pages
+    |> Enum.sort_by(fn {path, count} -> {-count, path} end)
+    |> Enum.take(@top)
+    |> Enum.map(fn {path, count} -> %{label: path, value: count} end)
   end
 
   defp breakdown(workspace_id, dimension, metric, opts, label) do
@@ -208,9 +236,13 @@ defmodule GoodBase.AnalyticsWeb.Report do
           </:stat>
           <:stat label="Page views">{format_number(report.kpis.pageviews)}</:stat>
           <:stat label="Sessions">{format_number(report.kpis.sessions)}</:stat>
-          <:stat label="Engaged sessions">{percent(report.kpis.engaged_rate)}</:stat>
+          <:stat :if={:engagement in @sections} label="Engaged sessions">
+            {percent(report.kpis.engaged_rate)}
+          </:stat>
           <:stat label="Bounce rate">{percent(report.kpis.bounce_rate)}</:stat>
-          <:stat label="Avg. session">{duration(report.kpis.avg_duration)}</:stat>
+          <:stat :if={:engagement in @sections} label="Avg. session">
+            {duration(report.kpis.avg_duration)}
+          </:stat>
         </.stats>
       </.async_result>
 
@@ -244,7 +276,7 @@ defmodule GoodBase.AnalyticsWeb.Report do
 
       <div class="grid gap-6 lg:grid-cols-2">
         <.panel
-          :for={{key, title, icon, label, value_label} <- sections()}
+          :for={{key, title, icon, label, value_label} <- lists(@sections)}
           id={"#{@id}-#{key}"}
           title={title}
           icon={icon}
@@ -271,13 +303,15 @@ defmodule GoodBase.AnalyticsWeb.Report do
     """
   end
 
-  defp sections do
-    [
-      {:sources, "Sources", "hero-arrow-down-on-square", "Source", "Visitors"},
-      {:entry_pages, "Entry pages", "hero-document-text", "Page", "Sessions"},
-      {:devices, "Devices", "hero-device-phone-mobile", "Device", "Visitors"},
-      {:countries, "Countries", "hero-globe-alt", "Country", "Visitors"},
-      {:events, "Custom events", "hero-bolt", "Event", "Events"}
-    ]
+  defp lists(sections) do
+    for {key, _title, _icon, _label, _value_label} = list <- [
+          {:sources, "Sources", "hero-arrow-down-on-square", "Source", "Visitors"},
+          {:entry_pages, "Entry pages", "hero-document-text", "Page", "Sessions"},
+          {:devices, "Devices", "hero-device-phone-mobile", "Device", "Visitors"},
+          {:countries, "Countries", "hero-globe-alt", "Country", "Visitors"},
+          {:events, "Custom events", "hero-bolt", "Event", "Events"}
+        ],
+        key in sections,
+        do: list
   end
 end

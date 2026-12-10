@@ -30,5 +30,33 @@ for {key, entries} <- [
   )
 end
 
+Application.put_env(:goodbase, :extra_permission_features,
+  analytics: GoodBase.Analytics.Permissions
+)
+
+# The permission feature and the sidebar item are off in config/test.exs too.
+Application.put_env(
+  :goodbase_web,
+  :dashboard_nav,
+  Config.Reader.merge(
+    [goodbase_web: [dashboard_nav: Application.get_env(:goodbase_web, :dashboard_nav)]],
+    goodbase_web: [
+      dashboard_nav: [
+        account: [
+          items: [
+            analytics: [
+              label: "Analytics",
+              icon: "hero-chart-bar",
+              path: "/dashboard/accounts/:account_slug/analytics",
+              permission: "analytics:view"
+            ]
+          ]
+        ]
+      ]
+    ]
+  )[:goodbase_web][:dashboard_nav]
+)
+
 # config/test.exs leaves identification off for the same reason.
+
 GoodBase.Analytics.Identity.attach()

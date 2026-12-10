@@ -147,6 +147,11 @@ first, and must not be listed (doing so raises `ArgumentError`).
     config :goodbase, GoodBase.Authorization,
       features: [MyApp.Billing.Permissions]
 
+An optional upstream app registers its features under
+`config :goodbase, :extra_permission_features` instead, a keyword list keyed
+by app (analytics adds `analytics:`), so your `features:` list never replaces
+them; `key: false` removes one.
+
 The Roles page shows each feature as a group of checkboxes: the upstream
 features first, then yours in the order of this list. When the `:goodbase` app
 starts, the catalog is checked, and a duplicate name, a name without its feature's prefix or an unknown default role
@@ -982,7 +987,7 @@ It plugs into every page through `goodbase_web`'s config hooks, set in
 | `:browser_plugs` | `GoodBase.AnalyticsWeb.TrackingPlug`: the visitor cookies and the traffic source |
 | `:root_head` | The browser client, which records a page view on load and on every LiveView navigation |
 | `:pre_parser_plugs` | The client's endpoint at `/ga/t`, and its scripts at `/ga/js` |
-| `:extra_browser_routers`, `:admin_nav` | The report at `/admin/analytics`, and its admin nav item |
+| `:extra_browser_routers`, `:admin_nav`, `:dashboard_nav`, `:extra_permission_features` | The reports at `/admin/analytics` and `/dashboard/accounts/<slug>/analytics`, their nav items, and `analytics:view` |
 
 The endpoint always records into the app workspace. It never reads the
 `workspace_id` a payload names, so a page cannot write into another
@@ -1036,8 +1041,15 @@ and the top sources, entry pages, devices, countries and custom events. Days
 are UTC days. The page comes from the app's own browser router,
 `GoodBase.AnalyticsWeb.Router` (see `GoodBaseWeb.BrowserRouter`).
 
+Each account's report is at `/dashboard/accounts/<slug>/analytics`, for
+members who hold `analytics:view`; Admin holds it by default, and a migration
+grants it to the Admin role of accounts made before it. The account report
+leaves out sources, since members arrive from inside the app, and engaged
+sessions and session length, since the account's copy records no engagement
+pings. It shows aggregates only, never what one member did.
+
 The report is a LiveComponent, `GoodBase.AnalyticsWeb.Report`, so any page
-can show it for a workspace:
+can show it for a workspace, with `sections` naming what to show:
 
     <.live_component
       module={GoodBase.AnalyticsWeb.Report}

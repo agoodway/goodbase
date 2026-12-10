@@ -1,7 +1,10 @@
 defmodule GoodBase.Authorization.Catalog do
   @moduledoc """
-  The permission catalog: the upstream features (Members, Roles, Mcp, ApiKeys, then Views) followed
-  by any additional feature modules listed in
+  The permission catalog: the upstream features (Members, Roles, Mcp, ApiKeys, then Views),
+  then any optional-app features listed in
+  `config :goodbase, :extra_permission_features` (a keyword list, so optional
+  apps and user config merge without clobbering each other; `key: false`
+  removes one), followed by any feature modules listed in
   `config :goodbase, GoodBase.Authorization, features: [...]`. The configured
   list holds only a user app's own features; upstream features are always present.
 
@@ -22,7 +25,14 @@ defmodule GoodBase.Authorization.Catalog do
 
   @doc "The upstream features followed by the configured ones, in display order."
   @spec features() :: [module()]
-  def features, do: @upstream_features ++ configured_features()
+  def features, do: @upstream_features ++ extra_features() ++ configured_features()
+
+  defp extra_features do
+    :goodbase
+    |> Application.get_env(:extra_permission_features, [])
+    |> Keyword.values()
+    |> Enum.reject(&(&1 in [nil, false]))
+  end
 
   defp configured_features do
     :goodbase
@@ -69,7 +79,7 @@ defmodule GoodBase.Authorization.Catalog do
   """
   @spec validate!() :: :ok
   def validate! do
-    case Enum.filter(configured_features(), &(&1 in @upstream_features)) do
+    case Enum.filter(extra_features() ++ configured_features(), &(&1 in @upstream_features)) do
       [] ->
         :ok
 

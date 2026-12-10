@@ -5,6 +5,10 @@ defmodule GoodBase.AnalyticsWeb.Router do
   """
   use GoodBaseWeb.BrowserRouter
 
+  account_scope GoodBase.AnalyticsWeb do
+    live("/analytics", AccountLive, :index)
+  end
+
   admin_scope GoodBase.AnalyticsWeb do
     live("/analytics", AdminLive, :index)
   end
