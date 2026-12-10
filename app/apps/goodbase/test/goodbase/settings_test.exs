@@ -128,6 +128,60 @@ defmodule GoodBase.SettingsTest do
     assert_raise ArgumentError, ~r/always present/, &Catalog.validate!/0
   end
 
+  test "extra_settings_sources merges independently of user sources and skips false/nil" do
+    original_extra = Application.get_env(:goodbase, :extra_settings_sources)
+    original_settings = Application.get_env(:goodbase, GoodBase.Settings)
+
+    on_exit(fn ->
+      if is_nil(original_extra),
+        do: Application.delete_env(:goodbase, :extra_settings_sources),
+        else: Application.put_env(:goodbase, :extra_settings_sources, original_extra)
+
+      if is_nil(original_settings),
+        do: Application.delete_env(:goodbase, GoodBase.Settings),
+        else: Application.put_env(:goodbase, GoodBase.Settings, original_settings)
+    end)
+
+    defmodule ExtraTestSource do
+      @behaviour GoodBase.Settings.Source
+
+      @impl true
+      def key, do: "extra_test"
+
+      @impl true
+      def name, do: "Extra test"
+
+      @impl true
+      def settings do
+        [
+          %GoodBase.Settings.Setting{
+            key: "extra_test:flag",
+            label: "Flag",
+            description: "Test flag.",
+            type: :boolean,
+            default: false
+          }
+        ]
+      end
+    end
+
+    Application.put_env(:goodbase, :extra_settings_sources,
+      disabled: false,
+      empty: nil,
+      extra_test: ExtraTestSource
+    )
+
+    Application.put_env(:goodbase, GoodBase.Settings, sources: [])
+
+    assert ExtraTestSource in Catalog.sources()
+    assert :ok = Catalog.validate!()
+    assert Settings.get("extra_test:flag") == false
+
+    Application.put_env(:goodbase, :extra_settings_sources, bad: GoodBase.Settings.Sources.Brand)
+
+    assert_raise ArgumentError, ~r/always present/, &Catalog.validate!/0
+  end
+
   describe "cache settings" do
     setup do
       cache = Module.concat(__MODULE__, :"Cache#{System.unique_integer([:positive])}")
