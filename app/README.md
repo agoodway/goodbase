@@ -1769,6 +1769,124 @@ the entry and retries for about eight hours, so a GoodAudit outage never fails
 the change, and a rolled-back change sends nothing. For reads and other
 GoodAudit calls, use `GoodauditEx` with `GoodBase.Audit.client/0`.
 
+## File storage
+
+`GoodBase.Storage` provides managed cloud and local file storage built on
+Waffle (`waffle` + `waffle_ecto`) and `ExAws.S3` over `Req`, tracked in the
+`stored_files` table. Development defaults to local disk (`priv/uploads`) and
+tests default to an isolated in-memory store (`use_memory_backend: true`).
+
+### Providers and configuration
+
+Supported providers are `local`, `s3` (AWS S3), `r2` (Cloudflare R2), `tigris`
+(Tigris), and `custom` (any S3-compatible endpoint such as MinIO, Backblaze B2,
+or DigitalOcean Spaces). Every uploaded row records its `storage_provider` and
+`bucket`, so changing destination settings later does not break reads for
+existing files.
+
+Secrets stay in environment variables read by `config/runtime.exs` and are
+never stored in the database:
+
+* `STORAGE_ACCESS_KEY_ID` (fallback `AWS_ACCESS_KEY_ID`)
+* `STORAGE_SECRET_ACCESS_KEY` (fallback `AWS_SECRET_ACCESS_KEY`)
+* `STORAGE_R2_ACCOUNT_ID`: derives `<account_id>.r2.cloudflarestorage.com` for `r2`
+* `AWS_SESSION_TOKEN`: optional temporary credentials
+* `STORAGE_LOCAL_ROOT`: optional filesystem root for the `local` backend
+
+Operational and destination settings (`storage:enabled`, `storage:provider`,
+`storage:direct_uploads`, `storage:bucket`, `storage:region`,
+`storage:endpoint`, `storage:public_url`, `storage:key_prefix`,
+`storage:path_style`, size limits, URL TTLs, and cleanup retention) live in
+`/admin/settings` (`GoodBase.Settings.Sources.Storage`). Each setting with a
+matching `STORAGE_*` variable locks when set in the environment (`BUCKET_NAME`,
+`AWS_REGION`, and `AWS_ENDPOINT_URL_S3` also act as fallbacks). In production,
+setting `STORAGE_PROVIDER` to a cloud provider without its required credentials
+or bucket fails fast at boot. Use **Test connection** in
+`/admin/settings?section=storage` to run a live `HeadBucket` (or writable-dir)
+check.
+
+For direct browser-to-cloud `PUT` uploads on S3, R2, or Tigris, configure the
+bucket's CORS policy to allow `PUT` from your app origin with `Content-Type` in
+`AllowedHeaders`. Turning `storage:direct_uploads` off in `/admin/settings`
+routes uploads through the server immediately without a deploy.
+
+### Defining uploaders in your app
+
+Upstream always registers the `general` uploader (`GoodBase.Storage.Uploaders.General`).
+Add typed uploaders in your user app with `use GoodBase.Storage.Uploader` and
+list them in `config/user_app.exs`:
+
+```elixir
+defmodule MyApp.Storage.Documents do
+  use GoodBase.Storage.Uploader
+
+  @impl true
+  def key, do: "documents"
+
+  @impl true
+  def accept, do: ~w(.pdf .png .jpg .jpeg .webp .csv)
+
+  @impl true
+  def max_file_size, do: 25_000_000
+end
+
+# config/user_app.exs
+config :goodbase, GoodBase.Storage, uploaders: [MyApp.Storage.Documents]
+```
+
+`GoodBase.Storage.Catalog.validate!/0` runs at startup and rejects duplicate or
+malformed keys, re-listing upstream uploaders, or naming permissions outside
+`GoodBase.Authorization.Catalog`.
+
+### LiveView uploads
+
+Wire a LiveView to `<.upload>` (`GoodBaseWeb.Components.Forms.upload/1`) using
+`GoodBaseWeb.Storage.Upload`:
+
+* `allow_storage_upload(socket, :attachment, "documents")` enforces the
+  uploader's accepted types and size limit, wires `Waffle.LiveView` validation,
+  and automatically enables direct presigned `PUT` (via the `GoodBaseS3` JS
+  uploader in `app.js`) on cloud providers for `:original`-only uploaders.
+  Uploaders with synchronous Waffle transforms, `local` storage, or
+  `storage:direct_uploads` set to `false` fall back to server-side uploads.
+* `consume_storage_uploads(socket, :attachment, scope)` confirms direct uploads
+  (via `HeadObject`) or stores server uploads, returning `{:ok, [%StoredFile{}]}`.
+* `cancel_storage_upload(socket, :attachment, ref, scope)` cancels an entry and
+  cleans up any pending row.
+* `present_file(scope, stored_file)` builds the plain map accepted by
+  `<.upload files={...} preview />`.
+
+### Permissions, admin console, and cleanup
+
+The `Files` permission feature defines `files:view`, `files:upload`, and
+`files:delete` (Admin and Member by default) plus `files:manage` (Admin, needed
+to delete another member's upload). Private files are always served via
+short-lived signed URLs: presigned S3 `GET` on cloud providers, or a signed
+`Phoenix.Token` route at `GET /storage/files/:token` on `local`/`memory`. Active
+content types (such as SVG or HTML) always force `Content-Disposition: attachment`.
+
+Superadmins can inspect, filter, download, upload, and delete files across the
+installation at `/admin/files`. Deletes soft-delete inside the transaction so
+rollbacks never destroy live objects; `GoodBase.Storage.CleanupPendingJob`
+(hourly) and `GoodBase.Storage.PurgeDeletedJob` (daily) sweep expired pending
+uploads and soft-deleted objects asynchronously.
+
+### JSON API, CLI, and MCP tools
+
+`/api/v1/files` exposes seven account-scoped endpoints (`GET /api/v1/files`,
+`POST /api/v1/files` accepting JSON base64 or multipart form-data,
+`POST /api/v1/files/presign`, `POST /api/v1/files/:id/confirm`,
+`GET /api/v1/files/:id`, `GET /api/v1/files/:id/url`, and
+`DELETE /api/v1/files/:id`). The Rust CLI wraps them under `goodbase files`
+(`list`, `get`, `url`, `create`, `presign`, `confirm`, `delete`).
+
+For MCP, add `GoodBase.Storage.MCP.FileTools` to your server's `components:`, or
+point `config :goodbase, GoodBase.MCP, server:` at
+`GoodBase.Storage.MCP.Server` to expose the eight file tools (`list_file_uploaders`,
+`list_files`, `get_file`, `get_file_url`, `upload_file`, `presign_file_upload`,
+`confirm_file_upload`, `delete_file`) alongside `whoami`. Both the JSON API and
+MCP omit internal `storage_key` and `bucket` fields from responses.
+
 ## Distributed processes (Horde)
 
 `GoodBase.Horde` starts a shared `GoodBase.Horde.Registry`,
