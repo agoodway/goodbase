@@ -21,6 +21,12 @@ defmodule GoodBase.Webhooks.Inbound.Catalog do
     |> Keyword.get(:handlers, [])
   end
 
+  @doc "Reads configured handlers eligible for `target_scope` (`:installation` or `:account`)."
+  @spec handlers(Handler.target_scope()) :: [module()]
+  def handlers(target_scope) when target_scope in [:installation, :account] do
+    Enum.filter(handlers(), &Handler.allows_scope?(&1, target_scope))
+  end
+
   @doc "Returns `{:ok, module}` for `key`, or `:error`."
   @spec fetch(term()) :: {:ok, module()} | :error
   def fetch(key) when is_binary(key) do
@@ -31,6 +37,31 @@ defmodule GoodBase.Webhooks.Inbound.Catalog do
   end
 
   def fetch(_key), do: :error
+
+  @doc """
+  Fetches `key` and checks eligibility for `target_scope` (`:installation` or
+  `:account`). Returns `{:ok, module}`, `{:error, :unknown}`, or
+  `{:error, :ineligible}`.
+  """
+  @spec fetch_for_scope(term(), Handler.target_scope()) ::
+          {:ok, module()} | {:error, :unknown | :ineligible}
+  def fetch_for_scope(key, target_scope) when target_scope in [:installation, :account] do
+    case fetch(key) do
+      :error ->
+        {:error, :unknown}
+
+      {:ok, handler} ->
+        if Handler.allows_scope?(handler, target_scope),
+          do: {:ok, handler},
+          else: {:error, :ineligible}
+    end
+  end
+
+  @doc "True when `key` names a configured handler eligible for `target_scope`."
+  @spec eligible?(term(), Handler.target_scope()) :: boolean()
+  def eligible?(key, target_scope) when target_scope in [:installation, :account] do
+    match?({:ok, _}, fetch_for_scope(key, target_scope))
+  end
 
   @doc "Returns the handler module for `key`, or raises `ArgumentError`."
   @spec fetch!(String.t()) :: module()
@@ -48,8 +79,8 @@ defmodule GoodBase.Webhooks.Inbound.Catalog do
   @doc """
   Validates every configured inbound handler. Raises `ArgumentError` on a
   module that does not implement `GoodBase.Webhooks.Inbound.Handler`, a
-  malformed or duplicate key, an invalid `verifier/0`, or `:custom` without
-  `verify/3`.
+  malformed or duplicate key, an invalid `scope/0`, an invalid `verifier/0`,
+  or `:custom` without `verify/3`.
   """
   @spec validate!() :: :ok
   def validate! do
@@ -75,11 +106,22 @@ defmodule GoodBase.Webhooks.Inbound.Catalog do
          true <- function_exported?(handler, :handle_event, 1) do
       validate_key!(handler, handler.key())
       validate_name!(handler, handler.name())
+      validate_scope!(handler, Handler.scope_of(handler))
       validate_verifier!(handler, handler.verifier())
     else
       _ ->
         raise ArgumentError,
               "#{inspect(handler)} is not a GoodBase.Webhooks.Inbound.Handler"
+    end
+  end
+
+  defp validate_scope!(handler, scope) do
+    case Handler.normalize_scope(scope) do
+      {:ok, _scope} ->
+        :ok
+
+      {:error, message} ->
+        raise ArgumentError, "inbound webhook handler #{inspect(handler)}: #{message}"
     end
   end
 

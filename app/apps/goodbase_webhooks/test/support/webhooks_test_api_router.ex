@@ -6,4 +6,5 @@ defmodule WebhooksTestWeb.ApiRouter do
 
   webhook_api_routes()
   inbound_webhook_api_routes()
+  account_inbound_webhook_api_routes()
 end

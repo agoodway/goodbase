@@ -94,6 +94,70 @@ defmodule GoodBase.Webhooks.Inbound.CatalogTest do
     def handle_event(_event), do: :ok
   end
 
+  defmodule UnannotatedHandler do
+    use GoodBase.Webhooks.Inbound.Handler,
+      key: "unannotated_scope",
+      name: "Unannotated Scope"
+
+    @impl true
+    def handle_event(_event), do: :ok
+  end
+
+  defmodule InstallationOnlyHandler do
+    use GoodBase.Webhooks.Inbound.Handler,
+      key: "install_only",
+      name: "Install Only",
+      scope: :installation
+
+    @impl true
+    def handle_event(_event), do: :ok
+  end
+
+  defmodule AccountOnlyHandler do
+    use GoodBase.Webhooks.Inbound.Handler,
+      key: "account_only",
+      name: "Account Only",
+      scope: :account
+
+    @impl true
+    def handle_event(_event), do: :ok
+  end
+
+  defmodule BothScopeHandler do
+    use GoodBase.Webhooks.Inbound.Handler,
+      key: "both_scope",
+      name: "Both Scope",
+      scope: :both
+
+    @impl true
+    def handle_event(_event), do: :ok
+  end
+
+  defmodule BadScopeHandler do
+    use GoodBase.Webhooks.Inbound.Handler,
+      key: "bad_scope",
+      name: "Bad Scope",
+      scope: :organization
+
+    @impl true
+    def handle_event(_event), do: :ok
+  end
+
+  defmodule BehaviourOnlyHandler do
+    @behaviour GoodBase.Webhooks.Inbound.Handler
+
+    @impl true
+    def key, do: "behaviour_only"
+    @impl true
+    def name, do: "Behaviour Only"
+    @impl true
+    def description, do: ""
+    @impl true
+    def verifier, do: :bearer
+    @impl true
+    def handle_event(_event), do: :ok
+  end
+
   setup do
     previous = Application.get_env(:goodbase_webhooks, GoodBase.Webhooks.Inbound)
 
@@ -135,16 +199,59 @@ defmodule GoodBase.Webhooks.Inbound.CatalogTest do
     assert Catalog.validate!() == :ok
   end
 
-  test "validate!/0 raises on invalid handlers, malformed keys, duplicates, and bad verifiers" do
+  test "validate!/0 raises on invalid handlers, malformed keys, duplicates, bad scopes, and bad verifiers" do
     for {handlers, pattern} <- [
           {[String], ~r/not a GoodBase\.Webhooks\.Inbound\.Handler/},
           {[BadKeyHandler], ~r/key/},
           {[Example, DupKeyHandler], ~r/duplicate/},
+          {[BadScopeHandler], ~r/scope/},
           {[BadVerifierHandler], ~r/verifier/},
           {[CustomMissingVerifyHandler], ~r/verify\/3/}
         ] do
       put_handlers(handlers)
       assert_raise ArgumentError, pattern, fn -> Catalog.validate!() end
     end
+  end
+
+  test "filters handlers by scope and defaults omitted scope to :installation" do
+    put_handlers([
+      UnannotatedHandler,
+      BehaviourOnlyHandler,
+      InstallationOnlyHandler,
+      AccountOnlyHandler,
+      BothScopeHandler
+    ])
+
+    assert Catalog.validate!() == :ok
+
+    assert Catalog.handlers(:installation) == [
+             UnannotatedHandler,
+             BehaviourOnlyHandler,
+             InstallationOnlyHandler,
+             BothScopeHandler
+           ]
+
+    assert Catalog.handlers(:account) == [AccountOnlyHandler, BothScopeHandler]
+
+    assert Catalog.fetch_for_scope("unannotated_scope", :installation) ==
+             {:ok, UnannotatedHandler}
+
+    assert Catalog.fetch_for_scope("unannotated_scope", :account) == {:error, :ineligible}
+    assert Catalog.fetch_for_scope("behaviour_only", :account) == {:error, :ineligible}
+    assert Catalog.fetch_for_scope("install_only", :account) == {:error, :ineligible}
+    assert Catalog.fetch_for_scope("account_only", :account) == {:ok, AccountOnlyHandler}
+    assert Catalog.fetch_for_scope("account_only", :installation) == {:error, :ineligible}
+    assert Catalog.fetch_for_scope("both_scope", :installation) == {:ok, BothScopeHandler}
+    assert Catalog.fetch_for_scope("both_scope", :account) == {:ok, BothScopeHandler}
+    assert Catalog.fetch_for_scope("missing", :account) == {:error, :unknown}
+  end
+
+  test "inbound permissions grant Owner and Admin defaults, not Member" do
+    alias GoodBase.Authorization.Catalog, as: AuthCatalog
+
+    assert "inbound_webhooks:view" in AuthCatalog.template(:admin)
+    assert "inbound_webhooks:manage" in AuthCatalog.template(:admin)
+    refute "inbound_webhooks:view" in AuthCatalog.template(:member)
+    refute "inbound_webhooks:manage" in AuthCatalog.template(:member)
   end
 end

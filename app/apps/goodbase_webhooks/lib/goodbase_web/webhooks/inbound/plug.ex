@@ -124,7 +124,8 @@ defmodule GoodBaseWeb.Webhooks.Inbound.Plug do
         {:reject, 404, :unknown_endpoint, %{}}
 
       %Endpoint{enabled: false} = ep ->
-        {:reject, 404, :endpoint_disabled, %{endpoint_id: ep.id, handler: ep.handler}}
+        {:reject, 404, :endpoint_disabled,
+         %{account_id: ep.account_id, endpoint_id: ep.id, handler: ep.handler}}
 
       %Endpoint{} = ep ->
         {:ok, ep}
@@ -132,9 +133,19 @@ defmodule GoodBaseWeb.Webhooks.Inbound.Plug do
   end
 
   defp fetch_handler(%Endpoint{handler: key} = ep) do
-    case Catalog.fetch(key) do
-      {:ok, handler} -> {:ok, handler}
-      :error -> {:reject, 404, :unknown_handler, %{endpoint_id: ep.id, handler: key}}
+    target_scope = if is_nil(ep.account_id), do: :installation, else: :account
+
+    case Catalog.fetch_for_scope(key, target_scope) do
+      {:ok, handler} ->
+        {:ok, handler}
+
+      {:error, :unknown} ->
+        {:reject, 404, :unknown_handler,
+         %{account_id: ep.account_id, endpoint_id: ep.id, handler: key}}
+
+      {:error, :ineligible} ->
+        {:reject, 404, :ineligible_handler,
+         %{account_id: ep.account_id, endpoint_id: ep.id, handler: key}}
     end
   end
 
@@ -148,6 +159,7 @@ defmodule GoodBaseWeb.Webhooks.Inbound.Plug do
       {:deny, retry_after_ms} ->
         {:reject, 429, :rate_limited_endpoint,
          %{
+           account_id: ep.account_id,
            endpoint_id: ep.id,
            handler: ep.handler,
            retry_after: RateLimit.retry_after_seconds(retry_after_ms)
@@ -161,7 +173,8 @@ defmodule GoodBaseWeb.Webhooks.Inbound.Plug do
         {:ok, meta}
 
       {:error, reason} ->
-        {:reject, 401, reason, %{endpoint_id: endpoint.id, handler: endpoint.handler}}
+        {:reject, 401, reason,
+         %{account_id: endpoint.account_id, endpoint_id: endpoint.id, handler: endpoint.handler}}
     end
   end
 
@@ -172,7 +185,8 @@ defmodule GoodBaseWeb.Webhooks.Inbound.Plug do
           {:ok, decoded}
 
         _other ->
-          {:reject, 400, :invalid_json, %{endpoint_id: endpoint.id, handler: endpoint.handler}}
+          {:reject, 400, :invalid_json,
+           %{account_id: endpoint.account_id, endpoint_id: endpoint.id, handler: endpoint.handler}}
       end
     else
       {:ok, nil}

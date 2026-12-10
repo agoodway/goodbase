@@ -41,6 +41,29 @@ defmodule GoodBaseWeb.Webhooks.Routes do
     end
   end
 
+  @doc """
+  Account-scoped inbound webhook pages, under `account_scope`
+  (`/dashboard/accounts/:account_slug/webhooks/inbound`).
+
+  When mounting alongside `webhook_routes/0`, call
+  `account_inbound_webhook_routes/0` before `webhook_routes/0` so
+  `/webhooks/inbound` matches ahead of `/webhooks/:id`.
+  """
+  defmacro account_inbound_webhook_routes do
+    quote do
+      scope "/", alias: false do
+        live "/webhooks/inbound", GoodBaseWeb.Webhooks.Inbound.AccountEndpointsLive, :index
+        live "/webhooks/inbound/new", GoodBaseWeb.Webhooks.Inbound.AccountEndpointsLive, :new
+        live "/webhooks/inbound/:id", GoodBaseWeb.Webhooks.Inbound.AccountEndpointLive, :show
+        live "/webhooks/inbound/:id/edit", GoodBaseWeb.Webhooks.Inbound.AccountEndpointLive, :edit
+
+        live "/webhooks/inbound/:id/events/:event_id",
+             GoodBaseWeb.Webhooks.Inbound.AccountEndpointLive,
+             :event
+      end
+    end
+  end
+
   @doc "Superadmin inbound webhook pages, under `admin_scope` (`/admin/inbound-webhooks`)."
   defmacro inbound_webhook_admin_routes do
     quote do
@@ -115,6 +138,44 @@ defmodule GoodBaseWeb.Webhooks.Routes do
         get "/events", GoodBaseWeb.Webhooks.Inbound.Api.EventController, :index
         get "/events/:id", GoodBaseWeb.Webhooks.Inbound.Api.EventController, :show
         post "/events/:id/replay", GoodBaseWeb.Webhooks.Inbound.Api.EventController, :replay
+      end
+    end
+  end
+
+  @doc "Account-scoped inbound webhook `/api/v1/inbound-webhooks` operations, piped through `:api_authenticated`."
+  defmacro account_inbound_webhook_api_routes do
+    quote do
+      scope "/api/v1/inbound-webhooks", alias: false do
+        pipe_through :api_authenticated
+
+        get "/handlers", GoodBaseWeb.Webhooks.Inbound.Api.AccountHandlerController, :index
+
+        get "/endpoints", GoodBaseWeb.Webhooks.Inbound.Api.AccountEndpointController, :index
+        post "/endpoints", GoodBaseWeb.Webhooks.Inbound.Api.AccountEndpointController, :create
+        get "/endpoints/:id", GoodBaseWeb.Webhooks.Inbound.Api.AccountEndpointController, :show
+
+        patch "/endpoints/:id",
+              GoodBaseWeb.Webhooks.Inbound.Api.AccountEndpointController,
+              :update
+
+        delete "/endpoints/:id",
+               GoodBaseWeb.Webhooks.Inbound.Api.AccountEndpointController,
+               :delete
+
+        get "/endpoints/:id/secret",
+            GoodBaseWeb.Webhooks.Inbound.Api.AccountEndpointSecretController,
+            :show
+
+        post "/endpoints/:id/secret/rotate",
+             GoodBaseWeb.Webhooks.Inbound.Api.AccountEndpointSecretController,
+             :rotate
+
+        get "/events", GoodBaseWeb.Webhooks.Inbound.Api.AccountEventController, :index
+        get "/events/:id", GoodBaseWeb.Webhooks.Inbound.Api.AccountEventController, :show
+
+        post "/events/:id/replay",
+             GoodBaseWeb.Webhooks.Inbound.Api.AccountEventController,
+             :replay
       end
     end
   end

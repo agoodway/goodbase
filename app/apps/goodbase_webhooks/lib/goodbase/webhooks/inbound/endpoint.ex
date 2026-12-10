@@ -155,14 +155,16 @@ defmodule GoodBase.Webhooks.Inbound.Endpoint do
   end
 
   @doc """
-  Changeset for updating an existing inbound endpoint. `handler` and `token`
-  are immutable; `auth_type` and `auth_config` may change only when the
-  endpoint's handler declares `verifier: :configurable`.
+  Changeset for updating an existing inbound endpoint. `account_id`, `handler`,
+  and `token` are immutable; `auth_type` and `auth_config` may change only when
+  the endpoint's handler is eligible and declares `verifier: :configurable`.
   """
   @spec update_changeset(t(), map()) :: Ecto.Changeset.t()
   def update_changeset(%__MODULE__{} = endpoint, attrs) do
+    target_scope = target_scope(endpoint)
+
     allowed =
-      case handler_verifier(endpoint.handler) do
+      case handler_verifier_for_scope(endpoint.handler, target_scope) do
         {:ok, :configurable} -> [:name, :description, :enabled, :auth_type, :auth_config]
         _pinned -> [:name, :description, :enabled]
       end
@@ -173,7 +175,7 @@ defmodule GoodBase.Webhooks.Inbound.Endpoint do
     |> validate_required([:name])
     |> validate_length(:name, max: 120)
     |> validate_length(:description, max: 500)
-    |> validate_configurable_auth(endpoint.handler)
+    |> validate_configurable_auth(endpoint.handler, target_scope)
     |> validate_auth_config()
   end
 
@@ -183,23 +185,28 @@ defmodule GoodBase.Webhooks.Inbound.Endpoint do
         changeset
 
       handler_key ->
-        case handler_verifier(handler_key) do
+        target_scope = target_scope(changeset.data)
+
+        case handler_verifier_for_scope(handler_key, target_scope) do
           {:ok, :configurable} ->
-            validate_configurable_auth(changeset, handler_key)
+            validate_configurable_auth(changeset, handler_key, target_scope)
 
           {:ok, {auth_type, auth_config}} ->
             changeset
             |> put_change(:auth_type, auth_type)
             |> put_change(:auth_config, auth_config)
 
-          :unknown ->
+          {:error, :ineligible} ->
+            add_error(changeset, :handler, "is not available for #{target_scope} endpoints")
+
+          {:error, :unknown} ->
             add_error(changeset, :handler, "is not a registered inbound handler")
         end
     end
   end
 
-  defp validate_configurable_auth(changeset, handler_key) do
-    case handler_verifier(handler_key) do
+  defp validate_configurable_auth(changeset, handler_key, target_scope) do
+    case handler_verifier_for_scope(handler_key, target_scope) do
       {:ok, :configurable} ->
         changeset
         |> validate_required([:auth_type])
@@ -212,14 +219,18 @@ defmodule GoodBase.Webhooks.Inbound.Endpoint do
     end
   end
 
-  defp handler_verifier(handler_key) do
-    with {:ok, mod} <- Catalog.fetch(handler_key),
+  defp handler_verifier_for_scope(handler_key, target_scope) do
+    with {:ok, mod} <- Catalog.fetch_for_scope(handler_key, target_scope),
          {:ok, normalized} <- Handler.normalize_verifier(mod.verifier()) do
       {:ok, normalized}
     else
-      _ -> :unknown
+      {:error, :ineligible} -> {:error, :ineligible}
+      _ -> {:error, :unknown}
     end
   end
+
+  defp target_scope(%__MODULE__{account_id: nil}), do: :installation
+  defp target_scope(%__MODULE__{}), do: :account
 
   defp validate_auth_config(changeset) do
     auth_type = get_field(changeset, :auth_type)

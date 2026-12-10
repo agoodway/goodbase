@@ -2,6 +2,7 @@ defmodule GoodBase.Webhooks.Inbound.ProcessJobTest do
   use GoodBase.DataCase, async: false
 
   import Ecto.Query
+  import GoodBase.AccountsFixtures
   import GoodBase.InboundWebhooksFixtures
 
   alias GoodBase.Repo
@@ -18,6 +19,38 @@ defmodule GoodBase.Webhooks.Inbound.ProcessJobTest do
     def handle_event(%{event_type: "permanent"}), do: {:error, :permanent, "bad schema"}
     def handle_event(%{event_type: "transient"}), do: {:error, :timeout}
     def handle_event(%{event_type: "crash"}), do: raise("boom")
+  end
+
+  defmodule AccountScopedTestHandler do
+    use GoodBase.Webhooks.Inbound.Handler,
+      key: "acct_scoped_job",
+      name: "Account Scoped Job",
+      scope: :account
+
+    @impl true
+    def handle_event(event) do
+      if pid = Process.get(:account_handler_test_pid) do
+        send(pid, {:handled, event.account_id, event.payload})
+      end
+
+      :ok
+    end
+  end
+
+  defmodule WithdrawnAccountHandler do
+    use GoodBase.Webhooks.Inbound.Handler,
+      key: "acct_scoped_job",
+      name: "Account Scoped Job (Withdrawn)",
+      scope: :installation
+
+    @impl true
+    def handle_event(_event) do
+      if pid = Process.get(:account_handler_test_pid) do
+        send(pid, :should_not_run)
+      end
+
+      :ok
+    end
   end
 
   setup do
@@ -163,5 +196,58 @@ defmodule GoodBase.Webhooks.Inbound.ProcessJobTest do
 
     assert ProcessJob.run(%{"ids" => [failed_ev.id], "manual" => true}) == %{"processed" => 1}
     assert Repo.get!(Event, failed_ev.id).status == :processed
+  end
+
+  test "account-scoped events stay bound to their endpoint's account on run and replay, and stop when eligibility is withdrawn" do
+    account_a = account_fixture()
+    account_b = account_fixture()
+
+    Application.put_env(:goodbase_webhooks, GoodBase.Webhooks.Inbound,
+      handlers: [AccountScopedTestHandler]
+    )
+
+    Process.put(:account_handler_test_pid, self())
+    on_exit(fn -> Process.delete(:account_handler_test_pid) end)
+
+    ep_a = inbound_endpoint_fixture(account_id: account_a.id, handler: "acct_scoped_job")
+
+    ev =
+      inbound_event_fixture(ep_a,
+        event_type: "invoice.paid",
+        raw_body: Jason.encode!(%{"account_id" => account_b.id, "amount" => 500})
+      )
+
+    # Initial processing receives account A even though payload names account B.
+    assert ProcessJob.run(%{"ids" => [ev.id]}) == %{"processed" => 1}
+    assert_received {:handled, received_account_id, %{"account_id" => payload_b}}
+    assert received_account_id == account_a.id
+    assert payload_b == account_b.id
+
+    # Manual replay also stays bound to account A.
+    assert ProcessJob.run(%{"ids" => [ev.id], "manual" => true}) == %{"processed" => 1}
+    assert_received {:handled, replay_account_id, _}
+    assert replay_account_id == account_a.id
+
+    # Withdraw account eligibility (handler switched back to :installation).
+    Application.put_env(:goodbase_webhooks, GoodBase.Webhooks.Inbound,
+      handlers: [WithdrawnAccountHandler]
+    )
+
+    queued_ev =
+      inbound_event_fixture(ep_a,
+        event_type: "invoice.paid",
+        raw_body: ~s|{"amount":100}|
+      )
+
+    # Scheduled queued run refuses to invoke the handler.
+    assert ProcessJob.run(%{"ids" => [queued_ev.id]}) == %{"failed" => 1}
+    refute_received :should_not_run
+    reloaded = Repo.get!(Event, queued_ev.id)
+    assert reloaded.status == :failed
+    assert reloaded.last_error =~ "not eligible"
+
+    # Manual replay run also refuses to invoke the handler.
+    assert ProcessJob.run(%{"ids" => [ev.id], "manual" => true}) == %{"failed" => 1}
+    refute_received :should_not_run
   end
 end

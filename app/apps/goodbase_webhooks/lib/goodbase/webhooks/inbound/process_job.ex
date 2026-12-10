@@ -117,9 +117,14 @@ defmodule GoodBase.Webhooks.Inbound.ProcessJob do
   end
 
   defp invoke_handler(%Event{handler: key} = event) do
-    case Catalog.fetch(key) do
-      :error ->
+    target_scope = if is_nil(event.account_id), do: :installation, else: :account
+
+    case Catalog.fetch_for_scope(key, target_scope) do
+      {:error, :unknown} ->
         {:error, :permanent, "unknown handler #{inspect(key)}"}
+
+      {:error, :ineligible} ->
+        {:error, :permanent, "handler #{inspect(key)} is not eligible for #{target_scope} events"}
 
       {:ok, handler} ->
         try do

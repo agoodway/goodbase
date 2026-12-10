@@ -59,7 +59,7 @@ defmodule GoodBaseWeb.Webhooks.Inbound.EndpointLive do
            endpoint_path: path,
            query: query,
            page_title: endpoint.name,
-           handler_known?: Catalog.known?(endpoint.handler),
+           handler_known?: Catalog.eligible?(endpoint.handler, :installation),
            configurable?: configurable_handler?(endpoint.handler)
          )
          |> apply_filters(query)
@@ -345,7 +345,7 @@ defmodule GoodBaseWeb.Webhooks.Inbound.EndpointLive do
   ## Formatting helpers
 
   defp configurable_handler?(key) do
-    with {:ok, mod} <- Catalog.fetch(key),
+    with {:ok, mod} <- Catalog.fetch_for_scope(key, :installation),
          {:ok, :configurable} <- Handler.normalize_verifier(mod.verifier()) do
       true
     else
@@ -395,6 +395,10 @@ defmodule GoodBaseWeb.Webhooks.Inbound.EndpointLive do
 
   defp error_message(:unauthorized), do: "You do not have permission to do that."
   defp error_message(:not_found), do: "That inbound webhook endpoint or event no longer exists."
+
+  defp error_message(:handler_ineligible),
+    do: "This handler is no longer eligible for this endpoint."
+
   defp error_message(_), do: "Something went wrong. Try again."
 
   @impl true
@@ -799,6 +803,7 @@ defmodule GoodBaseWeb.Webhooks.Inbound.EndpointLive do
           Close
         </.button>
         <.button
+          :if={@handler_known?}
           id="replay-inbound-event"
           type="button"
           variant="primary"

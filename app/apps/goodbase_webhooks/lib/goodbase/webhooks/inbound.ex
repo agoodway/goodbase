@@ -3,18 +3,27 @@ defmodule GoodBase.Webhooks.Inbound do
   Context for inbound webhook receiver endpoints, event persistence, and
   processing.
 
-  Installation-wide management functions take a `GoodBase.Accounts.Scope`
-  first and require `scope.user.superadmin == true` (verified against the
-  database inside every write transaction). Impersonating superadmins are
-  refused endpoint creation, auth changes, secret reveal, and secret
-  rotation. Every write logs to `GoodBase.Audit.log/4` inside its
-  transaction.
+  Supports two strictly isolated ownership scopes:
+
+    * **Installation-wide** (`list_handlers/1`, `list_endpoints/1`,
+      `create_endpoint/2`, etc.): manages records with `account_id: nil` and
+      requires `scope.user.superadmin == true` (verified against the database
+      inside every write transaction).
+    * **Account-scoped** (`list_account_handlers/1`, `list_account_endpoints/1`,
+      `create_account_endpoint/2`, etc.): manages records belonging to
+      `scope.account.id`, requires `inbound_webhooks:view` for reads and
+      `Authorization.permission_transaction/3` with `inbound_webhooks:manage`
+      for writes, and never falls back to installation-wide records.
+
+  In both scopes, impersonating callers are refused endpoint creation, verifier
+  changes, secret reveal, and secret rotation. Every write logs to
+  `GoodBase.Audit.log/4` inside its transaction without recording secret values.
   """
 
   import Ecto.Query
 
-  alias GoodBase.Accounts.{Scope, User}
-  alias GoodBase.{Audit, Repo}
+  alias GoodBase.Accounts.{Account, Scope, User}
+  alias GoodBase.{Audit, Authorization, Repo}
   alias GoodBase.Webhooks.Inbound.{Attempt, Catalog, Endpoint, Event, Handler, ProcessJob}
 
   @default_overlap_hours 24
@@ -75,11 +84,19 @@ defmodule GoodBase.Webhooks.Inbound do
 
   ## Handlers
 
-  @doc "Lists all registered inbound handlers (superadmin only)."
+  @doc "Lists inbound handlers eligible for installation-wide endpoints (superadmin only)."
   @spec list_handlers(Scope.t()) :: {:ok, [map()]} | {:error, :unauthorized}
   def list_handlers(scope) do
     with :ok <- require_superadmin(scope) do
-      {:ok, Enum.map(Catalog.handlers(), &format_handler/1)}
+      {:ok, Enum.map(Catalog.handlers(:installation), &format_handler/1)}
+    end
+  end
+
+  @doc "Lists inbound handlers eligible for account-scoped endpoints (`inbound_webhooks:view`)."
+  @spec list_account_handlers(Scope.t()) :: {:ok, [map()]} | {:error, :unauthorized}
+  def list_account_handlers(scope) do
+    with :ok <- can_view_account(scope) do
+      {:ok, Enum.map(Catalog.handlers(:account), &format_handler/1)}
     end
   end
 
@@ -96,6 +113,7 @@ defmodule GoodBase.Webhooks.Inbound do
       key: mod.key(),
       name: mod.name(),
       description: mod.description(),
+      scope: Handler.scope_of(mod),
       verifier_mode: verifier_mode,
       auth_type: auth_type,
       auth_config: auth_config
@@ -108,12 +126,7 @@ defmodule GoodBase.Webhooks.Inbound do
   @spec list_endpoints(Scope.t()) :: {:ok, [Endpoint.t()]} | {:error, :unauthorized}
   def list_endpoints(scope) do
     with :ok <- require_superadmin(scope) do
-      {:ok,
-       Repo.all(
-         from e in Endpoint,
-           where: is_nil(e.account_id),
-           order_by: [desc: e.inserted_at, desc: e.id]
-       )}
+      {:ok, do_list_endpoints(:installation)}
     end
   end
 
@@ -121,7 +134,7 @@ defmodule GoodBase.Webhooks.Inbound do
   @spec get_endpoint(Scope.t(), term()) ::
           {:ok, Endpoint.t()} | {:error, :unauthorized | :not_found}
   def get_endpoint(scope, id) do
-    with :ok <- require_superadmin(scope), do: fetch_endpoint(id)
+    with :ok <- require_superadmin(scope), do: fetch_endpoint(:installation, id)
   end
 
   @doc "Changeset for an endpoint form."
@@ -144,23 +157,8 @@ defmodule GoodBase.Webhooks.Inbound do
   @spec create_endpoint(Scope.t(), map()) ::
           {:ok, Endpoint.t()} | {:error, Ecto.Changeset.t() | :unauthorized}
   def create_endpoint(scope, attrs) when is_map(attrs) do
-    attrs = stringify_keys(attrs)
-    {provided_secret, attrs} = Map.pop(attrs, "secret")
-
     superadmin_transaction(scope, [refuse_impersonation: true], fn ->
-      changeset =
-        %Endpoint{account_id: nil, token: Endpoint.new_token()}
-        |> Endpoint.create_changeset(attrs)
-        |> put_initial_secret(provided_secret)
-
-      with {:ok, endpoint} <- Repo.insert(changeset) do
-        audit(scope, "inbound_webhook_endpoint.created", endpoint, %{
-          "handler" => endpoint.handler,
-          "auth_type" => Atom.to_string(endpoint.auth_type)
-        })
-
-        {:ok, endpoint}
-      end
+      do_create_endpoint(scope, :installation, attrs)
     end)
   end
 
@@ -171,17 +169,8 @@ defmodule GoodBase.Webhooks.Inbound do
   @spec update_endpoint(Scope.t(), term(), map()) ::
           {:ok, Endpoint.t()} | {:error, Ecto.Changeset.t() | :unauthorized | :not_found}
   def update_endpoint(scope, id, attrs) when is_map(attrs) do
-    attrs = stringify_keys(attrs)
-    {enabled, attrs} = Map.pop(attrs, "enabled")
-
     superadmin_transaction(scope, [], fn ->
-      with {:ok, endpoint} <- fetch_endpoint(id, lock: true),
-           changeset = Endpoint.update_changeset(endpoint, attrs),
-           :ok <- refuse_auth_change_while_impersonating(scope, changeset),
-           {:ok, endpoint} <- Repo.update(changeset) do
-        audit_update(scope, endpoint, changeset)
-        toggle_enabled(scope, endpoint, enabled)
-      end
+      do_update_endpoint(scope, :installation, id, attrs)
     end)
   end
 
@@ -190,7 +179,7 @@ defmodule GoodBase.Webhooks.Inbound do
           {:ok, Endpoint.t()} | {:error, :unauthorized | :not_found}
   def enable_endpoint(scope, id) do
     superadmin_transaction(scope, [], fn ->
-      with {:ok, endpoint} <- fetch_endpoint(id, lock: true),
+      with {:ok, endpoint} <- fetch_endpoint(:installation, id, lock: true),
            do: do_set_enabled(scope, endpoint, true)
     end)
   end
@@ -200,7 +189,7 @@ defmodule GoodBase.Webhooks.Inbound do
           {:ok, Endpoint.t()} | {:error, :unauthorized | :not_found}
   def disable_endpoint(scope, id) do
     superadmin_transaction(scope, [], fn ->
-      with {:ok, endpoint} <- fetch_endpoint(id, lock: true),
+      with {:ok, endpoint} <- fetch_endpoint(:installation, id, lock: true),
            do: do_set_enabled(scope, endpoint, false)
     end)
   end
@@ -210,22 +199,86 @@ defmodule GoodBase.Webhooks.Inbound do
           {:ok, Endpoint.t()} | {:error, :unauthorized | :not_found}
   def delete_endpoint(scope, id) do
     superadmin_transaction(scope, [], fn ->
-      with {:ok, endpoint} <- fetch_endpoint(id, lock: true),
-           {:ok, endpoint} <- Repo.delete(endpoint) do
-        audit(scope, "inbound_webhook_endpoint.deleted", endpoint, %{
-          "handler" => endpoint.handler
-        })
+      do_delete_endpoint(scope, :installation, id)
+    end)
+  end
 
-        {:ok, endpoint}
-      end
+  ## Endpoints (account-scoped)
+
+  @doc "Lists the account's inbound endpoints, newest first (`inbound_webhooks:view`)."
+  @spec list_account_endpoints(Scope.t()) :: {:ok, [Endpoint.t()]} | {:error, :unauthorized}
+  def list_account_endpoints(scope) do
+    with :ok <- can_view_account(scope) do
+      {:ok, do_list_endpoints({:account, scope.account.id})}
+    end
+  end
+
+  @doc "Fetches one of the account's inbound endpoints (`inbound_webhooks:view`)."
+  @spec get_account_endpoint(Scope.t(), term()) ::
+          {:ok, Endpoint.t()} | {:error, :unauthorized | :not_found}
+  def get_account_endpoint(scope, id) do
+    with :ok <- can_view_account(scope), do: fetch_endpoint({:account, scope.account.id}, id)
+  end
+
+  @doc """
+  Creates an account-scoped inbound endpoint owned by `scope.account`
+  (`inbound_webhooks:manage`). Refused while impersonating. The returned
+  struct carries the plaintext secret once.
+  """
+  @spec create_account_endpoint(Scope.t(), map()) ::
+          {:ok, Endpoint.t()} | {:error, Ecto.Changeset.t() | :unauthorized}
+  def create_account_endpoint(scope, attrs) when is_map(attrs) do
+    account_manage_transaction(scope, [refuse_impersonation: true], fn ->
+      do_create_endpoint(scope, {:account, scope.account.id}, attrs)
+    end)
+  end
+
+  @doc """
+  Updates one of the account's inbound endpoints (`inbound_webhooks:manage`).
+  Refuses verifier changes while impersonating.
+  """
+  @spec update_account_endpoint(Scope.t(), term(), map()) ::
+          {:ok, Endpoint.t()} | {:error, Ecto.Changeset.t() | :unauthorized | :not_found}
+  def update_account_endpoint(scope, id, attrs) when is_map(attrs) do
+    account_manage_transaction(scope, [], fn ->
+      do_update_endpoint(scope, {:account, scope.account.id}, id, attrs)
+    end)
+  end
+
+  @doc "Enables one of the account's inbound endpoints (`inbound_webhooks:manage`)."
+  @spec enable_account_endpoint(Scope.t(), term()) ::
+          {:ok, Endpoint.t()} | {:error, :unauthorized | :not_found}
+  def enable_account_endpoint(scope, id) do
+    account_manage_transaction(scope, [], fn ->
+      with {:ok, endpoint} <- fetch_endpoint({:account, scope.account.id}, id, lock: true),
+           do: do_set_enabled(scope, endpoint, true)
+    end)
+  end
+
+  @doc "Disables one of the account's inbound endpoints (`inbound_webhooks:manage`)."
+  @spec disable_account_endpoint(Scope.t(), term()) ::
+          {:ok, Endpoint.t()} | {:error, :unauthorized | :not_found}
+  def disable_account_endpoint(scope, id) do
+    account_manage_transaction(scope, [], fn ->
+      with {:ok, endpoint} <- fetch_endpoint({:account, scope.account.id}, id, lock: true),
+           do: do_set_enabled(scope, endpoint, false)
+    end)
+  end
+
+  @doc "Deletes one of the account's inbound endpoints (`inbound_webhooks:manage`)."
+  @spec delete_account_endpoint(Scope.t(), term()) ::
+          {:ok, Endpoint.t()} | {:error, :unauthorized | :not_found}
+  def delete_account_endpoint(scope, id) do
+    account_manage_transaction(scope, [], fn ->
+      do_delete_endpoint(scope, {:account, scope.account.id}, id)
     end)
   end
 
   ## Secrets
 
   @doc """
-  Reveals the endpoint's current secret plus its previous secret and expiry
-  while still active. Refused while impersonating.
+  Reveals an installation-wide endpoint's current secret plus its previous
+  secret and expiry while still active. Refused while impersonating.
   """
   @spec reveal_secret(Scope.t(), term()) ::
           {:ok,
@@ -237,17 +290,34 @@ defmodule GoodBase.Webhooks.Inbound do
           | {:error, :unauthorized | :not_found}
   def reveal_secret(scope, id) do
     superadmin_transaction(scope, [refuse_impersonation: true], fn ->
-      with {:ok, endpoint} <- fetch_endpoint(id) do
-        audit(scope, "inbound_webhook_endpoint.secret_revealed", endpoint)
-        {:ok, secrets_map(endpoint)}
-      end
+      do_reveal_secret(scope, :installation, id)
     end)
   end
 
   @doc """
-  Rotates the endpoint's secret. Accepts optional `"secret"` (to paste a
-  provider-issued secret; omit or blank to generate one) and `"overlap_hours"`
-  (integer `0..168`, default `24`; `0` invalidates the old secret immediately).
+  Reveals an account endpoint's current secret plus its previous secret and
+  expiry while still active (`inbound_webhooks:manage`). Refused while
+  impersonating.
+  """
+  @spec reveal_account_secret(Scope.t(), term()) ::
+          {:ok,
+           %{
+             secret: String.t(),
+             previous_secret: String.t() | nil,
+             previous_secret_expires_at: DateTime.t() | nil
+           }}
+          | {:error, :unauthorized | :not_found}
+  def reveal_account_secret(scope, id) do
+    account_manage_transaction(scope, [refuse_impersonation: true], fn ->
+      do_reveal_secret(scope, {:account, scope.account.id}, id)
+    end)
+  end
+
+  @doc """
+  Rotates an installation-wide endpoint's secret. Accepts optional `"secret"`
+  (to paste a provider-issued secret; omit or blank to generate one) and
+  `"overlap_hours"` (integer `0..168`, default `24`; `0` invalidates the old
+  secret immediately).
 
   Refused while impersonating. The returned struct carries the new secret.
   """
@@ -257,12 +327,155 @@ defmodule GoodBase.Webhooks.Inbound do
     attrs = stringify_keys(attrs)
 
     superadmin_transaction(scope, [refuse_impersonation: true], fn ->
-      do_rotate_secret(scope, id, attrs)
+      do_rotate_secret(scope, :installation, id, attrs)
     end)
   end
 
-  defp do_rotate_secret(scope, id, attrs) do
-    with {:ok, endpoint} <- fetch_endpoint(id, lock: true),
+  @doc """
+  Rotates an account endpoint's secret (`inbound_webhooks:manage`). Refused
+  while impersonating. The returned struct carries the new secret.
+  """
+  @spec rotate_account_secret(Scope.t(), term(), map()) ::
+          {:ok, Endpoint.t()} | {:error, Ecto.Changeset.t() | :unauthorized | :not_found}
+  def rotate_account_secret(scope, id, attrs \\ %{}) when is_map(attrs) do
+    attrs = stringify_keys(attrs)
+
+    account_manage_transaction(scope, [refuse_impersonation: true], fn ->
+      do_rotate_secret(scope, {:account, scope.account.id}, id, attrs)
+    end)
+  end
+
+  ## Events and replay
+
+  @doc """
+  Lists installation-wide inbound events, newest first, with cursor pagination.
+
+  Options: `endpoint_id`, `status` (`:pending | :processed | :ignored | :failed`),
+  `event_type`, `since` (`DateTime`), `until` (`DateTime`), `limit` (1..100,
+  default 50), `after` (cursor event id).
+  """
+  @spec list_events(Scope.t(), keyword()) ::
+          {:ok, %{events: [Event.t()], next_after: String.t() | nil}}
+          | {:error, :unauthorized}
+  def list_events(scope, opts \\ []) do
+    with :ok <- require_superadmin(scope) do
+      {:ok, do_list_events(:installation, opts)}
+    end
+  end
+
+  @doc "Lists the account's inbound events, newest first, with cursor pagination (`inbound_webhooks:view`)."
+  @spec list_account_events(Scope.t(), keyword()) ::
+          {:ok, %{events: [Event.t()], next_after: String.t() | nil}}
+          | {:error, :unauthorized}
+  def list_account_events(scope, opts \\ []) do
+    with :ok <- can_view_account(scope) do
+      {:ok, do_list_events({:account, scope.account.id}, opts)}
+    end
+  end
+
+  @doc "Fetches one installation-wide event with its endpoint and attempts (oldest first)."
+  @spec get_event(Scope.t(), term()) ::
+          {:ok, Event.t()} | {:error, :unauthorized | :not_found}
+  def get_event(scope, id) do
+    with :ok <- require_superadmin(scope) do
+      do_get_event(:installation, id)
+    end
+  end
+
+  @doc "Fetches one account event with its endpoint and attempts, oldest first (`inbound_webhooks:view`)."
+  @spec get_account_event(Scope.t(), term()) ::
+          {:ok, Event.t()} | {:error, :unauthorized | :not_found}
+  def get_account_event(scope, id) do
+    with :ok <- can_view_account(scope) do
+      do_get_event({:account, scope.account.id}, id)
+    end
+  end
+
+  @doc """
+  Queues a manual replay of an installation-wide inbound event. Works for any
+  status (`failed`, `processed`, `ignored`, `pending`) while its handler is
+  still eligible.
+  """
+  @spec replay_event(Scope.t(), term()) ::
+          {:ok, Event.t()} | {:error, :unauthorized | :not_found | :handler_ineligible}
+  def replay_event(scope, id) do
+    superadmin_transaction(scope, [], fn ->
+      do_replay_event(scope, :installation, id)
+    end)
+  end
+
+  @doc """
+  Queues a manual replay of an account inbound event (`inbound_webhooks:manage`).
+  Refuses if the event's handler is no longer eligible for account endpoints.
+  """
+  @spec replay_account_event(Scope.t(), term()) ::
+          {:ok, Event.t()} | {:error, :unauthorized | :not_found | :handler_ineligible}
+  def replay_account_event(scope, id) do
+    account_manage_transaction(scope, [], fn ->
+      do_replay_event(scope, {:account, scope.account.id}, id)
+    end)
+  end
+
+  ## Shared scoped operations
+
+  defp do_list_endpoints(owner) do
+    from(e in Endpoint, order_by: [desc: e.inserted_at, desc: e.id])
+    |> where_owner(owner)
+    |> Repo.all()
+  end
+
+  defp do_create_endpoint(scope, owner, attrs) do
+    attrs = stringify_keys(attrs)
+    {provided_secret, attrs} = Map.pop(attrs, "secret")
+
+    changeset =
+      %Endpoint{account_id: owner_account_id(owner), token: Endpoint.new_token()}
+      |> Endpoint.create_changeset(attrs)
+      |> put_initial_secret(provided_secret)
+
+    with {:ok, endpoint} <- Repo.insert(changeset) do
+      audit(scope, "inbound_webhook_endpoint.created", endpoint, %{
+        "handler" => endpoint.handler,
+        "auth_type" => Atom.to_string(endpoint.auth_type)
+      })
+
+      {:ok, endpoint}
+    end
+  end
+
+  defp do_update_endpoint(scope, owner, id, attrs) do
+    attrs = stringify_keys(attrs)
+    {enabled, attrs} = Map.pop(attrs, "enabled")
+
+    with {:ok, endpoint} <- fetch_endpoint(owner, id, lock: true),
+         changeset = Endpoint.update_changeset(endpoint, attrs),
+         :ok <- refuse_auth_change_while_impersonating(scope, changeset),
+         {:ok, endpoint} <- Repo.update(changeset) do
+      audit_update(scope, endpoint, changeset)
+      toggle_enabled(scope, endpoint, enabled)
+    end
+  end
+
+  defp do_delete_endpoint(scope, owner, id) do
+    with {:ok, endpoint} <- fetch_endpoint(owner, id, lock: true),
+         {:ok, endpoint} <- Repo.delete(endpoint) do
+      audit(scope, "inbound_webhook_endpoint.deleted", endpoint, %{
+        "handler" => endpoint.handler
+      })
+
+      {:ok, endpoint}
+    end
+  end
+
+  defp do_reveal_secret(scope, owner, id) do
+    with {:ok, endpoint} <- fetch_endpoint(owner, id) do
+      audit(scope, "inbound_webhook_endpoint.secret_revealed", endpoint)
+      {:ok, secrets_map(endpoint)}
+    end
+  end
+
+  defp do_rotate_secret(scope, owner, id, attrs) do
+    with {:ok, endpoint} <- fetch_endpoint(owner, id, lock: true),
          {:ok, new_secret} <- resolve_secret(endpoint, attrs["secret"]),
          {:ok, overlap_hours} <- resolve_overlap_hours(endpoint, attrs["overlap_hours"]) do
       {prev_secret, prev_expires} = rotation_previous(endpoint.secret, overlap_hours)
@@ -284,81 +497,61 @@ defmodule GoodBase.Webhooks.Inbound do
     end
   end
 
-  defp rotation_previous(_current, 0), do: {nil, nil}
+  defp do_list_events(owner, opts) do
+    limit = opts |> Keyword.get(:limit, 50) |> max(1) |> min(100)
 
-  defp rotation_previous(current, overlap_hours),
-    do: {current, DateTime.add(DateTime.utc_now(), overlap_hours * 3600)}
+    query =
+      from(ev in Event,
+        order_by: [desc: ev.received_at, desc: ev.id],
+        limit: ^(limit + 1),
+        preload: [
+          endpoint: ^from(ep in Endpoint, select: struct(ep, [:id, :name, :handler, :token]))
+        ]
+      )
+      |> where_owner(owner)
 
-  ## Events and replay
+    query = Enum.reduce(opts, query, &filter_events(&1, &2, owner))
+    rows = Repo.all(query)
 
-  @doc """
-  Lists installation-wide inbound events, newest first, with cursor pagination.
+    {events, next_after} =
+      if length(rows) > limit do
+        page = Enum.take(rows, limit)
+        {page, List.last(page).id}
+      else
+        {rows, nil}
+      end
 
-  Options: `endpoint_id`, `status` (`:pending | :processed | :ignored | :failed`),
-  `event_type`, `since` (`DateTime`), `until` (`DateTime`), `limit` (1..100,
-  default 50), `after` (cursor event id).
-  """
-  @spec list_events(Scope.t(), keyword()) ::
-          {:ok, %{events: [Event.t()], next_after: String.t() | nil}}
-          | {:error, :unauthorized}
-  def list_events(scope, opts \\ []) do
-    with :ok <- require_superadmin(scope) do
-      limit = opts |> Keyword.get(:limit, 50) |> max(1) |> min(100)
-
-      query =
-        from ev in Event,
-          where: is_nil(ev.account_id),
-          order_by: [desc: ev.received_at, desc: ev.id],
-          limit: ^(limit + 1),
-          preload: [
-            endpoint: ^from(ep in Endpoint, select: struct(ep, [:id, :name, :handler, :token]))
-          ]
-
-      query = Enum.reduce(opts, query, &filter_events/2)
-      rows = Repo.all(query)
-
-      {events, next_after} =
-        if length(rows) > limit do
-          page = Enum.take(rows, limit)
-          {page, List.last(page).id}
-        else
-          {rows, nil}
-        end
-
-      {:ok, %{events: events, next_after: next_after}}
-    end
+    %{events: events, next_after: next_after}
   end
 
-  @doc "Fetches one installation-wide event with its endpoint and attempts (oldest first)."
-  @spec get_event(Scope.t(), term()) ::
-          {:ok, Event.t()} | {:error, :unauthorized | :not_found}
-  def get_event(scope, id) do
-    with :ok <- require_superadmin(scope),
-         {:ok, event} <- fetch_event(id) do
+  defp do_get_event(owner, id) do
+    with {:ok, event} <- fetch_event(owner, id) do
       attempts_query = from a in Attempt, order_by: [asc: a.attempted_at, asc: a.id]
       {:ok, Repo.preload(event, [:endpoint, attempts: attempts_query])}
     end
   end
 
-  @doc """
-  Queues a manual replay of an installation-wide inbound event. Works for any
-  status (`failed`, `processed`, `ignored`, `pending`).
-  """
-  @spec replay_event(Scope.t(), term()) ::
-          {:ok, Event.t()} | {:error, :unauthorized | :not_found}
-  def replay_event(scope, id) do
-    superadmin_transaction(scope, [], fn ->
-      with {:ok, event} <- fetch_event(id) do
-        enqueue!(%{"ids" => [event.id], "manual" => true})
+  defp do_replay_event(scope, owner, id) do
+    with {:ok, event} <- fetch_event(owner, id),
+         :ok <- check_handler_eligible(event.handler, owner_scope(owner)) do
+      enqueue!(%{"ids" => [event.id], "manual" => true})
 
-        Audit.log(scope, "inbound_webhook_event.replayed", {"inbound_webhook_event", event.id},
-          metadata: %{"endpoint_id" => event.endpoint_id, "handler" => event.handler}
-        )
+      Audit.log(scope, "inbound_webhook_event.replayed", {"inbound_webhook_event", event.id},
+        metadata: %{"endpoint_id" => event.endpoint_id, "handler" => event.handler}
+      )
 
-        {:ok, event}
-      end
-    end)
+      {:ok, event}
+    end
   end
+
+  defp check_handler_eligible(handler_key, target_scope) do
+    if Catalog.eligible?(handler_key, target_scope), do: :ok, else: {:error, :handler_ineligible}
+  end
+
+  defp rotation_previous(_current, 0), do: {nil, nil}
+
+  defp rotation_previous(current, overlap_hours),
+    do: {current, DateTime.add(DateTime.utc_now(), overlap_hours * 3600)}
 
   ## Private helpers
 
@@ -400,6 +593,36 @@ defmodule GoodBase.Webhooks.Inbound do
 
   defp require_superadmin(%Scope{user: %User{superadmin: true}}), do: :ok
   defp require_superadmin(_scope), do: {:error, :unauthorized}
+
+  defp can_view_account(%Scope{account: %Account{}} = scope) do
+    case Authorization.authorize(scope, "inbound_webhooks:view") do
+      {:ok, _resolved} -> :ok
+      {:error, _} -> {:error, :unauthorized}
+    end
+  end
+
+  defp can_view_account(_scope), do: {:error, :unauthorized}
+
+  defp account_manage_transaction(scope, opts, fun) do
+    refuse_impersonation? = Keyword.get(opts, :refuse_impersonation, false)
+
+    with :ok <- maybe_refuse_impersonation(scope, refuse_impersonation?) do
+      Authorization.permission_transaction(scope, "inbound_webhooks:manage", fn _resolved ->
+        fun.()
+      end)
+    end
+  end
+
+  defp owner_account_id(:installation), do: nil
+  defp owner_account_id({:account, account_id}), do: account_id
+
+  defp owner_scope(:installation), do: :installation
+  defp owner_scope({:account, _account_id}), do: :account
+
+  defp where_owner(query, :installation), do: where(query, [q], is_nil(q.account_id))
+
+  defp where_owner(query, {:account, account_id}),
+    do: where(query, [q], q.account_id == ^account_id)
 
   defp superadmin_transaction(scope, opts, fun) do
     refuse_impersonation? = Keyword.get(opts, :refuse_impersonation, false)
@@ -564,9 +787,9 @@ defmodule GoodBase.Webhooks.Inbound do
     end
   end
 
-  defp fetch_endpoint(id, opts \\ []) do
+  defp fetch_endpoint(owner, id, opts \\ []) do
     with {:ok, uuid} <- cast_id(id) do
-      query = from e in Endpoint, where: e.id == ^uuid and is_nil(e.account_id)
+      query = from(e in Endpoint, where: e.id == ^uuid) |> where_owner(owner)
       query = if opts[:lock], do: lock(query, "FOR UPDATE"), else: query
 
       case Repo.one(query) do
@@ -576,46 +799,47 @@ defmodule GoodBase.Webhooks.Inbound do
     end
   end
 
-  defp fetch_event(id) do
+  defp fetch_event(owner, id) do
     with {:ok, uuid} <- cast_id(id) do
-      case Repo.one(from ev in Event, where: ev.id == ^uuid and is_nil(ev.account_id)) do
+      query = from(ev in Event, where: ev.id == ^uuid) |> where_owner(owner)
+
+      case Repo.one(query) do
         nil -> {:error, :not_found}
         event -> {:ok, event}
       end
     end
   end
 
-  defp filter_events({:endpoint_id, id}, query) when is_binary(id) do
+  defp filter_events({:endpoint_id, id}, query, _owner) when is_binary(id) do
     case Ecto.UUID.cast(id) do
       {:ok, uuid} -> where(query, [ev], ev.endpoint_id == ^uuid)
       :error -> where(query, false)
     end
   end
 
-  defp filter_events({:status, status}, query)
+  defp filter_events({:status, status}, query, _owner)
        when status in [:pending, :processed, :ignored, :failed],
        do: where(query, [ev], ev.status == ^status)
 
-  defp filter_events({:event_type, type}, query) when is_binary(type) and type != "",
+  defp filter_events({:event_type, type}, query, _owner) when is_binary(type) and type != "",
     do: where(query, [ev], ev.event_type == ^type)
 
-  defp filter_events({:event_type_ilike, pattern}, query)
+  defp filter_events({:event_type_ilike, pattern}, query, _owner)
        when is_binary(pattern) and pattern != "",
        do: where(query, [ev], ilike(ev.event_type, ^pattern))
 
-  defp filter_events({:since, %DateTime{} = since}, query),
+  defp filter_events({:since, %DateTime{} = since}, query, _owner),
     do: where(query, [ev], ev.received_at >= ^since)
 
-  defp filter_events({:until, %DateTime{} = until_at}, query),
+  defp filter_events({:until, %DateTime{} = until_at}, query, _owner),
     do: where(query, [ev], ev.received_at <= ^until_at)
 
-  defp filter_events({:after, id}, query) when is_binary(id) do
+  defp filter_events({:after, id}, query, owner) when is_binary(id) do
     with {:ok, uuid} <- Ecto.UUID.cast(id),
          %{received_at: at} <-
            Repo.one(
-             from ev in Event,
-               where: ev.id == ^uuid and is_nil(ev.account_id),
-               select: %{received_at: ev.received_at}
+             from(ev in Event, where: ev.id == ^uuid, select: %{received_at: ev.received_at})
+             |> where_owner(owner)
            ) do
       where(query, [ev], ev.received_at < ^at or (ev.received_at == ^at and ev.id < ^uuid))
     else
@@ -623,7 +847,7 @@ defmodule GoodBase.Webhooks.Inbound do
     end
   end
 
-  defp filter_events(_other, query), do: query
+  defp filter_events(_other, query, _owner), do: query
 
   defp cast_id(id) do
     case Ecto.UUID.cast(id) do

@@ -24,8 +24,13 @@ defmodule GoodBase.Webhooks.Inbound.Handler do
 
     * `:key` (required) - lowercase identifier (`[a-z][a-z0-9_]{0,62}`) stored
       on endpoints and events; never rename it.
-    * `:name` (required) - display name shown in the admin UI handler picker.
-    * `:description` (optional, default `""`) - short description for admins.
+    * `:name` (required) - display name shown in the handler picker.
+    * `:description` (optional, default `""`) - short description for operators.
+    * `:scope` (optional, default `:installation`) - where the handler may be
+      used:
+      - `:installation` - installation-wide superadmin receivers only
+      - `:account` - account-scoped receivers only
+      - `:both` - both installation-wide and account-scoped receivers
     * `:verifier` (optional, default `:standard_webhooks`) - pins the
       verification strategy for endpoints using this handler:
       - `:standard_webhooks` or `{:standard_webhooks, timestamp_tolerance_seconds: 300}`
@@ -34,8 +39,11 @@ defmodule GoodBase.Webhooks.Inbound.Handler do
       - `:bearer`
       - `{:header_secret, header: "x-webhook-secret"}`
       - `:custom` (handler must implement `verify/3`)
-      - `:configurable` (superadmin picks a built-in verifier per endpoint)
+      - `:configurable` (operator picks a built-in verifier per endpoint)
   """
+
+  @type scope :: :installation | :account | :both
+  @type target_scope :: :installation | :account
 
   @type verifier_spec ::
           :standard_webhooks
@@ -56,14 +64,19 @@ defmodule GoodBase.Webhooks.Inbound.Handler do
           :continue
           | {:respond, pos_integer(), [{String.t(), String.t()}], binary()}
 
+  @scopes [:installation, :account, :both]
+
   @doc "Stable lowercase key stored on endpoints and events."
   @callback key() :: String.t()
 
-  @doc "Human-readable name shown in the admin UI."
+  @doc "Human-readable name shown in the handler picker."
   @callback name() :: String.t()
 
-  @doc "Optional description shown in the admin UI."
+  @doc "Optional description shown in the handler picker."
   @callback description() :: String.t()
+
+  @doc "Receiver scope eligibility: `:installation` (default), `:account`, or `:both`."
+  @callback scope() :: scope()
 
   @doc "Verification strategy pinned by this handler, or `:configurable`."
   @callback verifier() :: verifier_spec()
@@ -95,12 +108,13 @@ defmodule GoodBase.Webhooks.Inbound.Handler do
   """
   @callback handle_challenge(Plug.Conn.t(), binary(), map() | nil) :: challenge_result()
 
-  @optional_callbacks [verify: 3, extract_metadata: 2, handle_challenge: 3]
+  @optional_callbacks [scope: 0, verify: 3, extract_metadata: 2, handle_challenge: 3]
 
   defmacro __using__(opts) do
     key = Keyword.fetch!(opts, :key)
     name = Keyword.fetch!(opts, :name)
     description = Keyword.get(opts, :description, "")
+    scope = Keyword.get(opts, :scope, :installation)
     verifier = Keyword.get(opts, :verifier, :standard_webhooks)
 
     quote do
@@ -116,6 +130,9 @@ defmodule GoodBase.Webhooks.Inbound.Handler do
       def description, do: unquote(description)
 
       @impl GoodBase.Webhooks.Inbound.Handler
+      def scope, do: unquote(scope)
+
+      @impl GoodBase.Webhooks.Inbound.Handler
       def verifier, do: unquote(Macro.escape(verifier))
 
       @impl GoodBase.Webhooks.Inbound.Handler
@@ -127,6 +144,29 @@ defmodule GoodBase.Webhooks.Inbound.Handler do
       defoverridable extract_metadata: 2, handle_challenge: 3
     end
   end
+
+  @doc "All valid handler scopes."
+  @spec scopes() :: [scope()]
+  def scopes, do: @scopes
+
+  @doc "Returns `handler`'s declared scope, defaulting to `:installation` when omitted."
+  @spec scope_of(module()) :: term()
+  def scope_of(handler) when is_atom(handler) do
+    if function_exported?(handler, :scope, 0), do: handler.scope(), else: :installation
+  end
+
+  @doc "Validates a handler `scope/0` declaration."
+  @spec normalize_scope(term()) :: {:ok, scope()} | {:error, String.t()}
+  def normalize_scope(scope) when scope in @scopes, do: {:ok, scope}
+
+  def normalize_scope(other) do
+    {:error, "invalid scope #{inspect(other)}; expected :installation, :account, or :both"}
+  end
+
+  @doc "True when `handler` is eligible for `target_scope` (`:installation` or `:account`)."
+  @spec allows_scope?(module(), target_scope()) :: boolean()
+  def allows_scope?(handler, :installation), do: scope_of(handler) in [:installation, :both]
+  def allows_scope?(handler, :account), do: scope_of(handler) in [:account, :both]
 
   @doc """
   Validates and normalizes a `verifier/0` declaration into

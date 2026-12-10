@@ -2,6 +2,7 @@ defmodule GoodBaseWeb.Webhooks.Inbound.PlugTest do
   use GoodBaseWeb.ConnCase, async: false
 
   import Ecto.Query
+  import GoodBase.AccountsFixtures
   import GoodBase.InboundWebhooksFixtures
 
   alias GoodBase.{RateLimit, Repo}
@@ -53,6 +54,16 @@ defmodule GoodBaseWeb.Webhooks.Inbound.PlugTest do
     def handle_event(_event), do: :ok
   end
 
+  defmodule InstallOnlyPlugHandler do
+    use GoodBase.Webhooks.Inbound.Handler,
+      key: "install_only_plug",
+      name: "Install Only Plug",
+      scope: :installation
+
+    @impl true
+    def handle_event(_event), do: :ok
+  end
+
   setup do
     prev_plug = Application.get_env(:goodbase_web, :webhook_receiver_plug)
     prev_receiver = Application.get_env(:goodbase_web, WebhookReceiver)
@@ -66,7 +77,8 @@ defmodule GoodBaseWeb.Webhooks.Inbound.PlugTest do
         GoodBase.Webhooks.Inbound.Example,
         ChallengeAndMetaHandler,
         HeaderSecretHandler,
-        BearerHandler
+        BearerHandler,
+        InstallOnlyPlugHandler
       ]
     )
 
@@ -337,5 +349,58 @@ defmodule GoodBaseWeb.Webhooks.Inbound.PlugTest do
     ev_text = Repo.get!(Event, text_id)
     assert ev_text.raw_body == text_body
     assert ev_text.event_type == "raw:text"
+  end
+
+  test "account-scoped receivers bind events to their owner, allow same external_id across receivers, and reject withdrawn handlers" do
+    account_a = account_fixture()
+    account_b = account_fixture()
+
+    ep_a = inbound_endpoint_fixture(account_id: account_a.id, handler: "example")
+    ep_b = inbound_endpoint_fixture(account_id: account_b.id, handler: "example")
+
+    # Payload names account B, but event sent to A's receiver stays scoped to A.
+    body = Jason.encode!(%{"type" => "example:ping", "account_id" => account_b.id})
+
+    %{"id" => id_a, "status" => "accepted"} =
+      build_conn()
+      |> post_standard_webhook(ep_a, "shared_ext_1", body)
+      |> json_response(200)
+
+    ev_a = Repo.get!(Event, id_a)
+    assert ev_a.account_id == account_a.id
+    assert ev_a.endpoint_id == ep_a.id
+
+    # Same external_id on B's receiver is accepted independently.
+    %{"id" => id_b, "status" => "accepted"} =
+      build_conn()
+      |> post_standard_webhook(ep_b, "shared_ext_1", body)
+      |> json_response(200)
+
+    ev_b = Repo.get!(Event, id_b)
+    assert ev_b.account_id == account_b.id
+    assert ev_b.endpoint_id == ep_b.id
+    assert id_a != id_b
+
+    # Account endpoint whose handler is no longer account-eligible rejects with 404 and writes no event.
+    withdrawn_ep =
+      inbound_endpoint_fixture(account_id: account_a.id, handler: "install_only_plug")
+
+    before_count = Repo.aggregate(Event, :count)
+
+    assert build_conn()
+           |> post_standard_webhook(withdrawn_ep, "w_1", body)
+           |> json_response(404)
+
+    assert_receive {:telemetry, [:goodbase_webhooks, :inbound, :rejected], %{count: 1},
+                    %{
+                      account_id: rejected_acct,
+                      endpoint_id: rejected_ep,
+                      reason: :ineligible_handler,
+                      status: 404
+                    }}
+
+    assert rejected_acct == account_a.id
+    assert rejected_ep == withdrawn_ep.id
+    assert Repo.aggregate(Event, :count) == before_count
   end
 end

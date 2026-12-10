@@ -45,7 +45,11 @@ defmodule GoodBase.Webhooks.Vault do
   end
 
   defp webhooks_enabled? do
-    GoodBase.Webhooks.Permissions in Catalog.features() or InboundCatalog.handlers() != []
+    features = Catalog.features()
+
+    GoodBase.Webhooks.Permissions in features or
+      GoodBase.Webhooks.Inbound.Permissions in features or
+      InboundCatalog.handlers() != []
   end
 
   # An unset or blank variable is nil.

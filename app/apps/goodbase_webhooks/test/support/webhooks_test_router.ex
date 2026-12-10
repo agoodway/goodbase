@@ -9,6 +9,7 @@ defmodule WebhooksTestWeb.Router do
   import GoodBaseWeb.Webhooks.Routes
 
   account_scope SomeProductWeb do
+    account_inbound_webhook_routes()
     webhook_routes()
   end
 

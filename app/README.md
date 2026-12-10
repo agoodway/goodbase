@@ -1064,15 +1064,35 @@ Turn it on in `config/user_app.exs`:
         ]
       ]
 
-and mount the admin and API route macros in your routers:
+and mount the route macros in your routers:
 
     # MyAppWeb.Router
+    account_scope MyAppWeb do
+      account_inbound_webhook_routes()
+      webhook_routes()
+    end
+
     admin_scope MyAppWeb.Admin do
       inbound_webhook_admin_routes()
     end
 
     # MyAppWeb.ApiRouter
     inbound_webhook_api_routes()
+    account_inbound_webhook_api_routes()
+
+To enable account-scoped inbound receivers at
+`/dashboard/accounts/<slug>/webhooks/inbound` and `/api/v1/inbound-webhooks/*`,
+add `GoodBase.Webhooks.Inbound.Permissions` to
+`config :goodbase, GoodBase.Authorization, features: [...]` (granting
+`inbound_webhooks:view` and `inbound_webhooks:manage` to Owner and Admin by
+default, never Member), opt handlers in with `scope: :account` or `scope: :both`
+(omitted `scope:` defaults to `:installation`), and add the dashboard sidebar
+item. Mount `account_inbound_webhook_routes()` before `webhook_routes()` when
+both are present so `/webhooks/inbound` matches ahead of `/webhooks/:id`.
+Account-capable handlers must scope their domain lookups and writes to
+`event.account_id`, including on replay. The CLI exposes
+`account-inbound-webhook-handlers`, `account-inbound-webhook-endpoints`, and
+`account-inbound-webhook-events` alongside the existing superadmin commands.
 
 Write one handler module per integration. Everything integration-specific lives
 there:
@@ -1114,8 +1134,8 @@ Rate limits use `:inbound_webhook_ip` (300/min) and `:inbound_webhook_endpoint`
 Delete `apps/goodbase_webhooks`, remove the config and router lines that name
 it (in `config.exs`, `user_app.exs`, `dev.exs` and `test.exs`, and your
 routers),
-delete `clients/cli/src/commands/webhooks.rs`, its `help/webhook-*.txt` and
-`help/inbound-webhook-*.txt` files
+delete `clients/cli/src/commands/webhooks.rs`, its `help/webhook-*.txt`,
+`help/inbound-webhook-*.txt`, and `help/account-inbound-webhook-*.txt` files
 and its two lines in `commands.rs`, then run `mix deps.unlock --unused` to drop
 Cloak. The other apps do not name it. An existing database keeps the webhook
 tables, which does no harm.

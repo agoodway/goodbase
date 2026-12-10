@@ -13,7 +13,11 @@ features = Keyword.get(config, :features, [])
 
 added =
   Enum.reject(
-    [GoodBase.Webhooks.Permissions, GoodBase.AuthorizationFixtures.FixtureFeature],
+    [
+      GoodBase.Webhooks.Permissions,
+      GoodBase.Webhooks.Inbound.Permissions,
+      GoodBase.AuthorizationFixtures.FixtureFeature
+    ],
     &(&1 in features)
   )
 

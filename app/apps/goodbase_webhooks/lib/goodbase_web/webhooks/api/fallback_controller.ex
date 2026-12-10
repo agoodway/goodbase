@@ -16,6 +16,9 @@ defmodule GoodBaseWeb.Webhooks.Api.FallbackController do
   def call(conn, {:error, :endpoint_disabled}),
     do: detail(conn, :conflict, "The endpoint is off. Turn it on first.")
 
+  def call(conn, {:error, :handler_ineligible}),
+    do: detail(conn, :conflict, "This handler is no longer eligible for this endpoint.")
+
   def call(conn, {:error, :unknown_event_type}),
     do: GoodBaseWeb.FallbackController.call(conn, {:error, {:invalid, :type}})
 

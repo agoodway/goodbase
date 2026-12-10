@@ -12,11 +12,12 @@ defmodule GoodBaseWeb.Webhooks.Inbound.Schemas.InboundWebhookHandlerListResponse
         type: :array,
         items: %Schema{
           type: :object,
-          required: [:key, :name, :description, :verifier_mode, :auth_config],
+          required: [:key, :name, :description, :scope, :verifier_mode, :auth_config],
           properties: %{
             key: %Schema{type: :string},
             name: %Schema{type: :string},
             description: %Schema{type: :string},
+            scope: %Schema{type: :string, enum: ["installation", "account", "both"]},
             verifier_mode: %Schema{type: :string, enum: ["pinned", "configurable"]},
             auth_type: %Schema{
               type: :string,

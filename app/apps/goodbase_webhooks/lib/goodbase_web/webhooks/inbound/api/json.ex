@@ -14,6 +14,7 @@ defmodule GoodBaseWeb.Webhooks.Inbound.Api.JSON do
       key: h.key,
       name: h.name,
       description: h.description,
+      scope: Atom.to_string(h.scope),
       verifier_mode: Atom.to_string(h.verifier_mode),
       auth_type: h.auth_type && Atom.to_string(h.auth_type),
       auth_config: h.auth_config || %{}

@@ -72,7 +72,8 @@ defmodule GoodBaseWeb.Webhooks.Inbound.Api.EventController do
       accepted: {"The event", "application/json", InboundWebhookEvent},
       unauthorized: @unauthorized,
       forbidden: @forbidden,
-      not_found: @not_found
+      not_found: @not_found,
+      conflict: {"Handler is no longer eligible", "application/json", ErrorResponse}
     ]
   )
 

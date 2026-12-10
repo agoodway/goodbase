@@ -528,6 +528,26 @@ config :goodbase, GoodBase.Horde,
 #       inbound_webhooks: [label: "Inbound webhooks", path: "/admin/inbound-webhooks"]
 #     ]
 #   ]
+#
+# To also let accounts manage their own inbound endpoints at
+# `/dashboard/accounts/:account_slug/webhooks/inbound` and
+# `/api/v1/inbound-webhooks`, opt handlers in with `scope: :account` or
+# `scope: :both`, add `GoodBase.Webhooks.Inbound.Permissions` to
+# `GoodBase.Authorization` `features:`, mount `account_inbound_webhook_routes()`
+# in `account_scope` (before `webhook_routes()` when both are mounted) and
+# `account_inbound_webhook_api_routes()` in your `ApiRouter`, and add the
+# sidebar item:
+# config :goodbase_web, :dashboard_nav,
+#   account: [
+#     items: [
+#       inbound_webhooks: [
+#         label: "Inbound webhooks",
+#         icon: "hero-arrow-down-tray",
+#         path: "/dashboard/accounts/:account_slug/webhooks/inbound",
+#         permission: "inbound_webhooks:view"
+#       ]
+#     ]
+#   ]
 
 # Support (apps/goodbase_support): opt-in chat widget, customer ticket portal,
 # /admin/support console, and optional AI responder. Exclude `:goodbase_support`
