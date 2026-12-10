@@ -2,6 +2,7 @@
 {:ok, _} = Application.ensure_all_started(:goodbase_web)
 
 ExUnit.start()
+GoodBase.FeatureTags.configure_exclusions()
 Ecto.Adapters.SQL.Sandbox.mode(GoodBase.Repo, :manual)
 
 # config/test.exs leaves the analytics hooks off so the other apps' tests run

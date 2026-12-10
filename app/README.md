@@ -632,6 +632,54 @@ lives in your app and `config` names it.
     # config/user_app.exs
     config :goodbase, GoodBase.MCP, server: MyApp.MCP.Server
 
+### Superadmin MCP (`/admin/mcp`)
+
+`/admin/mcp` is an optional installation-wide MCP endpoint for superadmins,
+with no account in the URL or scope and its own RFC 8707 OAuth binding
+(`/admin/oauth/authorize` and `/admin/oauth/token`). Account tokens cannot be
+used at `/admin/mcp`, and admin tokens cannot be used at `/accounts/:slug/mcp`.
+
+It answers 404 until `admin_server:` is configured in `config/user_app.exs`.
+To turn it on with the built-in admin `whoami` plus debug log, workflow,
+app settings, feature flag, and user tools (`GoodBase.MCP.AdminTools.DebugLog`,
+`.Workflows`, `.Settings`, `.FeatureFlags`, `.Users`):
+
+    # config/user_app.exs
+    config :goodbase, GoodBase.MCP, admin_server: GoodBase.MCP.DefaultAdminServer
+
+If you keep one of the optional apps with admin tools, each ships its own
+ready-to-use `AdminServer` alongside the core admin tools
+(`GoodBase.Issues.MCP.AdminServer`, `GoodBase.Support.MCP.AdminServer`, or
+`GoodBase.Analytics.MCP.AdminServer`), for example:
+
+    # config/user_app.exs
+    config :goodbase, GoodBase.MCP, admin_server: GoodBase.Issues.MCP.AdminServer
+
+To combine multiple optional apps, choose specific components, or add your own
+superadmin tools, declare an admin server with `admin: true` and gate every
+tool with `superadmin: true` instead of `permission:`:
+
+    defmodule MyApp.MCP.AdminServer do
+      use GoodBase.MCP.Server,
+        admin: true,
+        name: "my-app-admin",
+        version: "1.0.0",
+        components: [
+          GoodBase.MCP.AdminTools.DebugLog,
+          GoodBase.MCP.AdminTools.Workflows,
+          GoodBase.MCP.AdminTools.Settings,
+          GoodBase.MCP.AdminTools.FeatureFlags,
+          GoodBase.MCP.AdminTools.Users,
+          GoodBase.Issues.MCP.AdminTools,
+          GoodBase.Support.MCP.AdminTools,
+          GoodBase.Analytics.MCP.AdminTools,
+          MyApp.MCP.AdminTools
+        ]
+    end
+
+    # config/user_app.exs
+    config :goodbase, GoodBase.MCP, admin_server: MyApp.MCP.AdminServer
+
 `GoodBase.MCP.Server` always adds `whoami`. The routines tool components (see
 "Routines") can sit in `components:` beside your own. Rules for tools:
 

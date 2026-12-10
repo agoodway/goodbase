@@ -90,6 +90,9 @@ defmodule GoodBase.Support.Ticket do
       message: "must have the @ sign and no spaces"
     )
     |> validate_length(:requester_email, max: 160)
+    |> foreign_key_constraint(:account_id)
+    |> foreign_key_constraint(:requester_user_id)
+    |> foreign_key_constraint(:assigned_admin_id)
     |> sync_status_timestamps()
     |> check_constraint(:requester_email,
       name: :support_tickets_requester_check,
@@ -120,6 +123,9 @@ defmodule GoodBase.Support.Ticket do
       :closed_at
     ])
     |> validate_length(:subject, min: 1, max: 200)
+    |> foreign_key_constraint(:account_id)
+    |> foreign_key_constraint(:requester_user_id)
+    |> foreign_key_constraint(:assigned_admin_id)
     |> sync_status_timestamps()
     |> optimistic_lock(:status_version)
     |> check_constraint(:status,

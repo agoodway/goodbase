@@ -1,4 +1,5 @@
 ExUnit.start()
+GoodBase.FeatureTags.configure_exclusions()
 Ecto.Adapters.SQL.Sandbox.mode(GoodBase.Repo, :manual)
 
 # Add the support permission feature (as a product turning support on does).
