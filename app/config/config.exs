@@ -409,6 +409,10 @@ config :goodbase, GoodBase.Storage,
   uploaders: [],
   links: GoodBaseWeb.StorageLinks
 
+# To serve only the storage MCP tools, or add GoodBase.Storage.MCP.FileTools to
+# your own GoodBase.MCP.Server components:
+# config :goodbase, GoodBase.MCP, server: GoodBase.Storage.MCP.Server
+
 config :goodbase, GoodBase.Oauth,
   issuer: "http://localhost:4000",
   redirect_uri: "http://127.0.0.1/callback",

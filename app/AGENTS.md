@@ -290,6 +290,7 @@ Installation-wide settings live in `GoodBase.Settings`, and superadmins change t
 - Wire LiveView uploads to `GoodBaseWeb.Components.Forms.upload/1` using `GoodBaseWeb.Storage.Upload` (`allow_storage_upload/4`, `consume_storage_uploads/4`, `cancel_storage_upload/4`, `present_file/3`). `:original`-only uploaders use direct browser-to-cloud presigned `PUT` (via the `GoodBaseS3` JS uploader in `app.js`, compatible with S3, R2, and Tigris) when `storage:direct_uploads` is enabled on a cloud provider, and fall back to server-side `Waffle.LiveView` uploads on `local` or when transforms are declared.
 - Soft deletes commit safely inside DB transactions; `GoodBase.Storage.CleanupPendingJob` (hourly) and `GoodBase.Storage.PurgeDeletedJob` (daily) remove expired pending uploads and soft-deleted objects asynchronously.
 - Superadmins manage and test uploads across the installation at `/admin/files` (`GoodBaseWeb.Admin.FilesLive.Index`) and test connectivity from `/admin/settings?section=storage`.
+- Account-scoped programmatic access is exposed via `/api/v1/files` (and the `files` resource in `clients/cli`) and opt-in MCP tools (`GoodBase.Storage.MCP.FileTools` for custom servers, or `GoodBase.Storage.MCP.Server` standalone). Public API and MCP responses omit internal `storage_key` and `bucket` fields.
 
 ## Distributed processes (Horde)
 

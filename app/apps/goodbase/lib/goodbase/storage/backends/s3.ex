@@ -87,7 +87,7 @@ defmodule GoodBase.Storage.Backends.S3 do
           {:ok,
            %{
              byte_size: parse_content_length(extract_header(response, "content-length")),
-             content_type: extract_header(response, "content-type") || "application/octet-stream",
+             content_type: extract_header(response, "content-type"),
              etag: extract_header(response, "etag") |> strip_quotes()
            }}
 
