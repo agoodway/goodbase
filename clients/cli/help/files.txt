@@ -1,0 +1,42 @@
+{bin} files — Files stored in the account.
+
+Usage:
+  {bin} files list [--query <query>] [--json] [--env <name>]
+  {bin} files get <id> [--json] [--env <name>]
+  {bin} files url <id> [--query <query>] [--json] [--env <name>]
+  {bin} files create --body <json> [--json] [--env <name>]
+  {bin} files presign --body <json> [--json] [--env <name>]
+  {bin} files confirm <id> [--body <json>] [--json] [--env <name>]
+  {bin} files delete <id> [--json] [--env <name>]
+
+Subcommands:
+  list       Ready files in the account, newest first
+             (default if no subcommand given)
+  get        Show metadata for one file
+  url        Mint a short-lived signed download or view URL
+  create     Upload a file via JSON (filename + content_base64)
+  presign    Reserve a direct-to-cloud presigned PUT upload
+  confirm    Verify and finalize a presigned upload via HeadObject
+  delete     Soft-delete a file
+
+Options:
+  --query <query>    Filters for list (uploader=<key>, filename=<text>,
+                     limit=1..500, after=<id>) or url (disposition=inline|attachment,
+                     version=<name>)
+  --body <json>      JSON body, @file, or - for stdin
+  --json             Print the API response unchanged
+  --env <name>       Use a named environment
+
+Exit Codes:
+  0    Success
+  1    Error (invalid arguments, missing configuration, or an API error)
+
+Examples:
+  {bin} files
+  {bin} files list --query 'uploader=general&limit=20'
+  {bin} files get 01950000-0000-7000-8000-000000000001
+  {bin} files url 01950000-0000-7000-8000-000000000001 --query 'disposition=attachment'
+  {bin} files create --body '{"filename":"notes.txt","content_base64":"aGVsbG8="}'
+  {bin} files presign --body '{"filename":"video.mp4","content_type":"video/mp4","byte_size":1048576}'
+  {bin} files confirm 01950000-0000-7000-8000-000000000001
+  {bin} files delete 01950000-0000-7000-8000-000000000001

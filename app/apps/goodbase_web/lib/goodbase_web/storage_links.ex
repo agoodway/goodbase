@@ -13,7 +13,10 @@ defmodule GoodBaseWeb.StorageLinks do
   @max_ttl_seconds 604_800
 
   @impl true
-  @doc "Returns a signed `/storage/files/<token>` URL for `file`."
+  @doc """
+  Returns a signed `/storage/files/<token>` URL for `file`, prepending the
+  endpoint origin when `absolute: true` is passed.
+  """
   @spec local_url(StoredFile.t(), keyword()) :: String.t()
   def local_url(%StoredFile{} = file, opts \\ []) do
     version = Keyword.get(opts, :version, :original)
@@ -30,7 +33,8 @@ defmodule GoodBaseWeb.StorageLinks do
     }
 
     token = Phoenix.Token.sign(GoodBaseWeb.Endpoint, @salt, payload)
-    "/storage/files/#{token}"
+    path = "/storage/files/#{token}"
+    if Keyword.get(opts, :absolute, false), do: GoodBaseWeb.Endpoint.url() <> path, else: path
   end
 
   @doc "Verifies a signed download token, enforcing both signature and TTL."

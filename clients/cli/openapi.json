@@ -56,6 +56,173 @@
         "title": "ErrorResponse",
         "type": "object"
       },
+      "FileConfirmRequest": {
+        "properties": {
+          "metadata": {
+            "additionalProperties": true,
+            "description": "Additional non-secret metadata merged into the confirmed file",
+            "type": "object"
+          }
+        },
+        "title": "FileConfirmRequest",
+        "type": "object"
+      },
+      "FileCreateRequest": {
+        "properties": {
+          "content_base64": {
+            "description": "Base64-encoded file contents",
+            "type": "string"
+          },
+          "content_type": {
+            "description": "Optional MIME type; inferred from filename when omitted",
+            "nullable": true,
+            "type": "string"
+          },
+          "filename": {
+            "description": "Original filename including extension",
+            "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "description": "Optional caller-supplied non-secret metadata",
+            "type": "object"
+          },
+          "uploader": {
+            "default": "general",
+            "description": "Registered uploader key (defaults to `general`)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "filename",
+          "content_base64"
+        ],
+        "title": "FileCreateRequest",
+        "type": "object"
+      },
+      "FilePresignRequest": {
+        "properties": {
+          "byte_size": {
+            "description": "Exact file size in bytes",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "content_type": {
+            "description": "MIME type sent on the PUT request",
+            "type": "string"
+          },
+          "filename": {
+            "description": "Filename including extension",
+            "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "description": "Optional caller-supplied non-secret metadata",
+            "type": "object"
+          },
+          "uploader": {
+            "default": "general",
+            "description": "Registered uploader key (defaults to `general`)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "filename",
+          "content_type",
+          "byte_size"
+        ],
+        "title": "FilePresignRequest",
+        "type": "object"
+      },
+      "FilePresignResponse": {
+        "properties": {
+          "data": {
+            "properties": {
+              "file": {
+                "$ref": "#/components/schemas/StoredFile"
+              },
+              "upload": {
+                "properties": {
+                  "expires_in": {
+                    "description": "URL lifetime in seconds",
+                    "type": "integer"
+                  },
+                  "headers": {
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "description": "Headers that must be sent on the PUT request",
+                    "type": "object"
+                  },
+                  "method": {
+                    "enum": [
+                      "PUT"
+                    ],
+                    "type": "string"
+                  },
+                  "url": {
+                    "description": "Presigned PUT URL",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "method",
+                  "url",
+                  "headers",
+                  "expires_in"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "file",
+              "upload"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "FilePresignResponse",
+        "type": "object"
+      },
+      "FileUrlResponse": {
+        "properties": {
+          "data": {
+            "properties": {
+              "disposition": {
+                "description": "Effective Content-Disposition applied to the response",
+                "enum": [
+                  "inline",
+                  "attachment"
+                ],
+                "type": "string"
+              },
+              "expires_in": {
+                "description": "Lifetime in seconds for signed URLs; null for public URLs",
+                "nullable": true,
+                "type": "integer"
+              },
+              "url": {
+                "description": "Absolute download or view URL",
+                "type": "string"
+              }
+            },
+            "required": [
+              "url",
+              "expires_in",
+              "disposition"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "FileUrlResponse",
+        "type": "object"
+      },
       "MeResponse": {
         "properties": {
           "data": {
@@ -580,6 +747,142 @@
         "title": "NotificationReadResponse",
         "type": "object"
       },
+      "StoredFile": {
+        "properties": {
+          "byte_size": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "checksum_sha256": {
+            "nullable": true,
+            "type": "string"
+          },
+          "confirmed_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "content_type": {
+            "description": "MIME type",
+            "type": "string"
+          },
+          "etag": {
+            "nullable": true,
+            "type": "string"
+          },
+          "filename": {
+            "description": "Sanitized original filename",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "description": "Caller-supplied non-secret metadata",
+            "type": "object"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "ready",
+              "deleted"
+            ],
+            "type": "string"
+          },
+          "storage_provider": {
+            "description": "Storage backend holding the object (`local`, `s3`, `r2`, `tigris`, `custom`, `memory`)",
+            "type": "string"
+          },
+          "uploaded_by_id": {
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "uploader": {
+            "description": "Catalog uploader key, such as `general`",
+            "type": "string"
+          },
+          "variants": {
+            "additionalProperties": {
+              "properties": {
+                "byte_size": {
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "content_type": {
+                  "nullable": true,
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "description": "Generated Waffle variants keyed by version name",
+            "type": "object"
+          },
+          "visibility": {
+            "enum": [
+              "private",
+              "public"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "uploader",
+          "status",
+          "storage_provider",
+          "filename",
+          "content_type",
+          "byte_size",
+          "visibility",
+          "variants",
+          "metadata",
+          "inserted_at"
+        ],
+        "title": "StoredFile",
+        "type": "object"
+      },
+      "StoredFileListResponse": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/StoredFile"
+            },
+            "type": "array"
+          },
+          "next_after": {
+            "description": "Pass as `after` for the next page; null on the last page",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "next_after"
+        ],
+        "title": "StoredFileListResponse",
+        "type": "object"
+      },
+      "StoredFileResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/StoredFile"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "StoredFileResponse",
+        "type": "object"
+      },
       "UserPreferencesResponse": {
         "properties": {
           "data": {
@@ -752,6 +1055,601 @@
         "x-access": {
           "permission": "account:manage",
           "scope": "api:write"
+        }
+      }
+    },
+    "/api/v1/files": {
+      "get": {
+        "callbacks": {},
+        "description": "Ready files belonging to the key's account, newest first.",
+        "operationId": "GoodBaseWeb.Api.V1.FileController.index",
+        "parameters": [
+          {
+            "description": "Filter by uploader key, e.g. `general`",
+            "in": "query",
+            "name": "uploader",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Case-insensitive filename substring",
+            "in": "query",
+            "name": "filename",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "1 to 500, default 50",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The `next_after` UUID from the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoredFileListResponse"
+                }
+              }
+            },
+            "description": "Stored files"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid API key"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing scope or `files:view` permission"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`after` cursor was not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid query parameter"
+          }
+        },
+        "summary": "List stored files",
+        "tags": [
+          "Files"
+        ],
+        "x-access": {
+          "permission": "files:view",
+          "scope": "api:read"
+        }
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Uploads a file through the server using either `application/json` (base64) or `multipart/form-data` (`file` field).",
+        "operationId": "GoodBaseWeb.Api.V1.FileController.create",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileCreateRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file": {
+                    "format": "binary",
+                    "type": "string"
+                  },
+                  "metadata": {
+                    "description": "Optional JSON object string",
+                    "type": "string"
+                  },
+                  "uploader": {
+                    "default": "general",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "description": "File payload",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoredFileResponse"
+                }
+              }
+            },
+            "description": "Uploaded file"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid API key"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing scope or `files:upload` permission"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation or upload error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "File uploads are disabled"
+          }
+        },
+        "summary": "Upload a file",
+        "tags": [
+          "Files"
+        ],
+        "x-access": {
+          "permission": "files:upload",
+          "scope": "api:write"
+        }
+      }
+    },
+    "/api/v1/files/presign": {
+      "post": {
+        "callbacks": {},
+        "description": "Reserves a pending file and returns a short-lived presigned PUT URL for direct upload to S3, R2, or Tigris.",
+        "operationId": "GoodBaseWeb.Api.V1.FileController.presign",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilePresignRequest"
+              }
+            }
+          },
+          "description": "Upload metadata",
+          "required": false
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilePresignResponse"
+                }
+              }
+            },
+            "description": "Reserved file and presigned PUT target"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid API key"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing scope or `files:upload` permission"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error or direct upload unavailable"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "File uploads are disabled"
+          }
+        },
+        "summary": "Presign a direct cloud upload",
+        "tags": [
+          "Files"
+        ],
+        "x-access": {
+          "permission": "files:upload",
+          "scope": "api:write"
+        }
+      }
+    },
+    "/api/v1/files/{id}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Soft-deletes a file. Requires `files:manage` for another member's upload, or `files:delete` for your own.",
+        "operationId": "GoodBaseWeb.Api.V1.FileController.delete",
+        "parameters": [
+          {
+            "description": "Stored file UUID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "File soft-deleted"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid API key"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing scope or delete permission"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "File not found"
+          }
+        },
+        "summary": "Delete a stored file",
+        "tags": [
+          "Files"
+        ],
+        "x-access": {
+          "permission": "files:delete",
+          "scope": "api:write"
+        }
+      },
+      "get": {
+        "callbacks": {},
+        "description": "Returns metadata for one ready file belonging to the key's account.",
+        "operationId": "GoodBaseWeb.Api.V1.FileController.show",
+        "parameters": [
+          {
+            "description": "Stored file UUID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoredFileResponse"
+                }
+              }
+            },
+            "description": "Stored file"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid API key"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing scope or `files:view` permission"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "File not found"
+          }
+        },
+        "summary": "Get a stored file",
+        "tags": [
+          "Files"
+        ],
+        "x-access": {
+          "permission": "files:view",
+          "scope": "api:read"
+        }
+      }
+    },
+    "/api/v1/files/{id}/confirm": {
+      "post": {
+        "callbacks": {},
+        "description": "Verifies the uploaded object with HeadObject and marks the pending file ready.",
+        "operationId": "GoodBaseWeb.Api.V1.FileController.confirm",
+        "parameters": [
+          {
+            "description": "Pending stored file UUID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileConfirmRequest"
+              }
+            }
+          },
+          "description": "Optional metadata to merge",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoredFileResponse"
+                }
+              }
+            },
+            "description": "Confirmed file"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid API key"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing scope or `files:upload` permission"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Pending upload not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Verification failed"
+          }
+        },
+        "summary": "Confirm a direct cloud upload",
+        "tags": [
+          "Files"
+        ],
+        "x-access": {
+          "permission": "files:upload",
+          "scope": "api:write"
+        }
+      }
+    },
+    "/api/v1/files/{id}/url": {
+      "get": {
+        "callbacks": {},
+        "description": "Mints a short-lived signed URL (or public URL for public uploaders) for the file.",
+        "operationId": "GoodBaseWeb.Api.V1.FileController.url",
+        "parameters": [
+          {
+            "description": "Stored file UUID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`inline` or `attachment` (active content always forces `attachment`)",
+            "in": "query",
+            "name": "disposition",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Waffle version name (defaults to `original`)",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileUrlResponse"
+                }
+              }
+            },
+            "description": "Signed download URL"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid API key"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing scope or `files:view` permission"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "File or variant not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid query parameter"
+          }
+        },
+        "summary": "Get a file download URL",
+        "tags": [
+          "Files"
+        ],
+        "x-access": {
+          "permission": "files:view",
+          "scope": "api:read"
         }
       }
     },

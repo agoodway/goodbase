@@ -232,6 +232,129 @@ pub fn notification_digest(response: &Value) -> String {
     )
 }
 
+/// `files list`: one line per file, newest first, with a cursor hint when more exist.
+pub fn files(response: &Value) -> String {
+    let items = response["data"].as_array().cloned().unwrap_or_default();
+    if items.is_empty() {
+        return "No files.\n".into();
+    }
+    let rows: Vec<Vec<String>> = items
+        .iter()
+        .map(|f| {
+            vec![
+                text(f, &["id"]).into(),
+                format_bytes(f["byte_size"].as_u64()),
+                text(f, &["uploader"]).into(),
+                text(f, &["content_type"]).into(),
+                text(f, &["filename"]).into(),
+            ]
+        })
+        .collect();
+    let mut out = table(&["ID", "SIZE", "UPLOADER", "TYPE", "FILENAME"], &rows);
+    if let Some(after) = response["next_after"].as_str() {
+        out.push_str(&format!("\nMore: --query 'after={after}'\n"));
+    }
+    out
+}
+
+/// `files get|create|confirm`: metadata for one stored file.
+pub fn file(response: &Value) -> String {
+    let f = &response["data"];
+    let mut out = format!(
+        "Filename:    {}\n\
+         ID:          {}\n\
+         Uploader:    {}\n\
+         Status:      {}\n\
+         Type:        {}\n\
+         Size:        {}\n\
+         Visibility:  {}\n\
+         Provider:    {}\n\
+         Uploaded:    {}\n",
+        text(f, &["filename"]),
+        text(f, &["id"]),
+        text(f, &["uploader"]),
+        text(f, &["status"]),
+        text(f, &["content_type"]),
+        format_bytes(f["byte_size"].as_u64()),
+        text(f, &["visibility"]),
+        text(f, &["storage_provider"]),
+        text(f, &["inserted_at"]),
+    );
+    if let Some(etag) = f["etag"].as_str() {
+        out.push_str(&format!("ETag:        {etag}\n"));
+    }
+    if let Some(sha) = f["checksum_sha256"].as_str() {
+        out.push_str(&format!("SHA-256:     {sha}\n"));
+    }
+    out
+}
+
+/// `files url`: signed download or view URL for one file.
+pub fn file_url(response: &Value) -> String {
+    let data = &response["data"];
+    let expires = match data["expires_in"].as_u64() {
+        Some(secs) => format!("{secs}s"),
+        None => "never".into(),
+    };
+    format!(
+        "URL:          {}\nDisposition:  {}\nExpires in:   {expires}\n",
+        text(data, &["url"]),
+        text(data, &["disposition"]),
+    )
+}
+
+/// `files presign`: reserved file ID and presigned PUT target.
+pub fn file_presign(response: &Value) -> String {
+    let data = &response["data"];
+    let file = &data["file"];
+    let upload = &data["upload"];
+    let expires = match upload["expires_in"].as_u64() {
+        Some(secs) => format!("{secs}s"),
+        None => "-".into(),
+    };
+    let mut out = format!(
+        "File ID:     {}\n\
+         Method:      {}\n\
+         URL:         {}\n\
+         Expires in:  {expires}\n",
+        text(file, &["id"]),
+        text(upload, &["method"]),
+        text(upload, &["url"]),
+    );
+    if let Some(headers) = upload["headers"].as_object()
+        && !headers.is_empty()
+    {
+        let mut pairs: Vec<(&str, &str)> = headers
+            .iter()
+            .filter_map(|(k, v)| Some((k.as_str(), v.as_str()?)))
+            .collect();
+        pairs.sort_unstable_by_key(|(k, _)| *k);
+        for (name, value) in pairs {
+            out.push_str(&format!("Header:      {name}: {value}\n"));
+        }
+    }
+    out
+}
+
+fn format_bytes(bytes: Option<u64>) -> String {
+    let Some(b) = bytes else {
+        return "-".into();
+    };
+    const KB: f64 = 1000.0;
+    const MB: f64 = 1_000_000.0;
+    const GB: f64 = 1_000_000_000.0;
+    let bf = b as f64;
+    if bf >= GB {
+        format!("{:.1} GB", bf / GB)
+    } else if bf >= MB {
+        format!("{:.1} MB", bf / MB)
+    } else if bf >= KB {
+        format!("{:.1} KB", bf / KB)
+    } else {
+        format!("{b} B")
+    }
+}
+
 fn yes_no(value: &Value) -> &'static str {
     if value.as_bool() == Some(true) {
         "yes"

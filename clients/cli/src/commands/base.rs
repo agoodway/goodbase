@@ -2,7 +2,7 @@
 //! put your own commands in `app.rs`, so a rebase on upstream stays clean.
 
 use super::{
-    Method::{Get, Patch, Post},
+    Method::{Delete, Get, Patch, Post},
     Resource, op,
 };
 
@@ -82,6 +82,29 @@ pub const RESOURCES: &[Resource] = &[
             op("set", Patch, "/me/notification-digest")
                 .body()
                 .view(crate::format::notification_digest),
+        ],
+    },
+    Resource {
+        name: "files",
+        summary: "Files stored in the account",
+        default: "list",
+        help: include_str!("../../help/files.txt"),
+        operations: &[
+            op("list", Get, "/files").query().view(crate::format::files),
+            op("get", Get, "/files/{id}").view(crate::format::file),
+            op("url", Get, "/files/{id}/url")
+                .query()
+                .view(crate::format::file_url),
+            op("create", Post, "/files")
+                .body()
+                .view(crate::format::file),
+            op("presign", Post, "/files/presign")
+                .body()
+                .view(crate::format::file_presign),
+            op("confirm", Post, "/files/{id}/confirm")
+                .optional_body()
+                .view(crate::format::file),
+            op("delete", Delete, "/files/{id}"),
         ],
     },
     Resource {

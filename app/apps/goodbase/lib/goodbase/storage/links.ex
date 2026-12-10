@@ -10,8 +10,8 @@ defmodule GoodBase.Storage.Links do
   alias GoodBase.Storage.StoredFile
 
   @doc """
-  Returns a signed download URL (typically a relative path such as
-  `"/storage/files/<token>"`) for `file`.
+  Returns a signed download URL (a relative path such as `"/storage/files/<token>"`,
+  or an absolute URL when `absolute: true` is passed in `opts`) for `file`.
   """
   @callback local_url(StoredFile.t(), keyword()) :: String.t()
 end

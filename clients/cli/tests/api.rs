@@ -609,3 +609,117 @@ fn account_settings_get_and_set_print_account_time_zone() {
     assert!(request.ends_with(change), "{request}");
     assert_eq!(stdout(&out), "Time zone:  America/New_York\n");
 }
+
+const FILE_JSON: &str = r#"{"data":{"id":"f1","uploader":"general","status":"ready","storage_provider":"r2","filename":"report.pdf","content_type":"application/pdf","byte_size":2450,"visibility":"private","etag":"abc123","checksum_sha256":"deadbeef","variants":{},"metadata":{},"uploaded_by_id":"u1","confirmed_at":"2026-12-10T10:00:00Z","inserted_at":"2026-12-10T10:00:00Z"}}"#;
+
+#[test]
+fn files_list_get_url_create_presign_confirm_and_delete() {
+    let list_body = r#"{"data":[{"id":"f1","uploader":"general","status":"ready","storage_provider":"r2","filename":"report.pdf","content_type":"application/pdf","byte_size":2450,"visibility":"private","variants":{},"metadata":{},"inserted_at":"2026-12-10T10:00:00Z"}],"next_after":"f1"}"#;
+    let (out, request) = run(
+        &["files", "--query", "uploader=general&limit=1"],
+        200,
+        JSON,
+        list_body,
+    );
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(
+        request.starts_with("GET /api/v1/files?uploader=general&limit=1 HTTP/1.1\r\n"),
+        "{request}"
+    );
+    assert_eq!(
+        stdout(&out),
+        "ID  SIZE    UPLOADER  TYPE             FILENAME\n\
+         f1  2.5 KB  general   application/pdf  report.pdf\n\n\
+         More: --query 'after=f1'\n"
+    );
+
+    let (out, _) = run(
+        &["files", "list"],
+        200,
+        JSON,
+        r#"{"data":[],"next_after":null}"#,
+    );
+    assert_eq!(stdout(&out), "No files.\n");
+
+    let (out, request) = run(&["files", "get", "f1"], 200, JSON, FILE_JSON);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(
+        request.starts_with("GET /api/v1/files/f1 HTTP/1.1\r\n"),
+        "{request}"
+    );
+    assert!(stdout(&out).contains("Filename:    report.pdf\n"));
+    assert!(stdout(&out).contains("Size:        2.5 KB\n"));
+    assert!(stdout(&out).contains("ETag:        abc123\n"));
+    assert!(stdout(&out).contains("SHA-256:     deadbeef\n"));
+
+    let url_body = r#"{"data":{"url":"https://files.example/signed","expires_in":300,"disposition":"attachment"}}"#;
+    let (out, request) = run(
+        &["files", "url", "f1", "--query", "disposition=attachment"],
+        200,
+        JSON,
+        url_body,
+    );
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(
+        request.starts_with("GET /api/v1/files/f1/url?disposition=attachment HTTP/1.1\r\n"),
+        "{request}"
+    );
+    assert_eq!(
+        stdout(&out),
+        "URL:          https://files.example/signed\n\
+         Disposition:  attachment\n\
+         Expires in:   300s\n"
+    );
+
+    let create_payload = r#"{"filename":"report.pdf","content_base64":"aGk="}"#;
+    let (out, request) = run(
+        &["files", "create", "--body", create_payload],
+        201,
+        JSON,
+        FILE_JSON,
+    );
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(
+        request.starts_with("POST /api/v1/files HTTP/1.1\r\n"),
+        "{request}"
+    );
+    assert!(request.ends_with(create_payload), "{request}");
+
+    let presign_req =
+        r#"{"filename":"report.pdf","content_type":"application/pdf","byte_size":2450}"#;
+    let presign_resp = r#"{"data":{"file":{"id":"f1","status":"pending"},"upload":{"method":"PUT","url":"https://r2.example/put","headers":{"content-type":"application/pdf"},"expires_in":300}}}"#;
+    let (out, request) = run(
+        &["files", "presign", "--body", presign_req],
+        201,
+        JSON,
+        presign_resp,
+    );
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(
+        request.starts_with("POST /api/v1/files/presign HTTP/1.1\r\n"),
+        "{request}"
+    );
+    assert_eq!(
+        stdout(&out),
+        "File ID:     f1\n\
+         Method:      PUT\n\
+         URL:         https://r2.example/put\n\
+         Expires in:  300s\n\
+         Header:      content-type: application/pdf\n"
+    );
+
+    let (out, request) = run(&["files", "confirm", "f1"], 200, JSON, FILE_JSON);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(
+        request.starts_with("POST /api/v1/files/f1/confirm HTTP/1.1\r\n"),
+        "{request}"
+    );
+
+    let (out, request) = run(&["files", "delete", "f1"], 204, JSON, "");
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(
+        request.starts_with("DELETE /api/v1/files/f1 HTTP/1.1\r\n"),
+        "{request}"
+    );
+    assert!(out.stdout.is_empty());
+}

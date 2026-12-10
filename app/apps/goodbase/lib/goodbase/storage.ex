@@ -392,6 +392,56 @@ defmodule GoodBase.Storage do
   def list_files(_scope, _opts), do: []
 
   @doc """
+  Lists a cursor-paginated page of `ready` files for `scope`'s account.
+
+  Options:
+    * `:uploader` - filter by registered uploader key
+    * `:filename` - case-insensitive substring match
+    * `:limit` - 1 to 500 (default 50)
+    * `:after` - UUID of the last file from the previous page
+  """
+  @spec list_files_page(Scope.t() | nil, keyword()) :: {:ok, [StoredFile.t()]} | {:error, term()}
+  def list_files_page(scope, opts \\ [])
+
+  def list_files_page(%Scope{account: %Account{id: account_id}} = scope, opts) do
+    with :ok <- check_permission(scope, "files:view"),
+         {:ok, validated} <- validate_list_page_opts(opts),
+         base_query =
+           from(f in StoredFile, where: f.account_id == ^account_id and f.status == "ready"),
+         {:ok, query} <- apply_after_cursor(base_query, validated[:after]) do
+      files =
+        query
+        |> maybe_filter_uploader(validated[:uploader])
+        |> maybe_filter_filename(validated[:filename])
+        |> order_by([f], desc: f.inserted_at, desc: f.id)
+        |> limit(^validated[:limit])
+        |> Repo.all()
+
+      {:ok, files}
+    end
+  end
+
+  def list_files_page(_scope, _opts), do: {:error, :unauthorized}
+
+  @doc """
+  Returns the effective disposition (`:inline` or `:attachment`) for `content_type`
+  given the requested disposition (`:inline`, `:attachment`, or `nil`).
+  """
+  @spec effective_disposition(String.t() | nil, :inline | :attachment | nil) ::
+          :inline | :attachment
+  def effective_disposition(content_type, requested \\ nil) do
+    case requested do
+      :attachment ->
+        :attachment
+
+      _ ->
+        if MapSet.member?(@inline_safe_content_types, content_type),
+          do: :inline,
+          else: :attachment
+    end
+  end
+
+  @doc """
   Returns a download or view URL for `file` after verifying `scope` may read it.
 
   Options:
@@ -399,6 +449,8 @@ defmodule GoodBase.Storage do
     * `:disposition` - `:inline` or `:attachment` (defaults to safe disposition
       per content type; `.svg`, `.html`, etc. always force `:attachment`)
     * `:expires_in` - override signed URL TTL in seconds
+    * `:absolute` - when `true`, local/memory URLs include the endpoint origin
+      (default `false`)
   """
   @spec url(Scope.t() | nil, StoredFile.t(), keyword()) ::
           {:ok, String.t()} | {:error, term()}
@@ -774,7 +826,12 @@ defmodule GoodBase.Storage do
 
       true ->
         {:ok,
-         build_local_url(file, version: version, disposition: disposition, expires_in: expires_in)}
+         build_local_url(file,
+           version: version,
+           disposition: disposition,
+           expires_in: expires_in,
+           absolute: Keyword.get(opts, :absolute, false)
+         )}
     end
   end
 
@@ -989,6 +1046,58 @@ defmodule GoodBase.Storage do
 
   defp blank_to_nil(""), do: nil
   defp blank_to_nil(val), do: val
+
+  defp validate_list_page_opts(opts) do
+    with {:ok, uploader} <- validate_opt_uploader(Keyword.get(opts, :uploader)),
+         {:ok, filename} <- validate_opt_filename(Keyword.get(opts, :filename)),
+         {:ok, limit} <- validate_opt_limit(Keyword.get(opts, :limit, 50)),
+         {:ok, after_id} <- validate_opt_after(Keyword.get(opts, :after)) do
+      {:ok, [uploader: uploader, filename: filename, limit: limit, after: after_id]}
+    end
+  end
+
+  defp validate_opt_uploader(nil), do: {:ok, nil}
+
+  defp validate_opt_uploader(key) when is_binary(key) do
+    if uploader_registered?(key), do: {:ok, key}, else: {:error, {:invalid, :uploader}}
+  end
+
+  defp validate_opt_uploader(_other), do: {:error, {:invalid, :uploader}}
+
+  defp validate_opt_filename(nil), do: {:ok, nil}
+  defp validate_opt_filename(name) when is_binary(name), do: {:ok, name}
+  defp validate_opt_filename(_other), do: {:error, {:invalid, :filename}}
+
+  defp validate_opt_limit(limit) when is_integer(limit) and limit in 1..500, do: {:ok, limit}
+  defp validate_opt_limit(_other), do: {:error, {:invalid, :limit}}
+
+  defp validate_opt_after(nil), do: {:ok, nil}
+
+  defp validate_opt_after(id) do
+    case Ecto.UUID.cast(id) do
+      {:ok, uuid} -> {:ok, uuid}
+      :error -> {:error, {:invalid, :after}}
+    end
+  end
+
+  defp uploader_registered?(key) when is_binary(key), do: match?({:ok, _}, Catalog.fetch(key))
+
+  defp apply_after_cursor(query, nil), do: {:ok, query}
+
+  defp apply_after_cursor(query, id) do
+    case Repo.one(from f in query, where: f.id == ^id, select: {f.inserted_at, f.id}) do
+      nil ->
+        {:error, :not_found}
+
+      {inserted_at, cursor_id} ->
+        {:ok,
+         from(f in query,
+           where:
+             f.inserted_at < ^inserted_at or
+               (f.inserted_at == ^inserted_at and f.id < ^cursor_id)
+         )}
+    end
+  end
 
   defp maybe_filter_filename(query, value) when is_binary(value) and value != "" do
     pattern = "%" <> escape_like(value) <> "%"

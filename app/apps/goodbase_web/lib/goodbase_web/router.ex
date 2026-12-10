@@ -176,6 +176,13 @@ defmodule GoodBaseWeb.Router do
     get "/me/notification-digest", NotificationDigestController, :show
     patch "/me/notification-digest", NotificationDigestController, :update
     get "/notification-kinds", NotificationKindController, :index
+    get "/files", FileController, :index
+    post "/files", FileController, :create
+    post "/files/presign", FileController, :presign
+    get "/files/:id", FileController, :show
+    get "/files/:id/url", FileController, :url
+    post "/files/:id/confirm", FileController, :confirm
+    delete "/files/:id", FileController, :delete
   end
 
   # A browser asks before a cross-origin call that carries an Authorization
