@@ -270,9 +270,14 @@ defmodule GoodBase.Accounts.ImpersonationTest do
           [:goodbase, :impersonation, :stop]
         ])
 
+      # The handler is global, so other async tests' impersonations arrive
+      # here too. Match only this one's.
       {:ok, row} = start(c)
-      assert_received {[:goodbase, :impersonation, :start], ^ref, _, start_meta}
-      assert start_meta.impersonation_id == row.id
+      id = row.id
+
+      assert_received {[:goodbase, :impersonation, :start], ^ref, _,
+                       %{impersonation_id: ^id} = start_meta}
+
       assert start_meta.kind == :account
       assert start_meta.account_id == c.account.id
       assert start_meta.impersonator_user_id == c.admin.id
@@ -280,8 +285,11 @@ defmodule GoodBase.Accounts.ImpersonationTest do
 
       Impersonation.stop(c.admin, c.token_id, :stopped)
       Impersonation.stop(c.admin, c.token_id, :stopped)
-      assert_received {[:goodbase, :impersonation, :stop], ^ref, _, %{reason: :stopped}}
-      refute_received {[:goodbase, :impersonation, :stop], ^ref, _, _}
+
+      assert_received {[:goodbase, :impersonation, :stop], ^ref, _,
+                       %{impersonation_id: ^id, reason: :stopped}}
+
+      refute_received {[:goodbase, :impersonation, :stop], ^ref, _, %{impersonation_id: ^id}}
     end
   end
 
