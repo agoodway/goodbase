@@ -92,7 +92,9 @@ defmodule GoodBaseWeb.BrowserRouter do
   @doc """
   Routes under `/dashboard/accounts/:account_slug` for the account's members,
   in the dashboard layout. A LiveView gets `@current_scope` and
-  `@current_account`; set `active_nav` to the key of its sidebar item.
+  `@current_account`; set `active_nav` to the key of its sidebar item. The
+  hooks in `config :goodbase_web, :account_on_mount` run on mount after the
+  account is loaded (see `GoodBaseWeb.AccountOnMount`).
   """
   defmacro account_scope(alias, do: block) do
     quote do
@@ -102,7 +104,8 @@ defmodule GoodBaseWeb.BrowserRouter do
         live_session :account_scoped,
           on_mount: [
             {GoodBaseWeb.UserAuth, :require_authenticated},
-            {GoodBaseWeb.UserAuth, :load_account_context}
+            {GoodBaseWeb.UserAuth, :load_account_context},
+            GoodBaseWeb.AccountOnMount
           ],
           layout: {GoodBaseWeb.Layouts, :dashboard} do
           unquote(block)

@@ -11,6 +11,7 @@ defmodule GoodBaseWeb.UserBrowserRouterTest do
             :browser_router,
             :browser_plugs,
             :root_body,
+            :account_on_mount,
             :dashboard_nav,
             :admin_nav,
             :dashboard_top_bar,
@@ -224,6 +225,28 @@ defmodule GoodBaseWeb.UserBrowserRouterTest do
 
       assert c.conn |> log_in_user(superadmin) |> get("/admin/does-not-exist") |> Map.get(:status) ==
                404
+    end
+  end
+
+  describe ":account_on_mount" do
+    test "hooks run in config order after the account is loaded", c do
+      Application.put_env(:goodbase_web, :account_on_mount,
+        first: {UserAppWeb.AccountHook, :first},
+        removed: false,
+        second: {UserAppWeb.AccountHook, :second}
+      )
+
+      {:ok, view, _html} = c.conn |> log_in_user(c.user) |> live(widgets_path(c.account))
+
+      assert view |> element("#widgets-hooked") |> render() =~
+               "first:#{c.account.slug},second:#{c.account.slug}"
+    end
+
+    test "hooks run on upstream account pages too, and a halt stops the page", c do
+      Application.put_env(:goodbase_web, :account_on_mount, gate: {UserAppWeb.AccountHook, :halt})
+
+      assert {:error, {:redirect, %{to: "/"}}} =
+               c.conn |> log_in_user(c.user) |> live("/dashboard/accounts/#{c.account.slug}")
     end
   end
 

@@ -228,6 +228,10 @@ config :goodbase_web, :browser_plugs, []
 # of `key: {Module, :function}`. See `GoodBaseWeb.Layouts.root_body/1`.
 config :goodbase_web, :root_body, []
 
+# on_mount hooks for every account page: `key: Module` or `key: {Module, arg}`.
+# See `GoodBaseWeb.AccountOnMount`.
+config :goodbase_web, :account_on_mount, []
+
 # Configures the endpoint
 config :goodbase_web, GoodBaseWeb.Endpoint,
   url: [host: "localhost"],

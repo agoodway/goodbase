@@ -11,6 +11,7 @@ defmodule UserAppWeb.WidgetsLive do
   def render(assigns) do
     ~H"""
     <p id="widgets-account">{@current_account.slug}</p>
+    <p :if={assigns[:hooked]} id="widgets-hooked">{Enum.join(@hooked, ",")}</p>
     """
   end
 end
