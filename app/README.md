@@ -1064,10 +1064,14 @@ account's. Record one three ways:
   page's URL names.
 
 Event names and properties from a browser get GoodAnalytics' limits: a name
-of up to 100 bytes, and up to 50 properties with scalar values. Nothing is
-recorded in an account, or by the server, for a session that impersonates a
-user, and a failure to record is logged without failing the page or the
-caller.
+of up to 100 bytes, and up to 50 properties with scalar values. A failure
+to record is logged without failing the page or the caller.
+
+Nothing is recorded anywhere for a session that impersonates a user: its
+pages leave the browser client out, `/ga/t` answers its requests with `204`
+and records nothing (for a tab that loaded the client before the
+impersonation began), and the server records nothing for it. Support work
+is not the user's activity.
 
 ### Reports
 

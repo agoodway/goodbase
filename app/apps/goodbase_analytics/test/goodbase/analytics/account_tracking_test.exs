@@ -152,18 +152,55 @@ defmodule GoodBase.Analytics.AccountTrackingTest do
       assert custom_events(c.other.id) == []
     end
 
-    test "is not copied without a session or while impersonating", c do
+    test "without a session is recorded in the app only", c do
       post_beacon(c.conn, c.payload)
-      c |> impersonating() |> post_beacon(c.payload)
 
       assert custom_events(c.account.id) == []
-      assert length(custom_events(Analytics.app_workspace_id())) == 2
+      assert length(custom_events(Analytics.app_workspace_id())) == 1
     end
 
     test "a page view is not copied: the account hook records those", c do
       c.conn |> log_in_user(c.member) |> post_beacon(%{c.payload | event_type: "pageview"})
 
       assert events(c.account.id) == []
+    end
+  end
+
+  describe "a browser that impersonates a member" do
+    test "records nothing from the beacon, in the app or the account", c do
+      conn = impersonating(c)
+
+      for type <- ~w(pageview custom engagement) do
+        assert conn
+               |> post_beacon(%{
+                 event_type: type,
+                 event_name: "chart_zoomed",
+                 url: "https://app.test" <> account_path(c.account)
+               })
+               |> response(204) == ""
+      end
+
+      assert events(c.account.id) == []
+      assert app_events() == []
+    end
+
+    test "gets pages without the client", c do
+      scripts =
+        c
+        |> impersonating()
+        |> get(account_path(c.account))
+        |> html_response(200)
+        |> LazyHTML.from_document()
+        |> LazyHTML.query("head script")
+        |> Enum.map(&LazyHTML.to_html/1)
+
+      refute Enum.any?(scripts, &(&1 =~ "GoodAnalytics" or &1 =~ "/ga/js"))
+
+      # The same page for the admin as themselves has it.
+      assert build_conn()
+             |> log_in_user(c.admin)
+             |> get(account_path(c.account))
+             |> html_response(200) =~ "/ga/js/good-analytics.js"
     end
   end
 

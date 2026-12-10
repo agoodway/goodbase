@@ -10,6 +10,12 @@ defmodule GoodBase.AnalyticsWeb.Beacon do
   write into any workspace. This plug always sets the app workspace, and the
   payload's `workspace_id` is never read.
 
+  Nothing is recorded for a session that impersonates a user, not even in the
+  app workspace: support work is not the user's activity, and the
+  superadmin's visitor would collect it. `GoodBase.AnalyticsWeb.Head` leaves
+  the client out of those pages; this covers a tab that loaded it before the
+  impersonation started. Such a request gets `204` and records nothing.
+
   A custom event sent from an account page, with
   `GoodAnalytics.track('custom', {event_name: 'chart_zoomed', properties: {...}})`,
   also gets a copy in that account's workspace. The account comes from the
@@ -34,8 +40,16 @@ defmodule GoodBase.AnalyticsWeb.Beacon do
   def call(%Plug.Conn{path_info: ["ga", "t" | rest]} = conn, _opts) do
     token = session_token(conn)
 
+    if Impersonation.open_for_session(token),
+      do: conn |> send_resp(204, "") |> halt(),
+      else: record(%{conn | script_name: conn.script_name ++ ["ga", "t"], path_info: rest}, token)
+  end
+
+  def call(conn, _opts), do: conn
+
+  defp record(conn, token) do
     conn =
-      %{conn | script_name: conn.script_name ++ ["ga", "t"], path_info: rest}
+      conn
       |> put_private(:workspace_id, Analytics.app_workspace_id())
       |> Router.call(Router.init([]))
       |> halt()
@@ -46,8 +60,6 @@ defmodule GoodBase.AnalyticsWeb.Beacon do
 
     conn
   end
-
-  def call(conn, _opts), do: conn
 
   # This plug runs before the endpoint's Plug.Session, so it reads the
   # session cookie itself, with the endpoint's options.
@@ -75,7 +87,6 @@ defmodule GoodBase.AnalyticsWeb.Beacon do
   defp account_scope(token, url) do
     with ["dashboard", "accounts", slug | _rest] <- url_path(url),
          {user, _inserted_at} <- token && Accounts.get_user_by_session_token(token),
-         nil <- Impersonation.open_for_session(token),
          {:ok, account} <- AccountContext.get_account_for_user_by_slug(user, slug) do
       {:ok, %{Scope.for_user(user) | account: account}}
     else
