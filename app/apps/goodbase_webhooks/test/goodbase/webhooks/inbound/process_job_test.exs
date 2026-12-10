@@ -5,6 +5,7 @@ defmodule GoodBase.Webhooks.Inbound.ProcessJobTest do
   import GoodBase.AccountsFixtures
   import GoodBase.InboundWebhooksFixtures
 
+  alias GoodBase.Accounts.Account
   alias GoodBase.Repo
   alias GoodBase.Webhooks.Inbound.{Attempt, Event, ProcessJob}
 
@@ -28,10 +29,11 @@ defmodule GoodBase.Webhooks.Inbound.ProcessJobTest do
       scope: :account
 
     @impl true
-    def handle_event(event) do
-      if pid = Process.get(:account_handler_test_pid) do
-        send(pid, {:handled, event.account_id, event.payload})
-      end
+    def handle_event(%{account_id: account_id, payload: %{"name" => name}}) do
+      Account
+      |> Repo.get!(account_id)
+      |> Ecto.Changeset.change(name: name)
+      |> Repo.update!()
 
       :ok
     end
@@ -198,9 +200,9 @@ defmodule GoodBase.Webhooks.Inbound.ProcessJobTest do
     assert Repo.get!(Event, failed_ev.id).status == :processed
   end
 
-  test "account-scoped events stay bound to their endpoint's account on run and replay, and stop when eligibility is withdrawn" do
-    account_a = account_fixture()
-    account_b = account_fixture()
+  test "delivery and replay write only to the receiver's account and stop when eligibility is withdrawn" do
+    account_a = account_fixture(%{name: "Receiver account"})
+    account_b = account_fixture(%{name: "Other account"})
 
     Application.put_env(:goodbase_webhooks, GoodBase.Webhooks.Inbound,
       handlers: [AccountScopedTestHandler]
@@ -213,20 +215,18 @@ defmodule GoodBase.Webhooks.Inbound.ProcessJobTest do
 
     ev =
       inbound_event_fixture(ep_a,
-        event_type: "invoice.paid",
-        raw_body: Jason.encode!(%{"account_id" => account_b.id, "amount" => 500})
+        event_type: "account.renamed",
+        raw_body: Jason.encode!(%{"account_id" => account_b.id, "name" => "Name from webhook"})
       )
 
-    # Initial processing receives account A even though payload names account B.
     assert ProcessJob.run(%{"ids" => [ev.id]}) == %{"processed" => 1}
-    assert_received {:handled, received_account_id, %{"account_id" => payload_b}}
-    assert received_account_id == account_a.id
-    assert payload_b == account_b.id
+    assert Repo.reload!(account_a).name == "Name from webhook"
+    assert Repo.reload!(account_b).name == "Other account"
 
-    # Manual replay also stays bound to account A.
+    account_a |> Repo.reload!() |> Ecto.Changeset.change(name: "Before replay") |> Repo.update!()
     assert ProcessJob.run(%{"ids" => [ev.id], "manual" => true}) == %{"processed" => 1}
-    assert_received {:handled, replay_account_id, _}
-    assert replay_account_id == account_a.id
+    assert Repo.reload!(account_a).name == "Name from webhook"
+    assert Repo.reload!(account_b).name == "Other account"
 
     # Withdraw account eligibility (handler switched back to :installation).
     Application.put_env(:goodbase_webhooks, GoodBase.Webhooks.Inbound,
