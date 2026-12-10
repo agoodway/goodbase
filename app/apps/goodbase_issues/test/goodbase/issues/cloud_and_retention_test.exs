@@ -2,7 +2,7 @@ defmodule GoodBase.Issues.CloudAndRetentionTest do
   use GoodBase.DataCase, async: false
 
   alias GoodBase.Issues
-  alias GoodBase.Issues.{LocalWriter, Retention}
+  alias GoodBase.Issues.{CloudForwarder, LocalWriter, Retention}
 
   setup do
     original = Application.get_all_env(:goodbase_issues)
@@ -74,6 +74,66 @@ defmodule GoodBase.Issues.CloudAndRetentionTest do
       :ok = LocalWriter.flush()
 
       assert [_error] = Issues.list_errors()
+    end
+
+    test "skips cloud forwarding for muted fingerprints via ETS cache and resumes when unmuted" do
+      test_pid = self()
+
+      Req.Test.stub(GoodBase.Issues.CloudMuteStub, fn conn ->
+        send(test_pid, :cloud_called)
+        Req.Test.json(conn, %{"data" => %{"id" => "err-cloud-muted-test"}})
+      end)
+
+      Application.put_env(:goodbase_issues, :local_enabled, false)
+      Application.put_env(:goodbase_issues, :cloud_enabled, true)
+      Application.put_env(:goodbase_issues, :async, false)
+      Application.put_env(:goodbase_issues, :api_url, "https://goodissues.test")
+      Application.put_env(:goodbase_issues, :api_key, "sk_test_123")
+      Application.put_env(:goodbase_issues, :project_id, "proj-uuid-1")
+
+      Application.put_env(:goodbase_issues, :req_options,
+        plug: {Req.Test, GoodBase.Issues.CloudMuteStub}
+      )
+
+      fp = String.duplicate("c", 64)
+
+      {:ok, {error, _occ}} =
+        LocalWriter.record_sync(%GoodBase.Issues.Event{
+          source: "server",
+          kind: "RuntimeError",
+          reason: "noisy failure",
+          fingerprint: fp,
+          occurred_at: DateTime.utc_now()
+        })
+
+      on_exit(fn -> CloudForwarder.set_muted(fp, false) end)
+
+      event = %GoodBase.Issues.Event{
+        source: "server",
+        kind: "RuntimeError",
+        reason: "noisy failure",
+        fingerprint: fp,
+        occurred_at: DateTime.utc_now()
+      }
+
+      assert :ok = CloudForwarder.forward(event)
+      assert_receive :cloud_called
+
+      assert {:ok, %{muted: true} = muted_error} = Issues.set_muted(error, true)
+      assert CloudForwarder.muted?(fp)
+      assert :muted = CloudForwarder.forward(event)
+      refute_receive :cloud_called
+
+      # Reloading muted set from Postgres preserves the muted fingerprint in ETS.
+      CloudForwarder.set_muted(fp, false)
+      refute CloudForwarder.muted?(fp)
+      assert :ok = CloudForwarder.reload_muted()
+      assert CloudForwarder.muted?(fp)
+
+      assert {:ok, %{muted: false}} = Issues.set_muted(muted_error, false)
+      refute CloudForwarder.muted?(fp)
+      assert :ok = CloudForwarder.forward(event)
+      assert_receive :cloud_called
     end
   end
 

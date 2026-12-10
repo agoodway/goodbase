@@ -18,6 +18,8 @@ defmodule GoodBase.Issues.Fingerprint do
     sha256(["browser", kind, source_line, top_frame, normalized_message])
   end
 
+  @framework_apps ~w(elixir stdlib kernel logger plug phoenix phoenix_live_view bandit cowboy ecto ecto_sql postgrex telemetry)
+
   @doc "Derives `{source_function, source_line}` from normalized stacktrace frames."
   @spec source_location([map()]) :: {String.t(), String.t()}
   def source_location([]), do: {"-", "-"}
@@ -27,11 +29,15 @@ defmodule GoodBase.Issues.Fingerprint do
     {format_function(frame), format_line(frame)}
   end
 
-  defp in_app_frame?(%{application: app}) when is_binary(app) do
-    app not in ~w(elixir stdlib kernel logger plug phoenix phoenix_live_view bandit cowboy ecto ecto_sql postgrex telemetry)
-  end
+  @doc "Returns whether a normalized stacktrace frame belongs to application code rather than framework/OTP dependencies."
+  @spec in_app_frame?(term()) :: boolean()
+  def in_app_frame?(%{application: app}) when is_binary(app) and app != "",
+    do: app not in @framework_apps
 
-  defp in_app_frame?(_frame), do: false
+  def in_app_frame?(%{"application" => app}) when is_binary(app) and app != "",
+    do: app not in @framework_apps
+
+  def in_app_frame?(_frame), do: false
 
   defp format_function(%{module: mod, function: fun, arity: arity})
        when is_binary(mod) and is_binary(fun) and is_integer(arity) do

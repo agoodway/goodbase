@@ -22,19 +22,30 @@ defmodule GoodBase.IssuesWeb.Admin.ErrorsLive.Index do
      |> assign(
        page_title: "Errors",
        local_enabled?: Config.local_enabled?(),
-       cloud_configured?: Config.cloud_configured?()
+       cloud_configured?: Config.cloud_configured?(),
+       applied_default_status?: false
      )
      |> stream_configure(:errors, dom_id: &"error-#{&1.id}")}
   end
 
   @impl true
   def handle_params(params, _uri, socket) do
-    config = filter_config(params)
-    {parsed, _other_params} = params |> string_params() |> LiveFilter.from_params(config)
+    strings = string_params(params)
+
+    effective_params =
+      if not socket.assigns.applied_default_status? and strings == %{} do
+        %{"status" => "eq.unresolved"}
+      else
+        strings
+      end
+
+    config = filter_config(effective_params)
+    {parsed, _other_params} = LiveFilter.from_params(effective_params, config)
     filters = offered_filters(parsed)
 
     {:noreply,
      socket
+     |> assign(applied_default_status?: true)
      |> LiveFilter.init(config, filters)
      |> assign(list_options: list_options(filters))
      |> load_page(nil)}
@@ -60,13 +71,27 @@ defmodule GoodBase.IssuesWeb.Admin.ErrorsLive.Index do
     end
   end
 
+  @impl true
+  def handle_event("toggle-mute", %{"id" => id}, socket) do
+    with {:ok, error} <- Issues.get_error(id),
+         {:ok, updated} <- Issues.set_muted(error, not error.muted) do
+      {:noreply, apply_row_update(socket, updated)}
+    else
+      _other -> {:noreply, put_flash(socket, :error, "Could not update mute state.")}
+    end
+  end
+
   defp flip_status(%Error{status: "resolved"} = error), do: Issues.reopen_error(error)
   defp flip_status(%Error{} = error), do: Issues.resolve_error(error)
 
   defp apply_row_update(socket, updated) do
     filtered_status = Keyword.get(socket.assigns.list_options, :status)
+    filtered_muted = Keyword.get(socket.assigns.list_options, :muted)
 
-    if filtered_status && filtered_status != updated.status do
+    status_mismatch? = not is_nil(filtered_status) and filtered_status != updated.status
+    muted_mismatch? = not is_nil(filtered_muted) and filtered_muted != updated.muted
+
+    if status_mismatch? or muted_mismatch? do
       stream_delete(socket, :errors, updated)
     else
       stream_insert(socket, :errors, updated)
@@ -286,17 +311,30 @@ defmodule GoodBase.IssuesWeb.Admin.ErrorsLive.Index do
           </span>
         </:col>
         <:action :let={{_id, error}}>
-          <.button
-            id={"toggle-status-#{error.id}"}
-            type="button"
-            variant="ghost"
-            size="sm"
-            phx-click="toggle-status"
-            phx-value-id={error.id}
-            aria-label={"#{action_label(error.status)} #{error.kind}"}
-          >
-            {action_label(error.status)}
-          </.button>
+          <div class="flex items-center gap-1">
+            <.button
+              id={"toggle-status-#{error.id}"}
+              type="button"
+              variant="ghost"
+              size="sm"
+              phx-click="toggle-status"
+              phx-value-id={error.id}
+              aria-label={"#{action_label(error.status)} #{error.kind}"}
+            >
+              {action_label(error.status)}
+            </.button>
+            <.button
+              id={"toggle-mute-#{error.id}"}
+              type="button"
+              variant="ghost"
+              size="sm"
+              phx-click="toggle-mute"
+              phx-value-id={error.id}
+              aria-label={"#{mute_label(error.muted)} #{error.kind}"}
+            >
+              {mute_label(error.muted)}
+            </.button>
+          </div>
         </:action>
       </.table>
 
@@ -336,4 +374,7 @@ defmodule GoodBase.IssuesWeb.Admin.ErrorsLive.Index do
 
   defp action_label("resolved"), do: "Reopen"
   defp action_label(_other), do: "Resolve"
+
+  defp mute_label(true), do: "Unmute"
+  defp mute_label(_other), do: "Mute"
 end

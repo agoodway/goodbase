@@ -58,19 +58,44 @@ defmodule GoodBase.IssuesWeb.Admin.ErrorsLiveTest do
   end
 
   describe "/admin/errors index" do
-    test "lists errors, filters by status and source, and toggles status inline", %{conn: conn} do
+    test "defaults to unresolved errors, filters by status/source, and toggles status and mute inline",
+         %{conn: conn} do
       {server_err, _} = seed_error(kind: "RuntimeError", source: "server", reason: "boom 500")
 
       {browser_err, _} =
         seed_error(kind: "javascript_uncaught", source: "browser", reason: "js boom")
 
+      {resolved_err, _} =
+        seed_error(kind: "ArgumentError", source: "server", reason: "already fixed")
+
+      {:ok, _} = Issues.resolve_error(resolved_err)
+
       superadmin = superadmin_fixture()
+
+      # Dead HTTP render (where BrowserRouter populates "path" => ["errors"]) also hides resolved errors.
+      dead_html = conn |> log_in_user(superadmin) |> get("/admin/errors") |> html_response(200)
+      assert dead_html =~ "boom 500"
+      refute dead_html =~ "already fixed"
+
       {:ok, view, _html} = conn |> log_in_user(superadmin) |> live("/admin/errors")
 
       assert has_element?(view, "#admin-nav-errors[aria-current=\"page\"]")
       assert has_element?(view, "#error-#{server_err.id}")
       assert has_element?(view, "#error-#{browser_err.id}")
+      refute has_element?(view, "#error-#{resolved_err.id}")
       assert has_element?(view, "#cloud-status-badge", "Local only")
+
+      # Quick mute inline on the index table.
+      view |> element("#toggle-mute-#{server_err.id}") |> render_click()
+      assert {:ok, %{muted: true}} = Issues.get_error(server_err.id)
+      assert has_element?(view, "#toggle-mute-#{server_err.id}", "Unmute")
+
+      # Explicit status=eq.resolved shows resolved errors.
+      {:ok, resolved_view, _html} =
+        conn |> log_in_user(superadmin) |> live("/admin/errors?status=eq.resolved")
+
+      assert has_element?(resolved_view, "#error-#{resolved_err.id}")
+      refute has_element?(resolved_view, "#error-#{server_err.id}")
 
       # Filter to browser only via URL query string.
       {:ok, filtered, _html} =
@@ -87,9 +112,10 @@ defmodule GoodBase.IssuesWeb.Admin.ErrorsLiveTest do
   end
 
   describe "/admin/errors/:id show" do
-    test "displays stacktrace, debug-log correlation link, toggles status/mute, and deletes", %{
-      conn: conn
-    } do
+    test "highlights in-app stacktrace frames, links debug-log, toggles status/mute, and deletes",
+         %{
+           conn: conn
+         } do
       {error, _occ1} = seed_error(correlation_id: "corr-xyz-99", reason: "first failure")
       error_id = error.id
 
@@ -101,7 +127,26 @@ defmodule GoodBase.IssuesWeb.Admin.ErrorsLiveTest do
           source_function: error.source_function,
           source_line: error.source_line,
           fingerprint: error.fingerprint,
-          stacktrace: %{lines: []},
+          stacktrace: %{
+            lines: [
+              %{
+                application: "goodbase_issues",
+                module: "GoodBase.Issues.Worker",
+                function: "run",
+                arity: 1,
+                file: "lib/goodbase/issues/worker.ex",
+                line: 42
+              },
+              %{
+                application: "phoenix",
+                module: "Phoenix.Router",
+                function: "dispatch",
+                arity: 2,
+                file: "lib/phoenix/router.ex",
+                line: 100
+              }
+            ]
+          },
           context: %{"attempt" => 2},
           correlation_id: "corr-xyz-100",
           occurred_at: DateTime.add(DateTime.utc_now(), 1, :second)
@@ -113,6 +158,8 @@ defmodule GoodBase.IssuesWeb.Admin.ErrorsLiveTest do
       assert has_element?(view, "#issues-error-reason", "second failure")
       assert has_element?(view, "#issues-occurrence-picker")
       assert has_element?(view, "#select-occ-#{occ2.id}")
+      assert has_element?(view, ~s|#issues-stacktrace li[data-in-app="true"]|, "Worker.run/1")
+      assert has_element?(view, ~s|#issues-stacktrace li[data-in-app="false"]|, "Phoenix.Router")
 
       assert has_element?(
                view,
@@ -137,6 +184,41 @@ defmodule GoodBase.IssuesWeb.Admin.ErrorsLiveTest do
         |> follow_redirect(conn |> log_in_user(superadmin), "/admin/errors")
 
       assert {:error, :not_found} = Issues.get_error(error.id)
+    end
+
+    test "paginates occurrences beyond the initial 20 with Load older", %{conn: conn} do
+      fp = :crypto.hash(:sha256, Ecto.UUID.generate()) |> Base.encode16(case: :lower)
+      base_time = ~U[2026-12-10 10:00:00.000000Z]
+
+      results =
+        for idx <- 1..23 do
+          {:ok, pair} =
+            LocalWriter.record_sync(%Event{
+              source: "server",
+              kind: "RuntimeError",
+              reason: "occurrence #{idx}",
+              source_function: "MyApp.Worker.run/1",
+              source_line: "lib/my_app/worker.ex:12",
+              fingerprint: fp,
+              stacktrace: %{lines: []},
+              context: %{"idx" => idx},
+              occurred_at: DateTime.add(base_time, idx, :second)
+            })
+
+          pair
+        end
+
+      {error, oldest_occ} = hd(results)
+      superadmin = superadmin_fixture()
+      {:ok, view, _html} = conn |> log_in_user(superadmin) |> live("/admin/errors/#{error.id}")
+
+      assert has_element?(view, "#issues-load-more-occurrences")
+      refute has_element?(view, "#select-occ-#{oldest_occ.id}")
+
+      view |> element("#issues-load-more-occurrences") |> render_click()
+
+      assert has_element?(view, "#select-occ-#{oldest_occ.id}")
+      refute has_element?(view, "#issues-load-more-occurrences")
     end
 
     test "returns 404 for unknown or malformed error ID", %{conn: conn} do

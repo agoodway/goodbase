@@ -4,16 +4,24 @@ defmodule GoodBase.Issues.CloudForwarder do
   `GoodissuesEx.create_error/2`, independently of local Postgres persistence.
 
   Uses an ETS admission counter with `GoodBase.Issues.TaskSupervisor` so cloud
-  slowdowns never block callers or accumulate unbounded tasks.
+  slowdowns never block callers or accumulate unbounded tasks. The same ETS
+  table caches muted error fingerprints (loaded at boot and synced across nodes
+  over `GoodBase.PubSub`) so muted errors skip cloud forwarding without touching
+  Postgres on the hot path.
   """
   use GenServer
 
+  import Ecto.Query
+
   require Logger
 
-  alias GoodBase.Issues.{Config, Event}
+  alias GoodBase.Issues.{Config, Error, Event}
+  alias GoodBase.Repo
 
   @dropped [:goodbase_issues, :cloud, :dropped]
   @failed [:goodbase_issues, :cloud, :failed]
+  @muted [:goodbase_issues, :cloud, :muted]
+  @muted_topic "goodbase:issues:muted"
 
   @doc "Starts the cloud forwarder admission-table owner."
   @spec start_link(keyword()) :: GenServer.on_start()
@@ -23,13 +31,85 @@ defmodule GoodBase.Issues.CloudForwarder do
   end
 
   @doc """
-  Forwards an event to GoodIssues Cloud when cloud credentials are configured.
+  Returns whether `fingerprint` is currently cached as muted in ETS.
 
-  Returns `:disabled` when cloud forwarding is off or unconfigured, `:ok` on
-  dispatch or sync success, `:dropped` when saturated, or `{:error, reason}`.
+  Never queries the database, so cloud forwarding stays fault-isolated when
+  Postgres is unavailable.
   """
-  @spec forward(Event.t(), keyword()) :: :ok | :disabled | :dropped | {:error, term()}
+  @spec muted?(String.t(), atom()) :: boolean()
+  def muted?(fingerprint, table \\ __MODULE__) when is_binary(fingerprint) and is_atom(table) do
+    :ets.member(table, {:muted, fingerprint})
+  rescue
+    ArgumentError -> false
+  end
+
+  @doc """
+  Updates the muted-fingerprint ETS cache on this node and broadcasts the
+  change across the cluster over `GoodBase.PubSub`.
+  """
+  @spec set_muted(String.t(), boolean(), atom()) :: :ok
+  def set_muted(fingerprint, muted?, table \\ __MODULE__)
+      when is_binary(fingerprint) and is_boolean(muted?) and is_atom(table) do
+    put_muted_ets(table, fingerprint, muted?)
+
+    if table == __MODULE__ and Process.whereis(GoodBase.PubSub) != nil do
+      _ =
+        Phoenix.PubSub.broadcast(
+          GoodBase.PubSub,
+          @muted_topic,
+          {:muted_changed, node(), fingerprint, muted?}
+        )
+    end
+
+    :ok
+  end
+
+  @doc """
+  Reloads all muted fingerprints from `issues_errors` into the ETS cache.
+
+  Rescues database errors so callers and boot stay resilient when Postgres is
+  unavailable.
+  """
+  @spec reload_muted(atom()) :: :ok
+  def reload_muted(table \\ __MODULE__) when is_atom(table) do
+    fingerprints =
+      from(e in Error, where: e.muted == true, select: e.fingerprint)
+      |> Repo.all(log: false, telemetry_event: nil)
+
+    muted_set = MapSet.new(fingerprints)
+
+    for fp <- fingerprints do
+      :ets.insert(table, {{:muted, fp}, true})
+    end
+
+    for {{:muted, fp}, _val} <- :ets.tab2list(table), not MapSet.member?(muted_set, fp) do
+      :ets.delete(table, {:muted, fp})
+    end
+
+    :ok
+  rescue
+    _error -> :ok
+  end
+
+  @doc """
+  Forwards an event to GoodIssues Cloud when cloud credentials are configured
+  and the error fingerprint is not muted.
+
+  Returns `:muted` when the fingerprint is muted, `:disabled` when cloud
+  forwarding is off or unconfigured, `:ok` on dispatch or sync success,
+  `:dropped` when saturated, or `{:error, reason}`.
+  """
+  @spec forward(Event.t(), keyword()) :: :ok | :muted | :disabled | :dropped | {:error, term()}
   def forward(%Event{} = event, opts \\ []) do
+    if muted?(event.fingerprint) do
+      :telemetry.execute(@muted, %{count: 1}, %{source: event.source})
+      :muted
+    else
+      dispatch_if_configured(event, opts)
+    end
+  end
+
+  defp dispatch_if_configured(%Event{} = event, opts) do
     case Config.cloud_config() do
       :disabled ->
         :disabled
@@ -69,7 +149,41 @@ defmodule GoodBase.Issues.CloudForwarder do
     name = Keyword.fetch!(opts, :name)
     table = :ets.new(name, [:named_table, :public, :set, write_concurrency: true])
     :ets.insert(table, {:in_flight, 0})
+
+    if name == __MODULE__ and Process.whereis(GoodBase.PubSub) != nil do
+      _ = Phoenix.PubSub.subscribe(GoodBase.PubSub, @muted_topic)
+    end
+
+    if Keyword.get(opts, :load_muted, true) do
+      reload_muted(table)
+    end
+
     {:ok, %{name: name, table: table}}
+  end
+
+  @impl true
+  def handle_info({:muted_changed, from, fingerprint, muted?}, state) do
+    if from != node() do
+      put_muted_ets(state.table, fingerprint, muted?)
+    end
+
+    {:noreply, state}
+  end
+
+  def handle_info(_message, state), do: {:noreply, state}
+
+  defp put_muted_ets(table, fingerprint, true) do
+    :ets.insert(table, {{:muted, fingerprint}, true})
+    :ok
+  rescue
+    ArgumentError -> :ok
+  end
+
+  defp put_muted_ets(table, fingerprint, false) do
+    :ets.delete(table, {:muted, fingerprint})
+    :ok
+  rescue
+    ArgumentError -> :ok
   end
 
   defp dispatch_async(payload, config, source) do

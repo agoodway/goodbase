@@ -15,7 +15,16 @@ defmodule GoodBase.Issues do
 
   import Ecto.Query
 
-  alias GoodBase.Issues.{Dispatcher, Error, Event, Fingerprint, Occurrence, Sanitizer}
+  alias GoodBase.Issues.{
+    CloudForwarder,
+    Dispatcher,
+    Error,
+    Event,
+    Fingerprint,
+    Occurrence,
+    Sanitizer
+  }
+
   alias GoodBase.Repo
 
   @list_options [:status, :source, :kind, :muted, :search, :since, :until, :before, :limit]
@@ -160,15 +169,31 @@ defmodule GoodBase.Issues do
     error |> Error.update_changeset(%{status: "unresolved"}) |> Repo.update()
   end
 
-  @doc "Sets whether an error is muted."
+  @doc "Sets whether an error is muted and syncs its fingerprint in `CloudForwarder`'s ETS mute cache."
   @spec set_muted(Error.t(), boolean()) :: {:ok, Error.t()} | {:error, Ecto.Changeset.t()}
   def set_muted(%Error{} = error, muted) when is_boolean(muted) do
-    error |> Error.update_changeset(%{muted: muted}) |> Repo.update()
+    case error |> Error.update_changeset(%{muted: muted}) |> Repo.update() do
+      {:ok, updated} ->
+        CloudForwarder.set_muted(updated.fingerprint, muted)
+        {:ok, updated}
+
+      error_result ->
+        error_result
+    end
   end
 
   @doc "Deletes a grouped error and cascades to its occurrences."
   @spec delete_error(Error.t()) :: {:ok, Error.t()} | {:error, Ecto.Changeset.t()}
-  def delete_error(%Error{} = error), do: Repo.delete(error)
+  def delete_error(%Error{} = error) do
+    case Repo.delete(error) do
+      {:ok, deleted} ->
+        CloudForwarder.set_muted(deleted.fingerprint, false)
+        {:ok, deleted}
+
+      error_result ->
+        error_result
+    end
+  end
 
   @doc "Returns distinct stored error kinds, sorted alphabetically."
   @spec kinds() :: [String.t()]

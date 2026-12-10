@@ -11,6 +11,7 @@ defmodule GoodBase.IssuesWeb.Admin.ErrorsLive.Show do
 
   alias GoodBase.Accounts
   alias GoodBase.Issues
+  alias GoodBase.Issues.Fingerprint
 
   @occurrence_limit 20
 
@@ -26,6 +27,7 @@ defmodule GoodBase.IssuesWeb.Admin.ErrorsLive.Show do
            page_title: error.kind,
            error: error,
            occurrences: occurrences,
+           occ_cursor: next_occ_cursor(occurrences),
            confirm_delete?: false
          )
          |> select_occurrence(List.first(occurrences))}
@@ -69,6 +71,27 @@ defmodule GoodBase.IssuesWeb.Admin.ErrorsLive.Show do
   end
 
   @impl true
+  def handle_event("load-more-occurrences", _params, socket) do
+    case socket.assigns.occ_cursor do
+      nil ->
+        {:noreply, socket}
+
+      cursor ->
+        more =
+          Issues.list_occurrences(socket.assigns.error.id,
+            before: cursor,
+            limit: @occurrence_limit
+          )
+
+        {:noreply,
+         assign(socket,
+           occurrences: socket.assigns.occurrences ++ more,
+           occ_cursor: next_occ_cursor(more)
+         )}
+    end
+  end
+
+  @impl true
   def handle_event("request-delete", _params, socket) do
     {:noreply, assign(socket, :confirm_delete?, true)}
   end
@@ -95,10 +118,18 @@ defmodule GoodBase.IssuesWeb.Admin.ErrorsLive.Show do
     end
   end
 
+  defp next_occ_cursor(occurrences) when length(occurrences) == @occurrence_limit do
+    last = List.last(occurrences)
+    {last.inserted_at, last.id}
+  end
+
+  defp next_occ_cursor(_occurrences), do: nil
+
   defp select_occurrence(socket, nil) do
     assign(socket,
       selected: nil,
       account_name: nil,
+      stacktrace_frames: [],
       stacktrace_text: "",
       context_json: "{}"
     )
@@ -111,19 +142,27 @@ defmodule GoodBase.IssuesWeb.Admin.ErrorsLive.Show do
         id -> Accounts.account_names([id])[id]
       end
 
+    frames = parse_stacktrace_frames(occurrence.stacktrace)
+
     assign(socket,
       selected: occurrence,
       account_name: account_name,
-      stacktrace_text: format_stacktrace(occurrence.stacktrace),
+      stacktrace_frames: frames,
+      stacktrace_text: Enum.map_join(frames, "\n", & &1.text),
       context_json: Jason.encode!(occurrence.context || %{}, pretty: true)
     )
   end
 
-  defp format_stacktrace(%{"lines" => lines}) when is_list(lines) and lines != [] do
-    Enum.map_join(lines, "\n", &format_frame/1)
+  defp parse_stacktrace_frames(%{"lines" => lines}) when is_list(lines) and lines != [] do
+    Enum.map(lines, fn frame ->
+      %{
+        text: format_frame(frame),
+        in_app?: Fingerprint.in_app_frame?(frame)
+      }
+    end)
   end
 
-  defp format_stacktrace(_other), do: ""
+  defp parse_stacktrace_frames(_other), do: []
 
   defp format_frame(line) when is_binary(line), do: line
 
@@ -235,12 +274,12 @@ defmodule GoodBase.IssuesWeb.Admin.ErrorsLive.Show do
       </.panel>
 
       <.panel
-        :if={length(@occurrences) > 1}
+        :if={length(@occurrences) > 1 or not is_nil(@occ_cursor)}
         id="issues-occurrence-picker"
-        title={"Recent occurrences (#{length(@occurrences)})"}
+        title={"Recent occurrences (#{length(@occurrences)} of #{@error.occurrence_count})"}
         icon="hero-clock"
       >
-        <div class="flex flex-wrap gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <.button
             :for={occ <- @occurrences}
             id={"select-occ-#{occ.id}"}
@@ -251,6 +290,16 @@ defmodule GoodBase.IssuesWeb.Admin.ErrorsLive.Show do
             phx-value-id={occ.id}
           >
             {format_time(occ.inserted_at)}
+          </.button>
+          <.button
+            :if={@occ_cursor}
+            id="issues-load-more-occurrences"
+            type="button"
+            variant="ghost"
+            size="sm"
+            phx-click="load-more-occurrences"
+          >
+            Load older
           </.button>
         </div>
       </.panel>
@@ -292,9 +341,36 @@ defmodule GoodBase.IssuesWeb.Admin.ErrorsLive.Show do
           </.list>
         </.panel>
 
-        <.code_block :if={@stacktrace_text != ""} id="issues-stacktrace" title="Stacktrace">
-          <:source>{@stacktrace_text}</:source>
-        </.code_block>
+        <.panel
+          :if={@stacktrace_frames != []}
+          id="issues-stacktrace"
+          title="Stacktrace"
+          icon="hero-command-line"
+        >
+          <:actions>
+            <.copy_button
+              id="copy-stacktrace"
+              value={@stacktrace_text}
+              label="Copy stacktrace"
+            />
+          </:actions>
+          <ol class="divide-y divide-base-300/60 overflow-x-auto bg-base-200 font-mono text-xs">
+            <li
+              :for={frame <- @stacktrace_frames}
+              data-in-app={to_string(frame.in_app?)}
+              class={[
+                "flex items-center justify-between gap-3 border-l-2 px-3 py-1.5",
+                if(frame.in_app?,
+                  do: "border-primary bg-primary/10 font-semibold text-base-content",
+                  else: "border-transparent text-muted"
+                )
+              ]}
+            >
+              <span class="whitespace-pre">{frame.text}</span>
+              <.tag :if={frame.in_app?}>App</.tag>
+            </li>
+          </ol>
+        </.panel>
 
         <.code_block id="issues-context" title="Context">
           <:source>{@context_json}</:source>
