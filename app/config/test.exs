@@ -48,6 +48,10 @@ config :goodbase, GoodBase.DebugLog, enabled: false
 # Tests that verify rate limiting turn it on themselves with async: false.
 config :goodbase, GoodBase.RateLimit, enabled: false
 
+# Bypass the shared cache in test so async tests stay isolated. Tests that
+# exercise caching start a dynamic cache with `bypass_mode: false`.
+config :goodbase, GoodBase.Cache, bypass_mode: true
+
 # In test we don't send emails
 config :goodbase, GoodBase.Mailer, adapter: Swoosh.Adapters.Test
 

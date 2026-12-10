@@ -610,8 +610,8 @@ Set `enabled: false` in `config/user_app.exs`:
     config :goodbase, GoodBase.MCP, enabled: false
 
 Set it there, not in `runtime.exs`: the routes are decided at compile time. Then recompile (`mix compile --force`). With it
-off there are no MCP or OAuth routes, and the MCP supervisor and the OAuth
-metadata cache do not start. The OAuth tables and migrations stay. The seeds,
+off there are no MCP or OAuth routes, and the MCP supervisor does not start.
+The OAuth tables and migrations stay. The seeds,
 `GoodBase.Release.migrate/0` and `provision_oauth/0` do nothing, so a disabled
 deployment needs no introspection variables.
 
@@ -1062,6 +1062,34 @@ included, serves it. Test a route as a client calls it: create a key with
 GoodBaseWeb.ApiSpec.spec())`. Upstream tests install their own fixture router
 only while they run.
 
+## Cache
+
+`GoodBase.Cache` is a shared [Nebulex](https://github.com/elixir-nebulex/nebulex)
+cache configured with `Nebulex.Adapters.Coherent`: reads stay in local ETS and
+writes or deletes broadcast invalidation events to other nodes over
+`GoodBase.PubSub`.
+
+For cache-aside reads, use `GoodBase.Cache.read_through/3` so populating a
+local cache on a miss does not evict peers, and call `GoodBase.Cache.delete!/1`
+when the underlying record changes:
+
+```elixir
+GoodBase.Cache.read_through({:plan, account_id}, fn -> load_plan(account_id) end,
+  ttl: :timer.minutes(5)
+)
+```
+
+To use a different adapter (such as `Nebulex.Adapters.Local` or Redis), set
+`config :goodbase, GoodBase.Cache, adapter: ...` in `config/user_app.exs`.
+Superadmins can turn read-through caching on or off (`cache:enabled`, or locked
+by `CACHE_ENABLED` in the environment) and adjust per-feature TTLs
+(`cache:feature_flags_ttl_seconds`, `cache:email_templates_ttl_seconds`, and
+`cache:oauth_metadata_ttl_seconds`) at `/admin/settings`; turning the cache off
+flushes every node's local cache. Tests run with `bypass_mode: true` so
+`async: true` tests stay isolated; tests that exercise caching start a dynamic
+cache with `bypass_mode: false` and run inside
+`GoodBase.Cache.with_dynamic_cache/2`.
+
 ## Feature flags
 
 A feature flag is a named switch stored in the database. It is on for an
@@ -1078,9 +1106,10 @@ end
 
 Without an account (`enabled?(:new_checkout)`), only the global switch counts.
 A flag that does not exist is off, so you can ship the check before anyone
-creates the flag. Each check reads the database, so a switch applies on every
-node at once. Names are lowercase letters, digits and underscores, starting
-with a letter, and cannot be renamed. In a test, create the flag you need with
+creates the flag. Checks are cached per flag name in `GoodBase.Cache` with a
+5-minute TTL, and every change invalidates the flag across nodes over PubSub.
+Names are lowercase letters, digits and underscores, starting with a letter,
+and cannot be renamed. In a test, create the flag you need with
 `GoodBase.FeatureFlags.create_flag(%{name: "new_checkout", enabled: true})`.
 
 ## App settings

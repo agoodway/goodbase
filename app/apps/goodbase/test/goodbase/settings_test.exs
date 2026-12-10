@@ -4,17 +4,28 @@ defmodule GoodBase.SettingsTest do
 
   import GoodBase.AccountsFixtures
 
-  alias GoodBase.Settings
+  alias GoodBase.Cache, as: AppCache
+  alias GoodBase.{EmailTemplates, FeatureFlags, Settings}
+  alias GoodBase.Oauth.MetadataCache
   alias GoodBase.Settings.{Cache, Catalog, Override}
+  alias Nebulex.Event.CacheEntryEvent
 
   setup do
     brand = Application.get_env(:goodbase_web, :brand)
     debug_log = Application.get_env(:goodbase, GoodBase.DebugLog)
+    cache_enabled = Application.fetch_env(:goodbase, :cache_enabled)
 
     on_exit(fn ->
       Application.put_env(:goodbase_web, :brand, brand)
       Application.put_env(:goodbase, GoodBase.DebugLog, debug_log)
+
+      case cache_enabled do
+        {:ok, value} -> Application.put_env(:goodbase, :cache_enabled, value)
+        :error -> Application.delete_env(:goodbase, :cache_enabled)
+      end
+
       System.delete_env("DEBUG_LOG_RETENTION_DAYS")
+      System.delete_env("CACHE_ENABLED")
 
       Enum.each(Catalog.grouped(), fn {_source, settings} ->
         Enum.each(settings, &Cache.delete(&1.key))
@@ -115,5 +126,129 @@ defmodule GoodBase.SettingsTest do
 
     Application.put_env(:goodbase, GoodBase.Settings, sources: [GoodBase.Settings.Sources.Brand])
     assert_raise ArgumentError, ~r/always present/, &Catalog.validate!/0
+  end
+
+  describe "cache settings" do
+    setup do
+      cache = Module.concat(__MODULE__, :"Cache#{System.unique_integer([:positive])}")
+      start_supervised!({AppCache, name: cache, bypass_mode: false})
+      %{cache: cache, primary: Module.concat(cache, Primary)}
+    end
+
+    defp count_repo_queries(fun) do
+      caller = self()
+      counter = :counters.new(1, [])
+      handler_id = {__MODULE__, make_ref()}
+
+      :ok =
+        :telemetry.attach(
+          handler_id,
+          [:goodbase, :repo, :query],
+          fn _event, _measurements, _metadata, {pid, cnt} ->
+            if self() == pid, do: :counters.add(cnt, 1, 1)
+          end,
+          {caller, counter}
+        )
+
+      try do
+        result = fun.()
+        {result, :counters.get(counter, 1)}
+      after
+        :telemetry.detach(handler_id)
+      end
+    end
+
+    test "turning cache:enabled off bypasses read_through and flushes locally without broadcasting",
+         %{scope: scope, cache: cache, primary: primary} do
+      :ok = AppCache.__primary__().subscribe!(primary, partition: 0)
+      calls = :counters.new(1, [])
+
+      loader = fn ->
+        :counters.add(calls, 1, 1)
+        :computed
+      end
+
+      AppCache.with_dynamic_cache(cache, fn ->
+        assert AppCache.read_through(:k, loader, ttl: :timer.minutes(1)) == :computed
+        assert AppCache.read_through(:k, loader, ttl: :timer.minutes(1)) == :computed
+        assert :counters.get(calls, 1) == 1
+        assert AppCache.get!(:k) == :computed
+
+        assert :ok = Settings.put("cache:enabled", false, scope)
+        refute AppCache.enabled?()
+
+        assert AppCache.read_through(:k, loader, ttl: :timer.minutes(1)) == :computed
+        assert AppCache.read_through(:k, loader, ttl: :timer.minutes(1)) == :computed
+        assert :counters.get(calls, 1) == 3
+
+        # Run sync_enabled/0 in another process because Coherent uses :broadcast_from.
+        Task.async(fn ->
+          AppCache.with_dynamic_cache(cache, &AppCache.sync_enabled/0)
+        end)
+        |> Task.await()
+
+        assert AppCache.get!(:k) == nil
+      end)
+
+      refute_received %CacheEntryEvent{}
+    end
+
+    test "CACHE_ENABLED locks cache:enabled to its configured value", %{scope: scope} do
+      Application.put_env(:goodbase, :cache_enabled, false)
+      System.put_env("CACHE_ENABLED", "false")
+      setting = Catalog.fetch!("cache:enabled")
+
+      assert Settings.locked?(setting)
+      assert Settings.origin(setting) == :env
+      refute AppCache.enabled?()
+      assert {:error, :locked} = Settings.put("cache:enabled", true, scope)
+    end
+
+    test "setting a feature TTL to 0 skips caching for that feature", %{
+      scope: scope,
+      cache: cache
+    } do
+      assert {:error, "must be at least 0"} =
+               Settings.put("cache:feature_flags_ttl_seconds", "-1", scope)
+
+      assert {:error, "must be at most 86400"} =
+               Settings.put("cache:email_templates_ttl_seconds", "86401", scope)
+
+      {:ok, _flag} = FeatureFlags.create_flag(%{name: "ttl_setting_flag", enabled: true})
+
+      AppCache.with_dynamic_cache(cache, fn ->
+        assert :ok = Settings.put("cache:feature_flags_ttl_seconds", 0, scope)
+
+        {true, q1} = count_repo_queries(fn -> FeatureFlags.enabled?(:ttl_setting_flag) end)
+        {true, q2} = count_repo_queries(fn -> FeatureFlags.enabled?(:ttl_setting_flag) end)
+        assert q1 == 1
+        assert q2 == 1
+
+        assert :ok = Settings.put("cache:email_templates_ttl_seconds", 0, scope)
+
+        vars = %{"account" => %{"name" => "Acme"}, "url" => "https://example.test"}
+
+        {_, eq1} =
+          count_repo_queries(fn -> EmailTemplates.render("accounts:added_to_account", vars) end)
+
+        {_, eq2} =
+          count_repo_queries(fn -> EmailTemplates.render("accounts:added_to_account", vars) end)
+
+        assert eq1 == 2
+        assert eq2 == 2
+
+        assert :ok = Settings.put("cache:oauth_metadata_ttl_seconds", 0, scope)
+        fetches = :counters.new(1, [])
+
+        fetch = fn url ->
+          :counters.add(fetches, 1, 1)
+          {:ok, %{"client_id" => url}}
+        end
+
+        assert {:ok, _} = MetadataCache.fetch("https://client.example/meta.json", fetch)
+        assert {:ok, _} = MetadataCache.fetch("https://client.example/meta.json", fetch)
+        assert :counters.get(fetches, 1) == 2
+      end)
+    end
   end
 end

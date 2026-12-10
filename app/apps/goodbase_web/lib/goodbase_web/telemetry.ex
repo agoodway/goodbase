@@ -155,6 +155,15 @@ defmodule GoodBaseWeb.Telemetry do
           "The time the connection spent waiting before being checked out for the query"
       ),
 
+      # Cache Metrics
+      summary("goodbase.cache.command.stop.duration",
+        tags: [:command],
+        unit: {:native, :millisecond}
+      ),
+      counter("goodbase.cache.command.exception.count",
+        tags: [:command]
+      ),
+
       # Debug log: entries lost before and after admission, and entries pruned
       counter("goodbase.debug_log.dropped.count", tags: [:reason]),
       counter("goodbase.debug_log.write_failed.count", tags: [:reason]),

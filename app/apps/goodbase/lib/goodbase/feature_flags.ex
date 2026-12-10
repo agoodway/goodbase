@@ -10,14 +10,15 @@ defmodule GoodBase.FeatureFlags do
 
   A flag that does not exist is off, so code can ship its check before the
   flag is created. Superadmins create, switch and delete flags, and edit their
-  account lists, at `/admin/feature-flags`. Every check reads the database, so
-  a change applies on every node at once.
+  account lists, at `/admin/feature-flags`. Checks are cached per flag name in
+  `GoodBase.Cache` (TTL from the `cache:feature_flags_ttl_seconds` app setting,
+  default 5 minutes) and invalidated across nodes on every change.
   """
   import Ecto.Query
 
   alias GoodBase.Accounts.{Account, Scope}
+  alias GoodBase.{Cache, Repo, Settings}
   alias GoodBase.FeatureFlags.{Flag, FlagAccount}
-  alias GoodBase.Repo
 
   @doc """
   Whether the flag named `name` exists and is on, globally or for `account`.
@@ -32,21 +33,15 @@ defmodule GoodBase.FeatureFlags do
   def enabled?(name, %Scope{account: account}), do: enabled?(name, account)
 
   def enabled?(name, nil) when is_binary(name) do
-    Repo.exists?(from f in Flag, where: f.name == ^name and f.enabled)
+    match?(%{enabled: true}, fetch_flag(name))
   end
 
   def enabled?(name, %Account{id: account_id}) when is_binary(name) do
-    Repo.exists?(
-      from f in Flag,
-        as: :flag,
-        where: f.name == ^name,
-        where:
-          f.enabled or
-            exists(
-              from fa in FlagAccount,
-                where: fa.feature_flag_id == parent_as(:flag).id and fa.account_id == ^account_id
-            )
-    )
+    case fetch_flag(name) do
+      %{enabled: true} -> true
+      %{enabled: false, account_ids: account_ids} -> MapSet.member?(account_ids, account_id)
+      :missing -> false
+    end
   end
 
   @doc "Every flag, by name, with `account_count` set."
@@ -89,7 +84,10 @@ defmodule GoodBase.FeatureFlags do
   """
   @spec create_flag(map()) :: {:ok, Flag.t()} | {:error, Ecto.Changeset.t()}
   def create_flag(attrs) do
-    attrs |> change_flag() |> Repo.insert()
+    with {:ok, flag} <- attrs |> change_flag() |> Repo.insert() do
+      evict(flag.name)
+      {:ok, flag}
+    end
   end
 
   @doc """
@@ -98,7 +96,11 @@ defmodule GoodBase.FeatureFlags do
   """
   @spec set_enabled(Flag.t(), boolean()) :: {:ok, Flag.t()} | {:error, Ecto.Changeset.t()}
   def set_enabled(%Flag{} = flag, enabled) when is_boolean(enabled) do
-    flag |> Ecto.Changeset.change(enabled: enabled) |> Repo.update(stale_error_field: :id)
+    with {:ok, updated} <-
+           flag |> Ecto.Changeset.change(enabled: enabled) |> Repo.update(stale_error_field: :id) do
+      evict(updated.name)
+      {:ok, updated}
+    end
   end
 
   @doc """
@@ -106,7 +108,12 @@ defmodule GoodBase.FeatureFlags do
   then on. A flag deleted meanwhile is an `:id` error.
   """
   @spec delete_flag(Flag.t()) :: {:ok, Flag.t()} | {:error, Ecto.Changeset.t()}
-  def delete_flag(%Flag{} = flag), do: Repo.delete(flag, stale_error_field: :id)
+  def delete_flag(%Flag{} = flag) do
+    with {:ok, deleted} <- Repo.delete(flag, stale_error_field: :id) do
+      evict(deleted.name)
+      {:ok, deleted}
+    end
+  end
 
   @doc "The accounts `flag` is on for, by name."
   @spec list_flag_accounts(Flag.t()) :: [Account.t()]
@@ -130,8 +137,12 @@ defmodule GoodBase.FeatureFlags do
     |> FlagAccount.changeset(account)
     |> Repo.insert(on_conflict: :nothing, conflict_target: [:feature_flag_id, :account_id])
     |> case do
-      {:ok, _link} -> {:ok, account}
-      {:error, changeset} -> {:error, changeset}
+      {:ok, _link} ->
+        evict(flag.name)
+        {:ok, account}
+
+      {:error, changeset} ->
+        {:error, changeset}
     end
   end
 
@@ -140,14 +151,53 @@ defmodule GoodBase.FeatureFlags do
   malformed id, is `:ok`.
   """
   @spec remove_account(Flag.t(), term()) :: :ok
-  def remove_account(%Flag{id: flag_id}, account_id) do
+  def remove_account(%Flag{id: flag_id, name: flag_name}, account_id) do
     with {:ok, account_id} <- Ecto.UUID.cast(account_id) do
-      Repo.delete_all(
-        from fa in FlagAccount,
-          where: fa.feature_flag_id == ^flag_id and fa.account_id == ^account_id
-      )
+      {deleted, _} =
+        Repo.delete_all(
+          from fa in FlagAccount,
+            where: fa.feature_flag_id == ^flag_id and fa.account_id == ^account_id
+        )
+
+      if deleted > 0, do: evict(flag_name)
     end
 
     :ok
   end
+
+  defp fetch_flag(name) do
+    case Settings.get("cache:feature_flags_ttl_seconds") do
+      seconds when seconds > 0 ->
+        Cache.read_through(cache_key(name), fn -> load_flag(name) end,
+          ttl: :timer.seconds(seconds)
+        )
+
+      _zero ->
+        load_flag(name)
+    end
+  end
+
+  defp load_flag(name) do
+    case Repo.one(from f in Flag, where: f.name == ^name, select: {f.id, f.enabled}) do
+      nil ->
+        :missing
+
+      {_id, true} ->
+        %{enabled: true}
+
+      {id, false} ->
+        account_ids =
+          Repo.all(
+            from fa in FlagAccount,
+              where: fa.feature_flag_id == ^id,
+              select: fa.account_id
+          )
+
+        %{enabled: false, account_ids: MapSet.new(account_ids)}
+    end
+  end
+
+  defp evict(name), do: Cache.delete!(cache_key(name))
+
+  defp cache_key(name), do: {:feature_flag, name}
 end

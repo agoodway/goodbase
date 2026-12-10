@@ -3,8 +3,10 @@ defmodule GoodBase.EmailTemplatesTest do
 
   import GoodBase.AccountsFixtures
 
-  alias GoodBase.EmailTemplates
+  alias Ecto.Adapters.SQL.Sandbox
+  alias GoodBase.{Cache, EmailTemplates}
   alias GoodBase.EmailTemplates.{Catalog, Layout, Override}
+  alias Nebulex.Event.CacheEntryEvent
 
   defp flush_emails do
     receive do
@@ -255,5 +257,122 @@ defmodule GoodBase.EmailTemplatesTest do
 
   test "every default renders against its sample in strict mode" do
     assert :ok = Catalog.validate!()
+  end
+
+  describe "caching" do
+    setup do
+      cache = Module.concat(__MODULE__, :"Cache#{System.unique_integer([:positive])}")
+      start_supervised!({Cache, name: cache, bypass_mode: false})
+      %{cache: cache, primary: Module.concat(cache, Primary), user: superadmin_fixture()}
+    end
+
+    defp count_repo_queries(fun) do
+      caller = self()
+      counter = :counters.new(1, [])
+      handler_id = {__MODULE__, make_ref()}
+
+      :ok =
+        :telemetry.attach(
+          handler_id,
+          [:goodbase, :repo, :query],
+          fn _event, _measurements, _metadata, {pid, cnt} ->
+            if self() == pid, do: :counters.add(cnt, 1, 1)
+          end,
+          {caller, counter}
+        )
+
+      try do
+        result = fun.()
+        {result, :counters.get(counter, 1)}
+      after
+        :telemetry.detach(handler_id)
+      end
+    end
+
+    test "caches overrides and absent overrides across renders", %{cache: cache} do
+      Cache.with_dynamic_cache(cache, fn ->
+        {first, first_queries} =
+          count_repo_queries(fn ->
+            EmailTemplates.render("accounts:added_to_account", added_vars("Acme"))
+          end)
+
+        assert first.subject == "You've been added to Acme"
+        assert first_queries == 2
+
+        {second, second_queries} =
+          count_repo_queries(fn ->
+            EmailTemplates.render("accounts:added_to_account", added_vars("Beta"))
+          end)
+
+        assert second.subject == "You've been added to Beta"
+        assert second_queries == 0
+      end)
+    end
+
+    test "evicts template and layout overrides on save and reset", %{cache: cache, user: user} do
+      Cache.with_dynamic_cache(cache, fn ->
+        assert EmailTemplates.render("accounts:added_to_account", added_vars("Acme")).subject ==
+                 "You've been added to Acme"
+
+        {:ok, _} =
+          EmailTemplates.save(
+            "accounts:added_to_account",
+            %{"subject" => "Welcome to {{ account.name }}!"},
+            user
+          )
+
+        assert EmailTemplates.render("accounts:added_to_account", added_vars("Acme")).subject ==
+                 "Welcome to Acme!"
+
+        :ok = EmailTemplates.reset("accounts:added_to_account")
+
+        assert EmailTemplates.render("accounts:added_to_account", added_vars("Acme")).subject ==
+                 "You've been added to Acme"
+
+        {:ok, _} =
+          EmailTemplates.save_layout(
+            %{"html_body" => "<main>{{ content }}</main>"},
+            user
+          )
+
+        assert EmailTemplates.render("accounts:added_to_account", added_vars("Acme")).html_body =~
+                 "<main>"
+
+        :ok = EmailTemplates.reset(Layout.key())
+
+        refute EmailTemplates.render("accounts:added_to_account", added_vars("Acme")).html_body =~
+                 "<main>"
+      end)
+    end
+
+    test "broadcasts invalidation over PubSub when saving an uncached override", %{
+      cache: cache,
+      primary: primary,
+      user: user
+    } do
+      :ok = Cache.__primary__().subscribe!(primary, partition: 0)
+      parent = self()
+
+      task =
+        Task.async(fn ->
+          Sandbox.allow(GoodBase.Repo, parent, self())
+
+          Cache.with_dynamic_cache(cache, fn ->
+            {:ok, _} =
+              EmailTemplates.save(
+                "accounts:added_to_account",
+                %{"subject" => "Hello {{ account.name }}"},
+                user
+              )
+          end)
+        end)
+
+      Task.await(task)
+
+      assert_receive %CacheEntryEvent{
+        type: :deleted,
+        target: {:key, {:email_template_override, "accounts:added_to_account"}}
+      }
+    end
   end
 end

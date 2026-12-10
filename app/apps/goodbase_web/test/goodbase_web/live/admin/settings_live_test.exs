@@ -12,6 +12,7 @@ defmodule GoodBaseWeb.Admin.SettingsLiveTest do
     on_exit(fn ->
       System.delete_env("DEBUG_LOG_RETENTION_DAYS")
       System.delete_env("RATE_LIMIT_ENABLED")
+      System.delete_env("CACHE_ENABLED")
 
       Enum.each(Catalog.grouped(), fn {_source, settings} ->
         Enum.each(settings, &Cache.delete(&1.key))
@@ -98,6 +99,29 @@ defmodule GoodBaseWeb.Admin.SettingsLiveTest do
       view |> element("#setting-reset-rate_limit-api_limit") |> render_click()
       assert Settings.get("rate_limit:api_limit") == 120
       refute has_element?(view, "#setting-reset-rate_limit-api_limit")
+    end
+
+    test "saves cache settings", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/admin/settings")
+      assert has_element?(view, "#settings-form-cache")
+
+      view
+      |> form("#settings-form-cache",
+        cache: %{
+          enabled: false,
+          feature_flags_ttl_seconds: 60,
+          email_templates_ttl_seconds: 300,
+          oauth_metadata_ttl_seconds: 60
+        }
+      )
+      |> render_submit()
+
+      assert Settings.get("cache:enabled") == false
+      assert Settings.get("cache:feature_flags_ttl_seconds") == 60
+      assert has_element?(view, "#setting-origin-cache-enabled", "Overridden")
+      assert has_element?(view, "#setting-origin-cache-feature_flags_ttl_seconds", "Overridden")
+      assert has_element?(view, "#setting-origin-cache-email_templates_ttl_seconds", "Default")
+      assert has_element?(view, "#setting-origin-cache-oauth_metadata_ttl_seconds", "Config")
     end
   end
 end

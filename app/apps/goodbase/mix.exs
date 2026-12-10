@@ -55,6 +55,9 @@ defmodule GoodBase.MixProject do
       {:tz, "~> 0.28"},
       {:solid, "~> 1.5"},
       {:hammer, "~> 7.6"},
+      {:nebulex, "~> 3.1"},
+      {:nebulex_distributed, "~> 3.3"},
+      {:nebulex_streams, "~> 0.2"},
       {:mimic, "~> 1.10", only: :test}
     ]
   end

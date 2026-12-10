@@ -3,8 +3,10 @@ defmodule GoodBase.FeatureFlagsTest do
 
   import GoodBase.AccountsFixtures
 
+  alias Ecto.Adapters.SQL.Sandbox
   alias GoodBase.Accounts.Scope
-  alias GoodBase.FeatureFlags
+  alias GoodBase.{Cache, FeatureFlags}
+  alias Nebulex.Event.CacheEntryEvent
 
   describe "enabled?/1" do
     test "is false for a flag that does not exist" do
@@ -97,5 +99,141 @@ defmodule GoodBase.FeatureFlagsTest do
 
     assert {:error, %Ecto.Changeset{}} = FeatureFlags.set_enabled(flag, true)
     assert {:error, %Ecto.Changeset{}} = FeatureFlags.delete_flag(flag)
+  end
+
+  describe "caching" do
+    setup do
+      cache = Module.concat(__MODULE__, :"Cache#{System.unique_integer([:positive])}")
+      start_supervised!({Cache, name: cache, bypass_mode: false})
+      %{cache: cache, primary: Module.concat(cache, Primary)}
+    end
+
+    defp count_repo_queries(fun) do
+      caller = self()
+      counter = :counters.new(1, [])
+      handler_id = {__MODULE__, make_ref()}
+
+      :ok =
+        :telemetry.attach(
+          handler_id,
+          [:goodbase, :repo, :query],
+          fn _event, _measurements, _metadata, {pid, cnt} ->
+            if self() == pid, do: :counters.add(cnt, 1, 1)
+          end,
+          {caller, counter}
+        )
+
+      try do
+        result = fun.()
+        {result, :counters.get(counter, 1)}
+      after
+        :telemetry.detach(handler_id)
+      end
+    end
+
+    test "serves repeated checks from cache without querying the database", %{cache: cache} do
+      account = account_fixture()
+      other = account_fixture()
+      {:ok, flag} = FeatureFlags.create_flag(%{name: "cached_flag"})
+      {:ok, _account} = FeatureFlags.add_account(flag, account)
+
+      Cache.with_dynamic_cache(cache, fn ->
+        {first, first_queries} =
+          count_repo_queries(fn -> FeatureFlags.enabled?(:cached_flag, account) end)
+
+        assert first
+        assert first_queries > 0
+
+        {second, second_queries} =
+          count_repo_queries(fn ->
+            assert FeatureFlags.enabled?(:cached_flag, account)
+            refute FeatureFlags.enabled?(:cached_flag, other)
+            refute FeatureFlags.enabled?(:cached_flag)
+            :ok
+          end)
+
+        assert second == :ok
+        assert second_queries == 0
+      end)
+    end
+
+    test "negative-caches missing flags and evicts on create_flag/1", %{cache: cache} do
+      Cache.with_dynamic_cache(cache, fn ->
+        {false, first_queries} = count_repo_queries(fn -> FeatureFlags.enabled?(:upcoming) end)
+        assert first_queries == 1
+
+        {false, second_queries} = count_repo_queries(fn -> FeatureFlags.enabled?(:upcoming) end)
+        assert second_queries == 0
+
+        {:ok, _flag} = FeatureFlags.create_flag(%{name: "upcoming", enabled: true})
+        assert FeatureFlags.enabled?(:upcoming)
+      end)
+    end
+
+    test "evicts on set_enabled/2, add_account/2, remove_account/2 and delete_flag/1", %{
+      cache: cache
+    } do
+      listed = account_fixture()
+      other = account_fixture()
+      {:ok, flag} = FeatureFlags.create_flag(%{name: "rollout"})
+
+      Cache.with_dynamic_cache(cache, fn ->
+        refute FeatureFlags.enabled?(:rollout, listed)
+
+        {:ok, _account} = FeatureFlags.add_account(flag, listed)
+        assert FeatureFlags.enabled?(:rollout, listed)
+        refute FeatureFlags.enabled?(:rollout, other)
+
+        {:ok, flag} = FeatureFlags.set_enabled(flag, true)
+        assert FeatureFlags.enabled?(:rollout, other)
+
+        {:ok, flag} = FeatureFlags.set_enabled(flag, false)
+        refute FeatureFlags.enabled?(:rollout, other)
+        assert FeatureFlags.enabled?(:rollout, listed)
+
+        # Removing an account not on the list leaves the cached entry intact.
+        :ok = FeatureFlags.remove_account(flag, other.id)
+
+        {true, queries_after_noop} =
+          count_repo_queries(fn -> FeatureFlags.enabled?(:rollout, listed) end)
+
+        assert queries_after_noop == 0
+
+        :ok = FeatureFlags.remove_account(flag, listed.id)
+        refute FeatureFlags.enabled?(:rollout, listed)
+
+        {:ok, _flag} = FeatureFlags.set_enabled(flag, true)
+        assert FeatureFlags.enabled?(:rollout)
+
+        {:ok, _flag} = FeatureFlags.delete_flag(flag)
+        refute FeatureFlags.enabled?(:rollout)
+      end)
+    end
+
+    test "broadcasts invalidation over PubSub even when the flag was not cached locally", %{
+      cache: cache,
+      primary: primary
+    } do
+      {:ok, flag} = FeatureFlags.create_flag(%{name: "broadcast_flag"})
+      :ok = Cache.__primary__().subscribe!(primary, partition: 0)
+
+      parent = self()
+
+      task =
+        Task.async(fn ->
+          Sandbox.allow(GoodBase.Repo, parent, self())
+
+          Cache.with_dynamic_cache(cache, fn ->
+            {:ok, _flag} = FeatureFlags.set_enabled(flag, true)
+          end)
+        end)
+
+      Task.await(task)
+
+      assert_receive %CacheEntryEvent{
+        type: :deleted,
+        target: {:key, {:feature_flag, "broadcast_flag"}}
+      }
+    end
   end
 end

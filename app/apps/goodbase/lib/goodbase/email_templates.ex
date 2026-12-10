@@ -22,14 +22,17 @@ defmodule GoodBase.EmailTemplates do
   `[:goodbase, :email_templates, :render, :exception]` with the key, part
   and code, which the debug log captures. Saving an override first renders
   every part against the template's sample in strict mode, so a misspelled
-  variable or filter is refused before it reaches anyone.
+  variable or filter is refused before it reaches anyone. Overrides and the
+  layout are cached per key in `GoodBase.Cache` (TTL from the
+  `cache:email_templates_ttl_seconds` app setting, default 5 minutes) and
+  invalidated across nodes on save or reset.
   """
   import Ecto.Query
   import Swoosh.Email, except: [from: 2]
 
   alias GoodBase.Accounts.User
+  alias GoodBase.{Cache, Mailer, Repo, Settings}
   alias GoodBase.EmailTemplates.{Catalog, Layout, Liquid, Override, Template}
-  alias GoodBase.{Mailer, Repo}
 
   @type parts :: %{subject: String.t(), text_body: String.t(), html_body: String.t() | nil}
 
@@ -96,14 +99,19 @@ defmodule GoodBase.EmailTemplates do
   @spec render(String.t(), map()) :: parts()
   def render(key, variables) when is_map(variables) do
     template = Catalog.fetch!(key)
+    override = fetch_override(key)
 
-    overrides =
-      Repo.all(from o in Override, where: o.key in ^[key, Layout.key()]) |> Map.new(&{&1.key, &1})
+    {parts, fallbacks} = compose(template, override, variables)
+    record_fallbacks(override, fallbacks)
+    wrap_and_record(parts)
+  end
 
-    {parts, fallbacks} = compose(template, overrides[key], variables)
-    record_fallbacks(overrides[key], fallbacks)
-    {parts, layout_fallbacks} = wrap(parts, overrides[Layout.key()])
-    record_fallbacks(overrides[Layout.key()], layout_fallbacks)
+  defp wrap_and_record(%{html_body: nil} = parts), do: parts
+
+  defp wrap_and_record(parts) do
+    layout = fetch_override(Layout.key())
+    {parts, layout_fallbacks} = wrap(parts, layout)
+    record_fallbacks(layout, layout_fallbacks)
     parts
   end
 
@@ -311,12 +319,21 @@ defmodule GoodBase.EmailTemplates do
     |> Ecto.Changeset.put_change(:last_fallback_part, nil)
     |> Ecto.Changeset.put_change(:last_fallback_code, nil)
     |> Repo.insert_or_update(force: true)
+    |> case do
+      {:ok, override} ->
+        evict(override.key)
+        {:ok, override}
+
+      {:error, changeset} ->
+        {:error, changeset}
+    end
   end
 
   @doc "Deletes the override with `key`, if any, so the template uses its defaults."
   @spec reset(String.t()) :: :ok
   def reset(key) when is_binary(key) do
-    Repo.delete_all(from o in Override, where: o.key == ^key)
+    {deleted, _} = Repo.delete_all(from o in Override, where: o.key == ^key)
+    if deleted > 0, do: evict(key)
     :ok
   end
 
@@ -429,4 +446,20 @@ defmodule GoodBase.EmailTemplates do
           {:ok, Swoosh.Email.t()} | {:error, term()}
   def send_layout_test(changeset, %User{} = user),
     do: changeset |> preview_layout() |> send_parts(user)
+
+  defp fetch_override(key) do
+    case Settings.get("cache:email_templates_ttl_seconds") do
+      seconds when seconds > 0 ->
+        Cache.read_through(cache_key(key), fn -> Repo.get_by(Override, key: key) end,
+          ttl: :timer.seconds(seconds)
+        )
+
+      _zero ->
+        Repo.get_by(Override, key: key)
+    end
+  end
+
+  defp evict(key), do: Cache.delete!(cache_key(key))
+
+  defp cache_key(key), do: {:email_template_override, key}
 end

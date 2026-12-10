@@ -112,4 +112,18 @@ defmodule GoodBaseWeb.TelemetryTest do
       assert_received {:query_event, [:goodbase, :repo, :query]}
     end
   end
+
+  describe "the Cache" do
+    test "is configured with the goodbase prefix and exposes command metrics" do
+      assert GoodBase.Cache.config()[:telemetry_prefix] == [:goodbase, :cache]
+
+      metrics = Map.new(Telemetry.metrics(), &{Enum.join(&1.name, "."), &1})
+
+      assert %Elixir.Telemetry.Metrics.Summary{tags: [:command]} =
+               metrics["goodbase.cache.command.stop.duration"]
+
+      assert %Elixir.Telemetry.Metrics.Counter{tags: [:command]} =
+               metrics["goodbase.cache.command.exception.count"]
+    end
+  end
 end

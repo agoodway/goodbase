@@ -99,6 +99,13 @@ if is_boolean(debug_log_enabled) do
   config :goodbase, GoodBase.DebugLog, enabled: debug_log_enabled
 end
 
+# Cache
+cache_enabled = env_flag.("CACHE_ENABLED")
+
+if is_boolean(cache_enabled) do
+  config :goodbase, :cache_enabled, cache_enabled
+end
+
 # Metrics
 telemetry_enabled = env_flag.("TELEMETRY_ENABLED")
 

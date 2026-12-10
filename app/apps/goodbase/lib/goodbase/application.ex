@@ -19,12 +19,13 @@ defmodule GoodBase.Application do
     GoodBase.Settings.Catalog.validate!()
     GoodBase.DebugLog.register(capture: [GoodBase.EmailTemplates.fallback_event()])
 
-    # The debug log and rate limiter read their settings, so they start after the cache.
+    # The cache, debug log, and rate limiter read their settings, so they start after Settings.Cache.
     children =
       [
         GoodBase.Repo,
         {Phoenix.PubSub, name: GoodBase.PubSub},
         GoodBase.Settings.Cache,
+        GoodBase.Cache,
         GoodBase.DebugLog.Supervisor,
         {DNSCluster, query: Application.get_env(:goodbase, :dns_cluster_query) || :ignore}
       ] ++

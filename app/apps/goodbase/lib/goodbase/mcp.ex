@@ -30,12 +30,11 @@ defmodule GoodBase.MCP do
 
   @doc """
   The children `GoodBase.Application` starts for the MCP feature: the MCP
-  supervisor and the OAuth client-metadata cache, or none when `enabled?` is
-  false. Defaults to `enabled?/0`.
+  supervisor, or none when `enabled?` is false. Defaults to `enabled?/0`.
   """
   @spec children(boolean()) :: [module()]
   def children(enabled? \\ enabled?())
-  def children(true), do: [GoodBase.MCP.Supervisor, GoodBase.Oauth.MetadataCache]
+  def children(true), do: [GoodBase.MCP.Supervisor]
   def children(false), do: []
 
   @doc "The MCP server module. Defaults to `GoodBase.MCP.DefaultServer`."

@@ -14,7 +14,8 @@ defmodule GoodBase.Settings.Catalog do
   @upstream_sources [
     GoodBase.Settings.Sources.Brand,
     GoodBase.Settings.Sources.DebugLog,
-    GoodBase.Settings.Sources.RateLimit
+    GoodBase.Settings.Sources.RateLimit,
+    GoodBase.Settings.Sources.Cache
   ]
   @key_format ~r/\A[a-z][a-z0-9_]{0,62}:[a-z][a-z0-9_]{0,62}\z/
   @types [:boolean, :integer, :string]

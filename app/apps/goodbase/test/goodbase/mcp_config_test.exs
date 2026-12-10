@@ -14,14 +14,14 @@ defmodule GoodBase.MCPConfigTest do
 
   test "children/1 is empty when the feature is disabled" do
     assert MCP.children(false) == []
-    assert MCP.children(true) == [GoodBase.MCP.Supervisor, GoodBase.Oauth.MetadataCache]
+    assert MCP.children(true) == [GoodBase.MCP.Supervisor]
   end
 
   test "children/0 reads the enabled switch" do
     put_mcp_env(enabled: false)
     assert MCP.children() == []
     put_mcp_env(enabled: true)
-    assert MCP.children() == [GoodBase.MCP.Supervisor, GoodBase.Oauth.MetadataCache]
+    assert MCP.children() == [GoodBase.MCP.Supervisor]
   end
 
   test "server/0 defaults to the default server module and reads config" do

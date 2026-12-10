@@ -26,7 +26,6 @@ defmodule GoodBase.MCP.SupervisorTest do
   test "the running app has its MCP processes" do
     assert Process.whereis(GoodBase.MCP.Supervisor)
     assert Process.whereis(GoodBase.MCP.Runtime)
-    assert Process.whereis(GoodBase.Oauth.MetadataCache)
   end
 
   test "rules/0 raises when no server has stored its rules" do

@@ -42,6 +42,22 @@ config :goodbase, GoodBase.DebugLog,
 # app name. (Ecto's default derives [:good_base, :repo] from the module.)
 config :goodbase, GoodBase.Repo, telemetry_prefix: [:goodbase, :repo]
 
+# Shared cache (Nebulex). Local generational ETS with PubSub invalidation
+# across nodes (Nebulex.Adapters.Coherent).
+config :goodbase, GoodBase.Cache,
+  telemetry_prefix: [:goodbase, :cache],
+  primary: [
+    gc_interval: :timer.hours(12),
+    max_size: 100_000,
+    allocated_memory: 256_000_000,
+    gc_memory_check_interval: :timer.seconds(10)
+  ],
+  stream_opts: [
+    pubsub: GoodBase.PubSub,
+    partitions: 1,
+    hash: &GoodBase.Cache.stream_hash/1
+  ]
+
 # Metrics. TELEMETRY_ENABLED overrides the flag (see runtime.exs).
 config :goodbase_web, GoodBaseWeb.Telemetry, enabled: true
 
@@ -274,7 +290,7 @@ config :goodbase, GoodBase.Oauth,
   dcr_unused_ttl_seconds: 1_209_600,
   cimd_body_limit: 16_384,
   cimd_timeout_ms: 3_000,
-  cimd_cache_ttl_ms: 60_000,
+  cimd_cache_ttl_seconds: 60,
   dcr_redirect_allowlist: [
     "https://claude.ai/api/mcp/auth_callback",
     "https://chatgpt.com/connector_platform_oauth_redirect",

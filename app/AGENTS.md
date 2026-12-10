@@ -235,17 +235,25 @@ Every email goes through `GoodBase.EmailTemplates`: Liquid (Solid) templates wit
 - An HTML body is a fragment: `GoodBase.EmailTemplates.Layout` wraps it (default in `priv/email_templates/layout.html.liquid`, override at `/admin/email-templates/layout`, stored as the `"layout"` override row). Never put `<html>` or `<body>` in a template.
 - Put links an override must not remove (unsubscribe, settings) after the template with `EmailTemplates.append_footer/3`, as `Notifications.Emails` does.
 
+## Cache
+
+`GoodBase.Cache` is the shared Nebulex cache (`Nebulex.Adapters.Coherent` by default: local generational ETS reads with cluster-wide invalidation over `GoodBase.PubSub`).
+
+- For cache-aside reads, use `GoodBase.Cache.read_through/3` (with a `:ttl`) so populating a node's local cache on a miss does not broadcast invalidations to peers. It respects the `cache:enabled` app setting (`CACHE_ENABLED` in the environment locks it).
+- On writes, call `GoodBase.Cache.delete!/1` (or `put!/3`) so every node drops stale entries.
+- `config/test.exs` sets `bypass_mode: true` so `async: true` tests stay isolated. Tests that verify caching start a dynamic cache with `start_supervised!({GoodBase.Cache, name: ..., bypass_mode: false})` and run inside `GoodBase.Cache.with_dynamic_cache/2`.
+
 ## Feature flags
 
 Flags are rows in `feature_flags`, managed by superadmins at `/admin/feature-flags` (`GoodBaseWeb.Admin.FeatureFlagsLive.Index` and `.Show`). A flag is on for an account when it is on globally or the account is on its list (`feature_flag_accounts`).
 
 - Check one with `GoodBase.FeatureFlags.enabled?(:name, scope_or_account)`. Pass the scope whenever there is an account, or the account list is ignored. A missing flag is off, so ship the check before the flag exists.
-- Each check is one database query. Do not call it per row in a loop; check once and pass the result down.
+- Checks are cached per flag name in `GoodBase.Cache` (TTL from the `cache:feature_flags_ttl_seconds` app setting, default 5 minutes) and invalidated across nodes on every change. Still prefer checking once outside a hot loop when convenient.
 - In tests, create the flag with `GoodBase.FeatureFlags.create_flag/1` and list an account with `add_account/2`.
 
 ## App settings
 
-Installation-wide settings live in `GoodBase.Settings`, and superadmins change them at `/admin/settings` (`GoodBaseWeb.Admin.SettingsLive`) without a deploy. Upstream ships the brand name and mark, the debug log's `enabled` and `retention_days`, and rate limiting's `enabled` plus each upstream bucket's limit and window. The README's "App settings" section has a worked example.
+Installation-wide settings live in `GoodBase.Settings`, and superadmins change them at `/admin/settings` (`GoodBaseWeb.Admin.SettingsLive`) without a deploy. Upstream ships the brand name and mark, the debug log's `enabled` and `retention_days`, rate limiting's `enabled` plus each upstream bucket's limit and window, and the cache's `enabled` and per-feature TTLs (`cache:feature_flags_ttl_seconds`, `cache:email_templates_ttl_seconds`, `cache:oauth_metadata_ttl_seconds`). The README's "App settings" section has a worked example.
 
 - Read one with `GoodBase.Settings.get("source:name")`. It reads an ETS cache, never the database, so call it on every render if you need to. A value comes from the environment when the setting's `env` variable is set (the page then shows it read-only), then a superadmin's override, then config at the setting's `config` path, then its default.
 - Add settings in a `GoodBase.Settings.Source` listed under `config :goodbase, GoodBase.Settings, sources: [...]`. Each is a `GoodBase.Settings.Setting` with a `:boolean`, `:integer` or `:string` type. Keys are `"<source key>:<name>"` and never renamed: overrides name them. Listing an upstream source raises.

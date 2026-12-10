@@ -4,8 +4,8 @@ defmodule GoodBaseWeb.Admin.FeatureFlagsLive.Index do
   everyone, delete it. Each flag's page (`FeatureFlagsLive.Show`) lists the
   accounts it is on for.
 
-  A switch applies at once on every node, since `GoodBase.FeatureFlags.enabled?/2`
-  reads the database on each check.
+  A switch invalidates `GoodBase.Cache` across nodes via PubSub, so changes
+  propagate without waiting for the cache TTL.
   """
   use GoodBaseWeb, :live_view
 
