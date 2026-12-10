@@ -109,6 +109,8 @@ config :goodbase_issues,
   cloud_enabled: true,
   async: true
 
+config :goodbase, :extra_settings_sources, issues: GoodBase.Issues.SettingsSource
+
 # Web origins allowed to call the API from a browser. None by default; set
 # per environment (CORS_ORIGINS in production).
 config :goodbase_web, :cors_origins, []

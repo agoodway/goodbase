@@ -256,6 +256,18 @@ if config_env() != :test do
     config :goodbase_issues, local_enabled: issues_local_enabled
   end
 
+  issues_browser_enabled = env_flag.("ISSUES_BROWSER_ENABLED")
+
+  if is_boolean(issues_browser_enabled) do
+    config :goodbase_issues, browser_enabled: issues_browser_enabled
+  end
+
+  issues_cloud_enabled = env_flag.("ISSUES_CLOUD_ENABLED")
+
+  if is_boolean(issues_cloud_enabled) do
+    config :goodbase_issues, cloud_enabled: issues_cloud_enabled
+  end
+
   case env_value.("ISSUES_RETENTION_DAYS") do
     nil ->
       :ok

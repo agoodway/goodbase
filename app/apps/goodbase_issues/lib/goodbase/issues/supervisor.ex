@@ -34,6 +34,46 @@ defmodule GoodBase.Issues.Supervisor do
     Supervisor.start_link(__MODULE__, opts, name: Keyword.get(opts, :name, __MODULE__))
   end
 
+  @doc """
+  Reconciles `LocalWriter`, `Retention`, and `TelemetryCapture` under this
+  supervisor to match the current `GoodBase.Settings` values.
+
+  Called by `GoodBase.Settings.Cache` when `issues:local_enabled` or
+  `issues:cloud_enabled` changes live at `/admin/settings`.
+  """
+  @spec sync() :: :ok
+  def sync do
+    case Process.whereis(__MODULE__) do
+      nil ->
+        :ok
+
+      sup ->
+        local? = Config.local_enabled?()
+        cloud? = Config.cloud_configured?()
+
+        sync_child(sup, LocalWriter, local?)
+        sync_child(sup, Retention, local?)
+        sync_child(sup, TelemetryCapture, local? or cloud?)
+    end
+  end
+
+  defp sync_child(sup, child_mod, true) do
+    case Supervisor.start_child(sup, child_mod) do
+      {:error, :already_present} ->
+        _ = Supervisor.restart_child(sup, child_mod)
+        :ok
+
+      _other ->
+        :ok
+    end
+  end
+
+  defp sync_child(sup, child_mod, false) do
+    _ = Supervisor.terminate_child(sup, child_mod)
+    _ = Supervisor.delete_child(sup, child_mod)
+    :ok
+  end
+
   @impl true
   def init(_opts) do
     local? = Config.local_enabled?()

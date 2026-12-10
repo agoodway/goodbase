@@ -1638,6 +1638,13 @@ Local error tracking works out of the box with no external service. Set
 forward the same normalized errors to GoodIssues Cloud via `goodissues_ex`,
 independently of local Postgres writes.
 
+Superadmins can toggle local storage (`issues:local_enabled`), browser error
+capture (`issues:browser_enabled`), GoodIssues Cloud forwarding
+(`issues:cloud_enabled`), and local retention length (`issues:retention_days`)
+live at `/admin/settings` (`GoodBase.Issues.SettingsSource`), unless locked by
+`ISSUES_LOCAL_ENABLED`, `ISSUES_BROWSER_ENABLED`, `ISSUES_CLOUD_ENABLED`, or
+`ISSUES_RETENTION_DAYS`.
+
 Report caught exceptions or messages manually with `GoodBase.Issues.report/3`
 and `GoodBase.Issues.report_message/2`:
 
@@ -1683,10 +1690,10 @@ All Phase 2 agent modules are disabled by default and configured under
 ### Removing it
 
 Delete `apps/goodbase_issues`, remove the config lines that name
-`goodbase_issues` or `GoodBase.IssuesWeb` (in `config.exs`, `test.exs` and
-`runtime.exs`), then run `mix deps.unlock --unused` to drop `goodissues_ex`,
-`iptrie`, and the OpenTelemetry packages from the lockfile. The other apps do
-not name it.
+`goodbase_issues`, `GoodBase.Issues`, or `GoodBase.IssuesWeb` (in `config.exs`,
+`test.exs` and `runtime.exs`), then run `mix deps.unlock --unused` to drop
+`goodissues_ex`, `iptrie`, and the OpenTelemetry packages from the lockfile.
+The other apps do not name it.
 
 ## Learn more
 
