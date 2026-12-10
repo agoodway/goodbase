@@ -1,0 +1,132 @@
+defmodule GoodBase.Issues.CloudAndRetentionTest do
+  use GoodBase.DataCase, async: false
+
+  alias GoodBase.Issues
+  alias GoodBase.Issues.{LocalWriter, Retention}
+
+  setup do
+    original = Application.get_all_env(:goodbase_issues)
+
+    on_exit(fn ->
+      for {key, _val} <- Application.get_all_env(:goodbase_issues) do
+        Application.delete_env(:goodbase_issues, key)
+      end
+
+      for {key, val} <- original do
+        Application.put_env(:goodbase_issues, key, val)
+      end
+    end)
+
+    :ok
+  end
+
+  describe "GoodIssues Cloud forwarding" do
+    test "forwards scrubbed payload via GoodissuesEx even when local storage is disabled" do
+      test_pid = self()
+
+      Req.Test.stub(GoodBase.Issues.CloudStub, fn conn ->
+        {:ok, body, conn} = Plug.Conn.read_body(conn)
+        send(test_pid, {:cloud_request, conn.request_path, conn.req_headers, Jason.decode!(body)})
+        Req.Test.json(conn, %{"data" => %{"id" => "err-cloud-1"}})
+      end)
+
+      Application.put_env(:goodbase_issues, :local_enabled, false)
+      Application.put_env(:goodbase_issues, :cloud_enabled, true)
+      Application.put_env(:goodbase_issues, :async, false)
+      Application.put_env(:goodbase_issues, :api_url, "https://goodissues.test")
+      Application.put_env(:goodbase_issues, :api_key, "sk_test_123")
+      Application.put_env(:goodbase_issues, :project_id, "proj-uuid-1")
+
+      Application.put_env(:goodbase_issues, :req_options,
+        plug: {Req.Test, GoodBase.Issues.CloudStub}
+      )
+
+      stack = [{MyApp.Sync, :run, 1, [file: ~c"lib/my_app/sync.ex", line: 77]}]
+
+      :ok =
+        Issues.report(%RuntimeError{message: "db unreachable"}, stack,
+          context: %{"secret_token" => "topsecret", "step" => "import"},
+          trace_id: String.duplicate("a", 32)
+        )
+
+      assert_receive {:cloud_request, "/api/v1/errors", headers, body}
+      assert {"authorization", "Bearer sk_test_123"} in headers
+      assert body["project_id"] == "proj-uuid-1"
+      assert body["kind"] == "RuntimeError"
+      assert body["source_function"] == "MyApp.Sync.run/1"
+      assert body["source_line"] == "lib/my_app/sync.ex:77"
+      assert String.length(body["fingerprint"]) == 64
+      assert body["context"] == %{"secret_token" => "[FILTERED]", "step" => "import"}
+      assert body["trace_id"] == String.duplicate("a", 32)
+      assert Issues.list_errors() == []
+    end
+
+    test "does not attempt HTTP calls when cloud credentials are unset" do
+      Application.put_env(:goodbase_issues, :local_enabled, true)
+      Application.put_env(:goodbase_issues, :cloud_enabled, true)
+      Application.delete_env(:goodbase_issues, :api_url)
+      Application.delete_env(:goodbase_issues, :api_key)
+      Application.delete_env(:goodbase_issues, :project_id)
+
+      start_supervised!(LocalWriter)
+
+      :ok = Issues.report_message("local only error")
+      :ok = LocalWriter.flush()
+
+      assert [_error] = Issues.list_errors()
+    end
+  end
+
+  describe "retention pruning" do
+    test "deletes expired occurrences and orphaned errors while keeping recent ones" do
+      now = ~U[2026-12-10 12:00:00.000000Z]
+      old_at = DateTime.add(now, -45, :day)
+      recent_at = DateTime.add(now, -2, :day)
+
+      {:ok, {old_err, _}} =
+        LocalWriter.record_sync(%GoodBase.Issues.Event{
+          source: "server",
+          kind: "OldError",
+          reason: "expired",
+          fingerprint: String.duplicate("1", 64),
+          occurred_at: old_at
+        })
+
+      # Error with one expired occurrence and one recent occurrence: error survives.
+      {:ok, {mixed_err, _}} =
+        LocalWriter.record_sync(%GoodBase.Issues.Event{
+          source: "server",
+          kind: "MixedError",
+          reason: "old occ",
+          fingerprint: String.duplicate("2", 64),
+          occurred_at: old_at
+        })
+
+      mixed_id = mixed_err.id
+
+      {:ok, {%{id: ^mixed_id}, recent_occ}} =
+        LocalWriter.record_sync(%GoodBase.Issues.Event{
+          source: "server",
+          kind: "MixedError",
+          reason: "recent occ",
+          fingerprint: String.duplicate("2", 64),
+          occurred_at: recent_at
+        })
+
+      result = Retention.run(now: now, retention_days: 30)
+      assert result == %{deleted_occurrences: 2, deleted_errors: 1}
+
+      assert {:error, :not_found} = Issues.get_error(old_err.id)
+      assert {:ok, _} = Issues.get_error(mixed_err.id)
+      assert [remaining] = Issues.list_occurrences(mixed_err.id)
+      assert remaining.id == recent_occ.id
+    end
+  end
+
+  describe "release migrations discovery" do
+    test "includes goodbase_issues priv/repo/migrations" do
+      issues_migrations = Path.join(:code.priv_dir(:goodbase_issues), "repo/migrations")
+      assert issues_migrations in GoodBase.Release.migration_paths(GoodBase.Repo)
+    end
+  end
+end

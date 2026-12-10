@@ -97,6 +97,18 @@ config :goodbase_routines, ecto_repos: [GoodBase.Repo]
 # Webhooks (optional app): its own migrations run on GoodBase.Repo.
 config :goodbase_webhooks, ecto_repos: [GoodBase.Repo]
 
+# Issues (optional app): local error tracking under /admin/errors and optional
+# GoodIssues Cloud forwarding. Delete apps/goodbase_issues and these config
+# lines if you do not want it.
+config :goodbase_issues,
+  ecto_repos: [GoodBase.Repo],
+  local_enabled: true,
+  browser_enabled: true,
+  retention_days: 30,
+  local_capacity: 128,
+  cloud_enabled: true,
+  async: true
+
 # Web origins allowed to call the API from a browser. None by default; set
 # per environment (CORS_ORIGINS in production).
 config :goodbase_web, :cors_origins, []
@@ -114,6 +126,7 @@ config :goodbase_web, :admin_nav,
   users: [label: "Users", path: "/admin/users"],
   workflows: [label: "Workflows", path: "/admin/workflows"],
   settings: [label: "Settings", path: "/admin/settings"],
+  errors: [label: "Errors", path: "/admin/errors"],
   components: [label: "Components", path: "/admin/components"]
 
 # Dashboard sidebar: sections of items, shown in this order. Keyword config
@@ -189,6 +202,18 @@ config :goodbase_web, :user_menu,
 # `key: {Module, :function}` function components. None upstream; see
 # `GoodBaseWeb.Layouts.top_bar_widgets/1`.
 config :goodbase_web, :dashboard_top_bar, []
+
+# Extra browser routers for optional upstream apps (user apps use :browser_router).
+config :goodbase_web, :extra_browser_routers, issues: GoodBase.IssuesWeb.Router
+
+# Pre-parser endpoint plugs (key: {PlugModule, opts}); see `GoodBaseWeb.Plugs.EndpointPlugs`.
+config :goodbase_web, :pre_parser_plugs,
+  issues_static: {GoodBase.IssuesWeb.Plugs.Static, []},
+  issues_browser_errors: {GoodBase.IssuesWeb.Plugs.BrowserErrorForward, []}
+
+# Extra elements rendered in root.html.heex <head> (key: {Module, :function}).
+config :goodbase_web, :root_head,
+  issues_browser_reporter: {GoodBase.IssuesWeb.Components, :browser_reporter_meta}
 
 # Configures the endpoint
 config :goodbase_web, GoodBaseWeb.Endpoint,

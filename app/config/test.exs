@@ -52,6 +52,13 @@ config :goodbase, GoodBase.RateLimit, enabled: false
 # exercise caching start a dynamic cache with `bypass_mode: false`.
 config :goodbase, GoodBase.Cache, bypass_mode: true
 
+# Error capture is off in test. Tests that exercise capture start or enable it.
+config :goodbase_issues,
+  local_enabled: false,
+  cloud_enabled: false,
+  browser_enabled: false,
+  async: false
+
 # In test we don't send emails
 config :goodbase, GoodBase.Mailer, adapter: Swoosh.Adapters.Test
 

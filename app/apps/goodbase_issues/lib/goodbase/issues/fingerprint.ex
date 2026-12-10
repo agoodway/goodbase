@@ -1,0 +1,59 @@
+defmodule GoodBase.Issues.Fingerprint do
+  @moduledoc """
+  Computes 64-character lowercase SHA-256 fingerprints for error deduplication.
+
+  The same fingerprint is stored locally in `issues_errors` and sent to
+  GoodIssues Cloud, so grouped errors correspond 1:1 across both.
+  """
+
+  @doc "Computes a deterministic 64-character SHA-256 fingerprint for a server error."
+  @spec server(String.t(), String.t(), String.t()) :: String.t()
+  def server(kind, source_function, source_line) do
+    sha256(["server", kind, source_function, source_line])
+  end
+
+  @doc "Computes a deterministic 64-character SHA-256 fingerprint for a browser error."
+  @spec browser(String.t(), String.t(), String.t(), String.t()) :: String.t()
+  def browser(kind, source_line, top_frame, normalized_message) do
+    sha256(["browser", kind, source_line, top_frame, normalized_message])
+  end
+
+  @doc "Derives `{source_function, source_line}` from normalized stacktrace frames."
+  @spec source_location([map()]) :: {String.t(), String.t()}
+  def source_location([]), do: {"-", "-"}
+
+  def source_location(frames) when is_list(frames) do
+    frame = Enum.find(frames, &in_app_frame?/1) || List.first(frames)
+    {format_function(frame), format_line(frame)}
+  end
+
+  defp in_app_frame?(%{application: app}) when is_binary(app) do
+    app not in ~w(elixir stdlib kernel logger plug phoenix phoenix_live_view bandit cowboy ecto ecto_sql postgrex telemetry)
+  end
+
+  defp in_app_frame?(_frame), do: false
+
+  defp format_function(%{module: mod, function: fun, arity: arity})
+       when is_binary(mod) and is_binary(fun) and is_integer(arity) do
+    "#{mod}.#{fun}/#{arity}"
+  end
+
+  defp format_function(%{module: mod, function: fun}) when is_binary(mod) and is_binary(fun),
+    do: "#{mod}.#{fun}"
+
+  defp format_function(%{function: fun}) when is_binary(fun) and fun != "", do: fun
+  defp format_function(_frame), do: "-"
+
+  defp format_line(%{file: file, line: line}) when is_binary(file) and is_integer(line),
+    do: "#{file}:#{line}"
+
+  defp format_line(%{file: file}) when is_binary(file) and file != "", do: file
+  defp format_line(_frame), do: "-"
+
+  defp sha256(parts) do
+    parts
+    |> Enum.map_join("|", &to_string/1)
+    |> then(&:crypto.hash(:sha256, &1))
+    |> Base.encode16(case: :lower)
+  end
+end

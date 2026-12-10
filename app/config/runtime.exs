@@ -247,6 +247,36 @@ if config_env() != :test do
     base_url: env_value.("GOODAUDIT_URL")
 end
 
+# Issues (apps/goodbase_issues). Local /admin/errors works without cloud vars;
+# cloud forwarding turns on when API URL, API key and project id are all set.
+if config_env() != :test do
+  issues_local_enabled = env_flag.("ISSUES_LOCAL_ENABLED")
+
+  if is_boolean(issues_local_enabled) do
+    config :goodbase_issues, local_enabled: issues_local_enabled
+  end
+
+  case env_value.("ISSUES_RETENTION_DAYS") do
+    nil ->
+      :ok
+
+    value ->
+      case Integer.parse(value) do
+        {days, ""} when days > 0 ->
+          config :goodbase_issues, retention_days: days
+
+        _other ->
+          raise ArgumentError,
+                "ISSUES_RETENTION_DAYS must be a positive whole number, got: #{inspect(value)}"
+      end
+  end
+
+  config :goodbase_issues,
+    api_url: env_value.("GOODISSUES_API_URL"),
+    api_key: env_value.("GOODISSUES_API_KEY"),
+    project_id: env_value.("GOODISSUES_PROJECT_ID")
+end
+
 # Single source for non-test boots (dev, prod, releases). Omitted in test so
 # GoodBase.Application does not start PgFlow workers.
 if config_env() != :test do
