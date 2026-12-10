@@ -49,7 +49,6 @@ defmodule GoodBase.MixProject do
       {:goodaudit_ex, github: "agoodway/goodaudit_ex", branch: "main"},
       {:bcrypt_elixir, "~> 3.0"},
       {:dotenvy, "~> 1.1"},
-      {:sentry, "~> 12.0"},
       {:boruta, "~> 2.3.8"},
       {:arbor_mcp, "~> 2.0.0-rc.7"},
       {:tz, "~> 0.28"},

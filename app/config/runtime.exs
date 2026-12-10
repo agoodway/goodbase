@@ -120,13 +120,6 @@ if is_boolean(rate_limit_enabled) do
   config :goodbase, GoodBase.RateLimit, enabled: rate_limit_enabled
 end
 
-# Sentry error tracking
-if sentry_dsn = System.get_env("SENTRY_DSN") do
-  config :sentry,
-    dsn: sentry_dsn,
-    environment_name: config_env()
-end
-
 # Mailer. An unset or empty variable returns nil.
 env_value = fn name ->
   case System.get_env(name) do

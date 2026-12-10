@@ -67,7 +67,6 @@ defmodule GoodBaseWeb do
     quote do
       use Phoenix.LiveView
 
-      on_mount Sentry.LiveViewHook
       on_mount GoodBaseWeb.CorrelationHook
       on_mount GoodBaseWeb.AuditRequestInfo
 

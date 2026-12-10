@@ -231,25 +231,13 @@ config :logger, :default_formatter,
 # Use Jason for JSON parsing in Phoenix
 config :phoenix, :json_library, Jason
 
-# Request params kept out of logs and, through GoodBaseWeb.SentryScrubber, out
-# of Sentry. A key is filtered when it contains one of these strings, so
-# "token" covers access_token and refresh_token, "code" covers code_verifier,
-# and "secret" covers client_secret.
+# Request params kept out of logs and error reports. A key is filtered when it
+# contains one of these strings, so "token" covers access_token and
+# refresh_token, "code" covers code_verifier, and "secret" covers client_secret.
 config :phoenix, :filter_parameters, ["password", "secret", "token", "code"]
 
 # Repo PgFlow enqueues through when its supervisor is not running (tests).
 config :pgflow, repo: GoodBase.Repo
-
-# Sentry error tracking. Reporting stays off until SENTRY_DSN is set (see runtime.exs).
-config :sentry,
-  enable_source_code_context: true,
-  root_source_code_paths: Path.wildcard(Path.expand("../apps/*", __DIR__))
-
-# Attach Sentry to Elixir's Logger so crashes and errors are captured automatically.
-# GoodBase.Application installs these handlers with Logger.add_handlers/1.
-config :goodbase, :logger, [
-  {:handler, :sentry_handler, Sentry.LoggerHandler, %{config: %{metadata: [:request_id]}}}
-]
 
 # Additional permission features, one module per feature. A user app lists
 # its own feature modules here; the upstream features (Members, Roles) are

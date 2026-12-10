@@ -70,7 +70,6 @@ defmodule GoodBaseWeb.MixProject do
       {:goodbase, in_umbrella: true},
       {:jason, "~> 1.2"},
       {:bandit, "~> 1.5"},
-      {:sentry, "~> 12.0"},
       {:tidewave, "~> 0.5", only: :dev},
       {:mimic, "~> 1.10", only: :test}
     ]

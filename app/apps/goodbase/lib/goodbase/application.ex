@@ -9,7 +9,6 @@ defmodule GoodBase.Application do
 
   @impl true
   def start(_type, _args) do
-    Logger.add_handlers(:goodbase)
     Catalog.validate!()
     # After the permission catalog: kinds may name a permission.
     GoodBase.Notifications.Catalog.validate!()

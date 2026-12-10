@@ -62,9 +62,7 @@ defmodule GoodBase.Umbrella.MixProject do
   defp aliases do
     [
       # Fetch and compile from the root first, then run `mix setup` in each
-      # child app. The root has deps of its own (the `check` tools), and deps
-      # built from apps/goodbase alone miss phoenix_live_view, which leaves
-      # Sentry.LiveViewHook out.
+      # child app. The root has deps of its own (the `check` tools).
       setup: ["deps.get", "compile", "cmd mix setup"],
       check: [
         "compile --warnings-as-errors",
