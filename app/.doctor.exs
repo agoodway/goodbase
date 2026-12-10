@@ -6,8 +6,10 @@
     ~r/^GoodBaseWeb.Endpoint$/,
     ~r/^GoodBase.RateLimit.Store$/,
     ~r/^GoodBase.DataCase$/,
-    # Doctor counts the defaults `__using__` injects as this module's undocumented functions.
+    # Doctor counts the defaults `__using__` / `__before_compile__` inject as undocumented functions.
     ~r/^GoodBase.Views.Page$/,
+    ~r/^GoodBase.PgRest.Resource$/,
+    ~r/^GoodBase.PgRest.Resource.PostCompile$/,
     ~r/^GoodBaseWeb.ConnCase$/
   ],
   ignore_paths: [

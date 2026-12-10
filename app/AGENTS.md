@@ -196,6 +196,16 @@ An MCP endpoint serves each account at `/accounts/:account_slug/mcp`. The upstre
 - Optional analytics enrichment uses `GoodBase.Support.VisitorContext` (`GoodBase.Support.VisitorContext.GoodAnalytics` soft-detects `GoodAnalytics` via `Code.ensure_loaded?/1` with no compile dependency).
 - Permissions are `support:view` (Admin, Member), `support:create` (Admin, Member), and `support:manage` (Admin). Writes go through `Authorization.permission_transaction/3`, and impersonated scopes are refused on support writes and widget rendering.
 
+## PgRest
+
+`apps/goodbase_pgrest` (optional, upstream, default off) embeds a PostgREST v14-compatible REST API (`pgrest`) over registered Ecto schemas on its own mount path (`/rest/v1` by default, never under `/api/v1`). The README's "PgRest" section has a worked example.
+
+- Off by default (`config :goodbase_pgrest, enabled: false`). Enable in `config/user_app.exs` and register `pgrest: {GoodBase.PgRestWeb.Plug, []}` under `config :goodbase_web, :pre_parser_plugs`.
+- Declare resources with `use GoodBase.PgRest.Resource, permissions: [...]` (derives `allow:` from `permissions:`, enforces `account_scoped: true` by default on `account_id`, removes `account_id` from client-writable fields, and composes with custom `scope/2` and `changeset/3`). Custom `changeset/3` callbacks must not cast or `validate_required` the account field.
+- Declare RPC functions with `use GoodBase.PgRest.Function, ..., scope: :read | :write, permission: "feature:action" | nil`. Introspected functions are denied unless listed in `config :goodbase_pgrest, :function_permissions`.
+- Every named permission is validated against `GoodBase.Authorization.Catalog` at startup, and both API key scopes (`api:read`, `api:write`; write does not imply read) and member permissions are enforced on every touched resource, embed, write read-channel, and RPC call.
+- `apps/goodbase` and `apps/goodbase_web` never reference `GoodBase.PgRest`.
+
 ## JSON API
 
 The API lives under `/api/v1`, authenticates with API keys, and documents itself with `open_api_spex` (spec at `/api/v1/openapi`, Swagger UI at `/api/v1/docs`).

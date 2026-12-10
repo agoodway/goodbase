@@ -573,6 +573,22 @@ if app_enabled?.(:goodbase_support) do
     ]
 end
 
+# PgRest (apps/goodbase_pgrest, optional, default off): PostgREST v14-compatible
+# REST API over Ecto schemas. To turn it on, put these lines in
+# config/user_app.exs and declare resources with `use GoodBase.PgRest.Resource`.
+# Exclude `:goodbase_pgrest` in `app/user_apps.exs` (or delete
+# `apps/goodbase_pgrest`) if you do not need it. See the README's "PgRest"
+# section.
+# config :goodbase_pgrest,
+#   enabled: true,
+#   otp_app: :my_app
+#
+# config :goodbase_web, :pre_parser_plugs,
+#   pgrest: {GoodBase.PgRestWeb.Plug, []}
+if app_enabled?.(:goodbase_pgrest) do
+  config :goodbase_pgrest, enabled: false
+end
+
 config :boruta, Boruta.Oauth,
   repo: GoodBase.Repo,
   issuer: "http://localhost:4000",

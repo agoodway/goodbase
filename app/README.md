@@ -2188,6 +2188,145 @@ If you do not need support, delete `apps/goodbase_support` and remove the
 support config lines from `config/config.exs` and `config/test.exs`. Nothing in
 `goodbase` or `goodbase_web` depends on it.
 
+## PgRest
+
+`apps/goodbase_pgrest` is an optional, **default-off** upstream app that embeds a
+PostgREST v14-compatible REST API ([`pgrest`](https://hex.pm/packages/pgrest))
+directly inside Phoenix using `GoodBase.Repo`. It mounts on its own prefix
+(`/rest/v1` by default, separate from `/api/v1` and `OpenApiSpex`), authenticates
+with Goodbase API keys (`Authorization: Bearer sk_...`), enforces both API key
+scopes (`api:read`, `api:write`) and role permissions, and returns
+PostgREST-shaped JSON errors (`code`, `details`, `hint`, `message` with
+`Proxy-Status`) for `@supabase/postgrest-js` and other PostgREST clients.
+
+When `config :goodbase_pgrest, enabled: false` (the default), it starts an empty
+supervisor, exposes no routes, and adds zero runtime overhead.
+
+### Turning it on
+
+Enable it and register its pre-parser endpoint plug in `config/user_app.exs`:
+
+```elixir
+config :goodbase_pgrest,
+  enabled: true,
+  otp_app: :my_app
+
+config :goodbase_web, :pre_parser_plugs,
+  pgrest: {GoodBase.PgRestWeb.Plug, []}
+```
+
+### Declaring resources and RPC functions
+
+Use `GoodBase.PgRest.Resource` on any Ecto schema you want to expose:
+
+```elixir
+defmodule MyApp.API.Task do
+  use Ecto.Schema
+  use GoodBase.PgRest.Resource,
+    permissions: [
+      read: "tasks:view",
+      create: "tasks:create",
+      update: "tasks:manage",
+      delete: "tasks:manage"
+    ]
+
+  import Ecto.Changeset
+  import Ecto.Query
+
+  @primary_key {:id, :binary_id, autogenerate: true}
+  @foreign_key_type :binary_id
+
+  schema "tasks" do
+    field :title, :string
+    field :status, :string, default: "open"
+    field :deleted_at, :utc_datetime
+    belongs_to :account, GoodBase.Accounts.Account
+    timestamps(type: :utc_datetime)
+  end
+
+  @impl PgRest.Resource
+  def scope(query, _context), do: where(query, [t], is_nil(t.deleted_at))
+
+  @impl PgRest.Resource
+  def changeset(task, params, _context) do
+    task
+    |> cast(params, [:title, :status], force_changes: true)
+    |> validate_required([:title])
+  end
+end
+```
+
+- `allow:` defaults to the operations listed in `permissions:` (fail-closed).
+- `account_scoped: true` (the default) composes `account_id == context.account.id`
+  with any custom `scope/2`, removes `account_id` from client-writable fields
+  (`403 42501` if a client sends it), forces `account_id` on `:create`/`:upsert`,
+  and strips changes to `account_id` on `:update`. Do not list `account_id` in
+  `cast/4` or `validate_required/2`. Pass `account_scoped: false` for shared or
+  RLS-managed tables, or `account_field: :org_id` for a different column.
+- Every permission name is checked against `GoodBase.Authorization.Catalog` at
+  startup. Pass `nil` to allow any member with `api_keys:use`.
+
+For PostgreSQL RPC functions, use `GoodBase.PgRest.Function` and list the module
+in `config :goodbase_pgrest, functions: [...]`:
+
+```elixir
+defmodule MyApp.API.Functions.ArchiveTasks do
+  use GoodBase.PgRest.Function,
+    schema: "public",
+    name: "archive_tasks",
+    params: [{"before_date", "date"}],
+    returns: {:scalar, "integer"},
+    volatility: :volatile,
+    scope: :write,
+    permission: "tasks:manage"
+end
+```
+
+Introspected functions (`introspect: [only: ["my_fn"]]`) stay denied unless
+granted in `config :goodbase_pgrest, function_permissions: %{{"public", "my_fn"} => [scope: :read, permission: "tasks:view"]}`.
+
+### Calling the API
+
+```bash
+curl -H "Authorization: Bearer $API_KEY" \
+  "http://localhost:4000/rest/v1/tasks?status=eq.open&select=id,title&limit=20"
+```
+
+```javascript
+import { PostgrestClient } from "@supabase/postgrest-js"
+
+const rest = new PostgrestClient("http://localhost:4000/rest/v1", {
+  headers: { Authorization: `Bearer ${apiKey}` },
+})
+
+const { data, error } = await rest.from("tasks").select("id,title").eq("status", "open")
+```
+
+### Postgres RLS mode and security notes
+
+- To use PostgreSQL Row-Level Security and JWTs instead of Goodbase API keys, set
+  `auth: :rls`, a dedicated non-privileged `repo: MyApp.AuthenticatorRepo`, and
+  `rls: [roles: [...], default_role: "anon", jwt: ...]`.
+- Under application policies (`auth: :api_key`), `PgRest` does not check
+  relationship join columns (`rel!inner` can reveal a hidden FK value), keyless
+  views/tables with `account_scoped: true` require `unique_key: [...]`, and
+  `VOLATILE` RPCs returning an account-scoped resource require `result_scope: :none`.
+- On `pgrest` v0.8.0, `POST /<table>?columns=...` on an `account_scoped: true`
+  resource drops the changeset-injected `account_id` (because `account_id` is
+  not client-writable) and fails closed (`23502` or `42501`). Omit `columns=`
+  and pass uniform keys on bulk inserts (for `@supabase/postgrest-js`, ensure
+  rows in one `.insert([...])` call share the same keys).
+- In tests using `Ecto.Adapters.SQL.Sandbox`, warm `PgRest.Catalog` (`facts/1`,
+  `column_types/3`, `column_categories/3`, `column_defaults/3`) inside
+  `Ecto.Adapters.SQL.Sandbox.unboxed_run/2` in `test_helper.exs` so PgRest's
+  transaction-local empty `search_path` does not leak into sandbox transactions.
+
+### Removing it
+
+Delete `apps/goodbase_pgrest`, remove `config :goodbase_pgrest, enabled: false`
+from `config/config.exs` (and any settings in `config/user_app.exs`), and run
+`mix deps.unlock --unused`. Nothing in `goodbase` or `goodbase_web` depends on it.
+
 ## Learn more
 
 * Official website: https://www.phoenixframework.org/
