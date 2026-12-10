@@ -114,6 +114,8 @@ config :goodbase_web, :browser_plugs, analytics: false
 config :goodbase_web, :pre_parser_plugs, analytics_beacon: false, analytics_js: false
 config :goodbase_web, :root_head, analytics: false
 config :goodbase_web, :account_on_mount, analytics: false
+config :goodbase_web, :extra_browser_routers, analytics: false
+config :goodbase_web, :admin_nav, analytics: false
 # Nor do the other apps' sign-ups and log-ins identify visitors: a test that
 # commits a user outside the sandbox would leave analytics rows behind.
 config :goodbase_analytics, GoodBase.Analytics.Identity, enabled: false

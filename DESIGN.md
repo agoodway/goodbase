@@ -71,7 +71,7 @@ applies. A feature-local copy of a pattern is a bug.
 | Source | Responsibility |
 | --- | --- |
 | [app.css](app/apps/goodbase_web/assets/css/app.css) | Theme tokens, fonts, and the component classes, grouped under one heading per pattern module |
-| [`GoodBaseWeb.Components.*`](app/apps/goodbase_web/lib/goodbase_web/components/) | The pattern modules: `Actions`, `Conversation`, `Forms`, `Dialogs`, `Data`, `Status`, `Page`, `Views`. All imported in `html_helpers/0` in `goodbase_web.ex`, so templates call `<.button>`, `<.table>` and so on directly |
+| [`GoodBaseWeb.Components.*`](app/apps/goodbase_web/lib/goodbase_web/components/) | The pattern modules: `Actions`, `Charts`, `Conversation`, `Forms`, `Dialogs`, `Data`, `Status`, `Page`, `Views`. All imported in `html_helpers/0` in `goodbase_web.ex`, so templates call `<.button>`, `<.table>` and so on directly |
 | [CoreComponents](app/apps/goodbase_web/lib/goodbase_web/components/core_components.ex) | The base pieces the pattern modules build on: `icon/1`, the `show/2` and `hide/2` transitions, error translation |
 | [Layouts](app/apps/goodbase_web/lib/goodbase_web/components/layouts.ex) | Public layout, dashboard shell, admin layout, sidebar, theme toggle, flash group. Aliased in `html_helpers/0`. `<.flash_group>` is rendered only here |
 | [root.html.heex](app/apps/goodbase_web/lib/goodbase_web/components/layouts/root.html.heex) | Theme script, skip link, and the site-wide top bar that `:without_root_menu` hides |
@@ -254,6 +254,8 @@ or `GoodBaseWeb.CoreComponents` for `Core`.
 | `avatar/1` | Data | A person or account beside their name: an image, or the name's first letter. `size="sm"` in the top bar | `avatar` classes, a hand-built initial square |
 | `steps/1` | Data | Numbered steps in order, such as a setup guide, with optional `done` and `current` states | `steps` classes, `<.tag>` numbers in a hand-built list |
 | `stats/1` | Data | Key numbers as tiles in one bordered grid, each with a label and an optional muted description | `stats`/`stat` classes, hand-built number cards |
+| `bar_chart/1` | Charts | A count over time, oldest first, as vertical bars on a zero baseline, with its values in a table for screen readers | Hand-drawn SVG or a chart library |
+| `bar_list/1` | Charts | A ranked list of counts, largest first, each label over a bar of its share of the top row: top pages, sources, events | A table with a hand-built bar column |
 | `timeline/1` | Data | Events in order, such as a record's history, each with its time as `YYYY-MM-DD HH:MM UTC` | `timeline` classes, a hand-built event list |
 | `load_more/1` | Data | The "Load more" button under a cursor-paged list, rendered while there is more | A hand-written centered `outline` button |
 | `tabs/1` | Page | Switching between views of one thing on the same page, such as HTML and text previews | `tabs`/`tab` classes, hand-built tab rows |

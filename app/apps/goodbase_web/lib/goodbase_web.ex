@@ -111,6 +111,7 @@ defmodule GoodBaseWeb do
       # UI components, one module per pattern (see DESIGN.md)
       import GoodBaseWeb.CoreComponents
       import GoodBaseWeb.Components.Actions
+      import GoodBaseWeb.Components.Charts
       import GoodBaseWeb.Components.Conversation
       import GoodBaseWeb.Components.Data
       import GoodBaseWeb.Components.Dialogs

@@ -19,7 +19,9 @@ for {key, entries} <- [
            ]}
       ],
       root_head: [analytics: {GoodBase.AnalyticsWeb.Head, :script}],
-      account_on_mount: [analytics: GoodBase.AnalyticsWeb.AccountTracking]
+      account_on_mount: [analytics: GoodBase.AnalyticsWeb.AccountTracking],
+      extra_browser_routers: [analytics: GoodBase.AnalyticsWeb.Router],
+      admin_nav: [analytics: [label: "Analytics", path: "/admin/analytics"]]
     ] do
   Application.put_env(
     :goodbase_web,

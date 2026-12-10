@@ -982,6 +982,7 @@ It plugs into every page through `goodbase_web`'s config hooks, set in
 | `:browser_plugs` | `GoodBase.AnalyticsWeb.TrackingPlug`: the visitor cookies and the traffic source |
 | `:root_head` | The browser client, which records a page view on load and on every LiveView navigation |
 | `:pre_parser_plugs` | The client's endpoint at `/ga/t`, and its scripts at `/ga/js` |
+| `:extra_browser_routers`, `:admin_nav` | The report at `/admin/analytics`, and its admin nav item |
 
 The endpoint always records into the app workspace. It never reads the
 `workspace_id` a payload names, so a page cannot write into another
@@ -1027,6 +1028,26 @@ recorded in an account, or by the server, for a session that impersonates a
 user, and a failure to record is logged without failing the page or the
 caller.
 
+### Reports
+
+Superadmins see the app workspace's report at `/admin/analytics`: visitors,
+page views, sessions, engagement, a chart per day (per week over 90 days),
+and the top sources, entry pages, devices, countries and custom events. Days
+are UTC days. The page comes from the app's own browser router,
+`GoodBase.AnalyticsWeb.Router` (see `GoodBaseWeb.BrowserRouter`).
+
+The report is a LiveComponent, `GoodBase.AnalyticsWeb.Report`, so any page
+can show it for a workspace:
+
+    <.live_component
+      module={GoodBase.AnalyticsWeb.Report}
+      id="analytics-report"
+      workspace_id={GoodBase.Analytics.app_workspace_id()}
+    />
+
+It draws with `bar_chart/1` and `bar_list/1` from `GoodBaseWeb.Components.Charts`,
+which any page can use for its own numbers.
+
 ### Setting it up
 
 `mix setup` runs the migration that creates its tables. GoodAnalytics parses
@@ -1045,8 +1066,8 @@ database lacks.
 
 Delete `apps/goodbase_analytics`, remove the config lines that name
 `good_analytics`, `goodbase_analytics`, `ua_inspector` or
-`GoodBase.AnalyticsWeb` (in `config.exs`, `dev.exs`, `test.exs` and
-`runtime.exs`), then run `mix deps.unlock --unused`. An existing database
+`GoodBase.AnalyticsWeb`, and the `analytics:` entries of `goodbase_web`'s
+hooks (in `config.exs`, `dev.exs`, `test.exs` and `runtime.exs`), then run `mix deps.unlock --unused`. An existing database
 keeps the `good_analytics` schema, which does no harm.
 
 ## JSON API

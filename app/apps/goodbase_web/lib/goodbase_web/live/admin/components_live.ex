@@ -219,6 +219,15 @@ defmodule GoodBaseWeb.Admin.ComponentsLive do
     ]
   end
 
+  # Fixed values, so the page looks the same on every visit.
+  defp chart_points do
+    [42, 58, 51, 77, 64, 12, 9, 88, 95, 71, 66, 103, 20, 14]
+    |> Enum.with_index(1)
+    |> Enum.map(fn {value, day} ->
+      %{label: Date.to_iso8601(Date.add(~D[2026-11-26], day)), value: value}
+    end)
+  end
+
   @impl true
   def render(assigns) do
     ~H"""
@@ -700,6 +709,29 @@ defmodule GoodBaseWeb.Admin.ComponentsLive do
         </div>
         <div :if={@events_shown < length(events())} class="mt-4">
           <.load_more id="kit-load-more" phx-click="more_events" />
+        </div>
+      </.panel>
+
+      <.panel id="kit-charts" title="Charts" icon="hero-presentation-chart-bar">
+        <div class="grid gap-6 lg:grid-cols-2">
+          <.bar_chart id="kit-bar-chart" label="Requests per day" points={chart_points()} />
+          <.bar_list
+            id="kit-bar-list"
+            label="Endpoint"
+            value_label="Requests"
+            rows={[
+              %{label: "/api/v1/accounts", value: 12_480},
+              %{label: "/api/v1/users/me", value: 7_210},
+              %{label: "/api/v1/api-keys", value: 1_934},
+              %{label: "/api/v1/accounts/acme-corp/members/a-much-longer-path", value: 412}
+            ]}
+          />
+          <.bar_chart
+            id="kit-bar-chart-empty"
+            label="Errors per day"
+            points={Enum.map(chart_points(), &%{&1 | value: 0})}
+          />
+          <.bar_list id="kit-bar-list-empty" label="Error" value_label="Count" rows={[]} />
         </div>
       </.panel>
 

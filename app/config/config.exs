@@ -254,6 +254,9 @@ config :goodbase_web, :pre_parser_plugs,
 
 config :goodbase_web, :root_head, analytics: {GoodBase.AnalyticsWeb.Head, :script}
 config :goodbase_web, :account_on_mount, analytics: GoodBase.AnalyticsWeb.AccountTracking
+# The report pages: /admin/analytics for the app workspace.
+config :goodbase_web, :extra_browser_routers, analytics: GoodBase.AnalyticsWeb.Router
+config :goodbase_web, :admin_nav, analytics: [label: "Analytics", path: "/admin/analytics"]
 
 # Configures the endpoint
 config :goodbase_web, GoodBaseWeb.Endpoint,
