@@ -2,7 +2,7 @@ defmodule GoodBaseWeb.RuntimeConfigTest do
   use ExUnit.Case, async: false
 
   @runtime_config Path.expand("../../../../config/runtime.exs", __DIR__)
-  @env_vars ~w(PHX_HOST PHX_SCHEME PHX_URL_PORT PORT DEBUG_LOG_ENABLED DEBUG_LOG_RETENTION_DAYS TELEMETRY_ENABLED DATABASE_URL MCP_ALLOWED_HOSTS MCP_ALLOWED_ORIGINS OAUTH_INTROSPECTION_CLIENT_ID OAUTH_INTROSPECTION_CLIENT_SECRET SECRET_KEY_BASE MAILER_ADAPTER MAIL_FROM MAIL_FROM_NAME SMTP_HOST SMTP_PORT SMTP_USERNAME SMTP_PASSWORD SMTP_SSL SMTP_TLS MAILER_API_KEY MAILER_DOMAIN MAILER_BASE_URL DNS_CLUSTER_QUERY CLUSTER_TRUSTED_SUFFIXES)
+  @env_vars ~w(PHX_HOST PHX_SCHEME PHX_URL_PORT PORT DEBUG_LOG_ENABLED DEBUG_LOG_RETENTION_DAYS TELEMETRY_ENABLED RATE_LIMIT_ENABLED DATABASE_URL MCP_ALLOWED_HOSTS MCP_ALLOWED_ORIGINS OAUTH_INTROSPECTION_CLIENT_ID OAUTH_INTROSPECTION_CLIENT_SECRET SECRET_KEY_BASE MAILER_ADAPTER MAIL_FROM MAIL_FROM_NAME SMTP_HOST SMTP_PORT SMTP_USERNAME SMTP_PASSWORD SMTP_SSL SMTP_TLS MAILER_API_KEY MAILER_DOMAIN MAILER_BASE_URL DNS_CLUSTER_QUERY CLUSTER_TRUSTED_SUFFIXES)
 
   setup do
     original = Map.new(@env_vars, &{&1, System.get_env(&1)})
@@ -356,6 +356,34 @@ defmodule GoodBaseWeb.RuntimeConfigTest do
     end
   end
 
+  describe "rate limit flag" do
+    setup do
+      System.delete_env("RATE_LIMIT_ENABLED")
+    end
+
+    test "RATE_LIMIT_ENABLED=false turns rate limiting off" do
+      System.put_env("RATE_LIMIT_ENABLED", "false")
+      assert rate_limit_config()[:enabled] == false
+    end
+
+    test "RATE_LIMIT_ENABLED=true turns rate limiting on" do
+      System.put_env("RATE_LIMIT_ENABLED", "true")
+      assert rate_limit_config()[:enabled] == true
+    end
+
+    test "a RATE_LIMIT_ENABLED that is not true or false raises" do
+      System.put_env("RATE_LIMIT_ENABLED", "maybe")
+
+      assert_raise ArgumentError, ~r/RATE_LIMIT_ENABLED must be true or false/, fn ->
+        rate_limit_config()
+      end
+    end
+
+    test "unset, the flag is left to compile-time config" do
+      assert rate_limit_config() == nil
+    end
+  end
+
   defp horde_config(env) do
     {config, _imports} = Config.Reader.read_imports!(@runtime_config, env: env, target: :host)
     get_in(config, [:goodbase, GoodBase.Horde])
@@ -374,6 +402,11 @@ defmodule GoodBaseWeb.RuntimeConfigTest do
   defp telemetry_config do
     {config, _imports} = Config.Reader.read_imports!(@runtime_config, env: :dev, target: :host)
     get_in(config, [:goodbase_web, GoodBaseWeb.Telemetry])
+  end
+
+  defp rate_limit_config do
+    {config, _imports} = Config.Reader.read_imports!(@runtime_config, env: :dev, target: :host)
+    get_in(config, [:goodbase, GoodBase.RateLimit])
   end
 
   defp debug_log_config do

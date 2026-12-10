@@ -1421,6 +1421,52 @@ or comma-separated entries with optional `basename=` prefixes
 Pass extra Horde options with `registry_options:` or `supervisor_options:`, or
 turn the subtree off with `config :goodbase, GoodBase.Horde, enabled: false`.
 
+## Rate limiting
+
+`GoodBase.RateLimit` wraps [Hammer](https://github.com/ExHammer/hammer) with an
+ETS fixed-window store synchronized across clustered nodes over
+`GoodBase.PubSub`. Allowed hits broadcast their increment to sibling nodes;
+denied hits do not, so a flood does not amplify cluster traffic.
+
+Upstream enforces named buckets on password and magic-link logins (`:login_ip`,
+`:login_email`), magic-link emails (`:magic_link_ip`, `:magic_link_email`),
+registration (`:registration_ip`, `:registration_email`), authenticated
+`/api/v1` requests (`:api`, keyed by API key), OAuth token/revoke/introspect
+endpoints (`:oauth_token`), and MCP endpoints (`:mcp`). OAuth Dynamic Client
+Registration keeps its Postgres-backed limiter in `GoodBase.Oauth.RateLimit` so
+client-creation counts survive restarts and stay strict across nodes.
+
+Superadmins can toggle rate limiting and change any upstream bucket's limit or
+window length live at `/admin/settings` (`GoodBase.Settings.Sources.RateLimit`,
+setting a limit to `0` disables that bucket). You can also set defaults in
+`config/config.exs` without editing upstream code (and set `RATE_LIMIT_ENABLED`
+to lock the master toggle in the environment):
+
+```elixir
+config :goodbase, GoodBase.RateLimit,
+  buckets: [
+    api: [window_seconds: 60, limit: 300],
+    login_email: false,
+    exports: [window_seconds: 60, limit: 5]
+  ]
+```
+
+Use `GoodBaseWeb.Plugs.RateLimit` in a controller or router for HTTP endpoints,
+or `GoodBase.RateLimit.check/3` and `check_all/2` in LiveViews and context code:
+
+```elixir
+plug GoodBaseWeb.Plugs.RateLimit,
+  bucket: :exports,
+  by: :account,
+  format: :json
+```
+
+Denials emit `[:goodbase, :rate_limit, :denied]` telemetry (counted by
+`GoodBaseWeb.Telemetry`) and set HTTP `retry-after` in whole seconds. To switch
+to another Hammer backend such as `Hammer.Redis`, set
+`config :goodbase, GoodBase.RateLimit, backend: MyApp.RateLimit` and start that
+module in your own supervision tree.
+
 ## Learn more
 
 * Official website: https://www.phoenixframework.org/

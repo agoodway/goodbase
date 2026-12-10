@@ -106,6 +106,13 @@ if is_boolean(telemetry_enabled) do
   config :goodbase_web, GoodBaseWeb.Telemetry, enabled: telemetry_enabled
 end
 
+# Rate limiting
+rate_limit_enabled = env_flag.("RATE_LIMIT_ENABLED")
+
+if is_boolean(rate_limit_enabled) do
+  config :goodbase, GoodBase.RateLimit, enabled: rate_limit_enabled
+end
+
 # Sentry error tracking
 if sentry_dsn = System.get_env("SENTRY_DSN") do
   config :sentry,

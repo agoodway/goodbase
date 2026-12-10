@@ -87,6 +87,15 @@ A user app plugs in from its own `Application.start/2`, before its supervisor st
 - `log/4` returns `:ok` and does nothing when `GOODAUDIT_API_KEY` or `GOODAUDIT_URL` is unset, as in test. A test that asserts entries sets `config :goodbase, GoodBase.Audit` itself, runs with `async: false`, and reads the `audit_deliver` runs in `pgflow.runs`; `apps/goodbase/test/goodbase/audit_test.exs` is the reference.
 - A user app's own web module adds `on_mount GoodBaseWeb.AuditRequestInfo` to its `live_view` definition, so its LiveViews' entries carry the client IP and user agent.
 
+## Rate limiting
+
+`GoodBase.RateLimit` wraps Hammer with an ETS store synced across nodes over `GoodBase.PubSub`. The README's "Rate limiting" section has a worked example.
+
+- Use `GoodBaseWeb.Plugs.RateLimit` on HTTP routes and `GoodBase.RateLimit.check/3` or `check_all/2` in LiveViews and contexts. Keep keys as strings so swapping to a Redis backend works without changing callers.
+- Upstream settings (`rate_limit:enabled`, plus `<bucket>_limit` and `<bucket>_window_seconds` for `:login_ip`, `:login_email`, `:magic_link_ip`, `:magic_link_email`, `:registration_ip`, `:registration_email`, `:api`, `:oauth_token`, `:mcp`) live in `GoodBase.Settings` (`GoodBase.Settings.Sources.RateLimit`), so superadmins can tune or disable them (`limit: 0`) at `/admin/settings`. Defaults can also be set under `config :goodbase, GoodBase.RateLimit, buckets: [...]`, and `RATE_LIMIT_ENABLED` locks `rate_limit:enabled`. OAuth DCR keeps its Postgres-backed limiter in `GoodBase.Oauth.RateLimit`.
+- Denials emit `[:goodbase, :rate_limit, :denied]` telemetry (with `bucket` and optional `account_id`; never raw IPs or emails) and set `retry-after` via `GoodBase.RateLimit.retry_after_seconds/1`.
+- Rate limiting is `enabled: false` in `config/test.exs` so `async: true` tests do not share ETS state. Tests that exercise rate limits run with `async: false`, enable it in `setup`, and call `GoodBase.RateLimit.reset/0`.
+
 ## Account-scoped routes
 
 An account is named in URLs by its slug, never its id.
@@ -236,7 +245,7 @@ Flags are rows in `feature_flags`, managed by superadmins at `/admin/feature-fla
 
 ## App settings
 
-Installation-wide settings live in `GoodBase.Settings`, and superadmins change them at `/admin/settings` (`GoodBaseWeb.Admin.SettingsLive`) without a deploy. Upstream ships the brand name and mark and the debug log's `enabled` and `retention_days`.
+Installation-wide settings live in `GoodBase.Settings`, and superadmins change them at `/admin/settings` (`GoodBaseWeb.Admin.SettingsLive`) without a deploy. Upstream ships the brand name and mark, the debug log's `enabled` and `retention_days`, and rate limiting's `enabled` plus each upstream bucket's limit and window.
 
 - Read one with `GoodBase.Settings.get("source:name")`. It reads an ETS cache, never the database, so call it on every render if you need to. A value comes from the environment when the setting's `env` variable is set (the page then shows it read-only), then a superadmin's override, then config at the setting's `config` path, then its default.
 - Add settings in a `GoodBase.Settings.Source` listed under `config :goodbase, GoodBase.Settings, sources: [...]`. Each is a `GoodBase.Settings.Setting` with a `:boolean`, `:integer` or `:string` type. Keys are `"<source key>:<name>"` and never renamed: overrides name them. Listing an upstream source raises.

@@ -89,6 +89,9 @@ defmodule GoodBaseWeb.TelemetryTest do
              metrics["goodbase.debug_log.write_failed.count"]
 
     assert %Elixir.Telemetry.Metrics.Sum{} = metrics["goodbase.debug_log.retention.deleted"]
+
+    assert %Elixir.Telemetry.Metrics.Counter{tags: [:bucket]} =
+             metrics["goodbase.rate_limit.denied.count"]
   end
 
   describe "the Repo" do

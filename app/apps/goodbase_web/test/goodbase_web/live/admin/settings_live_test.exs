@@ -4,17 +4,18 @@ defmodule GoodBaseWeb.Admin.SettingsLiveTest do
 
   import Phoenix.LiveViewTest
 
+  alias GoodBase.RateLimit
   alias GoodBase.Settings
-  alias GoodBase.Settings.Cache
+  alias GoodBase.Settings.{Cache, Catalog}
 
   setup do
     on_exit(fn ->
       System.delete_env("DEBUG_LOG_RETENTION_DAYS")
+      System.delete_env("RATE_LIMIT_ENABLED")
 
-      Enum.each(
-        ~w(brand:name brand:mark debug_log:enabled debug_log:retention_days),
-        &Cache.delete/1
-      )
+      Enum.each(Catalog.grouped(), fn {_source, settings} ->
+        Enum.each(settings, &Cache.delete(&1.key))
+      end)
     end)
   end
 
@@ -74,6 +75,29 @@ defmodule GoodBaseWeb.Admin.SettingsLiveTest do
       })
 
       assert Settings.get("debug_log:retention_days") == 30
+    end
+
+    test "saves and resets rate limiting overrides from the Rate limiting panel", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/admin/settings")
+
+      assert has_element?(view, "#settings-rate_limit")
+      assert has_element?(view, "#setting-rate_limit-enabled")
+      assert has_element?(view, "#setting-rate_limit-api_limit")
+      assert has_element?(view, "#setting-rate_limit-api_window_seconds")
+
+      view
+      |> form("#settings-form-rate_limit",
+        rate_limit: %{api_limit: "250", api_window_seconds: "30"}
+      )
+      |> render_submit()
+
+      assert RateLimit.bucket_config(:api) == [scale: 30_000, limit: 250]
+      assert has_element?(view, "#setting-origin-rate_limit-api_limit", "Overridden")
+      assert has_element?(view, "#setting-origin-rate_limit-api_window_seconds", "Overridden")
+
+      view |> element("#setting-reset-rate_limit-api_limit") |> render_click()
+      assert Settings.get("rate_limit:api_limit") == 120
+      refute has_element?(view, "#setting-reset-rate_limit-api_limit")
     end
   end
 end

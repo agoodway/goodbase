@@ -19,7 +19,7 @@ defmodule GoodBase.Application do
     GoodBase.Settings.Catalog.validate!()
     GoodBase.DebugLog.register(capture: [GoodBase.EmailTemplates.fallback_event()])
 
-    # The debug log reads its settings, so it starts after their cache.
+    # The debug log and rate limiter read their settings, so they start after the cache.
     children =
       [
         GoodBase.Repo,
@@ -29,6 +29,7 @@ defmodule GoodBase.Application do
         {DNSCluster, query: Application.get_env(:goodbase, :dns_cluster_query) || :ignore}
       ] ++
         GoodBase.Horde.children() ++
+        GoodBase.RateLimit.children() ++
         GoodBase.MCP.children() ++
         pgflow_children()
 

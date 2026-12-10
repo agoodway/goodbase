@@ -6,6 +6,8 @@ defmodule GoodBaseWeb.UserLive.Registration do
 
   alias GoodBase.Accounts
   alias GoodBase.Accounts.User
+  alias GoodBase.RateLimit
+  alias GoodBaseWeb.ClientIP
 
   @impl true
   def render(assigns) do
@@ -51,12 +53,42 @@ defmodule GoodBaseWeb.UserLive.Registration do
   def mount(_params, _session, socket) do
     changeset = Accounts.change_user_email(%User{}, %{}, validate_unique: false)
 
-    {:ok, socket |> assign(:page_title, "Register") |> assign_form(changeset),
-     temporary_assigns: [form: nil]}
+    {:ok,
+     socket
+     |> assign(:page_title, "Register")
+     |> assign(:client_ip, ClientIP.from_socket(socket))
+     |> assign_form(changeset), temporary_assigns: [form: nil]}
   end
 
   @impl true
   def handle_event("save", %{"user" => user_params}, socket) do
+    email = user_params["email"]
+
+    checks = [
+      {:registration_ip, socket.assigns.client_ip},
+      {:registration_email, if(is_binary(email), do: email |> String.trim() |> String.downcase())}
+    ]
+
+    case RateLimit.check_all(checks) do
+      :ok ->
+        register_user(user_params, socket)
+
+      {:deny, _retry_after_ms} ->
+        changeset = Accounts.change_user_email(%User{}, user_params, validate_unique: false)
+
+        {:noreply,
+         socket
+         |> put_flash(:error, "Too many registration attempts. Please try again later.")
+         |> assign_form(changeset)}
+    end
+  end
+
+  def handle_event("validate", %{"user" => user_params}, socket) do
+    changeset = Accounts.change_user_email(%User{}, user_params, validate_unique: false)
+    {:noreply, assign_form(socket, Map.put(changeset, :action, :validate))}
+  end
+
+  defp register_user(user_params, socket) do
     case Accounts.register_user(user_params) do
       {:ok, user} ->
         {:ok, _} =
@@ -76,11 +108,6 @@ defmodule GoodBaseWeb.UserLive.Registration do
       {:error, %Ecto.Changeset{} = changeset} ->
         {:noreply, assign_form(socket, changeset)}
     end
-  end
-
-  def handle_event("validate", %{"user" => user_params}, socket) do
-    changeset = Accounts.change_user_email(%User{}, user_params, validate_unique: false)
-    {:noreply, assign_form(socket, Map.put(changeset, :action, :validate))}
   end
 
   defp assign_form(socket, %Ecto.Changeset{} = changeset) do

@@ -14,6 +14,9 @@ defmodule GoodBaseWeb.Oauth.IntrospectController do
   alias GoodBase.Oauth
   alias GoodBase.Oauth.TokenResource
 
+  plug GoodBaseWeb.Plugs.RateLimit,
+       [bucket: :oauth_token, by: :ip, format: :oauth] when action in [:introspect]
+
   @doc "Introspects an access or refresh token."
   def introspect(%Plug.Conn{} = conn, _params) do
     conn |> Boruta.Oauth.introspect(__MODULE__)

@@ -165,6 +165,9 @@ defmodule GoodBaseWeb.Telemetry do
       counter("goodbase.horde.node.rejected.count"),
       counter("goodbase.horde.node.down.count"),
 
+      # Rate limiting
+      counter("goodbase.rate_limit.denied.count", tags: [:bucket]),
+
       # VM Metrics
       summary("vm.memory.total", unit: {:byte, :kilobyte}),
       summary("vm.total_run_queue_lengths.total"),

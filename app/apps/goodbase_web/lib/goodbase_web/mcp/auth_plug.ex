@@ -46,6 +46,7 @@ defmodule GoodBaseWeb.MCP.AuthPlug do
   alias GoodBase.MCP.{Context, Policy}
   alias GoodBase.Oauth
   alias GoodBase.Oauth.TokenResource
+  alias GoodBase.RateLimit
   alias GoodBaseWeb.MCP.Error
   alias Plug.Conn.Utils, as: ConnUtils
 
@@ -104,6 +105,7 @@ defmodule GoodBaseWeb.MCP.AuthPlug do
     rules = Policy.rules()
 
     with {:ok, scope} <- connect(conn, user),
+         :ok <- check_rate_limit(conn, scope),
          {:ok, body} <- request_body(conn),
          :ok <- authorize_scopes(conn, rules, body, granted),
          :ok <- authorize_methods(conn, rules, body),
@@ -122,6 +124,15 @@ defmodule GoodBaseWeb.MCP.AuthPlug do
     case MCP.connect_scope(user, conn.assigns.mcp_account) do
       {:ok, scope} -> {:ok, scope}
       {:error, :unauthorized} -> {:halt, Error.not_found(conn)}
+    end
+  end
+
+  defp check_rate_limit(conn, scope) do
+    key = "#{scope.account.id}:#{scope.user.id}"
+
+    case RateLimit.check(:mcp, key, account_id: scope.account.id) do
+      {:allow, _count} -> :ok
+      {:deny, retry_after_ms} -> {:halt, Error.too_many_requests(conn, retry_after_ms)}
     end
   end
 

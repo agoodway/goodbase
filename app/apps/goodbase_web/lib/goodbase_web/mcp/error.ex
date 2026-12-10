@@ -5,6 +5,7 @@ defmodule GoodBaseWeb.MCP.Error do
 
   alias GoodBase.MCP.Policy
   alias GoodBase.Oauth
+  alias GoodBase.RateLimit
 
   # JSON-RPC error code for a call the member's roles do not allow.
   @permission_denied -32_003
@@ -20,6 +21,19 @@ defmodule GoodBaseWeb.MCP.Error do
   @spec forbidden(Plug.Conn.t(), String.t(), String.t(), keyword()) :: Plug.Conn.t()
   def forbidden(conn, error, description, opts \\ []) do
     send_auth_error(conn, 403, error, description, opts)
+  end
+
+  @doc "HTTP 429 JSON body with Retry-After and CORS headers."
+  @spec too_many_requests(Plug.Conn.t(), non_neg_integer()) :: Plug.Conn.t()
+  def too_many_requests(conn, retry_after_ms) do
+    seconds = RateLimit.retry_after_seconds(retry_after_ms)
+
+    conn
+    |> put_resp_header("retry-after", Integer.to_string(seconds))
+    |> send_json(429, %{
+      error: "rate_limited",
+      error_description: "Too many requests. Please try again later."
+    })
   end
 
   @doc "Generic JSON HTTP 404 that does not disclose account data."

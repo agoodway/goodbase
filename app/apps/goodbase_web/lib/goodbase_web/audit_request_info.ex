@@ -24,31 +24,27 @@ defmodule GoodBaseWeb.AuditRequestInfo do
 
   @impl Plug
   def call(conn, _opts) do
-    put(conn, conn |> Plug.Conn.get_req_header("user-agent") |> List.first())
+    Audit.put_request_info(
+      source_ip: ClientIP.from_conn(conn),
+      user_agent: conn |> Plug.Conn.get_req_header("user-agent") |> List.first()
+    )
+
     conn
   end
 
   @doc "Sets the request info of a connected LiveView from its connect info."
   def on_mount(:default, _params, _session, socket) do
-    if Phoenix.LiveView.connected?(socket) do
-      case Phoenix.LiveView.get_connect_info(socket, :peer_data) do
-        %{address: address} ->
-          headers = Phoenix.LiveView.get_connect_info(socket, :x_headers) || []
-          conn = %Plug.Conn{remote_ip: address, req_headers: headers}
-          put(conn, Phoenix.LiveView.get_connect_info(socket, :user_agent))
+    case ClientIP.from_socket(socket) do
+      nil ->
+        :ok
 
-        _none ->
-          :ok
-      end
+      source_ip ->
+        Audit.put_request_info(
+          source_ip: source_ip,
+          user_agent: Phoenix.LiveView.get_connect_info(socket, :user_agent)
+        )
     end
 
     {:cont, socket}
-  end
-
-  defp put(conn, user_agent) do
-    Audit.put_request_info(
-      source_ip: conn |> ClientIP.resolve() |> ClientIP.to_string(),
-      user_agent: user_agent
-    )
   end
 end

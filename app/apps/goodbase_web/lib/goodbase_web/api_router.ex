@@ -66,6 +66,7 @@ defmodule GoodBaseWeb.ApiRouter do
     quote do
       pipeline :api_authenticated do
         plug GoodBaseWeb.Plugs.ApiAuth, :require_api_auth
+        plug GoodBaseWeb.Plugs.RateLimit, bucket: :api, by: :api_key, format: :json
       end
     end
   end

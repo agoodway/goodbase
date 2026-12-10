@@ -45,6 +45,19 @@ config :goodbase, GoodBase.Repo, telemetry_prefix: [:goodbase, :repo]
 # Metrics. TELEMETRY_ENABLED overrides the flag (see runtime.exs).
 config :goodbase_web, GoodBaseWeb.Telemetry, enabled: true
 
+# Rate limiting (Hammer). Backed by ETS with PubSub sync across nodes;
+# superadmins can override `:enabled` and every upstream bucket's limit and
+# window at /admin/settings (GoodBase.Settings.Sources.RateLimit). Set
+# `buckets: [api: [window_seconds: 60, limit: 300]]` to change defaults,
+# `key: false` (or `limit: 0`) to disable a bucket, or
+# `backend: MyApp.RateLimit` to use another Hammer backend (such as Redis).
+# RATE_LIMIT_ENABLED locks `:enabled` (see runtime.exs).
+config :goodbase, GoodBase.RateLimit,
+  enabled: true,
+  clean_period: 60_000,
+  key_older_than: 86_400_000,
+  buckets: []
+
 # Configure the mailer
 #
 # By default it uses the "Local" adapter which stores the emails

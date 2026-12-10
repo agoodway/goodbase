@@ -7,6 +7,26 @@ defmodule GoodBaseWeb.UserSessionController do
   alias GoodBase.Accounts
   alias GoodBaseWeb.UserAuth
 
+  plug GoodBaseWeb.Plugs.RateLimit, [bucket: :login_ip, by: :ip] when action in [:create]
+
+  plug GoodBaseWeb.Plugs.RateLimit,
+       [bucket: :login_email, by: {__MODULE__, :login_email_key}] when action in [:create]
+
+  @doc """
+  Extracts a normalized email key for password login rate limiting, or `nil`
+  for magic-link token submissions.
+  """
+  @spec login_email_key(Plug.Conn.t()) :: String.t() | nil
+  def login_email_key(%Plug.Conn{params: %{"user" => %{"email" => email}}})
+      when is_binary(email) do
+    case String.trim(email) do
+      "" -> nil
+      trimmed -> String.downcase(trimmed)
+    end
+  end
+
+  def login_email_key(_conn), do: nil
+
   @doc """
   Logs the user in from a magic-link token or an email and password.
   """

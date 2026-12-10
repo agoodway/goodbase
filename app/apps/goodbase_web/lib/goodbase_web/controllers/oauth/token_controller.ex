@@ -15,6 +15,9 @@ defmodule GoodBaseWeb.Oauth.TokenController do
   alias GoodBase.Oauth.TokenResource
   alias GoodBase.Repo
 
+  plug GoodBaseWeb.Plugs.RateLimit,
+       [bucket: :oauth_token, by: :ip, format: :oauth] when action in [:token]
+
   @doc "Exchanges an authorization code or refresh token."
   def token(%Plug.Conn{} = conn, _params) do
     conn =

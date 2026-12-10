@@ -44,6 +44,10 @@ config :logger, level: :warning
 # Capture is off in test. Tests that exercise the writer start it themselves.
 config :goodbase, GoodBase.DebugLog, enabled: false
 
+# Rate limiting is off in test so async suites do not share ETS state.
+# Tests that verify rate limiting turn it on themselves with async: false.
+config :goodbase, GoodBase.RateLimit, enabled: false
+
 # In test we don't send emails
 config :goodbase, GoodBase.Mailer, adapter: Swoosh.Adapters.Test
 

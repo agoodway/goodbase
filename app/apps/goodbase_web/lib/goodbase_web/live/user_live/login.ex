@@ -5,6 +5,8 @@ defmodule GoodBaseWeb.UserLive.Login do
   use GoodBaseWeb, :live_view
 
   alias GoodBase.Accounts
+  alias GoodBase.RateLimit
+  alias GoodBaseWeb.ClientIP
 
   @impl true
   def render(assigns) do
@@ -94,7 +96,13 @@ defmodule GoodBaseWeb.UserLive.Login do
 
     form = to_form(%{"email" => email}, as: "user")
 
-    {:ok, assign(socket, page_title: "Log in", form: form, trigger_submit: false)}
+    {:ok,
+     assign(socket,
+       page_title: "Log in",
+       form: form,
+       trigger_submit: false,
+       client_ip: ClientIP.from_socket(socket)
+     )}
   end
 
   @impl true
@@ -103,20 +111,32 @@ defmodule GoodBaseWeb.UserLive.Login do
   end
 
   def handle_event("submit_magic", %{"user" => %{"email" => email}}, socket) do
-    if user = Accounts.get_user_by_email(email) do
-      Accounts.deliver_login_instructions(
-        user,
-        &url(~p"/users/log-in/#{&1}")
-      )
+    checks = [
+      {:magic_link_ip, socket.assigns.client_ip},
+      {:magic_link_email, if(is_binary(email), do: email |> String.trim() |> String.downcase())}
+    ]
+
+    case RateLimit.check_all(checks) do
+      :ok ->
+        if user = Accounts.get_user_by_email(email) do
+          Accounts.deliver_login_instructions(
+            user,
+            &url(~p"/users/log-in/#{&1}")
+          )
+        end
+
+        info =
+          "If your email is in our system, you will receive instructions for logging in shortly."
+
+        {:noreply,
+         socket
+         |> put_flash(:info, info)
+         |> push_navigate(to: ~p"/users/log-in")}
+
+      {:deny, _retry_after_ms} ->
+        {:noreply,
+         put_flash(socket, :error, "Too many login link requests. Please try again later.")}
     end
-
-    info =
-      "If your email is in our system, you will receive instructions for logging in shortly."
-
-    {:noreply,
-     socket
-     |> put_flash(:info, info)
-     |> push_navigate(to: ~p"/users/log-in")}
   end
 
   defp local_mail_adapter? do

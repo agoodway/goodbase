@@ -9,6 +9,9 @@ defmodule GoodBaseWeb.Oauth.RevokeController do
 
   alias Boruta.Oauth.Error
 
+  plug GoodBaseWeb.Plugs.RateLimit,
+       [bucket: :oauth_token, by: :ip, format: :oauth] when action in [:revoke]
+
   @doc "Revokes an access or refresh token."
   def revoke(%Plug.Conn{} = conn, _params) do
     conn |> Boruta.Oauth.revoke(__MODULE__)

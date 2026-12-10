@@ -45,6 +45,31 @@ defmodule GoodBaseWeb.ClientIP do
   @spec to_string(:inet.ip_address()) :: String.t()
   def to_string(ip), do: ip |> :inet.ntoa() |> List.to_string()
 
+  @doc "Resolve the client IP of `conn` and render it as a string."
+  @spec from_conn(Plug.Conn.t()) :: String.t()
+  def from_conn(conn), do: conn |> resolve() |> __MODULE__.to_string()
+
+  @doc """
+  Resolve the client IP of a connected LiveView socket during `mount/3`, or
+  `nil` when disconnected or when peer data is unavailable.
+
+  LiveView only exposes `x-*` headers in connect info, so headers such as
+  `fly-client-ip` or `cf-connecting-ip` are not visible here.
+  """
+  @spec from_socket(Phoenix.LiveView.Socket.t()) :: String.t() | nil
+  def from_socket(socket) do
+    if Phoenix.LiveView.connected?(socket) do
+      case Phoenix.LiveView.get_connect_info(socket, :peer_data) do
+        %{address: address} ->
+          headers = Phoenix.LiveView.get_connect_info(socket, :x_headers) || []
+          from_conn(%Plug.Conn{remote_ip: address, req_headers: headers})
+
+        _none ->
+          nil
+      end
+    end
+  end
+
   defp resolve_header(conn, header) do
     case Plug.Conn.get_req_header(conn, header) do
       [value | _] when value != "" -> parse_header(header, value)
