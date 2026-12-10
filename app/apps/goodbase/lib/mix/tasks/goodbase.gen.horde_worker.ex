@@ -15,7 +15,7 @@ defmodule Mix.Tasks.Goodbase.Gen.HordeWorker do
     * `--app` - target user OTP app under `apps/<app>`. Required when run from
       the umbrella root; inferred when run inside a user app directory.
       Upstream apps (`goodbase`, `goodbase_web`, `goodbase_routines`,
-      `goodbase_webhooks`) are rejected.
+      `goodbase_webhooks`, `goodbase_issues`) are rejected.
     * `--singleton` - generate a cluster-wide singleton (`via/0`, `ensure_started/0`,
       `restart: :permanent`) instead of a keyed worker (`via/1`, `ensure_started/1`,
       `restart: :transient`).
@@ -28,7 +28,7 @@ defmodule Mix.Tasks.Goodbase.Gen.HordeWorker do
 
   alias Mix.Generator
 
-  @upstream_apps ~w(goodbase goodbase_web goodbase_routines goodbase_webhooks)
+  @upstream_apps ~w(goodbase goodbase_web goodbase_routines goodbase_webhooks goodbase_issues)
   @module_regex ~r/\A[A-Z][A-Za-z0-9_]*(\.[A-Z][A-Za-z0-9_]*)*\z/
   @atom_regex ~r/\A[a-z][a-z0-9_]*\z/
 

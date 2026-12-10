@@ -126,7 +126,8 @@ defmodule Mix.Tasks.Goodbase.Gen.HordeWorkerTest do
   describe "validation" do
     test "refuses to generate into upstream apps", %{tmp_dir: tmp_dir} do
       File.cd!(tmp_dir, fn ->
-        for upstream <- ~w(goodbase goodbase_web goodbase_routines goodbase_webhooks) do
+        for upstream <-
+              ~w(goodbase goodbase_web goodbase_routines goodbase_webhooks goodbase_issues) do
           assert_raise Mix.Error, ~r/refusing to generate into upstream app/, fn ->
             HordeWorker.run(["MyApp.Worker", "--app", upstream])
           end

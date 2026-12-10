@@ -1530,8 +1530,8 @@ mix goodbase.gen.horde_worker MyApp.Reconciler --app my_app --singleton
 ```
 
 The generator refuses upstream apps (`goodbase`, `goodbase_web`,
-`goodbase_routines`, `goodbase_webhooks`) and prints the `:allowed_modules` and
-singleton bootstrap snippets. Reference implementations live in
+`goodbase_routines`, `goodbase_webhooks`, `goodbase_issues`) and prints the
+`:allowed_modules` and singleton bootstrap snippets. Reference implementations live in
 `apps/goodbase/test/support/user_app/session_worker.ex` and `reconciler.ex`.
 
 ### Running a distributed worker or cluster singleton
