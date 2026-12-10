@@ -11,10 +11,10 @@ defmodule GoodBaseWeb.AccountUsersLive do
   every action.
 
   The list has saved views (`GoodBase.Views`, page type
-  `GoodBase.Views.Pages.Members`): its filters (a LiveFilter bar), columns
-  and order live in the URL (`GoodBaseWeb.ViewState`) and can be saved as
-  a personal view, or with `views:manage` as one for everyone in the
-  account. It is the reference for adopting views on a list.
+  `GoodBase.Views.Pages.Members`, through `GoodBaseWeb.ViewsHook`): its
+  filters (a LiveFilter bar), columns and order live in the URL and can be
+  saved as a personal view, or with `views:manage` as one for everyone in
+  the account. It is the reference for adopting views on a list.
   """
   use GoodBaseWeb, :live_view
 
@@ -22,12 +22,10 @@ defmodule GoodBaseWeb.AccountUsersLive do
 
   alias GoodBase.Accounts
   alias GoodBase.Authorization
-  alias GoodBase.Views
   alias GoodBase.Views.Pages.Members
   alias GoodBaseWeb.AccountUserFormComponent
   alias GoodBaseWeb.Shared.MemberDisplayHelpers
-  alias GoodBaseWeb.ViewState
-  alias Plug.Conn.Query
+  alias GoodBaseWeb.ViewsHook
 
   @column_labels %{
     "email" => "Email",
@@ -41,62 +39,51 @@ defmodule GoodBaseWeb.AccountUsersLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    if connected?(socket), do: Views.subscribe(socket.assigns.current_scope, Members.key())
-
     {:ok,
-     assign(socket,
+     socket
+     |> assign(
        active_nav: :account_users,
        removing: nil,
        impersonating: nil,
-       trigger_impersonate: false,
-       view_dialog: nil,
-       view_announcement: nil,
-       column_announcement: nil
+       trigger_impersonate: false
+     )
+     |> ViewsHook.attach(Members,
+       path: &users_path(&1.assigns.current_account),
+       columns: @column_labels,
+       filters: @filter_labels
      )}
   end
 
   @impl true
-  def handle_params(params, url, socket) do
-    uri = URI.parse(url)
-
-    # Only the query string is the list's state; path parameters are not.
-    socket =
-      socket
-      |> assign(:path, uri.path)
-      |> load_page(Query.decode(uri.query || ""))
-
+  def handle_params(params, _url, socket) do
+    socket = load_page(socket)
     {:noreply, apply_action(socket, socket.assigns.live_action, params)}
   end
 
   @doc false
   # Called by `GoodBaseWeb.UserAuth` once `current_scope` was reloaded.
   def permissions_changed(socket) do
-    socket |> load_page(socket.assigns.url_params) |> revalidate_action()
+    socket |> load_page() |> revalidate_action()
   end
 
-  # The views, the URL's view state, the filter bar and the members, in that
-  # order: the state decides the filters, and the filters the members.
-  defp load_page(socket, params) do
-    scope = socket.assigns.current_scope
-    roles = Authorization.list_roles(scope)
-    views = list_views(scope)
-    state = ViewState.load(Members, params, &fetch_view(scope, views, &1))
+  # The view state, the filter bar and the members, in that order: the
+  # state decides the filters, and the filters the members.
+  defp load_page(socket) do
+    socket = ViewsHook.load(socket)
+    state = socket.assigns.saved_views.state
+    roles = Authorization.list_roles(socket.assigns.current_scope)
     config = filter_config(roles)
     {parsed, _other} = LiveFilter.from_params(state.filters, config)
     filters = offered_filters(parsed)
 
     socket
     |> assign(
-      url_params: params,
-      view_state: state,
-      views: views,
       roles: roles,
       roles_by_id: Map.new(roles, &{&1.id, &1}),
       list_options: [{:sort, sort_option(state.sort)} | list_options(filters)]
     )
     |> LiveFilter.init(config, filters)
     |> load_members()
-    |> replace_url(state)
   end
 
   defp load_members(socket) do
@@ -109,41 +96,6 @@ defmodule GoodBaseWeb.AccountUsersLive do
     |> assign(:user_count, length(members))
     |> assign(:filtered?, Enum.any?(socket.assigns.list_options, &(elem(&1, 0) != :sort)))
     |> stream(:account_users, members, reset: true)
-  end
-
-  defp list_views(scope) do
-    case Views.list_views(scope, Members.key()) do
-      {:ok, views} -> views
-      {:error, _reason} -> %{account: [], personal: []}
-    end
-  end
-
-  # Views come from the list just loaded, so the bar and the list agree.
-  defp fetch_view(scope, views, id) do
-    case find_view(views, id) do
-      nil ->
-        :error
-
-      view ->
-        {definition, dropped} = Views.resolve(scope, view)
-        {:ok, definition, dropped}
-    end
-  end
-
-  defp find_view(views, id), do: Enum.find(views.account ++ views.personal, &(&1.id == id))
-
-  # A URL naming a view the member doesn't see says so once; the flash
-  # outlives the patch that drops the view from the URL.
-  defp replace_url(socket, %{replace: nil}), do: socket
-
-  defp replace_url(socket, state) do
-    socket =
-      if :view_missing in state.notices,
-        do:
-          put_flash(socket, :error, "That view no longer exists, so the default view is shown."),
-        else: socket
-
-    push_patch(socket, to: with_query(socket.assigns.path, state.replace), replace: true)
   end
 
   ## Filters
@@ -309,145 +261,6 @@ defmodule GoodBaseWeb.AccountUsersLive do
     end
   end
 
-  ## Views
-
-  def handle_event("toggle_column", %{"column" => column}, socket) when is_binary(column) do
-    columns = socket.assigns.view_state.columns
-
-    columns =
-      if column in columns, do: List.delete(columns, column), else: columns ++ [column]
-
-    {:noreply, patch_state(socket, columns: columns)}
-  end
-
-  def handle_event("move_column", %{"column" => column, "direction" => direction}, socket)
-      when direction in ["up", "down"] do
-    case move(socket.assigns.view_state.columns, column, direction) do
-      {:ok, columns, index} ->
-        note = "#{column_label(column)} moved to position #{index + 1} of #{length(columns)}."
-        {:noreply, socket |> assign(:column_announcement, note) |> patch_state(columns: columns)}
-
-      :error ->
-        {:noreply, socket}
-    end
-  end
-
-  def handle_event("reset_view", _params, socket),
-    do: {:noreply, patch_state(socket, reset: true)}
-
-  def handle_event("save_view", _params, socket) do
-    state = socket.assigns.view_state
-
-    with {:saved, id} <- state.view,
-         {:ok, _view} <-
-           Views.update_view(socket.assigns.current_scope, id, definition_attrs(state)) do
-      {:noreply, socket |> put_flash(:info, "View saved.") |> patch_state(reset: true)}
-    else
-      {:built_in, _key} -> {:noreply, socket}
-      {:error, reason} -> {:noreply, put_flash(socket, :error, view_error(reason))}
-    end
-  end
-
-  def handle_event("open_save_as", _params, socket) do
-    form = view_form(%{"name" => "", "owner" => "personal"})
-    {:noreply, assign(socket, :view_dialog, %{kind: :save_as, form: form})}
-  end
-
-  # The context refuses an account view without `views:manage`, so a forged
-  # owner changes nothing.
-  def handle_event("save_view_as", %{"view" => %{"name" => name} = form}, socket)
-      when is_binary(name) do
-    attrs =
-      socket.assigns.view_state
-      |> definition_attrs()
-      |> Map.merge(%{"name" => name, "owner" => Map.get(form, "owner", "personal")})
-
-    case Views.create_view(socket.assigns.current_scope, Members.key(), attrs) do
-      {:ok, view} ->
-        {:noreply,
-         socket
-         |> assign(:view_dialog, nil)
-         |> put_flash(:info, "View saved.")
-         |> patch_state(view: {:saved, view.id})}
-
-      {:error, reason} ->
-        {:noreply, dialog_error(socket, reason)}
-    end
-  end
-
-  def handle_event("move_view", %{"id" => id, "direction" => direction}, socket)
-      when direction in ["up", "down"] do
-    views = socket.assigns.views
-
-    with %{} = view <- find_view(views, id),
-         owner = if(view.user_id, do: :personal, else: :account),
-         {:ok, ids, index} <- move(Enum.map(views[owner], & &1.id), view.id, direction),
-         {:ok, group} <-
-           Views.reorder_views(socket.assigns.current_scope, Members.key(), owner, ids) do
-      note = "#{view.name} moved to position #{index + 1} of #{length(group)}."
-      {:noreply, assign(socket, views: Map.put(views, owner, group), view_announcement: note)}
-    else
-      {:error, reason} -> {:noreply, put_flash(socket, :error, view_error(reason))}
-      _missing -> {:noreply, socket}
-    end
-  end
-
-  def handle_event("rename_view", %{"id" => id}, socket) do
-    case find_view(socket.assigns.views, id) do
-      nil ->
-        {:noreply, socket}
-
-      view ->
-        form = view_form(%{"name" => view.name})
-        {:noreply, assign(socket, :view_dialog, %{kind: :rename, id: view.id, form: form})}
-    end
-  end
-
-  def handle_event(
-        "save_rename",
-        %{"view" => %{"name" => name}},
-        %{assigns: %{view_dialog: %{kind: :rename, id: id}}} = socket
-      )
-      when is_binary(name) do
-    scope = socket.assigns.current_scope
-
-    case Views.update_view(scope, id, %{"name" => name}) do
-      {:ok, _view} ->
-        {:noreply,
-         socket
-         |> assign(view_dialog: nil, views: list_views(scope))
-         |> put_flash(:info, "View renamed.")}
-
-      {:error, reason} ->
-        {:noreply, dialog_error(socket, reason)}
-    end
-  end
-
-  # A view shared with the account asks first; a personal one goes at once.
-  def handle_event("delete_view", %{"id" => id}, socket) do
-    case find_view(socket.assigns.views, id) do
-      nil ->
-        {:noreply, socket}
-
-      %{user_id: nil} = view ->
-        {:noreply, assign(socket, :view_dialog, %{kind: :delete, view: view})}
-
-      view ->
-        {:noreply, delete_view(socket, view)}
-    end
-  end
-
-  def handle_event(
-        "confirm_delete_view",
-        _params,
-        %{assigns: %{view_dialog: %{kind: :delete, view: view}}} = socket
-      ) do
-    {:noreply, socket |> assign(:view_dialog, nil) |> delete_view(view)}
-  end
-
-  def handle_event("close_view_dialog", _params, socket),
-    do: {:noreply, assign(socket, :view_dialog, nil)}
-
   # Forged or malformed events end here.
   def handle_event(event, _params, socket) when event in ["delete", "save_roles"],
     do: {:noreply, put_flash(socket, :error, MemberDisplayHelpers.error_message(:not_found))}
@@ -481,90 +294,12 @@ defmodule GoodBaseWeb.AccountUsersLive do
     end)
   end
 
-  @impl true
-  def handle_info({:livefilter, :updated, params}, socket),
-    do: {:noreply, patch_state(socket, filters: params)}
-
-  def handle_info({:views_changed, _page}, socket),
-    do: {:noreply, load_page(socket, socket.assigns.url_params)}
-
-  def handle_info(_message, socket), do: {:noreply, socket}
-
-  defp patch_state(socket, changes) do
-    params = ViewState.params(Members, socket.assigns.view_state, changes)
-    push_patch(socket, to: with_query(users_path(socket.assigns.current_account), params))
-  end
-
-  # Deleting the open view shows the default one. The list it was opened
-  # from forgets it too, so the change broadcast doesn't report it missing.
-  defp delete_view(socket, view) do
-    scope = socket.assigns.current_scope
-
-    case Views.delete_view(scope, view.id) do
-      {:ok, _view} when socket.assigns.view_state.view == {:saved, view.id} ->
-        socket
-        |> assign(:url_params, %{})
-        |> put_flash(:info, "View deleted.")
-        |> push_patch(to: users_path(socket.assigns.current_account))
-
-      {:ok, _view} ->
-        socket |> assign(:views, list_views(scope)) |> put_flash(:info, "View deleted.")
-
-      {:error, reason} ->
-        put_flash(socket, :error, view_error(reason))
-    end
-  end
-
-  # A bad name stays in the dialog; any other failure closes it and says why.
-  defp dialog_error(socket, %Ecto.Changeset{} = changeset) do
-    if Keyword.has_key?(changeset.errors, :name) do
-      form = to_form(%{changeset | action: :insert}, as: :view)
-      assign(socket, :view_dialog, %{socket.assigns.view_dialog | form: form})
-    else
-      socket |> assign(:view_dialog, nil) |> put_flash(:error, view_error(changeset))
-    end
-  end
-
-  defp dialog_error(socket, reason),
-    do: socket |> assign(:view_dialog, nil) |> put_flash(:error, view_error(reason))
-
-  defp view_form(params), do: to_form(params, as: :view)
-
-  defp definition_attrs(state),
-    do: state |> ViewState.definition() |> Map.new(fn {key, value} -> {to_string(key), value} end)
-
-  defp view_error(%Ecto.Changeset{errors: [{field, error} | _rest]}),
-    do: "The view could not be saved: #{field} #{translate_error(error)}."
-
-  defp view_error(:forbidden), do: "Only admins can change views shared with everyone."
-  defp view_error(:stale), do: "The views changed meanwhile. Try again."
-  defp view_error(:not_found), do: "That view no longer exists."
-  defp view_error(_reason), do: MemberDisplayHelpers.error_message(:unauthorized)
-
-  # `item` moved one place up or down `list`, with its new index.
-  defp move(list, item, direction) do
-    with index when is_integer(index) <- Enum.find_index(list, &(&1 == item)),
-         target = if(direction == "up", do: index - 1, else: index + 1),
-         true <- target >= 0 and target < length(list) do
-      {:ok, list |> List.delete_at(index) |> List.insert_at(target, item), target}
-    else
-      _cannot -> :error
-    end
-  end
-
-  # A column's name, as the picker and the table show it.
   defp column_label(column), do: Map.get(@column_labels, column, column)
-
-  ## Paths
 
   defp users_path(account), do: ~p"/dashboard/accounts/#{account.slug}/users"
 
   # The list as it is shown, to come back to from a dialog.
-  defp list_path(assigns),
-    do: with_query(users_path(assigns.current_account), assigns.view_state.params)
-
-  defp with_query(path, params) when params == %{}, do: path
-  defp with_query(path, params), do: path <> "?" <> URI.encode_query(params)
+  defp list_path(assigns), do: ViewsHook.url(assigns.saved_views)
 
   @impl true
   def render(assigns) do
@@ -573,11 +308,10 @@ defmodule GoodBaseWeb.AccountUsersLive do
       |> assign(
         users_path: users_path(assigns.current_account),
         list_path: list_path(assigns),
-        query: query(assigns.view_state.params),
+        query: query(assigns.saved_views.state.params),
         can_invite?: Authorization.can?(assigns.current_scope, "members:invite"),
         can_remove_others?: Authorization.can?(assigns.current_scope, "members:remove")
       )
-      |> assign(view_assigns(assigns))
 
     ~H"""
     <div id="account-users-page" class="space-y-6">
@@ -606,39 +340,7 @@ defmodule GoodBaseWeb.AccountUsersLive do
         </:actions>
       </.header>
 
-      <.view_bar
-        id="members-view-bar"
-        name={@view_name}
-        modified={@view_state.modified?}
-        savable={@savable?}
-      >
-        <:views>
-          <.view_nav
-            id="members-views"
-            built_in={@nav.built_in}
-            account={@nav.account}
-            personal={@nav.personal}
-          />
-        </:views>
-        <:actions>
-          <.manage_views
-            id="members-manage-views"
-            views={@manageable}
-            announcement={@view_announcement}
-          />
-          <.column_picker
-            id="members-columns"
-            options={@column_options}
-            columns={@view_state.columns}
-            required={Members.required_columns()}
-            announcement={@column_announcement}
-          />
-        </:actions>
-      </.view_bar>
-
-      <.notice :if={@dropped != []} id="members-view-dropped" kind="warning">
-        Parts of this view no longer apply, so the list leaves them out: {Enum.join(@dropped, ", ")}.
-      </.notice>
+      <ViewsHook.bar id="members" views={@saved_views} />
 
       <div id="account-users-filters" class="flex flex-wrap items-center gap-2">
         <LiveFilter.bar filter={@livefilter} theme={:neutral} variant={:neutral} />
@@ -647,9 +349,9 @@ defmodule GoodBaseWeb.AccountUsersLive do
       <.table id="account-users" rows={@streams.account_users}>
         <:col
           :let={{_id, member}}
-          :for={column <- @view_state.columns}
+          :for={column <- @saved_views.state.columns}
           label={column_label(column)}
-          sort={column_sort(@view_state, @users_path, column)}
+          sort={ViewsHook.sort(@saved_views, column)}
         >
           <.member_cell column={column} member={member} />
         </:col>
@@ -756,27 +458,7 @@ defmodule GoodBaseWeb.AccountUsersLive do
       <input type="hidden" name="user_id" value={@impersonating.user_id} />
     </.form>
 
-    <.save_view_dialog
-      :if={match?(%{kind: :save_as}, @view_dialog)}
-      id="save-view"
-      form={@view_dialog.form}
-      show_owner={@can_manage_views?}
-    />
-
-    <.save_view_dialog
-      :if={match?(%{kind: :rename}, @view_dialog)}
-      id="rename-view"
-      form={@view_dialog.form}
-      title="Rename view"
-      submit_label="Rename"
-      on_submit="save_rename"
-    />
-
-    <.delete_view_dialog
-      :if={match?(%{kind: :delete}, @view_dialog)}
-      id="delete-view"
-      name={@view_dialog.view.name}
-    />
+    <ViewsHook.dialogs views={@saved_views} />
 
     <.editor_dialog
       :if={@live_action == :new and @can_invite?}
@@ -839,71 +521,6 @@ defmodule GoodBaseWeb.AccountUsersLive do
     """
   end
 
-  defp column_sort(state, path, column) do
-    case ViewState.sort_link(Members, state, column) do
-      {direction, params} -> %{direction: direction, patch: with_query(path, params)}
-      nil -> nil
-    end
-  end
-
   defp query(params) when params == %{}, do: ""
   defp query(params), do: "?" <> URI.encode_query(params)
-
-  # What the view bar, the views menu and the notice show.
-  defp view_assigns(assigns) do
-    state = assigns.view_state
-    views = assigns.views
-    can_manage? = Authorization.can?(assigns.current_scope, "views:manage")
-
-    current =
-      case state.view do
-        {:saved, id} -> find_view(views, id)
-        {:built_in, _key} -> nil
-      end
-
-    [
-      can_manage_views?: can_manage?,
-      nav: nav(state, views, users_path(assigns.current_account)),
-      view_name: view_name(state.view, current),
-      savable?: current != nil and (current.user_id != nil or can_manage?),
-      manageable: if(can_manage?, do: views.account, else: []) ++ views.personal,
-      dropped: dropped_parts(state.dropped),
-      column_options: Enum.map(Members.columns(), &{&1, column_label(&1)})
-    ]
-  end
-
-  defp nav(state, views, path) do
-    item = fn view, key, label ->
-      %{
-        id: "members-view-#{key}",
-        label: label,
-        patch: with_query(path, ViewState.params(Members, state, view: view)),
-        current: state.view == view
-      }
-    end
-
-    %{
-      built_in: for(v <- Members.built_in_views(), do: item.({:built_in, v.key}, v.key, v.label)),
-      account: for(v <- views.account, do: item.({:saved, v.id}, v.id, v.name)),
-      personal: for(v <- views.personal, do: item.({:saved, v.id}, v.id, v.name))
-    }
-  end
-
-  defp view_name({:saved, _id}, %{name: name}), do: name
-
-  defp view_name(view, _current) do
-    key = with {:built_in, key} <- view, do: key
-    Enum.find_value(Members.built_in_views(), "All", &(&1.key == key && &1.label))
-  end
-
-  defp dropped_parts(nil), do: []
-
-  defp dropped_parts(dropped) do
-    Enum.map(dropped.filters, &"the #{Map.get(@filter_labels, &1, &1)} filter") ++
-      Enum.map(dropped.columns, &"the “#{&1}” column") ++
-      Enum.map(dropped.repaired, fn
-        :columns -> "the column order"
-        :sort -> "the sort order"
-      end)
-  end
 end

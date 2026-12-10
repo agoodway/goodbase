@@ -967,35 +967,49 @@ malformed key, a permission outside the catalog, default columns outside
 `columns/0` or an empty `sorts/0` raises `ArgumentError`. Keys are stored on
 views, so never rename one.
 
-In the LiveView, load the state in `handle_params` and pass its filters to
-LiveFilter:
+In the LiveView, attach `GoodBaseWeb.ViewsHook` in `mount`. It handles
+saving, renaming, reordering and deleting views, the column picker, the
+filter bar's updates and live changes to shared views, so the page keeps
+only its own query and cells:
 
-    def handle_params(_params, url, socket) do
-      scope = socket.assigns.current_scope
-      query = Plug.Conn.Query.decode(URI.parse(url).query || "")
-
-      state =
-        GoodBaseWeb.ViewState.load(Orders, query, fn id ->
-          with {:ok, view} <- GoodBase.Views.get_view(scope, "orders", id) do
-            {definition, dropped} = GoodBase.Views.resolve(scope, view)
-            {:ok, definition, dropped}
-          else
-            _ -> :error
-          end
-        end)
-
-      # LiveFilter.from_params(state.filters, config), then your context
-      # function with state.sort and the translated filters...
+    def mount(_params, _session, socket) do
+      {:ok,
+       ViewsHook.attach(socket, MyApp.Views.Pages.Orders,
+         path: &~p"/dashboard/accounts/#{&1.assigns.current_account.slug}/orders",
+         columns: %{"number" => "Number", "customer" => "Customer",
+                    "total" => "Total", "status" => "Status", "placed" => "Placed"},
+         filters: %{"status" => "Status", "customer" => "Customer"}
+       )}
     end
 
-Every change patches the URL to `ViewState.params/3`: `filters:` from
-`{:livefilter, :updated, params}`, `columns:` from the column picker,
-`sort:` (or `ViewState.sort_link/3` for a header's `sort` attribute) and
-`view:` from the views menu. Render the controls from
-`GoodBaseWeb.Components.Views` (`view_bar`, `view_nav`, `manage_views`,
-`column_picker`, `save_view_dialog`, `delete_view_dialog`) and save with
-`GoodBase.Views.create_view/3` and `update_view/3`. Subscribe with
-`GoodBase.Views.subscribe/2` to reload when someone changes a shared view.
+    def handle_params(_params, _url, socket) do
+      socket = ViewsHook.load(socket)
+      state = socket.assigns.saved_views.state
+      # LiveFilter.from_params(state.filters, config), then your context
+      # function with state.sort and the translated filters...
+      {:noreply, socket}
+    end
+
+Render the controls and the columns from `@saved_views`:
+
+    <ViewsHook.bar id="orders" views={@saved_views} />
+    <LiveFilter.bar filter={@livefilter} theme={:neutral} variant={:neutral} />
+    <.table id="orders-table" rows={@streams.orders}>
+      <:col
+        :for={column <- @saved_views.state.columns}
+        :let={{_id, order}}
+        label={ViewsHook.column_label(@saved_views, column)}
+        sort={ViewsHook.sort(@saved_views, column)}
+      >
+        <.order_cell column={column} order={order} />
+      </:col>
+    </.table>
+    <ViewsHook.dialogs views={@saved_views} />
+
+Every change patches the URL, so any list can be shared as a link. The
+building blocks the hook uses, `GoodBaseWeb.ViewState` and the components
+in `GoodBaseWeb.Components.Views`, are public too, for a page that needs a
+different layout, such as the views in a sidebar.
 
 ## Email
 

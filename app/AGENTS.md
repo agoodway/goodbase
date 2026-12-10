@@ -200,10 +200,10 @@ A list whose filters, columns and order members can save as named views uses `Go
 - Page keys are stored on views and never renamed.
 - Its `filters/0` is the allowlist the LiveView reads from the URL too, so a URL and a saved view accept the same values. Write each filter's type with `GoodBase.Views.Param` to match the parameter LiveFilter writes (`ilike` values keep their `*` wildcards).
 - When a filter names records, write `validate_refs/2` (saving fails for a record outside the scope's account) and `resolve/2` (loading drops one that is gone, and reports it).
-- In `handle_params`, call `GoodBaseWeb.ViewState.load/3` with the query string only, never path parameters. Feed its `filters` to `LiveFilter.from_params/2` as "Filtering lists" says. When `replace` is set, `push_patch` to it with `replace: true`.
-- Every change goes through `ViewState.params/3` and a `push_patch`: filter updates, column toggles and moves, sort headers (`ViewState.sort_link/3`) and view picks. The URL is the state.
-- Render the controls from `GoodBaseWeb.Components.Views` and handle the events they push. Render columns with `:for` over the state's `columns` and a private cell component.
-- Subscribe with `Views.subscribe/2` once connected, and reload on `{:views_changed, page}`. Then add a catch-all `handle_info/2`.
+- In `mount`, attach `GoodBaseWeb.ViewsHook.attach/3` with the page type, the list's `path` and the column and filter labels. Do not copy its event handlers into the page: fixes reach every page through the hook.
+- In `handle_params`, call `ViewsHook.load/1` first, then build the list from `@saved_views.state`. Feed its `filters` to `LiveFilter.from_params/2` as "Filtering lists" says. Call `load/1` again from `permissions_changed/1`.
+- Render `<ViewsHook.bar>` above the filter bar and `<ViewsHook.dialogs>` once. Render columns with `:for` over `@saved_views.state.columns`, `sort={ViewsHook.sort(@saved_views, column)}` and a private cell component. Return from a dialog to `ViewsHook.url/1`.
+- The hook handles and halts the view events, `{:livefilter, :updated, _}` and `{:views_changed, page}`; it reloads by patching to the same URL. A page must not use those event names, and has one filter bar. To change the state from a control of the page's own, call `ViewsHook.patch/2`.
 - Never query from the LiveView. The page type only validates; the list's context function takes plain options.
 
 ## Email templates
