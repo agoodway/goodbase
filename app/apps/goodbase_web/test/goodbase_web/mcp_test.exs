@@ -8,6 +8,7 @@ defmodule GoodBaseWeb.MCPTest do
   alias GoodBase.Accounts
   alias GoodBase.Accounts.ApiKey
   alias GoodBase.Authorization.RolePermission
+  alias GoodBase.MCP.CompositeServer
   alias GoodBase.MCPFixtures.NoteTools
   alias GoodBase.Oauth
   alias GoodBase.Repo
@@ -339,6 +340,66 @@ defmodule GoodBaseWeb.MCPTest do
                mcp
                |> rpc("resources/directory/read", %{"uri" => "file:///etc"})
                |> json_response(200)
+    end
+  end
+
+  describe "composable extra MCP components" do
+    setup do
+      GoodBase.MCPEnv.put_mcp_server(GoodBase.MCP.DefaultServer)
+
+      GoodBase.MCPEnv.put_extra_mcp_components(
+        notes: [GoodBase.MCPFixtures.NoteTools],
+        disabled: false
+      )
+
+      GoodBase.MCPEnv.put_mcp_components([GoodBase.MCPFixtures.ViewTools])
+      :ok
+    end
+
+    test "lists, calls, and reads views from extra components alongside DefaultServer", %{
+      mcp: mcp,
+      user: user
+    } do
+      caps = CompositeServer.__server_capabilities__()
+      assert Map.has_key?(caps, "tools")
+      assert Map.has_key?(caps, "resources")
+
+      tools =
+        build_conn()
+        |> post_mcp(mcp.account, mcp.token, request(2, "tools/list"))
+        |> json_response(200)
+        |> get_in(["result", "tools"])
+
+      names = Enum.map(tools, & &1["name"])
+      assert "whoami" in names
+      assert "list_notes" in names
+      assert "show_board" in names
+
+      resources =
+        build_conn()
+        |> post_mcp(mcp.account, mcp.token, request(21, "resources/list"))
+        |> json_response(200)
+        |> get_in(["result", "resources"])
+
+      assert "ui://notes/board.html" in Enum.map(resources, & &1["uri"])
+
+      assert %{"notes" => []} = call_tool(mcp, "list_notes", %{})
+
+      assert %{"result" => %{"contents" => [%{"uri" => "ui://notes/board.html", "text" => html}]}} =
+               build_conn()
+               |> post_mcp(
+                 mcp.account,
+                 mcp.token,
+                 request(3, "resources/read", %{"uri" => "ui://notes/board.html"})
+               )
+               |> json_response(200)
+
+      assert html =~ "<title>Board</title>"
+
+      {:ok, scope} = GoodBase.MCP.connect_scope(user, mcp.account)
+      catalog = GoodBase.MCP.tools(scope)
+
+      assert Enum.find(catalog, &(&1.name == "list_notes")).description == "List notes"
     end
   end
 

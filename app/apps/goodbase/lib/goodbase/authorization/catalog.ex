@@ -25,7 +25,7 @@ defmodule GoodBase.Authorization.Catalog do
     GoodBase.Authorization.Features.Files
   ]
 
-  @doc "The upstream features followed by the configured ones, in display order."
+  @doc "The upstream, optional-app, and configured features, in display order."
   @spec features() :: [module()]
   def features, do: @upstream_features ++ extra_features() ++ configured_features()
 

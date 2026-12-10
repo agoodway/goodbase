@@ -1,0 +1,47 @@
+# Starter Fly.io configuration for Goodbase.
+#
+# Quick HTTPS deploy:
+#   1. Replace `your-app-name` below (and `PHX_HOST`) with your Fly app name.
+#   2. `fly apps create <your-app-name>` and attach Postgres (`fly mpg create` or `fly postgres attach`).
+#   3. Set secrets (GA_API_KEY_SECRET is required while goodbase_analytics is enabled):
+#        fly secrets set SECRET_KEY_BASE="$(mix phx.gen.secret)" GA_API_KEY_SECRET="$(mix phx.gen.secret)"
+#      (Add MAILER_ADAPTER=postmark/resend/smtp and MAILER_API_KEY when ready for real email.)
+#   4. Deploy from the repo root with `just deploy` (or `fly deploy` from `app/`).
+
+app = "your-app-name"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[deploy]
+  release_command = "/app/bin/migrate"
+
+[env]
+  PHX_HOST = "your-app-name.fly.dev"
+  PHX_SERVER = "true"
+  PORT = "8080"
+  ECTO_IPV6 = "true"
+  # Switch to "postmark", "resend", "smtp", etc. once you configure email secrets.
+  MAILER_ADAPTER = "disabled"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    interval = "15s"
+    timeout = "5s"
+    grace_period = "15s"
+    method = "get"
+    path = "/users/log-in"
+    [http_service.checks.headers]
+      X-Forwarded-Proto = "https"
+
+[[vm]]
+  memory = "1gb"
+  cpu_kind = "shared"
+  cpus = 1

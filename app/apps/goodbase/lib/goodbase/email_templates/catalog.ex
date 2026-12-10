@@ -1,8 +1,10 @@
 defmodule GoodBase.EmailTemplates.Catalog do
   @moduledoc """
-  The email template catalog: the upstream sources followed by any source
-  modules listed in `config :goodbase, GoodBase.EmailTemplates, sources: [...]`.
-  The configured list holds only a user app's own sources.
+  The email template catalog: the upstream sources, any optional-app sources
+  listed in `config :goodbase, :extra_email_template_sources` (keyword map, so
+  optional apps and user config merge without clobbering each other), followed
+  by any user-app source modules listed in
+  `config :goodbase, GoodBase.EmailTemplates, sources: [...]`.
 
   Config is read on every call so the catalog works where no user app is
   started. Keys are additive: an override names its template by key, so a
@@ -18,9 +20,16 @@ defmodule GoodBase.EmailTemplates.Catalog do
   ]
   @key_format ~r/\A[a-z][a-z0-9_]{0,62}:[a-z][a-z0-9_]{0,62}\z/
 
-  @doc "The upstream sources followed by the configured ones, in display order."
+  @doc "The upstream, optional-app, and configured sources, in display order."
   @spec sources() :: [module()]
-  def sources, do: @upstream_sources ++ configured_sources()
+  def sources, do: @upstream_sources ++ extra_sources() ++ configured_sources()
+
+  defp extra_sources do
+    :goodbase
+    |> Application.get_env(:extra_email_template_sources, [])
+    |> Keyword.values()
+    |> Enum.reject(&(&1 in [nil, false]))
+  end
 
   defp configured_sources do
     :goodbase
@@ -63,7 +72,7 @@ defmodule GoodBase.EmailTemplates.Catalog do
   """
   @spec validate!() :: :ok
   def validate! do
-    case Enum.filter(configured_sources(), &(&1 in @upstream_sources)) do
+    case Enum.filter(extra_sources() ++ configured_sources(), &(&1 in @upstream_sources)) do
       [] ->
         :ok
 

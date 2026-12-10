@@ -87,7 +87,11 @@ defmodule GoodBase.MCP do
   @spec tools(Scope.t()) :: [tool()]
   def tools(%Scope{} = scope) do
     rules = Policy.rules()
-    descriptions = Map.new(server().__mcp_dsl_component__().tools, &{&1.id, description(&1)})
+
+    descriptions =
+      [server() | components()]
+      |> Enum.flat_map(& &1.__mcp_dsl_component__().tools)
+      |> Map.new(&{&1.id, description(&1)})
 
     rules
     |> Enum.reject(fn {name, _rule} -> Policy.ui_resource?(name) end)
@@ -138,6 +142,26 @@ defmodule GoodBase.MCP do
   """
   @spec admin_server() :: module() | nil
   def admin_server, do: Keyword.get(config(), :admin_server)
+
+  @doc """
+  Extra `GoodBase.MCP.Tools` component modules mounted alongside `server/0`:
+  optional-app components from `config :goodbase, :extra_mcp_components`
+  (keyword map of `key: Module` or `key: [Module, ...]`, skipping `false` and
+  `nil`), followed by user-app components from
+  `config :goodbase, GoodBase.MCP, components: [...]`.
+  """
+  @spec components() :: [module()]
+  def components do
+    extra =
+      :goodbase
+      |> Application.get_env(:extra_mcp_components, [])
+      |> Keyword.values()
+      |> List.flatten()
+      |> Enum.reject(&(&1 in [nil, false]))
+
+    configured = Keyword.get(config(), :components, [])
+    Enum.uniq(extra ++ configured)
+  end
 
   @doc """
   The directory of Agent Skills the MCP endpoint serves, or `nil` (the

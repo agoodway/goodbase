@@ -123,6 +123,31 @@ defmodule GoodBase.Notifications.CatalogTest do
     assert Catalog.source_for("gone:kind") == nil
   end
 
+  test "extra_notification_sources merges independently of user sources and skips false/nil" do
+    original_extra = Application.get_env(:goodbase, :extra_notification_sources)
+
+    on_exit(fn ->
+      if is_nil(original_extra),
+        do: Application.delete_env(:goodbase, :extra_notification_sources),
+        else: Application.put_env(:goodbase, :extra_notification_sources, original_extra)
+    end)
+
+    Application.put_env(:goodbase, :extra_notification_sources,
+      ext: DupA,
+      disabled: false,
+      unset: nil
+    )
+
+    with_sources([FixtureSource])
+
+    assert Catalog.sources() == [Members, DupA, FixtureSource]
+    assert Catalog.validate!() == :ok
+
+    Application.put_env(:goodbase, :extra_notification_sources, bad: Members)
+
+    assert_raise ArgumentError, ~r/always present/, &Catalog.validate!/0
+  end
+
   describe "validate!/0" do
     test "accepts the configured catalog", do: assert(Catalog.validate!() == :ok)
 

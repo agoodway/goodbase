@@ -572,22 +572,37 @@ In production only:
 
 ### Deploying
 
-`GoodBase.Release.migrate/0` runs the migrations and then provisions the OAuth
-scopes and clients. The umbrella defines no release; the command below assumes
-you added one named `goodbase` (`releases:` in the root `mix.exs`):
+The root `app/mix.exs` defines a `goodbase` OTP release that includes every
+umbrella app under `apps/`, paired with `app/Dockerfile`,
+`app/rel/overlays/bin/{server,migrate}`, and a starter `app/fly.toml`.
 
-    bin/goodbase eval "GoodBase.Release.migrate()"
+Build a release locally with `MIX_ENV=prod mix release goodbase`, or build the
+container image with `docker build -t goodbase app/`. On Fly.io, replace
+`your-app-name` and `PHX_HOST` in `app/fly.toml`, set `DATABASE_URL` and
+`SECRET_KEY_BASE`, and run `just deploy` from the repository root.
+
+`GoodBase.Release.migrate/0` runs pending migrations across every app and then
+provisions OAuth scopes and clients:
+
+    /app/bin/migrate
+    # or: bin/goodbase eval "GoodBase.Release.migrate()"
 
 Without a release, run the same function with Mix, without starting the app:
 
     MIX_ENV=prod mix run --no-start -e "GoodBase.Release.migrate()"
 
-To provision alone, for example after changing the introspection variables,
-call `GoodBase.Release.provision_oauth()` the same way. Provisioning is
-idempotent and does not run at boot, so a missing variable cannot stop the app
-from starting. `migrate/0` provisions after the migrations have run, so in
-production, with an HTTPS issuer and no introspection variables, it raises
-with the migrations already applied: set the variables and run it again.
+Production requires `DATABASE_URL`, `SECRET_KEY_BASE`, `PHX_HOST`,
+`MAILER_ADAPTER`, and (when `goodbase_analytics` is enabled) `GA_API_KEY_SECRET`.
+Set `MAILER_ADAPTER=disabled` (the starter default in
+`app/fly.toml`) to boot an HTTPS MCP deployment without email secrets; it uses
+`Swoosh.Adapters.Logger` with `log_full_email: false` so email bodies and
+tokens are never logged. `OAUTH_INTROSPECTION_CLIENT_ID` and `_SECRET` are
+optional and only needed if an external resource server calls
+`/oauth/introspect`.
+
+To test against cloud agents (Claude, ChatGPT, Cursor, Grok) before deploying,
+run `amp orb services ensure` in an Amp orb: `.amp/services.yaml` exposes the
+dev server over a public HTTPS portal with `PHX_HOST` wired to the portal host.
 
 Dynamically registered clients that never got a token or a consent pile up.
 `GoodBase.Oauth.Registration.prune_unused/0` deletes those older than
@@ -603,9 +618,16 @@ choose their own IP and sidestep the limit.
 
 ### Adding tools in your app
 
-Tools live in a tool module. Arbor builds a server at compile time, and the
-upstream apps compile first, so the server module that lists your tool modules
-lives in your app and `config` names it.
+Tools live in a `GoodBase.MCP.Tools` component module. Generate one with:
+
+    mix goodbase.gen.mcp_tool list_invoices --app my_app --permission invoices:view
+
+Register component modules in `config/user_app.exs` either directly with
+`config :goodbase, GoodBase.MCP, components: [MyApp.MCP.InvoiceTools]` (which
+composes onto `DefaultServer` or your custom server at startup), via the
+keyword-merged `config :goodbase, :extra_mcp_components, ...` for optional apps,
+or inside your own `GoodBase.MCP.Server` module when you want custom server
+metadata (`name:`, `version:`, `instructions:`):
 
     defmodule MyApp.MCP.InvoiceTools do
       use GoodBase.MCP.Tools

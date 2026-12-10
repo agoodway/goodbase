@@ -107,6 +107,59 @@ defmodule GoodBase.MCP.PolicyTest do
     assert message =~ "GoodBase.MCP.Server"
   end
 
+  describe "build/3 with extra components" do
+    defmodule DuplicateNoteTools do
+      use GoodBase.MCP.Tools
+
+      alias GoodBase.MCP.Result, as: MCPResult
+
+      access "list_notes", scope: :read, permission: "members:view"
+
+      tool "list_notes", "Duplicate list_notes" do
+        run(fn _args, state -> {:ok, MCPResult.ok(%{notes: []}), state} end)
+      end
+    end
+
+    test "composes rules from server and extra components without duplicating compiled ones" do
+      assert {:ok, rules} =
+               Policy.build(GoodBase.MCP.DefaultServer, :account, [
+                 GoodBase.MCPFixtures.NoteTools,
+                 GoodBase.MCPFixtures.ViewTools
+               ])
+
+      assert Map.keys(rules) |> Enum.sort() == [
+               "add_note",
+               "list_notes",
+               "show_board",
+               "ui://notes/board.html",
+               "whoami"
+             ]
+
+      # Repeating a component already compiled into Server is a no-op.
+      assert {:ok, ^rules} =
+               Policy.build(GoodBase.MCPFixtures.Server, :account, [
+                 GoodBase.MCPFixtures.NoteTools
+               ])
+    end
+
+    test "rejects a server module or non-component passed as an extra component" do
+      assert {:error, msg} =
+               Policy.build(GoodBase.MCP.DefaultServer, :account, [GoodBase.MCPFixtures.Server])
+
+      assert msg =~ "GoodBase.MCP.Tools"
+
+      assert {:error, msg} = Policy.build(GoodBase.MCP.DefaultServer, :account, [NotAServer])
+      assert msg =~ "GoodBase.MCP.Tools"
+    end
+
+    test "rejects duplicate tool names across components" do
+      assert {:error, msg} =
+               Policy.build(GoodBase.MCPFixtures.Server, :account, [DuplicateNoteTools])
+
+      assert msg =~ "duplicate tool \"list_notes\""
+    end
+  end
+
   test "scopes/0 lists both MCP scopes" do
     assert Policy.scopes() == ["mcp:read", "mcp:write"]
   end

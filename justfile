@@ -22,9 +22,13 @@ up:
 port:
     @bash scripts/dev_port.sh
 
-# Deploy to production
+# Deploy to production (Fly.io starter in app/fly.toml)
 deploy:
-    @echo "TODO: Configure deployment (no fly.toml, Dockerfile, or deploy.sh found)" && exit 1
+    @if grep -q 'app = "your-app-name"' fly.toml; then \
+        echo "Set your Fly app name and PHX_HOST in app/fly.toml first (see app/README.md)." >&2; \
+        exit 1; \
+    fi
+    fly deploy
 
 # Run tests
 test:

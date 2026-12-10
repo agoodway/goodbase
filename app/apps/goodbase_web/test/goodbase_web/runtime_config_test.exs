@@ -2,7 +2,7 @@ defmodule GoodBaseWeb.RuntimeConfigTest do
   use ExUnit.Case, async: false
 
   @runtime_config Path.expand("../../../../config/runtime.exs", __DIR__)
-  @env_vars ~w(PHX_HOST PHX_SCHEME PHX_URL_PORT PORT DEBUG_LOG_ENABLED DEBUG_LOG_RETENTION_DAYS TELEMETRY_ENABLED RATE_LIMIT_ENABLED DATABASE_URL MCP_ALLOWED_HOSTS MCP_ALLOWED_ORIGINS OAUTH_INTROSPECTION_CLIENT_ID OAUTH_INTROSPECTION_CLIENT_SECRET OAUTH_EXTRA_DCR_REDIRECTS OAUTH_DCR_ALLOW_ANY_HTTPS SECRET_KEY_BASE MAILER_ADAPTER MAIL_FROM MAIL_FROM_NAME SMTP_HOST SMTP_PORT SMTP_USERNAME SMTP_PASSWORD SMTP_SSL SMTP_TLS MAILER_API_KEY MAILER_DOMAIN MAILER_BASE_URL DNS_CLUSTER_QUERY CLUSTER_TRUSTED_SUFFIXES GA_API_KEY_SECRET)
+  @env_vars ~w(PHX_HOST PHX_SCHEME PHX_URL_PORT PHX_SERVER PORT DEBUG_LOG_ENABLED DEBUG_LOG_RETENTION_DAYS TELEMETRY_ENABLED RATE_LIMIT_ENABLED DATABASE_URL MCP_ALLOWED_HOSTS MCP_ALLOWED_ORIGINS OAUTH_INTROSPECTION_CLIENT_ID OAUTH_INTROSPECTION_CLIENT_SECRET OAUTH_EXTRA_DCR_REDIRECTS OAUTH_DCR_ALLOW_ANY_HTTPS SECRET_KEY_BASE MAILER_ADAPTER MAIL_FROM MAIL_FROM_NAME SMTP_HOST SMTP_PORT SMTP_USERNAME SMTP_PASSWORD SMTP_SSL SMTP_TLS MAILER_API_KEY MAILER_DOMAIN MAILER_BASE_URL DNS_CLUSTER_QUERY CLUSTER_TRUSTED_SUFFIXES GA_API_KEY_SECRET)
 
   setup do
     original = Map.new(@env_vars, &{&1, System.get_env(&1)})
@@ -40,6 +40,25 @@ defmodule GoodBaseWeb.RuntimeConfigTest do
     assert url[:host] == "localhost"
     assert url[:scheme] == "http"
     assert url[:port] == 4010
+  end
+
+  test "PHX_SERVER enables Endpoint server: true and prod PHX_HOST sets https URL" do
+    System.delete_env("PHX_SERVER")
+    {dev_cfg, _} = Config.Reader.read_imports!(@runtime_config, env: :dev, target: :host)
+    refute get_in(dev_cfg, [:goodbase_web, GoodBaseWeb.Endpoint, :server])
+
+    System.put_env("PHX_SERVER", "true")
+    System.put_env("PHX_HOST", "mcp.acme.example")
+    System.put_env("DATABASE_URL", "ecto://postgres:postgres@localhost/goodbase_prod")
+    System.put_env("SECRET_KEY_BASE", String.duplicate("k", 64))
+    System.put_env("MAILER_ADAPTER", "disabled")
+    System.put_env("GA_API_KEY_SECRET", String.duplicate("g", 64))
+
+    {prod_cfg, _} = Config.Reader.read_imports!(@runtime_config, env: :prod, target: :host)
+    endpoint = get_in(prod_cfg, [:goodbase_web, GoodBaseWeb.Endpoint])
+    assert endpoint[:server] == true
+    assert endpoint[:url] == [host: "mcp.acme.example", port: 443, scheme: "https"]
+    assert get_in(prod_cfg, [:goodbase, GoodBase.Oauth, :issuer]) == "https://mcp.acme.example"
   end
 
   describe "MCP allow lists" do
@@ -130,6 +149,17 @@ defmodule GoodBaseWeb.RuntimeConfigTest do
       System.put_env("SECRET_KEY_BASE", String.duplicate("k", 64))
 
       assert_raise RuntimeError, ~r/MAILER_ADAPTER is missing/, fn -> mailer_config(:prod) end
+    end
+
+    test "disabled adapter boots in prod without mailer secrets and does not log full emails" do
+      System.put_env("DATABASE_URL", "ecto://postgres:postgres@localhost/goodbase_prod")
+      System.put_env("SECRET_KEY_BASE", String.duplicate("k", 64))
+      System.put_env("MAILER_ADAPTER", "disabled")
+      System.put_env("GA_API_KEY_SECRET", String.duplicate("g", 64))
+
+      config = mailer_config(:prod)
+      assert config[:adapter] == Swoosh.Adapters.Logger
+      assert config[:log_full_email] == false
     end
 
     test "test ignores MAILER_ADAPTER so the suite keeps the Test adapter" do

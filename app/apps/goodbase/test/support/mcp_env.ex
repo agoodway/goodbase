@@ -62,6 +62,35 @@ defmodule GoodBase.MCPEnv do
   def put_mcp_skills(dir) when is_binary(dir), do: put_mcp_servers(skills: dir)
 
   @doc """
+  Registers extra `GoodBase.MCP.Tools` components (`components:` in the
+  `GoodBase.MCP` env) and restarts `GoodBase.MCP.Supervisor`.
+  """
+  @spec put_mcp_components([module()]) :: :ok
+  def put_mcp_components(components) when is_list(components),
+    do: put_mcp_servers(components: components)
+
+  @doc """
+  Sets `:extra_mcp_components` on `:goodbase` and restarts
+  `GoodBase.MCP.Supervisor`, restoring both on exit.
+  """
+  @spec put_extra_mcp_components(keyword()) :: :ok
+  def put_extra_mcp_components(extra) when is_list(extra) do
+    original = Application.fetch_env(:goodbase, :extra_mcp_components)
+
+    on_exit(fn ->
+      case original do
+        {:ok, value} -> Application.put_env(:goodbase, :extra_mcp_components, value)
+        :error -> Application.delete_env(:goodbase, :extra_mcp_components)
+      end
+
+      restart_mcp_supervisor()
+    end)
+
+    Application.put_env(:goodbase, :extra_mcp_components, extra)
+    restart_mcp_supervisor()
+  end
+
+  @doc """
   Merges `opts` (such as `server:` and/or `admin_server:`) into the
   `GoodBase.MCP` env and restarts `GoodBase.MCP.Supervisor`, restoring on exit.
   """

@@ -2,37 +2,13 @@ ExUnit.start()
 GoodBase.FeatureTags.configure_exclusions()
 Ecto.Adapters.SQL.Sandbox.mode(GoodBase.Repo, :manual)
 
-# Add the support permission feature (as a product turning support on does).
-# The umbrella runs every app's tests in one VM, so append idempotently.
-auth_config = Application.get_env(:goodbase, GoodBase.Authorization, [])
-features = Keyword.get(auth_config, :features, [])
-
-unless GoodBase.Support.Permissions in features do
-  Application.put_env(
-    :goodbase,
-    GoodBase.Authorization,
-    Keyword.put(auth_config, :features, features ++ [GoodBase.Support.Permissions])
-  )
+# Re-enable support registries (turned off in config/test.exs for other suites).
+# Keyword-merged `:extra_*` keys stay independent of user-app `features:` / `sources:`.
+put_extra = fn key, entry_key, module ->
+  current = Application.get_env(:goodbase, key, [])
+  Application.put_env(:goodbase, key, Keyword.put(current, entry_key, module))
 end
 
-notif_config = Application.get_env(:goodbase, GoodBase.Notifications, [])
-notif_sources = Keyword.get(notif_config, :sources, [])
-
-unless GoodBase.Support.Notifications in notif_sources do
-  Application.put_env(
-    :goodbase,
-    GoodBase.Notifications,
-    Keyword.put(notif_config, :sources, notif_sources ++ [GoodBase.Support.Notifications])
-  )
-end
-
-email_config = Application.get_env(:goodbase, GoodBase.EmailTemplates, [])
-email_sources = Keyword.get(email_config, :sources, [])
-
-unless GoodBase.Support.EmailTemplates in email_sources do
-  Application.put_env(
-    :goodbase,
-    GoodBase.EmailTemplates,
-    Keyword.put(email_config, :sources, email_sources ++ [GoodBase.Support.EmailTemplates])
-  )
-end
+put_extra.(:extra_permission_features, :support, GoodBase.Support.Permissions)
+put_extra.(:extra_notification_sources, :support, GoodBase.Support.Notifications)
+put_extra.(:extra_email_template_sources, :support, GoodBase.Support.EmailTemplates)

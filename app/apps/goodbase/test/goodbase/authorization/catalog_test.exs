@@ -135,6 +135,42 @@ defmodule GoodBase.Authorization.CatalogTest do
     end
   end
 
+  test "extra_permission_features merges independently of user features and skips false/nil" do
+    original_extra = Application.get_env(:goodbase, :extra_permission_features)
+
+    on_exit(fn ->
+      if is_nil(original_extra),
+        do: Application.delete_env(:goodbase, :extra_permission_features),
+        else: Application.put_env(:goodbase, :extra_permission_features, original_extra)
+    end)
+
+    Application.put_env(:goodbase, :extra_permission_features,
+      ext: DupA,
+      disabled: false,
+      unset: nil
+    )
+
+    with_features([FixtureFeature])
+
+    assert Catalog.features() == [
+             Members,
+             Roles,
+             Mcp,
+             ApiKeys,
+             Views,
+             Account,
+             Files,
+             DupA,
+             FixtureFeature
+           ]
+
+    assert Catalog.validate!() == :ok
+
+    Application.put_env(:goodbase, :extra_permission_features, bad: Roles)
+
+    assert_raise ArgumentError, ~r/upstream features are always present/, &Catalog.validate!/0
+  end
+
   describe "validate!/0" do
     test "accepts the configured catalog", do: assert(Catalog.validate!() == :ok)
 

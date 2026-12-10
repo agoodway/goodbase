@@ -19,6 +19,7 @@ defmodule GoodBase.Umbrella.MixProject do
       start_permanent: Mix.env() == :prod,
       deps: deps(),
       aliases: aliases(),
+      releases: releases(),
       listeners: [Phoenix.CodeReloader],
       dialyzer: [
         plt_file: {:no_warn, "priv/plts/dialyzer.plt"},
@@ -112,5 +113,21 @@ defmodule GoodBase.Umbrella.MixProject do
     |> Enum.map(&Path.join(&1, "priv/repo/migrations"))
     |> Enum.filter(&File.dir?/1)
     |> Enum.map_join(&" --migrations-path #{&1}")
+  end
+
+  defp releases do
+    [
+      goodbase: [
+        applications: release_applications()
+      ]
+    ]
+  end
+
+  # Include every active umbrella app (respecting user_apps.exs scoping), so
+  # adding a user app or excluding an optional app needs no mix.exs edit.
+  defp release_applications do
+    __DIR__
+    |> GoodBase.UmbrellaApps.active_apps()
+    |> Enum.map(&{&1, :permanent})
   end
 end

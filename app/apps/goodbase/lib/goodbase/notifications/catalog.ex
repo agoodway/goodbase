@@ -1,8 +1,10 @@
 defmodule GoodBase.Notifications.Catalog do
   @moduledoc """
-  The notification kind catalog: the upstream sources followed by any source
-  modules listed in `config :goodbase, GoodBase.Notifications, sources: [...]`.
-  The configured list holds only a user app's own sources.
+  The notification kind catalog: the upstream sources, any optional-app sources
+  listed in `config :goodbase, :extra_notification_sources` (keyword map, so
+  optional apps and user config merge without clobbering each other), followed
+  by any user-app source modules listed in
+  `config :goodbase, GoodBase.Notifications, sources: [...]`.
 
   Config is read on every call so the catalog works where no user app is
   started (migrations, release tasks, seeds).
@@ -20,9 +22,16 @@ defmodule GoodBase.Notifications.Catalog do
   @deliveries %{in_app: [:immediate, :off], email: [:immediate, :digest, :off]}
   @name_format ~r/\A[a-z][a-z0-9_]{0,62}:[a-z][a-z0-9_]{0,62}\z/
 
-  @doc "The upstream sources followed by the configured ones, in display order."
+  @doc "The upstream, optional-app, and configured sources, in display order."
   @spec sources() :: [module()]
-  def sources, do: @upstream_sources ++ configured_sources()
+  def sources, do: @upstream_sources ++ extra_sources() ++ configured_sources()
+
+  defp extra_sources do
+    :goodbase
+    |> Application.get_env(:extra_notification_sources, [])
+    |> Keyword.values()
+    |> Enum.reject(&(&1 in [nil, false]))
+  end
 
   defp configured_sources do
     :goodbase
@@ -88,7 +97,7 @@ defmodule GoodBase.Notifications.Catalog do
   """
   @spec validate!() :: :ok
   def validate! do
-    case Enum.filter(configured_sources(), &(&1 in @upstream_sources)) do
+    case Enum.filter(extra_sources() ++ configured_sources(), &(&1 in @upstream_sources)) do
       [] ->
         :ok
 

@@ -492,19 +492,22 @@ config :goodbase, GoodBase.Horde,
   trusted_suffixes: []
 
 # Routines (apps/goodbase_routines): to serve its tools, put both lines in
-# config/user_app.exs. With your own MCP server, add its tool components there
-# instead. See the README's "Routines" section.
-# config :goodbase, GoodBase.MCP, server: GoodBase.Routines.MCP.Server
-# config :goodbase, GoodBase.Authorization, features: [GoodBase.Routines.Permissions]
+# config/user_app.exs. The keyword-merged `:extra_*` keys compose cleanly with
+# your own features and MCP server. See the README's "Routines" section.
+# config :goodbase, :extra_permission_features, routines: GoodBase.Routines.Permissions
+# config :goodbase, :extra_mcp_components,
+#   routines: [
+#     GoodBase.Routines.MCP.FlowTools,
+#     GoodBase.Routines.MCP.ActionTools,
+#     GoodBase.Routines.MCP.AgentTools
+#   ]
 
 # Webhooks (apps/goodbase_webhooks): to turn it on, put these lines in
 # config/user_app.exs with your own sources, mount the routes in your routers,
 # and set WEBHOOKS_CLOAK_KEY in production. See the README's "Webhooks"
-# section. A later
-# `features:` or `sources:` line replaces an earlier one, so with routines on
-# too, list both apps' modules in one line.
-# config :goodbase, GoodBase.Authorization, features: [GoodBase.Webhooks.Permissions]
-# config :goodbase, GoodBase.Notifications, sources: [GoodBase.Webhooks.NotificationSource]
+# section.
+# config :goodbase, :extra_permission_features, webhooks: GoodBase.Webhooks.Permissions
+# config :goodbase, :extra_notification_sources, webhooks: GoodBase.Webhooks.NotificationSource
 # config :goodbase_webhooks, GoodBase.Webhooks, sources: [MyApp.Webhooks.Orders]
 #
 # config :goodbase_web, :dashboard_nav,
@@ -519,8 +522,9 @@ config :goodbase, GoodBase.Horde,
 #     ]
 #   ]
 #
-# To serve only its MCP tools, or add its components to your own server:
-# config :goodbase, GoodBase.MCP, server: GoodBase.Webhooks.MCP.Server
+# To serve its MCP tools alongside your own server or components:
+# config :goodbase, :extra_mcp_components,
+#   webhooks: [GoodBase.Webhooks.MCP.EndpointTools, GoodBase.Webhooks.MCP.DeliveryTools]
 #
 # Inbound webhooks (apps/goodbase_webhooks): works independently of outbound
 # webhooks. Put these lines in config/user_app.exs with your handler modules,
@@ -540,7 +544,7 @@ config :goodbase, GoodBase.Horde,
 # `/dashboard/accounts/:account_slug/webhooks/inbound` and
 # `/api/v1/inbound-webhooks`, opt handlers in with `scope: :account` or
 # `scope: :both`, add `GoodBase.Webhooks.Inbound.Permissions` to
-# `GoodBase.Authorization` `features:`, mount `account_inbound_webhook_routes()`
+# `:extra_permission_features`, mount `account_inbound_webhook_routes()`
 # in `account_scope` (before `webhook_routes()` when both are mounted) and
 # `account_inbound_webhook_api_routes()` in your `ApiRouter`, and add the
 # sidebar item:
@@ -560,12 +564,13 @@ config :goodbase, GoodBase.Horde,
 # /admin/support console, and optional AI responder. Exclude `:goodbase_support`
 # in `app/user_apps.exs` (or delete `apps/goodbase_support`) if you do not need
 # support. In `:test`, upstream suites stay isolated and `goodbase_support`'s
-# own test helpers enable its registries and web hooks. See the README's
-# "Support" section.
+# own test helpers enable its registries and web hooks. Keyword-merged
+# `:extra_*` keys never clobber your own `features:` or `sources:`. See the
+# README's "Support" section.
 if app_enabled?.(:goodbase_support) and config_env() != :test do
-  config :goodbase, GoodBase.Authorization, features: [GoodBase.Support.Permissions]
-  config :goodbase, GoodBase.Notifications, sources: [GoodBase.Support.Notifications]
-  config :goodbase, GoodBase.EmailTemplates, sources: [GoodBase.Support.EmailTemplates]
+  config :goodbase, :extra_permission_features, support: GoodBase.Support.Permissions
+  config :goodbase, :extra_notification_sources, support: GoodBase.Support.Notifications
+  config :goodbase, :extra_email_template_sources, support: GoodBase.Support.EmailTemplates
 
   config :goodbase_web, :extra_browser_routers, support: GoodBase.SupportWeb.Router
   config :goodbase_web, :browser_plugs, support_visitor: GoodBase.SupportWeb.VisitorCookiePlug

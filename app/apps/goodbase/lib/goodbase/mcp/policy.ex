@@ -99,27 +99,34 @@ defmodule GoodBase.MCP.Policy do
 
   @doc """
   Builds the tool-to-rule map for `server`, a `GoodBase.MCP.Server` module
-  matching `audience` (`:account` by default, or `:admin`).
+  matching `audience` (`:account` by default, or `:admin`), plus any
+  `extra_components` (`GoodBase.MCP.Tools` modules registered via config).
 
   Returns an error naming the problem when `server` is not such a module,
   has the wrong audience (`admin: true` on an account server or vice versa),
-  declares a resource template, a prompt, or a resource that is not a `ui://`
-  MCP Apps view, declares a tool or resource in its own body, exposes a tool
-  or view with no `access` rule, has an `access` rule for one it does not
-  expose, links a tool to a view it does not declare, mixes superadmin and
-  account rules across audiences, or names a permission outside the
-  `GoodBase.Authorization` catalog. Never raises.
+  an extra component is not a `GoodBase.MCP.Tools` DSL module, two modules
+  declare the same tool or view, any module declares a resource template, a
+  prompt, or a resource that is not a `ui://` MCP Apps view, `server`
+  declares a tool or resource in its own body, a tool or view has no `access`
+  rule, an `access` rule names one nobody exposes, a tool links to a view
+  nobody declares, mixes superadmin and account rules across audiences, or a
+  rule names a permission outside the `GoodBase.Authorization` catalog. Never
+  raises.
   """
-  @spec build(module(), audience()) :: {:ok, rules()} | {:error, String.t()}
-  def build(server, audience \\ :account) when audience in [:account, :admin] do
+  @spec build(module(), audience(), [module()]) :: {:ok, rules()} | {:error, String.t()}
+  def build(server, audience \\ :account, extra_components \\ [])
+      when audience in [:account, :admin] and is_list(extra_components) do
     with :ok <- ensure_server(server, audience),
-         info = server.__mcp_dsl_component__(),
+         extras = Enum.uniq(extra_components) -- server.__goodbase_mcp_components__(),
+         :ok <- ensure_components(extras),
+         info = merge_components(server, extras),
          :ok <- only_tools(server, info),
          :ok <- only_ui_resources(server, info.resources),
          entries = info.tools ++ info.resources,
          :ok <- no_inline_tools(server, entries),
+         :ok <- no_duplicate_entries(entries),
          :ok <- ui_links(info),
-         declared = declared_rules(server, entries),
+         declared = declared_rules(server, extras, entries),
          :ok <- every_tool_ruled(entries, declared),
          :ok <- every_rule_used(entries, declared),
          :ok <- matching_audience_rules(declared, audience),
@@ -342,6 +349,46 @@ defmodule GoodBase.MCP.Policy do
     end
   end
 
+  defp ensure_components(modules) do
+    Enum.reduce_while(modules, :ok, fn module, :ok ->
+      if is_atom(module) and Code.ensure_loaded?(module) and
+           function_exported?(module, :__mcp_dsl_component__, 0) and
+           not function_exported?(module, :__goodbase_mcp_server__, 0) do
+        {:cont, :ok}
+      else
+        {:halt,
+         {:error, "#{inspect(module)} is not a component module that uses GoodBase.MCP.Tools"}}
+      end
+    end)
+  end
+
+  defp merge_components(server, extras) do
+    Enum.reduce(extras, server.__mcp_dsl_component__(), fn component, acc ->
+      extra = component.__mcp_dsl_component__()
+
+      %{
+        acc
+        | tools: acc.tools ++ extra.tools,
+          resources: acc.resources ++ extra.resources,
+          resource_templates: acc.resource_templates ++ extra.resource_templates,
+          prompts: acc.prompts ++ extra.prompts
+      }
+    end)
+  end
+
+  defp no_duplicate_entries(entries) do
+    entries
+    |> Enum.group_by(& &1.id)
+    |> Enum.find_value(:ok, fn
+      {_id, [_single]} ->
+        nil
+
+      {id, duplicates} ->
+        modules = Enum.map_join(duplicates, ", ", &inspect(&1.module))
+        {:error, "duplicate #{kind(id)} #{inspect(id)} declared by #{modules}"}
+    end)
+  end
+
   defp only_tools(server, info) do
     Enum.find_value(@unsupported, :ok, fn {kind, label} ->
       case Map.get(info, kind, []) do
@@ -408,9 +455,10 @@ defmodule GoodBase.MCP.Policy do
   defp kind(name), do: if(ui_resource?(name), do: "resource", else: "tool")
 
   # {owning module, tool name, rule} for every access rule of the server's
-  # components and of every module that owns one of its tools.
-  defp declared_rules(server, tools) do
-    modules = Enum.uniq(server.__goodbase_mcp_components__() ++ Enum.map(tools, & &1.module))
+  # components, extra configured components, and every module that owns one of its tools.
+  defp declared_rules(server, extras, tools) do
+    modules =
+      Enum.uniq(server.__goodbase_mcp_components__() ++ extras ++ Enum.map(tools, & &1.module))
 
     for module <- modules,
         Code.ensure_loaded?(module),

@@ -159,11 +159,16 @@ if config_env() != :test do
     nil when prod? ->
       raise """
       environment variable MAILER_ADAPTER is missing.
-      Set it to smtp, #{mailer_api_adapters |> Map.keys() |> Enum.join(", ")}.
+      Set it to disabled, smtp, #{mailer_api_adapters |> Map.keys() |> Enum.join(", ")}.
       """
 
     nil ->
       :ok
+
+    "disabled" ->
+      config :goodbase, GoodBase.Mailer,
+        adapter: Swoosh.Adapters.Logger,
+        log_full_email: false
 
     "local" when prod? ->
       raise ArgumentError, "MAILER_ADAPTER=local is for development; production stores no mail"
@@ -235,7 +240,7 @@ if config_env() != :test do
 
     other ->
       raise ArgumentError,
-            "MAILER_ADAPTER must be local, smtp, " <>
+            "MAILER_ADAPTER must be disabled, local, smtp, " <>
               "#{mailer_api_adapters |> Map.keys() |> Enum.join(", ")}, got: #{inspect(other)}"
   end
 end
@@ -473,6 +478,10 @@ end
 config :goodbase_web, GoodBaseWeb.Endpoint,
   http: [port: String.to_integer(System.get_env("PORT", "4000"))]
 
+if System.get_env("PHX_SERVER") in ~w(true 1) do
+  config :goodbase_web, GoodBaseWeb.Endpoint, server: true
+end
+
 if config_env() == :dev do
   # Absolute URLs (magic links, OAuth issuer) use the Endpoint :url. PHX_HOST
   # makes dev emit the public name when the app runs behind a remote host.
@@ -571,15 +580,16 @@ if config_env() == :prod do
           """)
   end
 
+  host = System.get_env("PHX_HOST") || "example.com"
+
   config :goodbase_web, GoodBaseWeb.Endpoint,
+    url: [host: host, port: 443, scheme: "https"],
     http: [
       # Enable IPv6 and bind on all interfaces.
       # Set it to  {0, 0, 0, 0, 0, 0, 0, 1} for local network only access.
       ip: {0, 0, 0, 0, 0, 0, 0, 0}
     ],
     secret_key_base: secret_key_base
-
-  host = System.get_env("PHX_HOST") || "example.com"
 
   # The OAuth issuer is this app's public URL. MCP tokens are bound to
   # <issuer>/accounts/<slug>/mcp, so it must be the URL clients connect to.

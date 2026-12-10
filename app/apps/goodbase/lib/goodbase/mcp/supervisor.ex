@@ -16,7 +16,7 @@ defmodule GoodBase.MCP.Supervisor do
 
   alias Arbor.MCP.{Server, Skills}
   alias GoodBase.MCP
-  alias GoodBase.MCP.Policy
+  alias GoodBase.MCP.{CompositeServer, Policy}
 
   @doc "Starts the supervisor."
   @spec start_link(keyword()) :: Supervisor.on_start()
@@ -25,13 +25,22 @@ defmodule GoodBase.MCP.Supervisor do
   @impl true
   def init(_opts) do
     server = MCP.server()
+    extra_components = MCP.components()
 
-    case Policy.build(server, :account) do
+    case Policy.build(server, :account, extra_components) do
       {:ok, rules} -> Policy.store(rules, :account)
       {:error, reason} -> raise ArgumentError, invalid_server_message(:server, server, reason)
     end
 
-    runtime = runtime_child(MCP.Runtime, server)
+    extras = extra_components -- server.__goodbase_mcp_components__()
+
+    {handler, handler_args} =
+      case extras do
+        [] -> {server, []}
+        components -> {CompositeServer, {server, components}}
+      end
+
+    runtime = runtime_child(MCP.Runtime, handler, handler_args)
 
     # The skills live in the runtime's registry, so they are added again
     # whenever the runtime restarts (rest_for_one).
@@ -88,13 +97,13 @@ defmodule GoodBase.MCP.Supervisor do
     end
   end
 
-  defp runtime_child(name, handler) do
+  defp runtime_child(name, handler, handler_args \\ []) do
     Supervisor.child_spec(
-      {Arbor.MCP.Server.Runtime,
+      {Server.Runtime,
        name: name,
        transport: :mounted_http,
        handler: handler,
-       handler_args: [],
+       handler_args: handler_args,
        request_timeout_ms: 30_000,
        services: [replay_cache: []]},
       id: name

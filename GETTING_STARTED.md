@@ -25,13 +25,23 @@ just setup
 
 ## 2. Add your app
 
+Generate a new umbrella app and `app/config/user_app.exs` in one command from
+`app/`:
+
 ```bash
-cd app/apps && mix new my_app --sup
+cd app && mix goodbase.gen.app my_app --mcp
 ```
 
-`mix new` sees the umbrella and points the new app at the shared build, deps
-and config. In `apps/my_app/mix.exs`, add `elixirc_paths` and `aliases` to
-`project`, and replace `deps`:
+Pass `--with-routines` as well to wire in `goodbase_routines`'s permissions and
+MCP tool components. Add individual MCP tools (optionally with a linked `ui://`
+MCP Apps view) anytime with:
+
+```bash
+mix goodbase.gen.mcp_tool list_widgets --app my_app --permission my_app:view
+```
+
+If you prefer to create the app manually with `cd app/apps && mix new my_app --sup`,
+add `elixirc_paths` and `aliases` to `apps/my_app/mix.exs` and replace `deps`:
 
 ```elixir
       elixirc_paths: elixirc_paths(Mix.env()),
@@ -226,7 +236,7 @@ change conflict.
 If you need upstream behaviour that no config, behaviour or hook reaches, ask
 for an extension point upstream instead of editing its apps.
 
-## 7. Stay current
+## 7. Stay current and deploy
 
 ```bash
 git fetch upstream
@@ -237,5 +247,32 @@ just check
 Use `workie begin feat/my-change` for each branch: it gets its own databases
 and dev server port (`app/README.md`, "Worktrees and their databases").
 
-Deployment is not set up yet: `just deploy` is a placeholder, and there is no
-release configuration.
+### Test with cloud agents before deploying
+
+Cloud agents cannot reach `localhost`. In an Amp orb, `.amp/services.yaml`
+starts Phoenix behind an HTTPS portal with `PHX_HOST` set to the public host:
+
+```bash
+amp orb services ensure
+```
+
+Open the printed portal URL, log in, and copy your account's MCP URL from
+`/dashboard/accounts/<slug>/mcp` to test Claude, ChatGPT, Cursor, or Grok
+against your running dev server.
+
+### Deploy to Fly.io or Docker
+
+The umbrella ships a `goodbase` release (`app/mix.exs`), `app/Dockerfile`,
+release scripts (`app/rel/overlays/bin/{server,migrate}`), and a starter
+`app/fly.toml`:
+
+1. Replace `your-app-name` and `PHX_HOST` in `app/fly.toml`.
+2. Create the app and database on Fly (`fly apps create`, then attach Postgres).
+3. Set `SECRET_KEY_BASE` (and `GA_API_KEY_SECRET` if you keep `goodbase_analytics`):
+   `fly secrets set SECRET_KEY_BASE="$(cd app && mix phx.gen.secret)" GA_API_KEY_SECRET="$(cd app && mix phx.gen.secret)"`.
+   `app/fly.toml` starts with `MAILER_ADAPTER = "disabled"` so you can boot an
+   HTTPS MCP app before configuring an email provider; switch it to `postmark`,
+   `resend`, or `smtp` when ready.
+4. Run `just deploy` (runs `fly deploy` from `app/`, which executes
+   `/app/bin/migrate` before starting `/app/bin/server`).
+
