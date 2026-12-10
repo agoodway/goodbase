@@ -1,0 +1,44 @@
+defmodule GoodBase.Webhooks.Sweep do
+  @moduledoc """
+  The webhook sweep (`GoodBase.Webhooks.SweepJob`, every minute), a safety
+  net for the delivery jobs: it covers an enqueue lost to a crash between
+  commit and job start, and a retry whose `PgFlow.enqueue_at/3` failed.
+
+  Pending deliveries more than 60 seconds past their `next_attempt_at`, with
+  a free lease and an enabled endpoint, get a delivery job again, at most
+  500 per run. At most one run works at a time, under the advisory lock
+  `hashtext('webhook_sweep')`.
+  """
+
+  import Ecto.Query
+
+  alias GoodBase.Notifications.RunLock
+  alias GoodBase.Repo
+  alias GoodBase.Webhooks.{Delivery, Endpoint}
+
+  @batch 500
+  @grace 60
+
+  @doc "Runs one sweep. Returns counts."
+  @spec run() :: map()
+  def run, do: RunLock.run("webhook_sweep", fn -> sweep(DateTime.utc_now()) end)
+
+  defp sweep(now) do
+    ids =
+      from(d in Delivery,
+        join: e in Endpoint,
+        on: e.id == d.endpoint_id,
+        where: d.status == :pending and e.enabled,
+        where: d.next_attempt_at < ^DateTime.add(now, -@grace),
+        where: is_nil(d.lease_until) or d.lease_until < ^now,
+        order_by: d.next_attempt_at,
+        limit: @batch,
+        select: d.id
+      )
+      |> Repo.all()
+
+    if ids != [], do: GoodBase.Webhooks.enqueue!(%{"ids" => ids})
+
+    %{"enqueued" => length(ids)}
+  end
+end

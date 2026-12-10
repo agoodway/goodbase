@@ -1,0 +1,14 @@
+defmodule WebhooksTestWeb.Router do
+  @moduledoc """
+  A product's browser router that turns webhooks on, as the README shows.
+  Its `account_scope` alias proves the routes keep their own module names.
+  Tests name it with `config :goodbase_web, :browser_router`.
+  """
+  use GoodBaseWeb.BrowserRouter
+
+  import GoodBaseWeb.Webhooks.Routes
+
+  account_scope SomeProductWeb do
+    webhook_routes()
+  end
+end

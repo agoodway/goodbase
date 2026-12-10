@@ -65,6 +65,9 @@ config :goodbase_web,
 # Routines (optional app): its own migrations run on GoodBase.Repo.
 config :goodbase_routines, ecto_repos: [GoodBase.Repo]
 
+# Webhooks (optional app): its own migrations run on GoodBase.Repo.
+config :goodbase_webhooks, ecto_repos: [GoodBase.Repo]
+
 # Web origins allowed to call the API from a browser. None by default; set
 # per environment (CORS_ORIGINS in production).
 config :goodbase_web, :cors_origins, []
@@ -297,6 +300,31 @@ config :goodbase, GoodBase.MCP, enabled: true, allowed_hosts: :any, allowed_orig
 # instead. See the README's "Routines" section.
 # config :goodbase, GoodBase.MCP, server: GoodBase.Routines.MCP.Server
 # config :goodbase, GoodBase.Authorization, features: [GoodBase.Routines.Permissions]
+
+# Webhooks (apps/goodbase_webhooks): to turn it on, put these lines in
+# config/user_app.exs with your own sources, mount the routes in your routers,
+# and uncomment the vault block in runtime.exs. See the README's "Webhooks"
+# section. A later
+# `features:` or `sources:` line replaces an earlier one, so with routines on
+# too, list both apps' modules in one line.
+# config :goodbase, GoodBase.Authorization, features: [GoodBase.Webhooks.Permissions]
+# config :goodbase, GoodBase.Notifications, sources: [GoodBase.Webhooks.NotificationSource]
+# config :goodbase_webhooks, GoodBase.Webhooks, sources: [MyApp.Webhooks.Orders]
+#
+# config :goodbase_web, :dashboard_nav,
+#   account: [
+#     items: [
+#       webhooks: [
+#         label: "Webhooks",
+#         icon: "hero-bolt",
+#         path: "/dashboard/accounts/:account_slug/webhooks",
+#         permission: "webhooks:view"
+#       ]
+#     ]
+#   ]
+#
+# To serve only its MCP tools, or add its components to your own server:
+# config :goodbase, GoodBase.MCP, server: GoodBase.Webhooks.MCP.Server
 
 config :boruta, Boruta.Oauth,
   repo: GoodBase.Repo,

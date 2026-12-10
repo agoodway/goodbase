@@ -6,7 +6,7 @@ Goodbase is a base repo: a starter that users clone to get a working web app, MC
 
 The repo is split by who maintains the code, so that users can rebase on upstream to pull updates and bug fixes.
 
-- **Upstream apps**: `apps/goodbase` and `apps/goodbase_web`, and the optional `apps/goodbase_routines`, which depends only on `apps/goodbase` and which a user may delete. We maintain these. Users leave them unmodified.
+- **Upstream apps**: `apps/goodbase` and `apps/goodbase_web`, and the optional `apps/goodbase_routines`, which depends only on `apps/goodbase`, and `apps/goodbase_webhooks`, which depends on `apps/goodbase` and `apps/goodbase_web`. A user may delete either optional app. We maintain these. Users leave them unmodified.
 - **User app**: a separate app the user adds under `apps/`. All of their product code lives there.
 - **User config**: `app/config/user_app.exs`, which `config.exs` imports when it exists. Upstream never ships or edits it. A user app's config goes there, never in the upstream config files.
 

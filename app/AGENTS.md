@@ -159,6 +159,15 @@ An MCP endpoint serves each account at `/accounts/:account_slug/mcp`. The upstre
 - Tests that call the tools use `GoodBaseWeb.MCPCase` with `GoodBase.MCPEnv.put_mcp_server(GoodBase.Routines.MCP.Server)` and compile flows with `PgFlow.Worker.Bootstrap.prepare/2`; `apps/goodbase_routines/test/goodbase/routines/mcp_tools_test.exs` is the reference.
 - An app with its own tables sets `config :my_app, ecto_repos: [GoodBase.Repo]` and keeps migrations in its `priv/repo/migrations`; the root `mix ecto.migrate` and `GoodBase.Release.migrate/0` run them.
 
+## Webhooks
+
+`apps/goodbase_webhooks` (optional, upstream) delivers a user app's events to each account's signed HTTPS endpoints. The README's "Webhooks" section covers turning it on.
+
+- Declare event types in a `GoodBase.Webhooks.Source` module in the user app, listed in `config :goodbase_webhooks, GoodBase.Webhooks, sources: [...]`. Never edit `GoodBase.Webhooks.*`.
+- Call `GoodBase.Webhooks.emit/4` inside the transaction of the change it reports, so a rollback sends nothing.
+- Never insert or update webhook rows yourself; go through `GoodBase.Webhooks`, which scopes, authorizes and audits.
+- Never log, render or return a signing secret outside `create_endpoint/2`'s result, `reveal_secret/2` and `rotate_secret/2`. MCP returns one only from `create_webhook_endpoint`.
+
 ## JSON API
 
 The API lives under `/api/v1`, authenticates with API keys, and documents itself with `open_api_spex` (spec at `/api/v1/openapi`, Swagger UI at `/api/v1/docs`).

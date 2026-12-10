@@ -732,6 +732,195 @@ Delete `apps/goodbase_routines`, remove the config lines that name
 lockfile. The other apps do not name it. An existing database keeps the
 `account_flow_runs` table, which does no harm.
 
+## Webhooks
+
+`apps/goodbase_webhooks` is optional. It delivers your app's events to each
+account's HTTPS endpoints, signed per [Standard Webhooks](https://www.standardwebhooks.com),
+with retries, a delivery log and redelivery. Accounts manage endpoints from a
+settings page, the JSON API and MCP tools. You declare event types and call
+`emit`; you write no delivery code.
+
+### Turning it on
+
+Nothing is exposed until you turn it on. Put these lines in
+`config/user_app.exs`, with your own sources (`config/config.exs` has them
+commented out):
+
+    config :goodbase, GoodBase.Authorization, features: [GoodBase.Webhooks.Permissions]
+    config :goodbase, GoodBase.Notifications, sources: [GoodBase.Webhooks.NotificationSource]
+    config :goodbase_webhooks, GoodBase.Webhooks, sources: [MyApp.Webhooks.Orders]
+
+plus the `dashboard_nav` item under them. A later `features:` or `sources:`
+line replaces an earlier one, so add these modules to the lists you already
+have. In `config/runtime.exs`, uncomment the vault block and set
+`WEBHOOKS_CLOAK_KEY` in production (`openssl rand -base64 32`); a release
+without it refuses to start. Dev and test use fixed keys.
+
+Then mount the routes in your routers:
+
+    # MyAppWeb.Router (use GoodBaseWeb.BrowserRouter)
+    import GoodBaseWeb.Webhooks.Routes
+
+    account_scope MyAppWeb do
+      webhook_routes()
+    end
+
+    # MyAppWeb.ApiRouter (use GoodBaseWeb.ApiRouter), at the top level
+    import GoodBaseWeb.Webhooks.Routes
+    webhook_api_routes()
+
+A product with no routers yet needs only those lines inside a module that uses
+`GoodBaseWeb.BrowserRouter` or `GoodBaseWeb.ApiRouter`, named in
+`config :goodbase_web, :browser_router` and `:api_router`. The settings page is
+at `/dashboard/accounts/<slug>/webhooks`. Mounting API routes without the
+feature in the catalog stops the app at boot with the missing permission's name.
+
+| Permission | Default roles | Allows |
+|------------|---------------|--------|
+| `webhooks:view` | Admin | Seeing endpoints, event types and deliveries |
+| `webhooks:manage` | Admin | Creating, changing and deleting endpoints, revealing and rotating secrets, test sends and redelivery |
+
+Accounts created before you turned it on get the permissions from a data
+migration in your app (see "Giving a new permission to existing roles"):
+
+    def up do
+      GoodBase.Authorization.grant_to_template_roles("admin", ["webhooks:view", "webhooks:manage"])
+    end
+
+### Declaring event types
+
+A source module in your app names a group of event types. Each type has a
+sample, which test sends deliver and the event type list shows:
+
+    defmodule MyApp.Webhooks.Orders do
+      @behaviour GoodBase.Webhooks.Source
+      alias GoodBase.Webhooks.EventType
+
+      def key, do: "orders"
+      def name, do: "Orders"
+
+      def types do
+        [
+          %EventType{
+            name: "orders:paid",
+            label: "Order paid",
+            description: "An order's payment succeeded.",
+            sample: %{"order_id" => "ord_123", "total_cents" => 4200}
+          }
+        ]
+      end
+    end
+
+Type names start with the source's key and a colon. The app checks the catalog
+at boot and refuses to start on a duplicate name or a name outside its source.
+An endpoint subscribes to exact names, or to a whole source as `"orders:*"`.
+`GoodBase.Webhooks.Example` is on in dev and test, so a fresh clone can send
+`example:ping` from the page.
+
+### Emitting
+
+Call `GoodBase.Webhooks.emit/4` inside the transaction of the change it reports,
+so a rollback sends nothing:
+
+    Repo.transaction(fn ->
+      order = Repo.update!(Order.paid_changeset(order))
+      {:ok, _} = GoodBase.Webhooks.emit(order.account_id, "orders:paid", %{"order_id" => order.id})
+      order
+    end)
+
+`data` is a string-keyed map. A type outside the catalog raises, and a body
+over 256 KB returns `{:error, :payload_too_large}`. With no subscribed endpoint,
+`emit` writes nothing and returns `{:ok, nil}`.
+
+### What a receiver gets
+
+Each delivery is a `POST` with this JSON body, sent byte for byte the same on
+every attempt:
+
+    {"id": "<event id>", "type": "orders:paid", "occurred_at": "2026-12-10T09:00:00Z",
+     "account": "<account slug>", "data": {"order_id": "ord_123"}}
+
+and these headers: `webhook-id` (the event id), `webhook-timestamp` (Unix
+seconds), `webhook-signature` and `content-type: application/json`. Receivers
+should deduplicate on `webhook-id` and not rely on order.
+
+The signature is `v1,` and the base64 HMAC-SHA256 of
+`"<webhook-id>.<webhook-timestamp>.<body>"`, keyed by the base64 part of the
+`whsec_` secret. During a rotation the header holds two signatures separated by
+a space; accept either. In Elixir:
+
+    def verify?(conn, raw_body, "whsec_" <> secret) do
+      [id] = Plug.Conn.get_req_header(conn, "webhook-id")
+      [timestamp] = Plug.Conn.get_req_header(conn, "webhook-timestamp")
+      [header] = Plug.Conn.get_req_header(conn, "webhook-signature")
+
+      expected =
+        :crypto.mac(:hmac, :sha256, Base.decode64!(secret), "#{id}.#{timestamp}.#{raw_body}")
+        |> Base.encode64()
+
+      header
+      |> String.split(" ")
+      |> Enum.any?(&Plug.Crypto.secure_compare(&1, "v1," <> expected))
+    end
+
+Also reject a timestamp more than a few minutes old. The
+[Standard Webhooks libraries](https://github.com/standard-webhooks/standard-webhooks/tree/main/libraries)
+do all of this in most languages.
+
+### Retries and disabling
+
+A 2xx succeeds. Anything else, a redirect or a timeout is retried after about
+5 seconds, 5 minutes, 30 minutes, 2 hours, 5 hours, 10 hours and 10 hours,
+then the delivery fails after its eighth attempt. A longer `Retry-After` wins,
+up to 10 hours. Each endpoint retries on its own, so a failing endpoint never
+delays another.
+
+An endpoint that answers 410, or has failed every delivery for 5 days, is
+turned off and members with `webhooks:manage` are notified. Turning it back on
+sends its pending deliveries at once. Any delivery can be redelivered from the
+log, the API or MCP. Events older than 30 days are deleted with their
+deliveries (`retention_days:` in the `GoodBase.Webhooks` config).
+
+Endpoint URLs must be public HTTPS. Private, loopback, link-local and metadata
+addresses are refused when the URL is saved and again, after DNS, when each
+request is sent. Dev and test allow `localhost` through `allow_hosts:`.
+
+### API and MCP tools
+
+Once mounted, `/api/v1` has twelve operations tagged Webhooks in the OpenAPI
+document: event types, endpoints (list, get, create, update, delete, secret,
+rotate, test) and deliveries (list, get, redeliver). Revealing a secret needs a
+key with `api:write`. The CLI wraps them as `webhook-endpoints`,
+`webhook-deliveries` and `webhook-event-types`.
+
+For MCP, add `GoodBase.Webhooks.MCP.EndpointTools` and
+`GoodBase.Webhooks.MCP.DeliveryTools`, or only the second for an agent that may
+read and redeliver but not change endpoints, to your server's `components:`. With
+no server of your own, point `config :goodbase, GoodBase.MCP, server:` at
+`GoodBase.Webhooks.MCP.Server`. `create_webhook_endpoint` returns the new
+secret once; no other tool returns a secret.
+
+### Rotating keys
+
+An endpoint's signing secret rotates from its page, the API or MCP. The old
+secret keeps signing next to the new one for 24 hours, so receivers can switch
+without missing events.
+
+To rotate the Cloak key that encrypts secrets at rest, add the new cipher as
+`default`, keep the old one under its own tag, deploy, then run
+`GoodBase.Webhooks.Release.reencrypt/0` in the release (`mix
+goodbase_webhooks.reencrypt` in dev) and remove the old cipher.
+
+### Removing it
+
+Delete `apps/goodbase_webhooks`, remove the config, router and `runtime.exs`
+lines that name it (in `config.exs`, `user_app.exs`, `dev.exs`, `test.exs` and
+`runtime.exs`),
+delete `clients/cli/src/commands/webhooks.rs`, its `help/webhook-*.txt` files
+and its two lines in `commands.rs`, then run `mix deps.unlock --unused` to drop
+Cloak. The other apps do not name it. An existing database keeps the webhook
+tables, which does no harm.
+
 ## JSON API
 
 The API lives under `/api/v1` and authenticates with API keys, sent as

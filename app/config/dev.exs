@@ -89,3 +89,19 @@ config :goodbase, GoodBase.Oauth,
 config :goodbase_routines, GoodBase.Routines.Registry,
   apps: [:goodbase_routines],
   namespaces: [GoodBase.Routines.Example]
+
+# Webhooks: the example source, and plain-http receivers on this machine.
+config :goodbase_webhooks, GoodBase.Webhooks,
+  sources: [GoodBase.Webhooks.Example],
+  allow_hosts: ["localhost", "127.0.0.1"]
+
+# Webhooks: a fixed key for signing secrets, for this environment only.
+# Production reads WEBHOOKS_CLOAK_KEY in runtime.exs.
+config :goodbase_webhooks, GoodBase.Webhooks.Vault,
+  ciphers: [
+    default:
+      {Cloak.Ciphers.AES.GCM,
+       tag: "AES.GCM.V1",
+       key: Base.decode64!("Ypxz9COEJJLNcRY1z0YSGYsqS9Oaca/fdsWY7+9A53s="),
+       iv_length: 12}
+  ]

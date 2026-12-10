@@ -258,6 +258,23 @@ if config_env() != :test do
     signal_strategy: :notify
 end
 
+# Webhooks (apps/goodbase_webhooks): to turn it on, uncomment this block with
+# the lines in config.exs. Signing secrets are encrypted with this key, a
+# base64-encoded 32-byte value (`openssl rand -base64 32` gives one). A release
+# without it refuses to start rather than store secrets in plain text.
+# if config_env() == :prod do
+#   webhooks_key =
+#     env_value.("WEBHOOKS_CLOAK_KEY") ||
+#       raise "environment variable WEBHOOKS_CLOAK_KEY is missing"
+#
+#   config :goodbase_webhooks, GoodBase.Webhooks.Vault,
+#     ciphers: [
+#       default:
+#         {Cloak.Ciphers.AES.GCM,
+#          tag: "AES.GCM.V1", key: Base.decode64!(webhooks_key), iv_length: 12}
+#     ]
+# end
+
 # MCP server. Unset or blank variables mean any host and no extra origins.
 mcp_list = fn name ->
   name
