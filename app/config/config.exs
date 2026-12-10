@@ -232,6 +232,27 @@ config :goodbase_web, :root_body, []
 # See `GoodBaseWeb.AccountOnMount`.
 config :goodbase_web, :account_on_mount, []
 
+# Analytics (apps/goodbase_analytics, optional): GoodAnalytics on GoodBase.Repo,
+# with its tables in the good_analytics schema. The hooks below add the
+# tracking plug, the browser client and its endpoint to every page. See the
+# README's "Analytics" section; config/runtime.exs sets api_key_secret.
+config :goodbase_analytics, ecto_repos: [GoodBase.Repo]
+config :good_analytics, repo: GoodBase.Repo
+config :ua_inspector, remote_release: "6.5.2"
+config :goodbase_web, :browser_plugs, analytics: GoodBase.AnalyticsWeb.TrackingPlug
+
+config :goodbase_web, :pre_parser_plugs,
+  analytics_beacon: {GoodBase.AnalyticsWeb.Beacon, []},
+  analytics_js:
+    {Plug.Static,
+     [
+       at: "/ga/js",
+       from: {:good_analytics, "priv/static/js"},
+       only: ~w(good-analytics.js thumbmark.js vendor)
+     ]}
+
+config :goodbase_web, :root_head, analytics: {GoodBase.AnalyticsWeb.Head, :script}
+
 # Configures the endpoint
 config :goodbase_web, GoodBaseWeb.Endpoint,
   url: [host: "localhost"],

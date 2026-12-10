@@ -18,6 +18,8 @@ This is an Elixir umbrella project. It is composed of multiple apps:
   agents as MCP tools (see "Routines")
 * [GoodBase.Issues](apps/goodbase_issues) - Optional: local error tracking
   under `/admin/errors` and optional GoodIssues Cloud forwarding (see "Error tracking")
+* [GoodBase.Analytics](apps/goodbase_analytics) - Optional: page view and
+  event tracking with GoodAnalytics (see "Analytics")
 
 Each app has its own README and configuration.
 
@@ -960,6 +962,52 @@ delete `clients/cli/src/commands/webhooks.rs`, its `help/webhook-*.txt` files
 and its two lines in `commands.rs`, then run `mix deps.unlock --unused` to drop
 Cloak. The other apps do not name it. An existing database keeps the webhook
 tables, which does no harm.
+
+## Analytics
+
+`apps/goodbase_analytics` is optional. It records page views and events on
+every page with [GoodAnalytics](https://github.com/agoodway/goodanalytics),
+which keeps visitors, sessions and events in Postgres, in the
+`good_analytics` schema. Nothing is sent to a third party.
+
+GoodAnalytics files everything under a workspace, a UUID. All traffic on the
+app's pages goes into the app workspace, `GoodBase.Analytics.app_workspace_id/0`.
+An account's workspace ID is the account's ID.
+
+It plugs into every page through `goodbase_web`'s config hooks, set in
+`config/config.exs`:
+
+| Hook | What it adds |
+|------|--------------|
+| `:browser_plugs` | `GoodBase.AnalyticsWeb.TrackingPlug`: the visitor cookies and the traffic source |
+| `:root_head` | The browser client, which records a page view on load and on every LiveView navigation |
+| `:pre_parser_plugs` | The client's endpoint at `/ga/t`, and its scripts at `/ga/js` |
+
+The endpoint always records into the app workspace. It never reads the
+`workspace_id` a payload names, so a page cannot write into another
+workspace.
+
+### Setting it up
+
+`mix setup` runs the migration that creates its tables. GoodAnalytics parses
+browsers and devices with user agent databases; download them once with
+`mix ua_inspector.download --force`, or every visit reads as an unknown
+device. They go in `_build`, so download them in the build that makes a
+release. Production needs `GA_API_KEY_SECRET`, which signs GoodAnalytics'
+referral cookie; generate one with `mix phx.gen.secret`.
+
+When an update to GoodAnalytics changes its schema, add a migration to
+`apps/goodbase_analytics/priv/repo/migrations` that calls
+`GoodAnalytics.Migration.up()` again. It applies only the versions the
+database lacks.
+
+### Removing it
+
+Delete `apps/goodbase_analytics`, remove the config lines that name
+`good_analytics`, `goodbase_analytics`, `ua_inspector` or
+`GoodBase.AnalyticsWeb` (in `config.exs`, `dev.exs`, `test.exs` and
+`runtime.exs`), then run `mix deps.unlock --unused`. An existing database
+keeps the `good_analytics` schema, which does no harm.
 
 ## JSON API
 

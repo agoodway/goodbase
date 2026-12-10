@@ -97,3 +97,6 @@ config :goodbase_webhooks, GoodBase.Webhooks.Vault,
        key: Base.decode64!("Ypxz9COEJJLNcRY1z0YSGYsqS9Oaca/fdsWY7+9A53s="),
        iv_length: 12}
   ]
+
+# Analytics: GoodAnalytics' signing secret (GA_API_KEY_SECRET in production).
+config :good_analytics, api_key_secret: "dev-only-good-analytics-secret"

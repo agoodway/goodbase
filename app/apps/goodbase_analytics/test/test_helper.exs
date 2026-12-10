@@ -1,0 +1,28 @@
+# A compile-time dependency only, so start it for the HTTP tests.
+{:ok, _} = Application.ensure_all_started(:goodbase_web)
+
+ExUnit.start()
+Ecto.Adapters.SQL.Sandbox.mode(GoodBase.Repo, :manual)
+
+# config/test.exs leaves the analytics hooks off so the other apps' tests run
+# without this app. Turn them on as config/config.exs does.
+for {key, entries} <- [
+      browser_plugs: [analytics: GoodBase.AnalyticsWeb.TrackingPlug],
+      pre_parser_plugs: [
+        analytics_beacon: {GoodBase.AnalyticsWeb.Beacon, []},
+        analytics_js:
+          {Plug.Static,
+           [
+             at: "/ga/js",
+             from: {:good_analytics, "priv/static/js"},
+             only: ~w(good-analytics.js thumbmark.js vendor)
+           ]}
+      ],
+      root_head: [analytics: {GoodBase.AnalyticsWeb.Head, :script}]
+    ] do
+  Application.put_env(
+    :goodbase_web,
+    key,
+    Keyword.merge(Application.get_env(:goodbase_web, key, []), entries)
+  )
+end

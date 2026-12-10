@@ -11,6 +11,7 @@ defmodule GoodBase.Support.RuntimeConfigTest do
     SECRET_KEY_BASE
     MAILER_ADAPTER
     SMTP_HOST
+    GA_API_KEY_SECRET
   )
 
   setup do
@@ -91,6 +92,7 @@ defmodule GoodBase.Support.RuntimeConfigTest do
     System.put_env("SECRET_KEY_BASE", String.duplicate("a", 64))
     System.put_env("MAILER_ADAPTER", "smtp")
     System.put_env("SMTP_HOST", "smtp.example.com")
+    System.put_env("GA_API_KEY_SECRET", String.duplicate("g", 64))
   end
 
   defp support_config(env) do

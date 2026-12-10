@@ -461,6 +461,16 @@ if config_env() == :prod do
       You can generate one by calling: mix phx.gen.secret
       """
 
+  # Signs GoodAnalytics' referral cookie and hashes its API keys
+  # (apps/goodbase_analytics).
+  config :good_analytics,
+    api_key_secret:
+      System.get_env("GA_API_KEY_SECRET") ||
+        raise("""
+        environment variable GA_API_KEY_SECRET is missing.
+        You can generate one by calling: mix phx.gen.secret
+        """)
+
   config :goodbase_web, GoodBaseWeb.Endpoint,
     http: [
       # Enable IPv6 and bind on all interfaces.

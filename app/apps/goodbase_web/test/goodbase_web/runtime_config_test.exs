@@ -2,7 +2,7 @@ defmodule GoodBaseWeb.RuntimeConfigTest do
   use ExUnit.Case, async: false
 
   @runtime_config Path.expand("../../../../config/runtime.exs", __DIR__)
-  @env_vars ~w(PHX_HOST PHX_SCHEME PHX_URL_PORT PORT DEBUG_LOG_ENABLED DEBUG_LOG_RETENTION_DAYS TELEMETRY_ENABLED RATE_LIMIT_ENABLED DATABASE_URL MCP_ALLOWED_HOSTS MCP_ALLOWED_ORIGINS OAUTH_INTROSPECTION_CLIENT_ID OAUTH_INTROSPECTION_CLIENT_SECRET OAUTH_EXTRA_DCR_REDIRECTS OAUTH_DCR_ALLOW_ANY_HTTPS SECRET_KEY_BASE MAILER_ADAPTER MAIL_FROM MAIL_FROM_NAME SMTP_HOST SMTP_PORT SMTP_USERNAME SMTP_PASSWORD SMTP_SSL SMTP_TLS MAILER_API_KEY MAILER_DOMAIN MAILER_BASE_URL DNS_CLUSTER_QUERY CLUSTER_TRUSTED_SUFFIXES)
+  @env_vars ~w(PHX_HOST PHX_SCHEME PHX_URL_PORT PORT DEBUG_LOG_ENABLED DEBUG_LOG_RETENTION_DAYS TELEMETRY_ENABLED RATE_LIMIT_ENABLED DATABASE_URL MCP_ALLOWED_HOSTS MCP_ALLOWED_ORIGINS OAUTH_INTROSPECTION_CLIENT_ID OAUTH_INTROSPECTION_CLIENT_SECRET OAUTH_EXTRA_DCR_REDIRECTS OAUTH_DCR_ALLOW_ANY_HTTPS SECRET_KEY_BASE MAILER_ADAPTER MAIL_FROM MAIL_FROM_NAME SMTP_HOST SMTP_PORT SMTP_USERNAME SMTP_PASSWORD SMTP_SSL SMTP_TLS MAILER_API_KEY MAILER_DOMAIN MAILER_BASE_URL DNS_CLUSTER_QUERY CLUSTER_TRUSTED_SUFFIXES GA_API_KEY_SECRET)
 
   setup do
     original = Map.new(@env_vars, &{&1, System.get_env(&1)})
@@ -85,6 +85,7 @@ defmodule GoodBaseWeb.RuntimeConfigTest do
       System.put_env("MAILER_API_KEY", "pm-key")
       System.delete_env("OAUTH_INTROSPECTION_CLIENT_ID")
       System.delete_env("OAUTH_INTROSPECTION_CLIENT_SECRET")
+      System.put_env("GA_API_KEY_SECRET", String.duplicate("g", 64))
 
       oauth = oauth_config(:prod)
       assert oauth[:introspection_client_id] == nil
@@ -345,6 +346,7 @@ defmodule GoodBaseWeb.RuntimeConfigTest do
       System.put_env("SECRET_KEY_BASE", String.duplicate("k", 64))
       System.put_env("MAILER_ADAPTER", "postmark")
       System.put_env("MAILER_API_KEY", "pm-key")
+      System.put_env("GA_API_KEY_SECRET", String.duplicate("g", 64))
 
       assert dns_cluster_query(:prod) == nil
 
@@ -368,6 +370,7 @@ defmodule GoodBaseWeb.RuntimeConfigTest do
       System.put_env("SECRET_KEY_BASE", String.duplicate("k", 64))
       System.put_env("MAILER_ADAPTER", "postmark")
       System.put_env("MAILER_API_KEY", "pm-key")
+      System.put_env("GA_API_KEY_SECRET", String.duplicate("g", 64))
 
       for bad <- ["=app.internal", "web="] do
         System.put_env("DNS_CLUSTER_QUERY", bad)
