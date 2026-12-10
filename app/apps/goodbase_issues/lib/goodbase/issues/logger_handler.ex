@@ -79,11 +79,17 @@ defmodule GoodBase.Issues.LoggerHandler do
   defp build_event(crash, meta) do
     banner = Exception.format_banner(crash.kind, crash.reason, crash.stacktrace)
 
-    context = %{
-      "source" => "logger",
-      "registered_name" => format_name(meta[:registered_name]),
-      "domain" => Enum.map(List.wrap(meta[:domain]), &to_string/1)
-    }
+    context =
+      %{
+        "source" => "logger",
+        "registered_name" => format_name(meta[:registered_name]),
+        "application" => format_app(meta[:application]),
+        "mfa" => format_mfa(meta[:mfa]),
+        "pid" => format_pid(meta[:pid]),
+        "domain" => Enum.map(List.wrap(meta[:domain]), &to_string/1),
+        "node" => to_string(node())
+      }
+      |> then(fn map -> for {k, v} <- map, v != nil, into: %{}, do: {k, v} end)
 
     %Event{
       source: "server",
@@ -147,4 +153,15 @@ defmodule GoodBase.Issues.LoggerHandler do
 
   defp format_name(name) when is_atom(name) and not is_nil(name), do: inspect(name)
   defp format_name(_name), do: nil
+
+  defp format_app(app) when is_atom(app) and not is_nil(app), do: Atom.to_string(app)
+  defp format_app(_app), do: nil
+
+  defp format_mfa({mod, fun, arity}) when is_atom(mod) and is_atom(fun) and is_integer(arity),
+    do: "#{inspect(mod)}.#{fun}/#{arity}"
+
+  defp format_mfa(_mfa), do: nil
+
+  defp format_pid(pid) when is_pid(pid), do: inspect(pid)
+  defp format_pid(_pid), do: nil
 end

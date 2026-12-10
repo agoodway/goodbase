@@ -72,11 +72,15 @@ defmodule GoodBase.IssuesWeb.BrowserErrorTest do
 
       payload = %{
         "type" => "error",
+        "name" => "TypeError",
         "message" => "TypeError: Cannot read properties of undefined",
         "source" => "https://app.example.com/assets/app.js?token=secret#frag",
         "line" => 120,
         "col" => 14,
         "url" => "https://user:pass@app.example.com/checkout?session=xyz#pay",
+        "viewport" => "1280x720",
+        "language" => "en-US",
+        "timezone" => "America/New_York",
         "stack" =>
           "TypeError: boom\n    at submit (https://app.example.com/assets/app.js:120:14)",
         "context" => %{
@@ -106,6 +110,10 @@ defmodule GoodBase.IssuesWeb.BrowserErrorTest do
 
       assert [occ] = Issues.list_occurrences(error.id)
       assert occ.user_id == user.id
+      assert occ.context["error_name"] == "TypeError"
+      assert occ.context["viewport"] == "1280x720"
+      assert occ.context["language"] == "en-US"
+      assert occ.context["timezone"] == "America/New_York"
       assert occ.context["url"] == "https://app.example.com/checkout"
       assert occ.context["remote_ip"] == "203.0.113.42"
       assert occ.context["client"]["password"] == "[FILTERED]"

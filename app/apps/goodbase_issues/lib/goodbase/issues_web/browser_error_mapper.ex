@@ -111,8 +111,12 @@ defmodule GoodBase.IssuesWeb.BrowserErrorMapper do
     base = %{
       "source" => "browser",
       "browser_type" => payload["type"],
+      "error_name" => payload["name"],
       "url" => Sanitizer.sanitize_url(payload["url"]),
       "referrer" => Sanitizer.sanitize_url(payload["referrer"]),
+      "viewport" => payload["viewport"],
+      "language" => payload["language"],
+      "timezone" => payload["timezone"],
       "event_id" => payload["event_id"],
       "timestamp" => payload["timestamp"],
       "release" => payload["release"],

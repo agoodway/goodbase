@@ -122,8 +122,8 @@ defmodule GoodBase.Issues.IncidentReporterTest do
     client = test_client(GoodBase.Issues.IncidentCapStub)
     assert :dropped == IncidentReporter.create_incident(client, %{project_id: "p", title: "t"})
 
-    send(blocker, :release)
     ref = Process.monitor(blocker)
+    send(blocker, :release)
     assert_receive {:DOWN, ^ref, :process, ^blocker, :normal}
   end
 end

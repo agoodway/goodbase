@@ -10,6 +10,7 @@ defmodule GoodBase.Issues.TelemetryCapture do
   use GenServer
 
   alias GoodBase.Issues.{Dispatcher, Event, Fingerprint, LoggerHandler, Sanitizer}
+  alias GoodBaseWeb.ClientIP
 
   @handler_id "goodbase-issues-telemetry-capture"
   @dedup_table __MODULE__.Dedup
@@ -61,8 +62,8 @@ defmodule GoodBase.Issues.TelemetryCapture do
 
   @doc "Telemetry callback that normalizes and dispatches captured exceptions."
   @spec handle_event(:telemetry.event_name(), map(), map(), map()) :: :ok
-  def handle_event([:pgflow, :worker, :task, :exception], _measurements, metadata, _config) do
-    event = build_pgflow_event(metadata)
+  def handle_event([:pgflow, :worker, :task, :exception], measurements, metadata, _config) do
+    event = build_pgflow_event(measurements, metadata)
     Dispatcher.dispatch(event)
   rescue
     _error -> :ok
@@ -140,7 +141,7 @@ defmodule GoodBase.Issues.TelemetryCapture do
     }
   end
 
-  defp build_pgflow_event(metadata) do
+  defp build_pgflow_event(measurements, metadata) do
     flow_slug = to_string(metadata[:flow_slug] || "unknown")
     step_slug = to_string(metadata[:step_slug] || "unknown")
     kind = "PgFlow.TaskError"
@@ -149,14 +150,18 @@ defmodule GoodBase.Issues.TelemetryCapture do
     reason = Sanitizer.sanitize_message(metadata[:reason] || "PgFlow task failed")
     fingerprint = Fingerprint.server(kind, source_function, source_line)
 
-    context = %{
-      "source" => "pgflow",
-      "flow_slug" => flow_slug,
-      "step_slug" => step_slug,
-      "run_id" => metadata[:run_id],
-      "worker_id" => metadata[:worker_id],
-      "task_index" => metadata[:task_index]
-    }
+    context =
+      %{
+        "source" => "pgflow",
+        "flow_slug" => flow_slug,
+        "step_slug" => step_slug,
+        "run_id" => metadata[:run_id],
+        "worker_id" => metadata[:worker_id],
+        "task_index" => metadata[:task_index],
+        "duration_ms" => duration_ms(measurements[:duration]),
+        "node" => to_string(node())
+      }
+      |> compact_map()
 
     %Event{
       source: "server",
@@ -200,41 +205,83 @@ defmodule GoodBase.Issues.TelemetryCapture do
     Exception.format_banner(kind, reason, stacktrace)
   end
 
-  defp phoenix_source_context(%{socket: %{view: view, assigns: assigns}} = metadata, _failure) do
-    base = %{
-      "source" => "live_view",
-      "view" => inspect(view),
-      "live_event" => metadata[:event]
-    }
-
+  defp phoenix_source_context(
+         %{socket: %{view: view, assigns: assigns} = socket} = metadata,
+         _failure
+       ) do
     ctx =
-      case metadata do
-        %{component: component} -> Map.put(base, "component", inspect(component))
-        _no_component -> base
-      end
+      %{
+        "source" => "live_view",
+        "view" => inspect(view),
+        "live_event" => metadata[:event],
+        "live_action" => assigns[:live_action],
+        "component" => maybe_inspect(metadata[:component]),
+        "uri" => Sanitizer.sanitize_url(metadata[:uri]),
+        "params" => live_params(metadata[:params]),
+        "socket_id" => Map.get(socket, :id),
+        "node" => to_string(node())
+      }
+      |> compact_map()
 
     {ctx, assigns}
   end
 
   defp phoenix_source_context(metadata, %{conn: %Plug.Conn{} = conn}) do
-    ctx = %{
-      "source" => "request",
-      "method" => conn.method,
-      "route" => metadata[:route],
-      "request_path" => conn.request_path,
-      "params" => safe_params(conn.params)
-    }
+    ctx =
+      %{
+        "source" => "request",
+        "method" => conn.method,
+        "host" => conn.host,
+        "route" => metadata[:route],
+        "request_path" => conn.request_path,
+        "query_string" => redacted_query_string(conn.query_string),
+        "params" => safe_params(conn.params),
+        "plug" => maybe_inspect(metadata[:plug]),
+        "plug_opts" => maybe_inspect(metadata[:plug_opts]),
+        "remote_ip" => conn |> ClientIP.resolve() |> ClientIP.to_string(),
+        "user_agent" => first_req_header(conn, "user-agent"),
+        "referer" => Sanitizer.sanitize_url(first_req_header(conn, "referer")),
+        "node" => to_string(node())
+      }
+      |> compact_map()
 
     {ctx, conn.assigns}
   end
 
   defp phoenix_source_context(metadata, _failure) do
-    {%{"source" => "request", "route" => metadata[:route]}, %{}}
+    {%{"source" => "request", "route" => metadata[:route], "node" => to_string(node())}
+     |> compact_map(), %{}}
   end
 
   defp safe_params(%Plug.Conn.Unfetched{}), do: %{}
   defp safe_params(params) when is_map(params), do: params
   defp safe_params(_other), do: %{}
+
+  defp live_params(params) when is_map(params) and map_size(params) > 0, do: params
+  defp live_params(_other), do: nil
+
+  defp redacted_query_string(qs) when is_binary(qs) and qs != "" do
+    Sanitizer.redact_text("?" <> qs) |> String.trim_leading("?")
+  end
+
+  defp redacted_query_string(_other), do: nil
+
+  defp first_req_header(conn, header) do
+    conn |> Plug.Conn.get_req_header(header) |> List.first()
+  end
+
+  defp maybe_inspect(nil), do: nil
+  defp maybe_inspect(val), do: inspect(val)
+
+  defp duration_ms(duration) when is_integer(duration) do
+    System.convert_time_unit(duration, :native, :millisecond)
+  end
+
+  defp duration_ms(_other), do: nil
+
+  defp compact_map(map) do
+    for {k, v} <- map, v != nil, into: %{}, do: {k, v}
+  end
 
   defp correlation_id(%Plug.Conn{} = conn) do
     logger_request_id() ||

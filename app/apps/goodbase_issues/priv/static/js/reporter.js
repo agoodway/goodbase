@@ -12,6 +12,7 @@
   var MAX_BODY_CHARS = 60000;
   var KNOWN_PAYLOAD_KEYS = [
     "type",
+    "name",
     "message",
     "stack",
     "source",
@@ -20,6 +21,9 @@
     "event_id",
     "url",
     "referrer",
+    "viewport",
+    "language",
+    "timezone",
     "timestamp",
     "context",
     "user",
@@ -48,9 +52,9 @@
     }
   }
 
-  function capture(errorOrPayload) {
+  function capture(errorOrPayload, extraContext) {
     try {
-      send(buildPayload(errorOrPayload || {}));
+      send(buildPayload(errorOrPayload || {}, extraContext));
     } catch (_error) {
     }
   }
@@ -59,6 +63,7 @@
     try {
       capture({
         type: "error",
+        name: event.error && event.error.name,
         message: event.message,
         stack: event.error && event.error.stack,
         source: event.filename,
@@ -75,6 +80,7 @@
 
       capture({
         type: "unhandledrejection",
+        name: reason.name,
         message: reason.message || String(reason),
         stack: reason.stack
       });
@@ -82,11 +88,12 @@
     }
   }
 
-  function buildPayload(errorOrPayload) {
+  function buildPayload(errorOrPayload, extraContext) {
     var payload = {};
 
     if (errorOrPayload && errorOrPayload.name && errorOrPayload.message && errorOrPayload.stack) {
       payload.type = "error";
+      payload.name = errorOrPayload.name;
       payload.message = errorOrPayload.message;
       payload.stack = errorOrPayload.stack;
     } else {
@@ -98,16 +105,50 @@
     payload.event_id = uuid();
     payload.url = stripUrl(window.location && window.location.href);
     payload.referrer = stripUrl(document && document.referrer);
+    payload.viewport = browserViewport();
+    payload.language = navigator && navigator.language;
+    payload.timezone = browserTimezone();
     payload.timestamp = new Date().toISOString();
 
+    var mergedContext = {};
+    var hasContext = false;
     var configuredContext = context();
-    if (configuredContext && payload.context && typeof payload.context === "object") {
-      payload.context = Object.assign({}, configuredContext, payload.context);
-    } else if (configuredContext) {
-      payload.context = configuredContext;
+
+    if (configuredContext && typeof configuredContext === "object") {
+      Object.assign(mergedContext, configuredContext);
+      hasContext = true;
+    }
+
+    if (payload.context && typeof payload.context === "object") {
+      Object.assign(mergedContext, payload.context);
+      hasContext = true;
+    }
+
+    if (extraContext && typeof extraContext === "object") {
+      Object.assign(mergedContext, extraContext);
+      hasContext = true;
+    }
+
+    if (hasContext) {
+      payload.context = mergedContext;
     }
 
     return payload;
+  }
+
+  function browserViewport() {
+    if (window && typeof window.innerWidth === "number" && typeof window.innerHeight === "number") {
+      return window.innerWidth + "x" + window.innerHeight;
+    }
+    return undefined;
+  }
+
+  function browserTimezone() {
+    try {
+      return Intl && Intl.DateTimeFormat && Intl.DateTimeFormat().resolvedOptions().timeZone;
+    } catch (_error) {
+      return undefined;
+    }
   }
 
   function send(payload) {
@@ -175,10 +216,14 @@
     copyKnownPayloadFields(payload, output);
 
     output.type = truncateText(output.type, MAX_CONTEXT_VALUE_CHARS);
+    output.name = truncateText(output.name, MAX_CONTEXT_VALUE_CHARS);
     output.message = truncateText(output.message, MAX_MESSAGE_CHARS);
     output.event_id = truncateText(output.event_id, MAX_CONTEXT_VALUE_CHARS);
     output.url = truncateText(stripUrl(output.url), MAX_URL_CHARS);
     output.referrer = truncateText(stripUrl(output.referrer), MAX_URL_CHARS);
+    output.viewport = truncateText(output.viewport, 64);
+    output.language = truncateText(output.language, 64);
+    output.timezone = truncateText(output.timezone, 128);
     output.source = truncateText(stripUrl(output.source), MAX_URL_CHARS);
     output.line = truncateScalar(output.line);
     output.col = truncateScalar(output.col);

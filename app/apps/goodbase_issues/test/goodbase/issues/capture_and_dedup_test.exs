@@ -122,8 +122,14 @@ defmodule GoodBase.Issues.CaptureAndDedupTest do
 
       # 500 wrapped in Plug.Conn.WrapperError should be captured.
       conn =
-        Plug.Test.conn(:post, "/orders", %{"password" => "hunter2", "item" => "widget"})
+        Plug.Test.conn(:post, "/orders?page=2&token=secret123", %{
+          "password" => "hunter2",
+          "item" => "widget"
+        })
         |> Plug.Conn.put_req_header("x-request-id", "req-phoenix-1")
+        |> Plug.Conn.put_req_header("user-agent", "Mozilla/5.0 Test")
+        |> Plug.Conn.put_req_header("referer", "https://app.example.com/cart?secret=abc")
+        |> Plug.Conn.put_req_header("x-forwarded-for", "198.51.100.77")
 
       wrapper = %Plug.Conn.WrapperError{
         conn: conn,
@@ -139,7 +145,9 @@ defmodule GoodBase.Issues.CaptureAndDedupTest do
           kind: :error,
           reason: wrapper,
           stacktrace: [],
-          route: "/orders"
+          route: "/orders",
+          plug: MyAppWeb.OrderController,
+          plug_opts: :create
         }
       )
 
@@ -164,7 +172,57 @@ defmodule GoodBase.Issues.CaptureAndDedupTest do
       assert occ.correlation_id == "req-phoenix-1"
       assert occ.context["params"]["password"] == "[FILTERED]"
       assert occ.context["params"]["item"] == "widget"
+      assert occ.context["query_string"] == "page=2&token=[FILTERED]"
+      assert occ.context["remote_ip"] == "198.51.100.77"
+      assert occ.context["user_agent"] == "Mozilla/5.0 Test"
+      assert occ.context["referer"] == "https://app.example.com/cart"
+      assert occ.context["plug"] == "MyAppWeb.OrderController"
+      assert occ.context["plug_opts"] == ":create"
+      assert is_binary(occ.context["node"])
       assert [%{"arity" => 1, "function" => "create"}] = occ.stacktrace["lines"]
+    end
+
+    test "captures LiveView handle_event params, action, uri, and socket_id" do
+      start_supervised!({TelemetryCapture, attach_logger: false})
+
+      stack = [
+        {MyAppWeb.BillingLive, :handle_event, 3,
+         [file: ~c"lib/my_app_web/billing_live.ex", line: 77]}
+      ]
+
+      :telemetry.execute(
+        [:phoenix, :live_view, :handle_event, :exception],
+        %{duration: 120},
+        %{
+          kind: :error,
+          reason: %RuntimeError{message: "card declined"},
+          stacktrace: stack,
+          event: "submit_payment",
+          params: %{"amount" => "4900", "card_token" => "tok_secret"},
+          uri: "https://app.example.com/billing?code=oauth123",
+          socket: %{
+            id: "phx-F1234",
+            view: MyAppWeb.BillingLive,
+            assigns: %{live_action: :edit, current_scope: %{user: %{id: Ecto.UUID.generate()}}}
+          }
+        }
+      )
+
+      :ok = LocalWriter.flush()
+
+      assert [error] = Issues.list_errors()
+      assert [occ] = Issues.list_occurrences(error.id)
+      assert occ.context["source"] == "live_view"
+      assert occ.context["view"] == "MyAppWeb.BillingLive"
+      assert occ.context["live_event"] == "submit_payment"
+      assert occ.context["live_action"] == "edit"
+      assert occ.context["socket_id"] == "phx-F1234"
+      assert occ.context["uri"] == "https://app.example.com/billing"
+      assert occ.context["params"]["amount"] == "4900"
+      assert occ.context["params"]["card_token"] == "[FILTERED]"
+
+      assert [%{"file" => "lib/my_app_web/billing_live.ex", "line" => 77}] =
+               occ.stacktrace["lines"]
     end
 
     test "captures PgFlow task exceptions" do
