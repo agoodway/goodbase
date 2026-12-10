@@ -7,6 +7,7 @@ defmodule GoodBaseWeb.UserLive.Settings do
   on_mount {GoodBaseWeb.UserAuth, :require_sudo_mode}
 
   alias GoodBase.Accounts
+  alias GoodBase.TimeZone
 
   @impl true
   def render(assigns) do
@@ -14,8 +15,46 @@ defmodule GoodBaseWeb.UserLive.Settings do
     <Layouts.app flash={@flash} current_scope={@current_scope}>
       <.header>
         Settings
-        <:subtitle>Change the email address and password you log in with.</:subtitle>
+        <:subtitle>Manage your preferences, email address, and password.</:subtitle>
       </.header>
+
+      <.panel id="time_zone_panel" title="Time zone" icon="hero-globe-alt">
+        <.form
+          for={@preferences_form}
+          id="preferences_form"
+          phx-change="validate_preferences"
+          phx-submit="update_preferences"
+          class="space-y-4"
+        >
+          <.combobox
+            field={@preferences_form[:time_zone]}
+            id="user-time-zone"
+            label="Time zone"
+            options={@time_zone_options}
+            placeholder="Account default"
+            clearable
+            hint="Used across every account you belong to. Leave blank to inherit each account's default time zone."
+          />
+          <p id="user-time-zone-preview" class="font-mono text-xs text-muted">
+            {time_zone_preview(@selected_time_zone)}
+          </p>
+          <.form_actions>
+            <.button
+              :if={@browser_zone && @browser_zone != @selected_time_zone}
+              id="use-browser-time-zone"
+              type="button"
+              variant="ghost"
+              size="sm"
+              phx-click="use_browser_time_zone"
+            >
+              Use detected ({@browser_zone})
+            </.button>
+            <.button id="save-time-zone" variant="primary" phx-disable-with="Saving...">
+              Save time zone
+            </.button>
+          </.form_actions>
+        </.form>
+      </.panel>
 
       <.panel title="Email" icon="hero-envelope">
         <.form
@@ -97,19 +136,90 @@ defmodule GoodBaseWeb.UserLive.Settings do
     user = socket.assigns.current_scope.user
     email_changeset = Accounts.change_user_email(user, %{}, validate_unique: false)
     password_changeset = Accounts.change_user_password(user, %{}, hash_password: false)
+    preferences_changeset = Accounts.change_user_preferences(user)
+
+    browser_zone =
+      if connected?(socket),
+        do: TimeZone.normalize_browser(get_connect_params(socket)["time_zone"])
 
     socket =
       socket
       |> assign(:page_title, "Settings")
       |> assign(:current_email, user.email)
+      |> assign(:browser_zone, browser_zone)
       |> assign(:email_form, to_form(email_changeset))
       |> assign(:password_form, to_form(password_changeset))
+      |> assign_preferences_form(preferences_changeset)
       |> assign(:trigger_submit, false)
 
     {:ok, socket}
   end
 
+  defp assign_preferences_form(socket, changeset) do
+    selected = Ecto.Changeset.get_field(changeset, :time_zone)
+
+    assign(socket,
+      preferences_form: to_form(changeset),
+      selected_time_zone: selected,
+      time_zone_options:
+        TimeZone.options([
+          socket.assigns.browser_zone,
+          socket.assigns.current_scope.user.time_zone,
+          selected
+        ])
+    )
+  end
+
   @impl true
+  def handle_event("validate_preferences", %{"user" => user_params}, socket) do
+    changeset =
+      socket.assigns.current_scope.user
+      |> Accounts.change_user_preferences(user_params)
+      |> Map.put(:action, :validate)
+
+    {:noreply, assign_preferences_form(socket, changeset)}
+  end
+
+  def handle_event("use_browser_time_zone", _params, socket) do
+    case socket.assigns.browser_zone do
+      zone when is_binary(zone) ->
+        changeset =
+          socket.assigns.current_scope.user
+          |> Accounts.change_user_preferences(%{"time_zone" => zone})
+          |> Map.put(:action, :validate)
+
+        {:noreply, assign_preferences_form(socket, changeset)}
+
+      nil ->
+        {:noreply, socket}
+    end
+  end
+
+  def handle_event("update_preferences", %{"user" => user_params}, socket) do
+    scope = socket.assigns.current_scope
+    true = Accounts.sudo_mode?(scope.user)
+
+    case Accounts.update_user_preferences(scope, user_params) do
+      {:ok, user} ->
+        message =
+          if user.time_zone,
+            do: "Time zone saved.",
+            else: "Time zone cleared; using account default."
+
+        {:noreply,
+         socket
+         |> assign(:current_scope, %{scope | user: user})
+         |> assign_preferences_form(Accounts.change_user_preferences(user))
+         |> put_flash(:info, message)}
+
+      {:error, %Ecto.Changeset{} = changeset} ->
+        {:noreply, assign_preferences_form(socket, Map.put(changeset, :action, :update))}
+
+      {:error, :unauthorized} ->
+        {:noreply, put_flash(socket, :error, "Unable to update preferences.")}
+    end
+  end
+
   def handle_event("validate_email", params, socket) do
     %{"user" => user_params} = params
 
@@ -166,6 +276,19 @@ defmodule GoodBaseWeb.UserLive.Settings do
 
       changeset ->
         {:noreply, assign(socket, password_form: to_form(changeset, action: :insert))}
+    end
+  end
+
+  defp time_zone_preview(nil), do: "Using each account's default time zone."
+  defp time_zone_preview(""), do: "Using each account's default time zone."
+
+  defp time_zone_preview(zone) when is_binary(zone) do
+    if TimeZone.valid?(zone) do
+      local = TimeZone.shift(DateTime.utc_now(), zone)
+
+      "Local time: #{Calendar.strftime(local, "%Y-%m-%d %H:%M")} #{local.zone_abbr} (#{TimeZone.offset_label(zone)})"
+    else
+      "Select a valid IANA time zone."
     end
   end
 end

@@ -113,9 +113,43 @@ defmodule GoodBase.MCP.ToolsTest do
 
       assert structured(result) == %{
                "email" => "ada@example.com",
-               "account" => %{"name" => "Acme", "slug" => "acme"},
+               "time_zone" => "Etc/UTC",
+               "account" => %{"name" => "Acme", "slug" => "acme", "time_zone" => "Etc/UTC"},
                "scopes" => ["mcp:read"]
              }
+    end
+
+    test "resolves effective time zone from user then account" do
+      account = %Account{name: "Acme", slug: "acme", time_zone: "America/Chicago"}
+      user = %User{email: "ada@example.com", time_zone: nil}
+
+      ctx = %Context{
+        scope: %Scope{user: user, account: account},
+        oauth_scopes: ["mcp:read"]
+      }
+
+      assert {:ok, result, %{}} =
+               in_request(ctx, fn -> DefaultServer.handle_call_tool("whoami", %{}, %{}) end)
+
+      assert %{
+               "time_zone" => "America/Chicago",
+               "account" => %{"time_zone" => "America/Chicago"}
+             } = structured(result)
+
+      ctx_override = %Context{
+        scope: %Scope{user: %{user | time_zone: "Asia/Tokyo"}, account: account},
+        oauth_scopes: ["mcp:read"]
+      }
+
+      assert {:ok, result, %{}} =
+               in_request(ctx_override, fn ->
+                 DefaultServer.handle_call_tool("whoami", %{}, %{})
+               end)
+
+      assert %{
+               "time_zone" => "Asia/Tokyo",
+               "account" => %{"time_zone" => "America/Chicago"}
+             } = structured(result)
     end
   end
 

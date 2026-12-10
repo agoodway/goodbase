@@ -33,8 +33,13 @@ defmodule GoodBaseWeb.Api.V1.MeController do
 
     json(conn, %{
       data: %{
-        user: %{id: scope.user.id, email: scope.user.email},
-        account: %{id: scope.account.id, name: scope.account.name, slug: scope.account.slug},
+        user: %{id: scope.user.id, email: scope.user.email, time_zone: scope.user.time_zone},
+        account: %{
+          id: scope.account.id,
+          name: scope.account.name,
+          slug: scope.account.slug,
+          time_zone: scope.account.time_zone
+        },
         api_key: %{
           id: api_key.id,
           name: api_key.name,

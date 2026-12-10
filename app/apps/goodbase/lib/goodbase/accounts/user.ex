@@ -5,6 +5,8 @@ defmodule GoodBase.Accounts.User do
   use Ecto.Schema
   import Ecto.Changeset
 
+  alias GoodBase.TimeZone
+
   @type t :: %__MODULE__{}
 
   @primary_key {:id, :binary_id, autogenerate: true}
@@ -16,8 +18,22 @@ defmodule GoodBase.Accounts.User do
     field :confirmed_at, :naive_datetime
     field :authenticated_at, :naive_datetime, virtual: true
     field :superadmin, :boolean, default: false
+    field :time_zone, :string
 
     timestamps()
+  end
+
+  @doc """
+  A user changeset for updating preferences such as `time_zone`.
+
+  An empty string or `nil` clears the user's personal time zone so the
+  effective zone falls back to the current account's default.
+  """
+  @spec preferences_changeset(t(), map()) :: Ecto.Changeset.t()
+  def preferences_changeset(user, attrs) do
+    user
+    |> cast(attrs, [:time_zone])
+    |> TimeZone.validate_time_zone(:time_zone)
   end
 
   @doc """

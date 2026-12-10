@@ -15,13 +15,14 @@ defmodule GoodBase.MCP.Tools.Core do
     annotations(readOnlyHint: true)
 
     run(fn _args, state ->
-      %Context{scope: %{user: user, account: account}, oauth_scopes: oauth_scopes} =
+      %Context{scope: %{user: user, account: account} = scope, oauth_scopes: oauth_scopes} =
         Context.current()
 
       result =
         Result.ok(%{
           email: user.email,
-          account: %{name: account.name, slug: account.slug},
+          time_zone: GoodBase.TimeZone.effective(scope),
+          account: %{name: account.name, slug: account.slug, time_zone: account.time_zone},
           scopes: oauth_scopes
         })
 

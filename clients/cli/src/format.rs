@@ -179,6 +179,22 @@ pub fn notification_preferences(response: &Value) -> String {
     out
 }
 
+/// `preferences get|set`: your personal preferences and resolved time zone.
+pub fn preferences(response: &Value) -> String {
+    let data = &response["data"];
+    let personal = data["time_zone"].as_str().unwrap_or("(account default)");
+    format!(
+        "Time zone:  {personal}\nEffective:  {}\n",
+        text(data, &["effective_time_zone"]),
+    )
+}
+
+/// `account-settings get|set`: the account's default settings.
+pub fn account_settings(response: &Value) -> String {
+    let data = &response["data"];
+    format!("Time zone:  {}\n", text(data, &["time_zone"]))
+}
+
 /// `notification-digest get|set`: whether digests are on, when they are
 /// sent, and the next send time in UTC.
 pub fn notification_digest(response: &Value) -> String {

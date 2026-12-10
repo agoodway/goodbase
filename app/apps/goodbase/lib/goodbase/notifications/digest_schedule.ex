@@ -55,9 +55,7 @@ defmodule GoodBase.Notifications.DigestSchedule do
         do: [],
         else: [send_time: "must be on a quarter hour (HH:00, HH:15, HH:30 or HH:45)"]
     end)
-    |> validate_change(:time_zone, fn :time_zone, zone ->
-      if TimeZone.valid?(zone), do: [], else: [time_zone: "is not a known time zone"]
-    end)
+    |> TimeZone.validate_time_zone(:time_zone)
   end
 
   defp normalize_send_time(attrs) when is_map(attrs) do

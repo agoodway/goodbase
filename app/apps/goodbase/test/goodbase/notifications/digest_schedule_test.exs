@@ -191,5 +191,32 @@ defmodule GoodBase.Notifications.DigestScheduleTest do
 
       assert stored(ctx.account, ctx.user) == nil
     end
+
+    test "default and auto-activated schedules inherit user then account time zone" do
+      account = account_fixture(%{time_zone: "America/Chicago"})
+      user_a = user_fixture()
+      user_b = user_fixture()
+      account_user_fixture(user_a, account, :member)
+      account_user_fixture(user_b, account, :member)
+
+      {:ok, user_b} =
+        GoodBase.Accounts.update_user_preferences(user_scope_fixture(user_b), %{
+          "time_zone" => "Asia/Tokyo"
+        })
+
+      scope_a = account_scope_fixture(user_a, account)
+      scope_b = account_scope_fixture(user_b, account)
+
+      assert Notifications.digest_schedule(scope_a).time_zone == "America/Chicago"
+      assert Notifications.digest_schedule(scope_b).time_zone == "Asia/Tokyo"
+
+      route_ping_to_digest(scope_a)
+      route_ping_to_digest(scope_b)
+
+      {:ok, 2} = Notifications.notify(account.id, "fixture:ping", [user_a.id, user_b.id])
+
+      assert stored(account, user_a).time_zone == "America/Chicago"
+      assert stored(account, user_b).time_zone == "Asia/Tokyo"
+    end
   end
 end

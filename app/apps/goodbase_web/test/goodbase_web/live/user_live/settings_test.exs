@@ -14,6 +14,7 @@ defmodule GoodBaseWeb.UserLive.SettingsTest do
 
       assert html =~ "Change email"
       assert html =~ "Save password"
+      assert html =~ "Save time zone"
     end
 
     test "redirects if user is not logged in", %{conn: conn} do
@@ -34,6 +35,67 @@ defmodule GoodBaseWeb.UserLive.SettingsTest do
         |> follow_redirect(conn, ~p"/users/log-in")
 
       assert conn.resp_body =~ "You must re-authenticate to access this page."
+    end
+  end
+
+  describe "time zone preferences" do
+    setup %{conn: conn} do
+      user = user_fixture()
+      %{conn: log_in_user(conn, user), user: user}
+    end
+
+    test "saves and clears the user's time zone", %{conn: conn, user: user} do
+      {:ok, lv, _html} = live(conn, ~p"/users/settings")
+
+      assert has_element?(
+               lv,
+               "#user-time-zone-preview",
+               "Using each account's default time zone."
+             )
+
+      lv
+      |> element("#preferences_form")
+      |> render_submit(%{"user" => %{"time_zone" => "America/New_York"}})
+
+      assert render(lv) =~ "Time zone saved."
+      assert Accounts.get_user!(user.id).time_zone == "America/New_York"
+      assert has_element?(lv, "#user-time-zone-preview", "Local time:")
+
+      lv
+      |> element("#preferences_form")
+      |> render_submit(%{"user" => %{"time_zone" => ""}})
+
+      assert render(lv) =~ "Time zone cleared; using account default."
+      assert Accounts.get_user!(user.id).time_zone == nil
+    end
+
+    test "offers and applies the detected browser time zone", %{conn: conn, user: user} do
+      {:ok, lv, _html} =
+        conn
+        |> put_connect_params(%{"time_zone" => "Europe/Paris"})
+        |> live(~p"/users/settings")
+
+      assert has_element?(lv, "#use-browser-time-zone", "Use detected (Europe/Paris)")
+
+      lv |> element("#use-browser-time-zone") |> render_click()
+
+      refute has_element?(lv, "#use-browser-time-zone")
+      assert has_element?(lv, ~s|#user-time-zone-combobox[data-selected='["Europe/Paris"]']|)
+
+      lv
+      |> element("#preferences_form")
+      |> render_submit(%{"user" => %{"time_zone" => "Europe/Paris"}})
+
+      assert Accounts.get_user!(user.id).time_zone == "Europe/Paris"
+    end
+
+    test "shows validation error for an unknown time zone", %{conn: conn, user: user} do
+      {:ok, lv, _html} = live(conn, ~p"/users/settings")
+
+      render_submit(lv, "update_preferences", %{"user" => %{"time_zone" => "Mars/Olympus"}})
+
+      assert render(lv) =~ "is not a known time zone"
+      assert Accounts.get_user!(user.id).time_zone == nil
     end
   end
 

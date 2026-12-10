@@ -18,19 +18,28 @@ defmodule GoodBaseWeb.Schemas.MeResponse do
         properties: %{
           user: %Schema{
             type: :object,
-            required: [:id, :email],
+            required: [:id, :email, :time_zone],
             properties: %{
               id: %Schema{type: :string, format: :uuid},
-              email: %Schema{type: :string, format: :email}
+              email: %Schema{type: :string, format: :email},
+              time_zone: %Schema{
+                type: :string,
+                nullable: true,
+                description: "User's IANA time zone preference, or null to inherit the account's"
+              }
             }
           },
           account: %Schema{
             type: :object,
-            required: [:id, :name, :slug],
+            required: [:id, :name, :slug, :time_zone],
             properties: %{
               id: %Schema{type: :string, format: :uuid},
               name: %Schema{type: :string},
-              slug: %Schema{type: :string}
+              slug: %Schema{type: :string},
+              time_zone: %Schema{
+                type: :string,
+                description: "Account's default IANA time zone"
+              }
             }
           },
           api_key: %Schema{

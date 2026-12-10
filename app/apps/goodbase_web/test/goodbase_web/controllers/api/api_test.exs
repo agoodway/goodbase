@@ -37,12 +37,17 @@ defmodule GoodBaseWeb.ApiTest do
     test "describes the key, its user, account and permissions", %{conn: conn} = ctx do
       body = conn |> api(token(ctx)) |> get("/api/v1/me") |> json_response(200)
 
-      assert body["data"]["user"] == %{"id" => ctx.user.id, "email" => ctx.user.email}
+      assert body["data"]["user"] == %{
+               "id" => ctx.user.id,
+               "email" => ctx.user.email,
+               "time_zone" => nil
+             }
 
       assert body["data"]["account"] == %{
                "id" => ctx.account.id,
                "name" => "Acme Corp",
-               "slug" => ctx.account.slug
+               "slug" => ctx.account.slug,
+               "time_zone" => "Etc/UTC"
              }
 
       assert %{"name" => "Key", "scopes" => ["api:read"]} = body["data"]["api_key"]
@@ -133,6 +138,118 @@ defmodule GoodBaseWeb.ApiTest do
       })
 
       assert %{"data" => _} = conn |> api(token) |> get("/api/v1/me") |> json_response(200)
+    end
+  end
+
+  describe "GET and PATCH /api/v1/me/preferences" do
+    test "reads, updates, and clears the caller's time zone preference", %{conn: conn} = ctx do
+      write_token = token(ctx, %{scopes: ["api:read", "api:write"]})
+
+      body = conn |> api(write_token) |> get("/api/v1/me/preferences") |> json_response(200)
+      assert body["data"] == %{"time_zone" => nil, "effective_time_zone" => "Etc/UTC"}
+
+      OpenApiSpex.TestAssertions.assert_schema(
+        body,
+        "UserPreferencesResponse",
+        GoodBaseWeb.ApiSpec.spec()
+      )
+
+      updated =
+        conn
+        |> api(write_token)
+        |> patch("/api/v1/me/preferences", %{time_zone: "America/New_York"})
+        |> json_response(200)
+
+      assert updated["data"] == %{
+               "time_zone" => "America/New_York",
+               "effective_time_zone" => "America/New_York"
+             }
+
+      cleared =
+        conn
+        |> api(write_token)
+        |> patch("/api/v1/me/preferences", %{time_zone: nil})
+        |> json_response(200)
+
+      assert cleared["data"] == %{"time_zone" => nil, "effective_time_zone" => "Etc/UTC"}
+    end
+
+    test "rejects invalid time zones and requires api:write to update", %{conn: conn} = ctx do
+      read_token = token(ctx, %{scopes: ["api:read"]})
+      write_token = token(ctx, %{scopes: ["api:read", "api:write"]})
+
+      assert conn
+             |> api(read_token)
+             |> patch("/api/v1/me/preferences", %{time_zone: "Europe/London"})
+             |> json_response(403)
+
+      error =
+        conn
+        |> api(write_token)
+        |> patch("/api/v1/me/preferences", %{time_zone: "Mars/Olympus"})
+        |> json_response(422)
+
+      assert %{"errors" => %{"time_zone" => ["is not a known time zone"]}} = error
+    end
+  end
+
+  describe "GET and PATCH /api/v1/account/settings" do
+    test "members can read settings but need account:manage to update", %{conn: conn} = ctx do
+      member_token = token(ctx, %{scopes: ["api:read", "api:write"]})
+
+      body = conn |> api(member_token) |> get("/api/v1/account/settings") |> json_response(200)
+      assert body["data"] == %{"time_zone" => "Etc/UTC"}
+
+      OpenApiSpex.TestAssertions.assert_schema(
+        body,
+        "AccountSettingsResponse",
+        GoodBaseWeb.ApiSpec.spec()
+      )
+
+      assert conn
+             |> api(member_token)
+             |> patch("/api/v1/account/settings", %{time_zone: "America/Chicago"})
+             |> json_response(403)
+    end
+
+    test "admins can update the account time zone and invalid values return 422", %{conn: conn} do
+      admin = user_fixture()
+      account = account_fixture(%{name: "Admin Corp"})
+      account_user = account_user_fixture(admin, account, :admin)
+
+      {:ok, {_key, admin_token}} =
+        Accounts.create_api_key(account_user, %{
+          name: "Admin key",
+          scopes: ["api:read", "api:write"]
+        })
+
+      updated =
+        conn
+        |> api(admin_token)
+        |> patch("/api/v1/account/settings", %{time_zone: "America/Chicago"})
+        |> json_response(200)
+
+      assert updated["data"] == %{"time_zone" => "America/Chicago"}
+      assert Accounts.get_account(account.id).time_zone == "America/Chicago"
+
+      prefs =
+        conn
+        |> api(admin_token)
+        |> get("/api/v1/me/preferences")
+        |> json_response(200)
+
+      assert prefs["data"] == %{
+               "time_zone" => nil,
+               "effective_time_zone" => "America/Chicago"
+             }
+
+      error =
+        conn
+        |> api(admin_token)
+        |> patch("/api/v1/account/settings", %{time_zone: "Mars/Olympus"})
+        |> json_response(422)
+
+      assert %{"errors" => %{"time_zone" => ["is not a known time zone"]}} = error
     end
   end
 

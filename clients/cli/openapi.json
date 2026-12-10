@@ -2,6 +2,40 @@
   "components": {
     "responses": {},
     "schemas": {
+      "AccountSettingsResponse": {
+        "properties": {
+          "data": {
+            "properties": {
+              "time_zone": {
+                "description": "Account's default IANA time zone name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "time_zone"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "AccountSettingsResponse",
+        "type": "object"
+      },
+      "AccountSettingsUpdateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "time_zone": {
+            "description": "Account's default IANA time zone name",
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "title": "AccountSettingsUpdateRequest",
+        "type": "object"
+      },
       "ErrorResponse": {
         "properties": {
           "errors": {
@@ -37,12 +71,17 @@
                   },
                   "slug": {
                     "type": "string"
+                  },
+                  "time_zone": {
+                    "description": "Account's default IANA time zone",
+                    "type": "string"
                   }
                 },
                 "required": [
                   "id",
                   "name",
-                  "slug"
+                  "slug",
+                  "time_zone"
                 ],
                 "type": "object"
               },
@@ -99,11 +138,17 @@
                   "id": {
                     "format": "uuid",
                     "type": "string"
+                  },
+                  "time_zone": {
+                    "description": "User's IANA time zone preference, or null to inherit the account's",
+                    "nullable": true,
+                    "type": "string"
                   }
                 },
                 "required": [
                   "id",
-                  "email"
+                  "email",
+                  "time_zone"
                 ],
                 "type": "object"
               }
@@ -535,6 +580,46 @@
         "title": "NotificationReadResponse",
         "type": "object"
       },
+      "UserPreferencesResponse": {
+        "properties": {
+          "data": {
+            "properties": {
+              "effective_time_zone": {
+                "description": "Effective IANA time zone (user preference, else account default)",
+                "type": "string"
+              },
+              "time_zone": {
+                "description": "Personal IANA time zone preference, or null to inherit the account's",
+                "nullable": true,
+                "type": "string"
+              }
+            },
+            "required": [
+              "time_zone",
+              "effective_time_zone"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "UserPreferencesResponse",
+        "type": "object"
+      },
+      "UserPreferencesUpdateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "time_zone": {
+            "description": "IANA time zone name, or null to inherit the account's default",
+            "maxLength": 255,
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "title": "UserPreferencesUpdateRequest",
+        "type": "object"
+      },
       "ValidationErrorResponse": {
         "properties": {
           "errors": {
@@ -566,6 +651,110 @@
   },
   "openapi": "3.0.0",
   "paths": {
+    "/api/v1/account/settings": {
+      "get": {
+        "callbacks": {},
+        "description": "Returns the default settings for the key's account.",
+        "operationId": "GoodBaseWeb.Api.V1.AccountSettingsController.show",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountSettingsResponse"
+                }
+              }
+            },
+            "description": "Account settings"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid API key"
+          }
+        },
+        "summary": "Get the account's settings",
+        "tags": [
+          "Account"
+        ],
+        "x-access": {
+          "scope": "api:read"
+        }
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Updates the default settings for the key's account. Requires `account:manage`.",
+        "operationId": "GoodBaseWeb.Api.V1.AccountSettingsController.update",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountSettingsUpdateRequest"
+              }
+            }
+          },
+          "description": "Changes",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountSettingsResponse"
+                }
+              }
+            },
+            "description": "Updated account settings"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid API key"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient permissions"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "An invalid field"
+          }
+        },
+        "summary": "Change the account's settings",
+        "tags": [
+          "Account"
+        ],
+        "x-access": {
+          "permission": "account:manage",
+          "scope": "api:write"
+        }
+      }
+    },
     "/api/v1/me": {
       "get": {
         "callbacks": {},
@@ -935,6 +1124,99 @@
         "summary": "Mark notifications read",
         "tags": [
           "Notifications"
+        ],
+        "x-access": {
+          "scope": "api:write"
+        }
+      }
+    },
+    "/api/v1/me/preferences": {
+      "get": {
+        "callbacks": {},
+        "description": "Returns the caller's personal preferences, including their personal time zone and the resolved effective time zone.",
+        "operationId": "GoodBaseWeb.Api.V1.PreferencesController.show",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserPreferencesResponse"
+                }
+              }
+            },
+            "description": "User preferences"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid API key"
+          }
+        },
+        "summary": "Get your personal preferences",
+        "tags": [
+          "Preferences"
+        ],
+        "x-access": {
+          "scope": "api:read"
+        }
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Updates the caller's personal preferences. Pass `null` or `\"\"` for `time_zone` to inherit the account's default time zone.",
+        "operationId": "GoodBaseWeb.Api.V1.PreferencesController.update",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserPreferencesUpdateRequest"
+              }
+            }
+          },
+          "description": "Changes",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserPreferencesResponse"
+                }
+              }
+            },
+            "description": "Updated user preferences"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid API key"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "An invalid field"
+          }
+        },
+        "summary": "Change your personal preferences",
+        "tags": [
+          "Preferences"
         ],
         "x-access": {
           "scope": "api:write"

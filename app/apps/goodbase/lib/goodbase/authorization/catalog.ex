@@ -20,7 +20,8 @@ defmodule GoodBase.Authorization.Catalog do
     GoodBase.Authorization.Features.Roles,
     GoodBase.Authorization.Features.Mcp,
     GoodBase.Authorization.Features.ApiKeys,
-    GoodBase.Authorization.Features.Views
+    GoodBase.Authorization.Features.Views,
+    GoodBase.Authorization.Features.Account
   ]
 
   @doc "The upstream features followed by the configured ones, in display order."

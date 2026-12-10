@@ -16,6 +16,7 @@ defmodule GoodBase.Notifications do
 
   alias GoodBase.Accounts.{Account, Scope, User}
   alias GoodBase.Authorization
+  alias GoodBase.TimeZone
 
   alias GoodBase.Notifications.{
     Catalog,
@@ -491,13 +492,15 @@ defmodule GoodBase.Notifications do
   def disable_digest(user_id, account_id) do
     with {:ok, account} <- digest_unsubscribe_target(user_id, account_id) do
       now = DateTime.utc_now()
+      user = Repo.get(User, user_id)
+      base = %{Schedule.default() | time_zone: TimeZone.effective(user, account)}
 
       upsert_schedule(
-        Map.merge(Schedule.default(), %{
+        Map.merge(base, %{
           account_id: account_id,
           user_id: user_id,
           enabled: false,
-          next_send_at: Schedule.next_after(Schedule.default(), now)
+          next_send_at: Schedule.next_after(base, now)
         }),
         [set: [enabled: false, updated_at: now]],
         now
@@ -514,15 +517,23 @@ defmodule GoodBase.Notifications do
 
   defp activate_digests(account_id, user_ids) do
     now = DateTime.utc_now()
-    next = Schedule.next_after(Schedule.default(), now)
+    account = Repo.get(Account, account_id)
+
+    user_zones =
+      from(u in User, where: u.id in ^user_ids, select: {u.id, u.time_zone})
+      |> Repo.all()
+      |> Map.new()
 
     for user_id <- user_ids do
+      zone = TimeZone.effective(%{time_zone: Map.get(user_zones, user_id)}, account)
+      base = %{Schedule.default() | time_zone: zone}
+
       upsert_schedule(
-        Map.merge(Schedule.default(), %{
+        Map.merge(base, %{
           account_id: account_id,
           user_id: user_id,
           enabled: true,
-          next_send_at: next
+          next_send_at: Schedule.next_after(base, now)
         }),
         :nothing,
         now
@@ -542,11 +553,15 @@ defmodule GoodBase.Notifications do
   defp stored_schedule(%Scope{account: %Account{id: account_id}, user: %User{id: user_id}}),
     do: Repo.get_by(DigestSchedule, account_id: account_id, user_id: user_id)
 
-  defp default_schedule(%Scope{account: account, user: user}),
+  defp default_schedule(%Scope{account: account, user: user} = scope),
     do:
       struct(
         DigestSchedule,
-        Map.merge(Schedule.default(), %{account_id: account.id, user_id: user.id})
+        Map.merge(Schedule.default(), %{
+          account_id: account.id,
+          user_id: user.id,
+          time_zone: TimeZone.effective(scope)
+        })
       )
 
   defp schedule_map(schedule, active?) do

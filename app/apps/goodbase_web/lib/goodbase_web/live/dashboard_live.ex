@@ -66,6 +66,7 @@ defmodule GoodBaseWeb.DashboardLive do
             <:item title="Name">{@current_account.name}</:item>
             <:item title="Slug"><code>{@current_account.slug}</code></:item>
             <:item title="ID"><code>{@current_account.id}</code></:item>
+            <:item title="Time zone"><code>{@current_account.time_zone}</code></:item>
             <:item title="Signed in as">{@current_scope.user.email}</:item>
           </.list>
         </.panel>

@@ -4,7 +4,8 @@ defmodule GoodBase.AccountsTest do
   alias GoodBase.Accounts
 
   import GoodBase.AccountsFixtures
-  alias GoodBase.Accounts.{User, UserToken}
+  import GoodBase.AuthorizationFixtures, only: [account_scope_fixture: 2]
+  alias GoodBase.Accounts.{Scope, User, UserToken}
 
   describe "create_account/1" do
     test "with invalid attrs returns the changeset and creates no roles" do
@@ -410,6 +411,106 @@ defmodule GoodBase.AccountsTest do
   describe "inspect/2 for the User module" do
     test "does not include password" do
       refute inspect(%User{password: "123456"}) =~ "password: \"123456\""
+    end
+  end
+
+  describe "user preferences (time_zone)" do
+    test "sets, updates, and clears a user's time zone" do
+      user = user_fixture()
+      scope = user_scope_fixture(user)
+      assert user.time_zone == nil
+
+      assert {:ok, updated} =
+               Accounts.update_user_preferences(scope, %{"time_zone" => "America/New_York"})
+
+      assert updated.time_zone == "America/New_York"
+      assert Accounts.get_user!(user.id).time_zone == "America/New_York"
+
+      assert {:ok, cleared} =
+               Accounts.update_user_preferences(user_scope_fixture(updated), %{"time_zone" => ""})
+
+      assert cleared.time_zone == nil
+      assert Accounts.get_user!(user.id).time_zone == nil
+    end
+
+    test "rejects an unknown time zone" do
+      scope = user_scope_fixture()
+
+      assert {:error, changeset} =
+               Accounts.update_user_preferences(scope, %{"time_zone" => "Mars/Olympus"})
+
+      assert "is not a known time zone" in errors_on(changeset).time_zone
+    end
+
+    test "refuses updates while impersonating" do
+      admin = user_fixture()
+      target = user_fixture()
+
+      impersonating =
+        Scope.impersonate(user_scope_fixture(admin), target, %{
+          kind: :installation,
+          user: admin,
+          account_user: nil,
+          impersonation_id: Ecto.UUID.generate(),
+          expires_at: DateTime.add(DateTime.utc_now(), 300, :second)
+        })
+
+      assert {:error, :unauthorized} =
+               Accounts.update_user_preferences(impersonating, %{"time_zone" => "Europe/London"})
+    end
+  end
+
+  describe "account settings (time_zone)" do
+    test "defaults to Etc/UTC on create and rejects invalid zones" do
+      account = account_fixture()
+      assert account.time_zone == "Etc/UTC"
+
+      assert {:ok, custom} =
+               Accounts.create_account(%{name: "Tokyo Org", time_zone: "Asia/Tokyo"})
+
+      assert custom.time_zone == "Asia/Tokyo"
+
+      assert {:error, changeset} =
+               Accounts.create_account(%{name: "Bad Zone", time_zone: "Mars/Olympus"})
+
+      assert "is not a known time zone" in errors_on(changeset).time_zone
+    end
+
+    test "allows admin or owner with account:manage and refuses members without it" do
+      account = account_fixture()
+      admin = user_fixture()
+      member = user_fixture()
+      account_user_fixture(admin, account, :admin)
+      account_user_fixture(member, account, :member)
+
+      admin_scope = account_scope_fixture(admin, account)
+      member_scope = account_scope_fixture(member, account)
+
+      assert {:error, :unauthorized} =
+               Accounts.update_account_settings(member_scope, %{"time_zone" => "America/Chicago"})
+
+      assert {:ok, updated} =
+               Accounts.update_account_settings(admin_scope, %{"time_zone" => "America/Chicago"})
+
+      assert updated.time_zone == "America/Chicago"
+      assert Accounts.get_account(account.id).time_zone == "America/Chicago"
+    end
+
+    test "rejects blank or unknown time zones" do
+      account = account_fixture()
+      owner = user_fixture()
+      account_user_fixture(owner, account, :owner)
+      scope = account_scope_fixture(owner, account)
+
+      assert {:error, blank_cs} =
+               Accounts.update_account_settings(scope, %{"time_zone" => ""})
+
+      assert "is not a known time zone" in errors_on(blank_cs).time_zone
+
+      assert {:error, invalid_cs} =
+               Accounts.update_account_settings(scope, %{"time_zone" => "Mars/Olympus"})
+
+      assert "is not a known time zone" in errors_on(invalid_cs).time_zone
     end
   end
 end

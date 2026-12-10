@@ -551,3 +551,61 @@ Next send:  2026-12-11T22:00:00.000000Z
 "
     );
 }
+
+#[test]
+fn preferences_get_and_set_print_personal_and_effective_time_zones() {
+    let body = r#"{"data":{"time_zone":null,"effective_time_zone":"America/Chicago"}}"#;
+    let (out, request) = run(&["preferences"], 200, JSON, body);
+    assert!(
+        request.starts_with("GET /api/v1/me/preferences HTTP/1.1\r\n"),
+        "{request}"
+    );
+    assert_eq!(
+        stdout(&out),
+        "Time zone:  (account default)\nEffective:  America/Chicago\n"
+    );
+
+    let change = r#"{"time_zone":"Europe/London"}"#;
+    let updated = r#"{"data":{"time_zone":"Europe/London","effective_time_zone":"Europe/London"}}"#;
+    let (out, request) = run(
+        &["preferences", "set", "--body", change],
+        200,
+        JSON,
+        updated,
+    );
+    assert!(
+        request.starts_with("PATCH /api/v1/me/preferences HTTP/1.1\r\n"),
+        "{request}"
+    );
+    assert!(request.ends_with(change), "{request}");
+    assert_eq!(
+        stdout(&out),
+        "Time zone:  Europe/London\nEffective:  Europe/London\n"
+    );
+}
+
+#[test]
+fn account_settings_get_and_set_print_account_time_zone() {
+    let body = r#"{"data":{"time_zone":"Etc/UTC"}}"#;
+    let (out, request) = run(&["account-settings"], 200, JSON, body);
+    assert!(
+        request.starts_with("GET /api/v1/account/settings HTTP/1.1\r\n"),
+        "{request}"
+    );
+    assert_eq!(stdout(&out), "Time zone:  Etc/UTC\n");
+
+    let change = r#"{"time_zone":"America/New_York"}"#;
+    let updated = r#"{"data":{"time_zone":"America/New_York"}}"#;
+    let (out, request) = run(
+        &["account-settings", "set", "--body", change],
+        200,
+        JSON,
+        updated,
+    );
+    assert!(
+        request.starts_with("PATCH /api/v1/account/settings HTTP/1.1\r\n"),
+        "{request}"
+    );
+    assert!(request.ends_with(change), "{request}");
+    assert_eq!(stdout(&out), "Time zone:  America/New_York\n");
+}

@@ -281,6 +281,73 @@ defmodule GoodBase.Accounts do
     |> update_user_and_delete_all_tokens()
   end
 
+  @doc """
+  Returns an `%Ecto.Changeset{}` for changing the user's preferences
+  (`time_zone`).
+  """
+  @spec change_user_preferences(User.t(), map()) :: Ecto.Changeset.t()
+  def change_user_preferences(%User{} = user, attrs \\ %{}) do
+    User.preferences_changeset(user, attrs)
+  end
+
+  @doc """
+  Updates the scope's user's preferences (`time_zone`).
+
+  Refused while the scope is impersonating another user, because a user's
+  preferences follow them across every account.
+  """
+  @spec update_user_preferences(Scope.t(), map()) ::
+          {:ok, User.t()} | {:error, Ecto.Changeset.t() | :unauthorized}
+  def update_user_preferences(%Scope{impersonator: %{}}, _attrs), do: {:error, :unauthorized}
+
+  def update_user_preferences(%Scope{user: %User{} = user} = scope, attrs) when is_map(attrs) do
+    Repo.transaction(fn ->
+      case user |> User.preferences_changeset(attrs) |> Repo.update() do
+        {:ok, updated} ->
+          :ok =
+            Audit.log(scope, "user.preferences_updated", {"user", updated.id},
+              metadata: %{"time_zone" => updated.time_zone}
+            )
+
+          updated
+
+        {:error, changeset} ->
+          Repo.rollback(changeset)
+      end
+    end)
+  end
+
+  def update_user_preferences(_scope, _attrs), do: {:error, :unauthorized}
+
+  @doc """
+  Returns an `%Ecto.Changeset{}` for changing an account's settings
+  (`time_zone`).
+  """
+  @spec change_account_settings(Account.t(), map()) :: Ecto.Changeset.t()
+  def change_account_settings(%Account{} = account, attrs \\ %{}) do
+    Account.settings_changeset(account, attrs)
+  end
+
+  @doc """
+  Updates the scope's account's settings (`time_zone`). Needs `account:manage`.
+  """
+  @spec update_account_settings(Scope.t(), map()) ::
+          {:ok, Account.t()} | {:error, Ecto.Changeset.t() | :unauthorized}
+  def update_account_settings(%Scope{} = scope, attrs) when is_map(attrs) do
+    Authorization.change_permissions(scope, "account:manage", fn _resolved ->
+      account = Repo.get!(Account, scope.account.id)
+
+      with {:ok, updated} <- account |> Account.settings_changeset(attrs) |> Repo.update() do
+        :ok =
+          Audit.log(scope, "account.settings_updated", {"account", updated.id},
+            metadata: %{"time_zone" => updated.time_zone}
+          )
+
+        {:ok, updated}
+      end
+    end)
+  end
+
   ## Session
 
   @doc "The id of a session token's record, or `nil` when there is none."

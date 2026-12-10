@@ -169,6 +169,12 @@ config :goodbase_web, :dashboard_nav,
         icon: "hero-key",
         path: "/dashboard/accounts/:account_slug/api-keys",
         permission: "api_keys:use"
+      ],
+      account_settings: [
+        label: "Settings",
+        icon: "hero-cog-6-tooth",
+        path: "/dashboard/accounts/:account_slug/settings",
+        permission: "account:manage"
       ]
     ]
   ],

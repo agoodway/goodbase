@@ -6,6 +6,7 @@ defmodule GoodBase.Accounts.Account do
   import Ecto.Changeset
 
   alias GoodBase.Accounts.AccountUser
+  alias GoodBase.TimeZone
 
   @type t :: %__MODULE__{}
 
@@ -16,6 +17,7 @@ defmodule GoodBase.Accounts.Account do
     field :name, :string
     field :slug, :string
     field :status, Ecto.Enum, values: [:active, :suspended], default: :active
+    field :time_zone, :string, default: "Etc/UTC"
 
     has_many :account_users, AccountUser
     has_many :users, through: [:account_users, :user]
@@ -31,8 +33,9 @@ defmodule GoodBase.Accounts.Account do
   """
   def changeset(account, attrs) do
     account
-    |> cast(attrs, [:name, :slug, :status])
-    |> validate_required([:name])
+    |> cast(attrs, [:name, :slug, :status, :time_zone])
+    |> validate_required([:name, :time_zone])
+    |> TimeZone.validate_time_zone(:time_zone)
     |> maybe_generate_slug()
     |> validate_required([:slug])
     |> validate_format(:slug, ~r/\A[a-z0-9]+(-[a-z0-9]+)*\z/,
@@ -40,6 +43,17 @@ defmodule GoodBase.Accounts.Account do
     )
     |> validate_length(:slug, max: 100)
     |> unique_constraint(:slug)
+  end
+
+  @doc """
+  Builds a changeset for updating an account's settings (`time_zone`).
+  """
+  @spec settings_changeset(t(), map()) :: Ecto.Changeset.t()
+  def settings_changeset(account, attrs) do
+    account
+    |> cast(attrs, [:time_zone], empty_values: [])
+    |> validate_required([:time_zone])
+    |> TimeZone.validate_time_zone(:time_zone)
   end
 
   @doc "Whether `slug` has the shape of a generated account slug."

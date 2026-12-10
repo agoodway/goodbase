@@ -15,6 +15,30 @@ pub const RESOURCES: &[Resource] = &[
         operations: &[op("get", Get, "/me").view(crate::format::me)],
     },
     Resource {
+        name: "preferences",
+        summary: "Your personal preferences",
+        default: "get",
+        help: include_str!("../../help/preferences.txt"),
+        operations: &[
+            op("get", Get, "/me/preferences").view(crate::format::preferences),
+            op("set", Patch, "/me/preferences")
+                .body()
+                .view(crate::format::preferences),
+        ],
+    },
+    Resource {
+        name: "account-settings",
+        summary: "The account's default settings",
+        default: "get",
+        help: include_str!("../../help/account-settings.txt"),
+        operations: &[
+            op("get", Get, "/account/settings").view(crate::format::account_settings),
+            op("set", Patch, "/account/settings")
+                .body()
+                .view(crate::format::account_settings),
+        ],
+    },
+    Resource {
         name: "notifications",
         summary: "Your notifications in the account",
         default: "list",

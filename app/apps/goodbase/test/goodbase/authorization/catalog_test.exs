@@ -2,7 +2,7 @@ defmodule GoodBase.Authorization.CatalogTest do
   use ExUnit.Case, async: false
 
   alias GoodBase.Authorization.{Catalog, Permission}
-  alias GoodBase.Authorization.Features.{ApiKeys, Mcp, Members, Roles, Views}
+  alias GoodBase.Authorization.Features.{Account, ApiKeys, Mcp, Members, Roles, Views}
   alias GoodBase.AuthorizationFixtures.FixtureFeature
 
   defmodule DupA do
@@ -46,11 +46,19 @@ defmodule GoodBase.Authorization.CatalogTest do
   end
 
   test "grouped/0 lists upstream features first, then the configured ones" do
-    assert [{Members, _}, {Roles, _}, {Mcp, _}, {ApiKeys, _}, {Views, _}, {FixtureFeature, _}] =
+    assert [
+             {Members, _},
+             {Roles, _},
+             {Mcp, _},
+             {ApiKeys, _},
+             {Views, _},
+             {Account, _},
+             {FixtureFeature, _}
+           ] =
              Catalog.grouped()
 
     with_features([DupA])
-    assert Catalog.features() == [Members, Roles, Mcp, ApiKeys, Views, DupA]
+    assert Catalog.features() == [Members, Roles, Mcp, ApiKeys, Views, Account, DupA]
 
     # Optional apps add features by key, ahead of the user app's; `false` removes one.
     restore = Application.get_env(:goodbase, :extra_permission_features)
@@ -66,20 +74,29 @@ defmodule GoodBase.Authorization.CatalogTest do
       removed: false
     )
 
-    assert Catalog.features() == [Members, Roles, Mcp, ApiKeys, Views, FixtureFeature, DupA]
+    assert Catalog.features() == [
+             Members,
+             Roles,
+             Mcp,
+             ApiKeys,
+             Views,
+             Account,
+             FixtureFeature,
+             DupA
+           ]
   end
 
   test "an empty or missing config leaves only the upstream features" do
     with_features([])
-    assert Catalog.features() == [Members, Roles, Mcp, ApiKeys, Views]
+    assert Catalog.features() == [Members, Roles, Mcp, ApiKeys, Views, Account]
 
     Application.delete_env(:goodbase, GoodBase.Authorization)
-    assert Catalog.features() == [Members, Roles, Mcp, ApiKeys, Views]
+    assert Catalog.features() == [Members, Roles, Mcp, ApiKeys, Views, Account]
     assert Catalog.validate!() == :ok
   end
 
   test "names/0 holds every permission name" do
-    assert MapSet.size(Catalog.names()) == 13
+    assert MapSet.size(Catalog.names()) == 14
     assert MapSet.member?(Catalog.names(), "fixture:restricted")
   end
 
@@ -91,6 +108,8 @@ defmodule GoodBase.Authorization.CatalogTest do
     assert "members:impersonate" in Catalog.template(:admin)
     assert "views:manage" in Catalog.template(:admin)
     refute "views:manage" in Catalog.template(:member)
+    assert "account:manage" in Catalog.template(:admin)
+    refute "account:manage" in Catalog.template(:member)
     assert "api_keys:manage" in Catalog.template(:admin)
     refute "api_keys:manage" in Catalog.template(:member)
     refute "fixture:restricted" in Catalog.template(:admin)

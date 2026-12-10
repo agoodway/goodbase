@@ -182,6 +182,36 @@ defmodule GoodBaseWeb.NotificationSettingsLiveTest do
       refute render(view) =~ "Mars/Olympus"
     end
 
+    test "an account or user time zone preference takes precedence over the browser zone", %{
+      conn: conn
+    } do
+      account = account_fixture(%{time_zone: "America/Chicago"})
+      user = user_fixture()
+      account_user_fixture(user, account, :member)
+      path = ~p"/dashboard/accounts/#{account.slug}/settings/notifications"
+
+      {:ok, view, _html} =
+        conn
+        |> log_in_user(user)
+        |> put_connect_params(%{"time_zone" => "Europe/Paris"})
+        |> live(path)
+
+      assert has_element?(view, ~s|#digest-time-zone option[value="America/Chicago"][selected]|)
+
+      {:ok, user} =
+        GoodBase.Accounts.update_user_preferences(user_scope_fixture(user), %{
+          "time_zone" => "Asia/Tokyo"
+        })
+
+      {:ok, view2, _html} =
+        conn
+        |> log_in_user(user)
+        |> put_connect_params(%{"time_zone" => "Europe/Paris"})
+        |> live(path)
+
+      assert has_element?(view2, ~s|#digest-time-zone option[value="Asia/Tokyo"][selected]|)
+    end
+
     test "saves a weekly schedule and shows the next send", ctx do
       {:ok, view, _html} = live(ctx.conn, ctx.path)
 

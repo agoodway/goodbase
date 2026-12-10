@@ -1,0 +1,22 @@
+{bin} account-settings — The account's default settings.
+
+Usage:
+  {bin} account-settings get [--json] [--env <name>]
+  {bin} account-settings set --body <json> [--json] [--env <name>]
+
+Subcommands:
+  get        Show the account's default settings (default if no subcommand given)
+  set        Update the account's default settings (requires account:manage)
+
+Options:
+  --body <json>      JSON object with time_zone (an IANA name)
+  --json             Print the API response unchanged
+  --env <name>       Use a named environment
+
+Exit Codes:
+  0    Success
+  1    Error (invalid arguments, missing configuration, or an API error)
+
+Examples:
+  {bin} account-settings
+  {bin} account-settings set --body '{"time_zone": "America/Chicago"}'

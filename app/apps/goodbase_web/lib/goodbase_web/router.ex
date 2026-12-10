@@ -157,6 +157,10 @@ defmodule GoodBaseWeb.Router do
     pipe_through [:api, :api_authenticated]
 
     get "/me", MeController, :show
+    get "/me/preferences", PreferencesController, :show
+    patch "/me/preferences", PreferencesController, :update
+    get "/account/settings", AccountSettingsController, :show
+    patch "/account/settings", AccountSettingsController, :update
     get "/me/notifications", NotificationController, :index
     post "/me/notifications/read", NotificationController, :read
     get "/me/notification-preferences", NotificationPreferenceController, :show
@@ -228,6 +232,7 @@ defmodule GoodBaseWeb.Router do
     live "/api-keys/new", ApiKeysLive, :new
     live "/notifications", NotificationsLive, :index
     live "/notifications/:id/open", NotificationsLive, :open
+    live "/settings", AccountSettingsLive, :edit
     live "/settings/notifications", NotificationSettingsLive, :index
 
     post "/impersonation", ImpersonationController, :create

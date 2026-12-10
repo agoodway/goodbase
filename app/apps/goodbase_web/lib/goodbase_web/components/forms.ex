@@ -619,6 +619,8 @@ defmodule GoodBaseWeb.Components.Forms do
         phx-update="ignore"
         data-multiple={@multiple && "true"}
         data-name={@input_name}
+        data-selected={Jason.encode!(@selected)}
+        data-invalid={@errors != [] && "true"}
       >
         <div
           id={"#{@id}-control"}
@@ -711,6 +713,7 @@ defmodule GoodBaseWeb.Components.Forms do
       export default {
         mounted() {
           const q = (sel) => this.el.querySelector(sel)
+          this.control = q(".ui-combobox-control")
           this.input = q("[data-combobox-input]")
           this.list = q("[role=listbox]")
           this.panel = this.list.closest("[popover]")
@@ -854,6 +857,64 @@ defmodule GoodBaseWeb.Components.Forms do
         resetText() {
           if (this.multiple) { this.input.value = ""; return }
           this.input.value = this.selectedOption()?.dataset.label || ""
+        },
+
+        updated() {
+          const invalid = this.el.dataset.invalid === "true"
+          this.control.classList.toggle("ui-input-error", invalid)
+          if (invalid) this.input.setAttribute("aria-invalid", "true")
+          else this.input.removeAttribute("aria-invalid")
+
+          const next = JSON.parse(this.el.dataset.selected || "[]")
+          const current = this.chosen()
+          if (next.length === current.length && next.every((v, i) => v === current[i])) return
+          this.setValues(next)
+        },
+
+        setValues(values) {
+          this.values.innerHTML = ""
+          if (this.chips) this.chips.innerHTML = ""
+
+          if (this.multiple) {
+            const blank = document.createElement("input")
+            blank.type = "hidden"
+            blank.name = this.name
+            blank.value = ""
+            this.values.appendChild(blank)
+          }
+
+          const optionsByValue = new Map(this.options().map((o) => [o.dataset.value, o]))
+          const matched = values.map((v) => optionsByValue.get(v)).filter(Boolean)
+
+          if (!this.multiple && matched.length === 0) {
+            const blank = document.createElement("input")
+            blank.type = "hidden"
+            blank.name = this.name
+            blank.value = ""
+            this.values.appendChild(blank)
+            this.input.value = ""
+          } else {
+            matched.forEach((option) => {
+              const {value, label} = option.dataset
+              const hidden = document.createElement("input")
+              hidden.type = "hidden"
+              hidden.name = this.name
+              hidden.value = value
+              this.values.appendChild(hidden)
+              if (this.multiple) {
+                this.chips.insertAdjacentHTML("beforeend",
+                  `<span class="ui-combobox-chip" data-value="${esc(value)}">${esc(label)}` +
+                  `<button type="button" data-remove="${esc(value)}" aria-label="Remove ${esc(label)}">` +
+                  `<span class="hero-x-mark-mini size-3"></span></button></span>`)
+              } else {
+                this.input.value = label
+              }
+            })
+          }
+
+          const chosen = this.chosen()
+          this.options().forEach((o) => o.setAttribute("aria-selected", String(chosen.includes(o.dataset.value))))
+          if (this.clearButton) this.clearButton.hidden = chosen.length === 0
         },
 
         sync(hidden) {

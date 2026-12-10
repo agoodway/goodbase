@@ -16,6 +16,7 @@ defmodule GoodBaseWeb.NotificationSettingsLive do
 
   alias GoodBase.Notifications
   alias GoodBase.Notifications.Catalog
+  alias GoodBase.TimeZone
 
   @email_options [{"Immediately", "immediate"}, {"Digest", "digest"}, {"Off", "off"}]
   @locked_text "Your roles don't include this notification. An account admin can change that."
@@ -25,24 +26,12 @@ defmodule GoodBaseWeb.NotificationSettingsLive do
   @send_times for h <- 0..23,
                   m <- [0, 15, 30, 45],
                   do: :io_lib.format("~2..0B:~2..0B", [h, m]) |> to_string()
-  @time_zones ~w(
-    America/New_York America/Chicago America/Denver America/Phoenix America/Los_Angeles
-    America/Anchorage Pacific/Honolulu America/Toronto America/Mexico_City America/Sao_Paulo
-    Europe/London Europe/Paris Europe/Berlin Europe/Madrid Africa/Lagos Africa/Johannesburg
-    Asia/Dubai Asia/Kolkata Asia/Singapore Asia/Tokyo Australia/Sydney Pacific/Auckland Etc/UTC
-  )
 
   @impl true
   def mount(_params, _session, socket) do
     browser_zone =
-      with true <- connected?(socket),
-           zone when is_binary(zone) <- get_connect_params(socket)["time_zone"],
-           true <- GoodBase.TimeZone.valid?(zone) do
-        # Browsers in UTC report "UTC"; the list already offers Etc/UTC.
-        if zone == "UTC", do: "Etc/UTC", else: zone
-      else
-        _ -> nil
-      end
+      if connected?(socket),
+        do: TimeZone.normalize_browser(get_connect_params(socket)["time_zone"])
 
     {:ok,
      socket
@@ -60,9 +49,15 @@ defmodule GoodBaseWeb.NotificationSettingsLive do
     scope = socket.assigns.current_scope
     digest = Notifications.digest_schedule(scope)
 
-    # Without a saved schedule, start from the browser's zone.
+    # Without a saved schedule or explicit user/account time zone, start from the browser's zone.
+    use_browser_zone? =
+      not digest.active and
+        is_binary(socket.assigns.browser_zone) and
+        is_nil(scope.user.time_zone) and
+        scope.account.time_zone == TimeZone.default()
+
     attrs =
-      if not digest.active and socket.assigns.browser_zone,
+      if use_browser_zone?,
         do: %{"time_zone" => socket.assigns.browser_zone},
         else: %{}
 
@@ -373,14 +368,9 @@ defmodule GoodBaseWeb.NotificationSettingsLive do
   defp hh_mm(value) when is_binary(value), do: String.slice(value, 0, 5)
   defp hh_mm(_value), do: nil
 
-  # The curated list, plus the browser's and the stored zone when missing.
   defp time_zone_options(assigns) do
     current = to_string(assigns.digest_form[:time_zone].value)
-
-    [assigns.browser_zone, assigns.digest.time_zone, current]
-    |> Enum.filter(&GoodBase.TimeZone.valid?/1)
-    |> Kernel.++(@time_zones)
-    |> Enum.uniq()
+    TimeZone.options([assigns.browser_zone, assigns.digest.time_zone, current])
   end
 
   defp next_send_text(%{next_send_at: at, time_zone: zone}) do
