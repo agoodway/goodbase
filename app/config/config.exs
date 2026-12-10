@@ -84,6 +84,7 @@ config :goodbase_web, :admin_nav,
   email_templates: [label: "Email templates", path: "/admin/email-templates"],
   users: [label: "Users", path: "/admin/users"],
   workflows: [label: "Workflows", path: "/admin/workflows"],
+  settings: [label: "Settings", path: "/admin/settings"],
   components: [label: "Components", path: "/admin/components"]
 
 # Dashboard sidebar: sections of items, shown in this order. Keyword config

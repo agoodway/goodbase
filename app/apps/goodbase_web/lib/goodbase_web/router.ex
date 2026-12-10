@@ -240,6 +240,7 @@ defmodule GoodBaseWeb.Router do
     live "/workflows", WorkflowsLive.Index, :index
     live "/workflows/runs", WorkflowsLive.Runs, :index
     live "/workflows/runs/:id", WorkflowsLive.Show, :show
+    live "/settings", SettingsLive, :index
     live "/components", ComponentsLive, :index
   end
 

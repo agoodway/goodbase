@@ -234,6 +234,15 @@ Flags are rows in `feature_flags`, managed by superadmins at `/admin/feature-fla
 - Each check is one database query. Do not call it per row in a loop; check once and pass the result down.
 - In tests, create the flag with `GoodBase.FeatureFlags.create_flag/1` and list an account with `add_account/2`.
 
+## App settings
+
+Installation-wide settings live in `GoodBase.Settings`, and superadmins change them at `/admin/settings` (`GoodBaseWeb.Admin.SettingsLive`) without a deploy. Upstream ships the brand name and mark and the debug log's `enabled` and `retention_days`.
+
+- Read one with `GoodBase.Settings.get("source:name")`. It reads an ETS cache, never the database, so call it on every render if you need to. A value comes from the environment when the setting's `env` variable is set (the page then shows it read-only), then a superadmin's override, then config at the setting's `config` path, then its default.
+- Add settings in a `GoodBase.Settings.Source` listed under `config :goodbase, GoodBase.Settings, sources: [...]`. Each is a `GoodBase.Settings.Setting` with a `:boolean`, `:integer` or `:string` type. Keys are `"<source key>:<name>"` and never renamed: overrides name them. Listing an upstream source raises.
+- Keep secrets and boot-time values (database, ports, hosts) out: they stay in the environment.
+- Write only through `Settings.put/3` and `reset/2`. They record `setting.updated` and `setting.reset` in the audit log and tell every node. A setting whose change must act at once, as the debug log's `enabled` starts or stops its supervisor, names an `on_change` function, which runs on each node.
+
 ## Admin section
 
 Screens for the people who operate the installation live under `/admin`, open to superadmins only.
