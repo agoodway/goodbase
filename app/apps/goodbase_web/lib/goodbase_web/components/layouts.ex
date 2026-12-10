@@ -91,7 +91,7 @@ defmodule GoodBaseWeb.Layouts do
     <div class="min-h-screen bg-base-100">
       <nav id="admin-nav" aria-label="Admin" class="border-b border-base-300 bg-base-200">
         <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div class="flex h-14 items-center justify-between gap-4">
+          <div class="flex min-h-14 items-center justify-between gap-4 py-2">
             <div class="flex min-w-0 items-center gap-8">
               <.link href={@home} class="flex shrink-0 items-center gap-3">
                 <.brand_mark />
@@ -102,20 +102,25 @@ defmodule GoodBaseWeb.Layouts do
                   </span>
                 </span>
               </.link>
-              <div class="hidden items-center gap-1 md:flex">
+              <%!-- Items wrap onto another row when they outgrow this one, so
+                   none hides under the actions or out of sight. --%>
+              <div class="hidden min-w-0 flex-wrap items-center gap-1 md:flex">
                 <.link
                   :for={{key, item} <- @items}
                   id={"admin-nav-#{key}"}
                   navigate={item[:path]}
                   aria-current={key == @active && "page"}
-                  class={["nav-item nav-item-bar-bottom py-1.5", key == @active && "active"]}
+                  class={[
+                    "nav-item nav-item-bar-bottom shrink-0 whitespace-nowrap py-1.5",
+                    key == @active && "active"
+                  ]}
                 >
                   {item[:label]}
                 </.link>
               </div>
             </div>
 
-            <div class="hidden items-center gap-3 md:flex">
+            <div class="hidden shrink-0 items-center gap-3 md:flex">
               <.button
                 id="admin-back-to-app"
                 href={~p"/dashboard"}
