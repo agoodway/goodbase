@@ -58,9 +58,9 @@ defmodule GoodBase.Oauth.Provisioning do
     end
   end
 
-  # The credentials are optional unless `require_introspection_client` is
-  # set (prod, in runtime.exs) and the issuer is HTTPS. A client id is a
-  # primary key, so it must be a UUID.
+  # Opt-in: provisioned only when both credentials are set. The MCP endpoint
+  # checks tokens itself, so only a separate resource server needs it. A client
+  # id is a primary key, so it must be a UUID.
   defp ensure_introspection_client do
     oauth = Application.fetch_env!(:goodbase, GoodBase.Oauth)
     client_id = Keyword.get(oauth, :introspection_client_id)
@@ -73,17 +73,13 @@ defmodule GoodBase.Oauth.Provisioning do
       present?(client_id) and present?(secret) ->
         insert_or_keep_introspection_client(client_id, secret)
 
-      introspection_client_required?(oauth) ->
+      present?(client_id) or present?(secret) ->
         {:error,
-         "HTTPS issuer requires OAUTH_INTROSPECTION_CLIENT_ID and OAUTH_INTROSPECTION_CLIENT_SECRET"}
+         "set both OAUTH_INTROSPECTION_CLIENT_ID and OAUTH_INTROSPECTION_CLIENT_SECRET, or neither"}
 
       true ->
         :ok
     end
-  end
-
-  defp introspection_client_required?(oauth) do
-    Keyword.get(oauth, :require_introspection_client, false) == true and Oauth.https_issuer?()
   end
 
   defp insert_or_keep_introspection_client(client_id, secret) do

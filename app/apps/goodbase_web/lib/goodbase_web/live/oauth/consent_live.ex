@@ -19,6 +19,7 @@ defmodule GoodBaseWeb.Oauth.ConsentLive do
     identity_basis = session["oauth_identity_basis"]
     consent_nonce = session["oauth_consent_nonce"]
     user = current_user(socket)
+    socket = assign(socket, :authorize_path, authorize_path(session["oauth_authorize_path"]))
 
     cond do
       is_nil(user) ->
@@ -38,6 +39,15 @@ defmodule GoodBaseWeb.Oauth.ConsentLive do
       _ -> nil
     end
   end
+
+  # Only the two authorize routes; anything else falls back to the shared one.
+  defp authorize_path("/oauth/authorize" = path), do: path
+
+  defp authorize_path("/accounts/" <> rest = path) do
+    if String.match?(rest, ~r{\A[a-z0-9-]+/oauth/authorize\z}), do: path, else: "/oauth/authorize"
+  end
+
+  defp authorize_path(_), do: "/oauth/authorize"
 
   defp invalid_query?(query) do
     not is_map(query) or query["client_id"] in [nil, ""]
@@ -220,7 +230,9 @@ defmodule GoodBaseWeb.Oauth.ConsentLive do
       )
 
       {:noreply,
-       redirect(socket, to: "/oauth/authorize?" <> URI.encode_query(authorize_query(socket)))}
+       redirect(socket,
+         to: socket.assigns.authorize_path <> "?" <> URI.encode_query(authorize_query(socket))
+       )}
     else
       {:noreply, redirect(socket, to: ~p"/")}
     end
@@ -232,7 +244,7 @@ defmodule GoodBaseWeb.Oauth.ConsentLive do
     client = socket.assigns.client
 
     with true <- Oauth.redirect_matches_client?(client, redirect_uri),
-         url = access_denied_url(redirect_uri, query["state"]),
+         url = access_denied_url(redirect_uri, query["state"], issuer(socket)),
          true <- Oauth.client_redirect_url?(url) do
       {:noreply, redirect(socket, external: external_destination(url))}
     else
@@ -295,8 +307,16 @@ defmodule GoodBaseWeb.Oauth.ConsentLive do
 
   defp redirect_hostname(_), do: nil
 
-  defp access_denied_url(redirect_uri, state) when is_binary(redirect_uri) do
-    params = %{"error" => "access_denied"}
+  # RFC 9207: the issuer of the server whose authorize endpoint the client called.
+  defp issuer(socket) do
+    case socket.assigns.authorize_path do
+      "/accounts/" <> rest -> rest |> String.split("/") |> hd() |> Oauth.account_issuer()
+      _ -> Oauth.issuer()
+    end
+  end
+
+  defp access_denied_url(redirect_uri, state, issuer) when is_binary(redirect_uri) do
+    params = %{"error" => "access_denied", "iss" => issuer}
 
     params =
       if is_binary(state) and state != "", do: Map.put(params, "state", state), else: params

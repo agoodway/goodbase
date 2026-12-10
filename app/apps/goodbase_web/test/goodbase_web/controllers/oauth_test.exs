@@ -25,17 +25,53 @@ defmodule GoodBaseWeb.OauthTest do
   end
 
   describe "discovery" do
-    test "protected-resource metadata names the account's MCP URL and this issuer", %{
+    test "protected-resource metadata names the account's MCP URL and its own server", %{
       account: account
     } do
-      metadata =
-        build_conn()
-        |> get("/.well-known/oauth-protected-resource/accounts/#{account.slug}/mcp")
-        |> json_response(200)
+      resource = Oauth.account_mcp_url(account.slug)
 
-      assert metadata["resource"] == Oauth.account_mcp_url(account.slug)
-      assert metadata["authorization_servers"] == [Oauth.issuer()]
-      assert metadata["scopes_supported"] == ["mcp:read", "mcp:write"]
+      for path <- [
+            "/.well-known/oauth-protected-resource/accounts/#{account.slug}/mcp",
+            "/accounts/#{account.slug}/mcp/.well-known/oauth-protected-resource"
+          ] do
+        metadata = build_conn() |> get(path) |> json_response(200)
+
+        assert metadata["resource"] == resource
+        assert metadata["authorization_servers"] == [resource]
+        assert metadata["scopes_supported"] == ["mcp:read", "mcp:write"]
+      end
+    end
+
+    test "the account's metadata paths answer CORS preflight", %{account: account} do
+      conn =
+        options(
+          build_conn(),
+          "/accounts/#{account.slug}/mcp/.well-known/oauth-protected-resource"
+        )
+
+      assert response(conn, 200)
+      assert get_resp_header(conn, "access-control-allow-origin") == ["*"]
+    end
+
+    test "an account's authorization-server metadata has account-scoped endpoints", %{
+      account: account
+    } do
+      base = Oauth.issuer() <> "/accounts/#{account.slug}"
+
+      # RFC 8414 path insertion of the issuer, and the suffix form some clients use.
+      for path <- [
+            "/.well-known/oauth-authorization-server/accounts/#{account.slug}/mcp",
+            "/accounts/#{account.slug}/mcp/.well-known/oauth-authorization-server"
+          ] do
+        metadata = build_conn() |> get(path) |> json_response(200)
+
+        assert metadata["issuer"] == Oauth.account_mcp_url(account.slug)
+        assert metadata["authorization_endpoint"] == base <> "/oauth/authorize"
+        assert metadata["token_endpoint"] == base <> "/oauth/token"
+        assert metadata["registration_endpoint"] == Oauth.issuer() <> "/oauth/register"
+        assert metadata["client_id_metadata_document_supported"] == true
+        assert metadata["authorization_response_iss_parameter_supported"] == true
+      end
     end
 
     test "protected-resource metadata for a suspended account is 404", %{conn: conn} do
@@ -69,6 +105,8 @@ defmodule GoodBaseWeb.OauthTest do
       assert metadata["token_endpoint"] == Oauth.issuer() <> "/oauth/token"
       assert metadata["registration_endpoint"] == Oauth.issuer() <> "/oauth/register"
       assert metadata["code_challenge_methods_supported"] == ["S256"]
+      assert metadata["client_id_metadata_document_supported"] == true
+      assert metadata["authorization_response_iss_parameter_supported"] == true
     end
   end
 
@@ -87,8 +125,9 @@ defmodule GoodBaseWeb.OauthTest do
         |> allow_consent()
 
       assert %URI{host: "127.0.0.1", path: "/callback", query: query} = client_redirect(conn)
-      assert %{"code" => code, "state" => "xyz"} = URI.decode_query(query)
+      assert %{"code" => code, "state" => "xyz", "iss" => iss} = URI.decode_query(query)
       assert code != ""
+      assert iss == Oauth.issuer()
     end
 
     test "does not ask again once this client was allowed for this account", %{
@@ -291,7 +330,12 @@ defmodule GoodBaseWeb.OauthTest do
       assert {:error, {:redirect, %{to: to}}} = deny_consent(user, account, client, @cursor)
 
       assert %URI{scheme: "cursor", host: "anysphere.cursor-mcp", query: query} = URI.parse(to)
-      assert URI.decode_query(query) == %{"error" => "access_denied", "state" => "s1"}
+
+      assert URI.decode_query(query) == %{
+               "error" => "access_denied",
+               "state" => "s1",
+               "iss" => Oauth.issuer()
+             }
     end
 
     test "the redirect page sends the code to an allowlisted custom-scheme redirect", %{
@@ -356,6 +400,147 @@ defmodule GoodBaseWeb.OauthTest do
 
       assert refreshed["access_token"] not in [nil, ""]
       assert refreshed["scope"] == "mcp:read mcp:write"
+    end
+  end
+
+  describe "account-scoped endpoints" do
+    defp account_authorize(user, account, params) do
+      build_conn()
+      |> log_in_user(user)
+      |> get("/accounts/#{account.slug}/oauth/authorize", params)
+    end
+
+    defp account_token(account, params) do
+      post(build_conn(), "/accounts/#{account.slug}/oauth/token", params)
+    end
+
+    # A client that never sends RFC 8707 resource.
+    defp code_without_resource(user, account, challenge) do
+      params =
+        account
+        |> authorize_params(%{"code_challenge" => challenge, "state" => "s1"})
+        |> Map.delete("resource")
+
+      conn = user |> account_authorize(account, params) |> allow_consent()
+      %URI{query: query} = client_redirect(conn)
+      URI.decode_query(query)
+    end
+
+    test "authorize and token bind to the account without a resource parameter", %{
+      user: user,
+      account: account
+    } do
+      {verifier, challenge} = pkce_pair()
+      %{"code" => code, "iss" => iss} = code_without_resource(user, account, challenge)
+
+      assert iss == Oauth.account_mcp_url(account.slug)
+
+      body =
+        account
+        |> account_token(%{
+          "grant_type" => "authorization_code",
+          "code" => code,
+          "redirect_uri" => Oauth.redirect_uri(),
+          "client_id" => Oauth.client_id(),
+          "code_verifier" => verifier
+        })
+        |> json_response(200)
+
+      # The token works on this account's MCP endpoint, and only there.
+      whoami = GoodBaseWeb.MCPCase.call("whoami", 1)
+      token = body["access_token"]
+
+      assert %{"result" => %{"structuredContent" => _}} =
+               build_conn()
+               |> GoodBaseWeb.MCPCase.post_mcp(account, token, whoami)
+               |> json_response(200)
+
+      other = account_fixture()
+      account_user_fixture(user, other)
+      assert build_conn() |> GoodBaseWeb.MCPCase.post_mcp(other, token, whoami) |> response(401)
+
+      refreshed =
+        account
+        |> account_token(%{
+          "grant_type" => "refresh_token",
+          "refresh_token" => body["refresh_token"],
+          "client_id" => Oauth.client_id()
+        })
+        |> json_response(200)
+
+      assert refreshed["access_token"] not in [nil, ""]
+    end
+
+    test "a code from one account cannot be redeemed at another account's token endpoint", %{
+      user: user,
+      account: account
+    } do
+      other = account_fixture()
+      account_user_fixture(user, other)
+      {verifier, challenge} = pkce_pair()
+      %{"code" => code} = code_without_resource(user, account, challenge)
+
+      conn =
+        account_token(other, %{
+          "grant_type" => "authorization_code",
+          "code" => code,
+          "redirect_uri" => Oauth.redirect_uri(),
+          "client_id" => Oauth.client_id(),
+          "code_verifier" => verifier
+        })
+
+      assert json_response(conn, 400)["error"] == "invalid_target"
+    end
+
+    test "an account endpoint refuses a resource naming another account", %{
+      user: user,
+      account: account
+    } do
+      other = account_fixture()
+      account_user_fixture(user, other)
+
+      conn =
+        account_authorize(
+          user,
+          account,
+          authorize_params(account, %{"resource" => Oauth.account_mcp_url(other.slug)})
+        )
+
+      assert response(conn, 400) =~ "invalid_target"
+
+      conn =
+        account_token(account, %{
+          "grant_type" => "refresh_token",
+          "refresh_token" => "anything",
+          "client_id" => Oauth.client_id(),
+          "resource" => Oauth.account_mcp_url(other.slug)
+        })
+
+      assert json_response(conn, 400)["error"] == "invalid_target"
+    end
+
+    test "the shared endpoint still requires a resource", %{user: user, account: account} do
+      conn = authorize(user, Map.delete(authorize_params(account), "resource"))
+      assert response(conn, 400) =~ "invalid_target"
+    end
+
+    test "deny on an account endpoint sends that account's iss", %{user: user, account: account} do
+      params = authorize_params(account, %{"state" => "s1"})
+
+      {:ok, view, _html} =
+        build_conn()
+        |> log_in_user(user)
+        |> put_session(:oauth_authorize_params, params)
+        |> put_session(:oauth_authorize_path, "/accounts/#{account.slug}/oauth/authorize")
+        |> live("/oauth/consent")
+
+      assert {:error, {:redirect, %{to: to}}} =
+               view |> element("#oauth-consent-deny") |> render_click()
+
+      assert %{"error" => "access_denied", "iss" => iss} =
+               to |> URI.parse() |> Map.fetch!(:query) |> URI.decode_query()
+
+      assert iss == Oauth.account_mcp_url(account.slug)
     end
   end
 

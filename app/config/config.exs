@@ -302,10 +302,9 @@ config :goodbase, GoodBase.Oauth,
   redirect_uri: "http://127.0.0.1/callback",
   client_id: "11111111-1111-4111-8111-111111111111",
   provision_local_client: false,
-  # When true, provisioning with an HTTPS issuer fails unless
-  # OAUTH_INTROSPECTION_CLIENT_ID and _SECRET are set. runtime.exs turns it on
-  # in prod only.
-  require_introspection_client: false,
+  # When true, dynamic registration accepts any public https:// redirect URI.
+  # Also the `oauth:dcr_allow_any_https` app setting (OAUTH_DCR_ALLOW_ANY_HTTPS).
+  dcr_allow_any_https: false,
   dcr_body_limit: 16_384,
   dcr_max_client_name_length: 128,
   dcr_max_redirects: 8,
@@ -319,6 +318,7 @@ config :goodbase, GoodBase.Oauth,
   cimd_cache_ttl_seconds: 60,
   dcr_redirect_allowlist: [
     "https://claude.ai/api/mcp/auth_callback",
+    "https://claude.com/api/mcp/auth_callback",
     "https://chatgpt.com/connector_platform_oauth_redirect",
     "https://chatgpt.com/oauth/callback",
     "https://chat.openai.com/oauth/callback",
@@ -326,12 +326,17 @@ config :goodbase, GoodBase.Oauth,
     "https://insiders.vscode.dev/redirect",
     "https://antigravity.google/oauth-callback",
     "https://grok.com/connectors-oauth-exchange-code/",
+    "https://console.x.ai/connectors-oauth-exchange-code/",
     "cursor://anysphere.cursor-mcp/oauth/callback",
+    "https://cursor.com/agents/mcp/oauth/callback",
+    "https://cursor.com/bot/mcp/oauth/callback",
     "https://www.cursor.com/agents/mcp/oauth/callback",
     "https://ampcode.com/auth/mcp/callback"
   ],
   # A user app appends its own redirect URIs here; the list above stays upstream's.
-  extra_dcr_redirects: []
+  extra_dcr_redirects: [],
+  # A deployment's own, from OAUTH_EXTRA_DCR_REDIRECTS (runtime.exs).
+  runtime_dcr_redirects: []
 
 # Forwarded headers are honoured only from these peers; the OAuth
 # client-registration rate limit keys on this IP. Narrow both lists to the

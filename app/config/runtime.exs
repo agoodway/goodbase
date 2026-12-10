@@ -353,11 +353,24 @@ if config_env() != :test do
   end
 end
 
-# OAuth introspection client, read in every environment. The id must be a
-# UUID. Only prod requires it (require_introspection_client, below).
+# OAuth, read in every environment. The introspection client is optional: set
+# both OAUTH_INTROSPECTION_CLIENT_ID (a UUID) and _SECRET to provision it.
+# OAUTH_EXTRA_DCR_REDIRECTS adds comma-separated redirect URIs to the dynamic
+# registration allowlist.
 config :goodbase, GoodBase.Oauth,
   introspection_client_id: System.get_env("OAUTH_INTROSPECTION_CLIENT_ID"),
-  introspection_client_secret: System.get_env("OAUTH_INTROSPECTION_CLIENT_SECRET")
+  introspection_client_secret: System.get_env("OAUTH_INTROSPECTION_CLIENT_SECRET"),
+  runtime_dcr_redirects:
+    System.get_env("OAUTH_EXTRA_DCR_REDIRECTS", "")
+    |> String.split(",", trim: true)
+    |> Enum.map(&String.trim/1)
+    |> Enum.reject(&(&1 == ""))
+
+dcr_allow_any_https = env_flag.("OAUTH_DCR_ALLOW_ANY_HTTPS")
+
+if is_boolean(dcr_allow_any_https) do
+  config :goodbase, GoodBase.Oauth, dcr_allow_any_https: dcr_allow_any_https
+end
 
 config :goodbase_web, GoodBaseWeb.Endpoint,
   http: [port: String.to_integer(System.get_env("PORT", "4000"))]
@@ -464,11 +477,8 @@ if config_env() == :prod do
 
   config :boruta, Boruta.Oauth, issuer: issuer
 
-  # With an HTTPS issuer, provisioning refuses to run without the
-  # introspection client credentials (read above, for every environment).
   config :goodbase, GoodBase.Oauth,
     issuer: issuer,
-    require_introspection_client: true,
     provision_local_client: System.get_env("OAUTH_PROVISION_LOCAL_CLIENT") == "true",
     dcr_initial_access_token: System.get_env("OAUTH_DCR_INITIAL_ACCESS_TOKEN"),
     rate_limit_pepper: System.get_env("OAUTH_RATE_LIMIT_PEPPER") || secret_key_base

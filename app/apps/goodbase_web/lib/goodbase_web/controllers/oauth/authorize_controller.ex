@@ -17,6 +17,7 @@ defmodule GoodBaseWeb.Oauth.AuthorizeController do
   @doc "Starts the authorization-code + PKCE flow."
   def authorize(%Plug.Conn{} = conn, _params) do
     conn
+    |> Oauth.bind_account_resource()
     |> Oauth.bind_resolved_client()
     |> Oauth.canonicalize_redirect_uri()
     |> Oauth.canonicalize_scope()
@@ -33,6 +34,9 @@ defmodule GoodBaseWeb.Oauth.AuthorizeController do
 
       conn.assigns[:oauth_invalid_client] ->
         invalid_client(conn)
+
+      conn.assigns[:oauth_invalid_target] ->
+        invalid_target(conn)
 
       true ->
         authorize_logged_in_params(conn, user)
@@ -97,6 +101,7 @@ defmodule GoodBaseWeb.Oauth.AuthorizeController do
         url =
           response
           |> AuthorizeResponse.redirect_to_url()
+          |> Oauth.put_response_issuer(Oauth.request_issuer(conn))
           |> Oauth.restore_redirect_url(conn.assigns[:oauth_original_redirect_uri])
 
         conn
@@ -120,6 +125,7 @@ defmodule GoodBaseWeb.Oauth.AuthorizeController do
     url =
       error
       |> Error.redirect_to_url()
+      |> Oauth.put_response_issuer(Oauth.request_issuer(conn))
       |> Oauth.restore_redirect_url(conn.assigns[:oauth_original_redirect_uri])
 
     return_to_client(conn, url)
@@ -145,6 +151,9 @@ defmodule GoodBaseWeb.Oauth.AuthorizeController do
       conn.assigns[:oauth_original_redirect_uri]
     )
     |> put_session(:oauth_identity_basis, conn.assigns[:oauth_identity_basis])
+    # Consent returns to the endpoint the client called, so the code carries
+    # that server's `iss` and an account endpoint keeps its resource binding.
+    |> put_session(:oauth_authorize_path, conn.request_path)
     |> put_session(:oauth_consent_nonce, consent_nonce())
     # A plain path, not ~p: with the MCP switch off the route does not exist, and
     # a verified route would then warn at compile time.

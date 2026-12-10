@@ -40,12 +40,25 @@ defmodule GoodBase.Oauth.Registration do
     end
   end
 
-  @doc "Redirect URIs allowed for dynamic registration: the upstream list plus `extra_dcr_redirects`."
+  @doc """
+  Redirect URIs allowed for dynamic registration: the upstream list, the user
+  app's `extra_dcr_redirects`, and the deployment's `runtime_dcr_redirects`
+  (`OAUTH_EXTRA_DCR_REDIRECTS`).
+  """
   @spec redirect_allowlist() :: [String.t()]
   def redirect_allowlist do
     Keyword.get(oauth_env(), :dcr_redirect_allowlist, []) ++
-      Keyword.get(oauth_env(), :extra_dcr_redirects, [])
+      Keyword.get(oauth_env(), :extra_dcr_redirects, []) ++
+      Keyword.get(oauth_env(), :runtime_dcr_redirects, [])
   end
+
+  @doc """
+  True when dynamic registration accepts any public `https` redirect URI, not
+  only the allowlist: the `oauth:dcr_allow_any_https` app setting
+  (`OAUTH_DCR_ALLOW_ANY_HTTPS`). Off by default.
+  """
+  @spec allow_any_https?() :: boolean()
+  def allow_any_https?, do: GoodBase.Settings.get("oauth:dcr_allow_any_https") == true
 
   @doc "Expire unused dynamically registered clients older than the TTL."
   @spec prune_unused(DateTime.t()) :: non_neg_integer()

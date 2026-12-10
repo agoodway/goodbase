@@ -1,12 +1,15 @@
 defmodule GoodBase.Oauth.RegistrationTest do
   use GoodBase.DataCase, async: false
 
+  import GoodBase.AccountsFixtures, only: [user_scope_fixture: 0]
   import GoodBase.OauthHelpers
 
   alias GoodBase.MCP.Policy
   alias GoodBase.Oauth
   alias GoodBase.Oauth.RateLimit
   alias GoodBase.Oauth.Registration
+  alias GoodBase.Settings
+  alias GoodBase.Settings.Cache, as: SettingsCache
 
   test "Oauth.scopes/0 is the policy's list, whatever the config says" do
     put_oauth_env(scopes: ["mcp:read", "mcp:admin"])
@@ -31,6 +34,68 @@ defmodule GoodBase.Oauth.RegistrationTest do
              GoodBase.Oauth.register_dynamic_client(%{
                "redirect_uris" => ["https://other.example/cb"]
              })
+  end
+
+  test "the default allowlist has the current cloud-agent callbacks" do
+    allowlist = Registration.redirect_allowlist()
+
+    for uri <- [
+          "https://cursor.com/agents/mcp/oauth/callback",
+          "https://cursor.com/bot/mcp/oauth/callback",
+          "https://claude.com/api/mcp/auth_callback",
+          "https://console.x.ai/connectors-oauth-exchange-code/"
+        ] do
+      assert uri in allowlist
+      assert {:ok, _} = Oauth.register_dynamic_client(%{"redirect_uris" => [uri]})
+    end
+  end
+
+  test "OAUTH_EXTRA_DCR_REDIRECTS entries are accepted for registration" do
+    put_oauth_env(runtime_dcr_redirects: ["https://ops.example/cb"])
+
+    assert "https://claude.ai/api/mcp/auth_callback" in Registration.redirect_allowlist()
+
+    assert {:ok, _} =
+             Oauth.register_dynamic_client(%{"redirect_uris" => ["https://ops.example/cb"]})
+  end
+
+  describe "open https registration" do
+    test "is off by default: an unlisted https redirect is refused" do
+      refute Registration.allow_any_https?()
+
+      assert {:error, :invalid_redirect_uri, _} =
+               Oauth.register_dynamic_client(%{"redirect_uris" => ["https://new.example/cb"]})
+    end
+
+    test "a superadmin turns it on at /admin/settings without a deploy" do
+      on_exit(fn -> SettingsCache.delete("oauth:dcr_allow_any_https") end)
+
+      assert :ok = Settings.put("oauth:dcr_allow_any_https", "true", user_scope_fixture())
+
+      assert {:ok, _} =
+               Oauth.register_dynamic_client(%{"redirect_uris" => ["https://new.example/cb"]})
+    end
+
+    test "when on, accepts any https redirect and still refuses unsafe ones" do
+      put_oauth_env(dcr_allow_any_https: true)
+      assert Registration.allow_any_https?()
+
+      assert {:ok, _} =
+               Oauth.register_dynamic_client(%{"redirect_uris" => ["https://new.example/cb"]})
+
+      for uri <- [
+            "http://new.example/cb",
+            "https://new.example/cb#frag",
+            "https://user@new.example/cb",
+            "https://new.example/c b",
+            "javascript://new.example/%0Aalert(1)",
+            "myapp://callback"
+          ] do
+        assert {:error, :invalid_redirect_uri, _} =
+                 Oauth.register_dynamic_client(%{"redirect_uris" => [uri]}),
+               "accepted #{uri}"
+      end
+    end
   end
 
   test "registration emits a dcr telemetry event" do

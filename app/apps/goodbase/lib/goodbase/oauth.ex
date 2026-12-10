@@ -149,29 +149,48 @@ defmodule GoodBase.Oauth do
   @spec registration_endpoint() :: String.t()
   def registration_endpoint, do: issuer() <> "/oauth/register"
 
+  @doc """
+  Issuer of an account's authorization server: the account's MCP URL.
+
+  Its authorize and token endpoints bind every request to that URL, so a
+  client that omits the RFC 8707 `resource` parameter still gets a token for
+  this account only.
+  """
+  @spec account_issuer(String.t()) :: String.t()
+  def account_issuer(slug) when is_binary(slug), do: account_mcp_url(slug)
+
   @doc "RFC 9728 protected-resource metadata for an account slug."
   @spec protected_resource_metadata(String.t()) :: map()
   def protected_resource_metadata(slug) when is_binary(slug) do
     %{
       "resource" => account_mcp_url(slug),
-      "authorization_servers" => [issuer()],
+      "authorization_servers" => [account_issuer(slug)],
       "scopes_supported" => scopes(),
       "bearer_methods_supported" => ["header"]
     }
   end
 
-  @doc "RFC 8414 authorization-server metadata."
+  @doc """
+  RFC 8414 authorization-server metadata: the installation-wide server, or
+  with a slug the account's server (`account_issuer/1`), whose authorize and
+  token endpoints are account-scoped.
+  """
   @spec authorization_server_metadata() :: map()
-  def authorization_server_metadata do
-    issuer = issuer()
+  def authorization_server_metadata, do: authorization_server_metadata(issuer(), issuer())
 
+  @spec authorization_server_metadata(String.t()) :: map()
+  def authorization_server_metadata(slug) when is_binary(slug) do
+    authorization_server_metadata(account_issuer(slug), issuer() <> "/accounts/" <> slug)
+  end
+
+  defp authorization_server_metadata(issuer, endpoint_base) do
     %{
       "issuer" => issuer,
-      "authorization_endpoint" => issuer <> "/oauth/authorize",
-      "token_endpoint" => issuer <> "/oauth/token",
+      "authorization_endpoint" => endpoint_base <> "/oauth/authorize",
+      "token_endpoint" => endpoint_base <> "/oauth/token",
       "registration_endpoint" => registration_endpoint(),
-      "introspection_endpoint" => issuer <> "/oauth/introspect",
-      "revocation_endpoint" => issuer <> "/oauth/revoke",
+      "introspection_endpoint" => issuer() <> "/oauth/introspect",
+      "revocation_endpoint" => issuer() <> "/oauth/revoke",
       "response_types_supported" => ["code"],
       "grant_types_supported" => ["authorization_code", "refresh_token"],
       "code_challenge_methods_supported" => ["S256"],
@@ -180,8 +199,46 @@ defmodule GoodBase.Oauth do
         "client_secret_post",
         "client_secret_basic"
       ],
-      "scopes_supported" => scopes()
+      "scopes_supported" => scopes(),
+      "client_id_metadata_document_supported" => true,
+      "authorization_response_iss_parameter_supported" => true
     }
+  end
+
+  @doc """
+  Binds a request on an account's OAuth endpoints (`/accounts/:account_slug/oauth/*`)
+  to the account's MCP URL: sets `resource` to it when absent, and assigns
+  `:oauth_invalid_target` when the request names another resource. Leaves a
+  request on the installation-wide endpoints unchanged.
+  """
+  @spec bind_account_resource(Plug.Conn.t()) :: Plug.Conn.t()
+  def bind_account_resource(%Plug.Conn{path_params: %{"account_slug" => slug}} = conn)
+      when is_binary(slug) do
+    resource = account_mcp_url(slug)
+
+    case request_param(conn, "resource") do
+      absent when absent in [nil, ""] -> replace_param(conn, "resource", resource)
+      ^resource -> conn
+      _other -> Plug.Conn.assign(conn, :oauth_invalid_target, true)
+    end
+  end
+
+  def bind_account_resource(%Plug.Conn{} = conn), do: conn
+
+  @doc "Issuer of the authorization server whose endpoint `conn` reached."
+  @spec request_issuer(Plug.Conn.t()) :: String.t()
+  def request_issuer(%Plug.Conn{path_params: %{"account_slug" => slug}}) when is_binary(slug),
+    do: account_issuer(slug)
+
+  def request_issuer(%Plug.Conn{}), do: issuer()
+
+  @doc "Adds the RFC 9207 `iss` parameter to an authorization response URL."
+  @spec put_response_issuer(String.t(), String.t()) :: String.t()
+  def put_response_issuer(url, issuer) when is_binary(url) and is_binary(issuer) do
+    uri = URI.parse(url)
+    iss = URI.encode_query(%{"iss" => issuer})
+    query = if uri.query in [nil, ""], do: iss, else: uri.query <> "&" <> iss
+    URI.to_string(%{uri | query: query})
   end
 
   @doc """
@@ -208,14 +265,27 @@ defmodule GoodBase.Oauth do
   end
 
   @doc """
-  True when `uri` is loopback HTTP or an exact allowlisted vendor callback.
+  True when dynamic registration accepts `uri`: loopback HTTP, an exact
+  entry of `GoodBase.Oauth.Registration.redirect_allowlist/0`, or, when
+  `GoodBase.Oauth.Registration.allow_any_https?/0`, any `https` URI with a
+  host.
   """
   @spec allowed_redirect_uri?(String.t()) :: boolean()
   def allowed_redirect_uri?(uri) when is_binary(uri) do
-    not String.contains?(uri, "*") and (loopback_http?(uri) or vendor_exact?(uri))
+    not String.contains?(uri, "*") and
+      (loopback_http?(uri) or vendor_exact?(uri) or
+         (https_redirect_uri?(uri) and Registration.allow_any_https?()))
   end
 
   def allowed_redirect_uri?(_), do: false
+
+  @doc "True when `uri` is `https` with a host and no fragment, userinfo, whitespace or control characters."
+  @spec https_redirect_uri?(term()) :: boolean()
+  def https_redirect_uri?(uri) when is_binary(uri) do
+    not unsafe_characters?(uri) and match?({:ok, %URI{scheme: "https"}}, parse_http_uri(uri))
+  end
+
+  def https_redirect_uri?(_), do: false
 
   @doc """
   True when `uri` may be a redirect URI of a client ID metadata document

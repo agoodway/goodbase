@@ -22,6 +22,7 @@ defmodule GoodBaseWeb.Oauth.TokenController do
   def token(%Plug.Conn{} = conn, _params) do
     conn =
       conn
+      |> Oauth.bind_account_resource()
       |> Oauth.bind_stored_client()
       |> Oauth.canonicalize_redirect_uri()
 
@@ -35,16 +36,23 @@ defmodule GoodBaseWeb.Oauth.TokenController do
           error_description: "client_id is invalid"
         })
 
+      conn.assigns[:oauth_invalid_target] ->
+        invalid_target(conn)
+
       bound_resource?(conn, resource) ->
         exchange_token(conn)
 
       true ->
-        token_error(conn, %Error{
-          status: :bad_request,
-          error: :invalid_target,
-          error_description: "resource does not match this authorization server"
-        })
+        invalid_target(conn)
     end
+  end
+
+  defp invalid_target(conn) do
+    token_error(conn, %Error{
+      status: :bad_request,
+      error: :invalid_target,
+      error_description: "resource does not match this authorization server"
+    })
   end
 
   defp exchange_token(conn) do

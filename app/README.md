@@ -426,6 +426,19 @@ client ID metadata documents). A token is bound to one user and one account's
 MCP URL. It does not work against another account's endpoint, and browser
 session cookies are not accepted there.
 
+Each account has its own authorization server, whose issuer is the account's
+MCP URL. Its metadata is at
+`/.well-known/oauth-authorization-server/accounts/<slug>/mcp`, and the
+endpoint's protected-resource metadata is at
+`/.well-known/oauth-protected-resource/accounts/<slug>/mcp` and
+`/accounts/<slug>/mcp/.well-known/oauth-protected-resource`. Its authorize and
+token endpoints (`/accounts/<slug>/oauth/authorize`, `/accounts/<slug>/oauth/token`)
+bind every request to that account, so a client that does not send the RFC
+8707 `resource` parameter still gets a token for that account only. The shared
+`/oauth/authorize` and `/oauth/token` still require `resource`. Authorization
+responses carry the RFC 9207 `iss` parameter, and the metadata advertises
+client ID metadata documents.
+
 A fresh clone answers with one tool, `whoami`, which returns the user's email,
 the account's name and slug, and the granted OAuth scopes. Your app adds tools
 without editing `apps/goodbase` or `apps/goodbase_web`.
@@ -470,12 +483,18 @@ Read in `config/runtime.exs`.
   Unset or blank means any host.
 * `MCP_ALLOWED_ORIGINS`: comma-separated `Origin` values the MCP endpoint
   accepts. Unset or blank means no extra origins.
-* `OAUTH_INTROSPECTION_CLIENT_ID` and `OAUTH_INTROSPECTION_CLIENT_SECRET`: the
-  confidential client that may call `/oauth/introspect`. The id must be a UUID
-  (it is the client's primary key); provisioning returns an error otherwise.
-  Optional in dev and test. In production, with an HTTPS issuer, both are
-  required (`require_introspection_client: true`, set in the prod block of
-  `runtime.exs`): provisioning returns an error without them.
+* `OAUTH_INTROSPECTION_CLIENT_ID` and `OAUTH_INTROSPECTION_CLIENT_SECRET`:
+  optional. Set both to provision a confidential client that may call
+  `/oauth/introspect`, for a separate resource server; the MCP endpoint checks
+  tokens itself and does not need it. The id must be a UUID (it is the
+  client's primary key). Provisioning returns an error when the id is not a
+  UUID or only one of the two is set.
+* `OAUTH_EXTRA_DCR_REDIRECTS`: comma-separated redirect URIs dynamic client
+  registration accepts, in addition to the upstream list and the user app's
+  `extra_dcr_redirects`.
+* `OAUTH_DCR_ALLOW_ANY_HTTPS`: `true` lets dynamic client registration accept
+  any `https://` redirect URI. It locks the `oauth:dcr_allow_any_https` app
+  setting, which superadmins can otherwise turn on at `/admin/settings`.
 
 In production only:
 
@@ -606,13 +625,22 @@ upstream test support does) and POST a JSON-RPC `tools/call` to
 
 ### Redirect URIs for other clients
 
-Dynamic client registration accepts only redirect URIs on an allowlist
-(Claude, ChatGPT, Cursor, VS Code and a few others). To accept more, append
-yours; do not restate the upstream list, so entries added upstream later still
-apply:
+Dynamic client registration accepts loopback redirects and redirect URIs on an
+allowlist (Claude, ChatGPT, Cursor, Grok, VS Code, Amp and a few others).
+Clients that use client ID metadata documents need no entry. To accept more,
+append yours; do not restate the upstream list, so entries added upstream
+later still apply:
 
     config :goodbase, GoodBase.Oauth,
       extra_dcr_redirects: ["https://client.example.com/oauth/callback"]
+
+A deployment adds its own with `OAUTH_EXTRA_DCR_REDIRECTS` without a code
+change. To let any cloud agent register, turn on "Allow any HTTPS redirect at
+registration" at `/admin/settings` (`oauth:dcr_allow_any_https`, or
+`OAUTH_DCR_ALLOW_ANY_HTTPS=true`, or `dcr_allow_any_https: true` in config).
+It stays off by default: with it on, anyone can register a client that
+redirects to a site they control, and only the consent screen stands between
+that client and a user's grant.
 
 ### Turning it off
 
@@ -1128,8 +1156,9 @@ and cannot be renamed. In a test, create the flag you need with
 `GoodBase.Settings` holds installation-wide settings that superadmins change at
 `/admin/settings` without a deploy. Upstream ships the product brand
 (`brand:name`, `brand:mark`), the debug log (`debug_log:enabled`,
-`debug_log:retention_days`), and rate limiting (`rate_limit:enabled`, plus each
-upstream bucket's limit and window). Each read hits a per-node ETS cache
+`debug_log:retention_days`), rate limiting (`rate_limit:enabled`, plus each
+upstream bucket's limit and window), and OAuth registration
+(`oauth:dcr_allow_any_https`). Each read hits a per-node ETS cache
 (`GoodBase.Settings.Cache`) and never queries the database, so calling
 `GoodBase.Settings.get/1` on every render is cheap.
 

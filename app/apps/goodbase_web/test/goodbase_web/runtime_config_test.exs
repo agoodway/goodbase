@@ -2,7 +2,7 @@ defmodule GoodBaseWeb.RuntimeConfigTest do
   use ExUnit.Case, async: false
 
   @runtime_config Path.expand("../../../../config/runtime.exs", __DIR__)
-  @env_vars ~w(PHX_HOST PHX_SCHEME PHX_URL_PORT PORT DEBUG_LOG_ENABLED DEBUG_LOG_RETENTION_DAYS TELEMETRY_ENABLED RATE_LIMIT_ENABLED DATABASE_URL MCP_ALLOWED_HOSTS MCP_ALLOWED_ORIGINS OAUTH_INTROSPECTION_CLIENT_ID OAUTH_INTROSPECTION_CLIENT_SECRET SECRET_KEY_BASE MAILER_ADAPTER MAIL_FROM MAIL_FROM_NAME SMTP_HOST SMTP_PORT SMTP_USERNAME SMTP_PASSWORD SMTP_SSL SMTP_TLS MAILER_API_KEY MAILER_DOMAIN MAILER_BASE_URL DNS_CLUSTER_QUERY CLUSTER_TRUSTED_SUFFIXES)
+  @env_vars ~w(PHX_HOST PHX_SCHEME PHX_URL_PORT PORT DEBUG_LOG_ENABLED DEBUG_LOG_RETENTION_DAYS TELEMETRY_ENABLED RATE_LIMIT_ENABLED DATABASE_URL MCP_ALLOWED_HOSTS MCP_ALLOWED_ORIGINS OAUTH_INTROSPECTION_CLIENT_ID OAUTH_INTROSPECTION_CLIENT_SECRET OAUTH_EXTRA_DCR_REDIRECTS OAUTH_DCR_ALLOW_ANY_HTTPS SECRET_KEY_BASE MAILER_ADAPTER MAIL_FROM MAIL_FROM_NAME SMTP_HOST SMTP_PORT SMTP_USERNAME SMTP_PASSWORD SMTP_SSL SMTP_TLS MAILER_API_KEY MAILER_DOMAIN MAILER_BASE_URL DNS_CLUSTER_QUERY CLUSTER_TRUSTED_SUFFIXES)
 
   setup do
     original = Map.new(@env_vars, &{&1, System.get_env(&1)})
@@ -68,24 +68,47 @@ defmodule GoodBaseWeb.RuntimeConfigTest do
     end
   end
 
-  describe "OAuth introspection client" do
-    test "the credentials are read in dev, and dev does not require them" do
+  describe "OAuth" do
+    test "the introspection credentials are read in dev" do
       System.put_env("OAUTH_INTROSPECTION_CLIENT_ID", "8b1f0c3e-6a51-4c4f-9a49-2f8d6e3f1a77")
       System.put_env("OAUTH_INTROSPECTION_CLIENT_SECRET", "s3cret")
 
       oauth = oauth_config(:dev)
       assert oauth[:introspection_client_id] == "8b1f0c3e-6a51-4c4f-9a49-2f8d6e3f1a77"
       assert oauth[:introspection_client_secret] == "s3cret"
-      refute oauth[:require_introspection_client]
     end
 
-    test "prod requires them" do
+    test "prod boots without the introspection credentials" do
       System.put_env("DATABASE_URL", "ecto://postgres:postgres@localhost/goodbase_prod")
       System.put_env("SECRET_KEY_BASE", String.duplicate("k", 64))
       System.put_env("MAILER_ADAPTER", "postmark")
       System.put_env("MAILER_API_KEY", "pm-key")
+      System.delete_env("OAUTH_INTROSPECTION_CLIENT_ID")
+      System.delete_env("OAUTH_INTROSPECTION_CLIENT_SECRET")
 
-      assert oauth_config(:prod)[:require_introspection_client] == true
+      oauth = oauth_config(:prod)
+      assert oauth[:introspection_client_id] == nil
+      refute Keyword.has_key?(oauth, :require_introspection_client)
+    end
+
+    test "OAUTH_EXTRA_DCR_REDIRECTS is a comma-separated list" do
+      System.delete_env("OAUTH_EXTRA_DCR_REDIRECTS")
+      assert oauth_config(:dev)[:runtime_dcr_redirects] == []
+
+      System.put_env("OAUTH_EXTRA_DCR_REDIRECTS", " https://a.example/cb, ,https://b.example/cb ")
+
+      assert oauth_config(:dev)[:runtime_dcr_redirects] == [
+               "https://a.example/cb",
+               "https://b.example/cb"
+             ]
+    end
+
+    test "OAUTH_DCR_ALLOW_ANY_HTTPS sets the open registration mode only when set" do
+      System.delete_env("OAUTH_DCR_ALLOW_ANY_HTTPS")
+      refute Keyword.has_key?(oauth_config(:dev), :dcr_allow_any_https)
+
+      System.put_env("OAUTH_DCR_ALLOW_ANY_HTTPS", "true")
+      assert oauth_config(:dev)[:dcr_allow_any_https] == true
     end
   end
 

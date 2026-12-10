@@ -88,6 +88,10 @@ defmodule GoodBaseWeb.Router do
           MetadataController,
           :protected_resource
 
+      get "/accounts/:account_slug/mcp/.well-known/oauth-protected-resource",
+          MetadataController,
+          :protected_resource
+
       get "/.well-known/oauth-authorization-server", MetadataController, :authorization_server
 
       get "/.well-known/oauth-authorization-server/accounts/:account_slug/mcp",
@@ -115,9 +119,25 @@ defmodule GoodBaseWeb.Router do
       options "/token", TokenController, :options
     end
 
+    # An account's own authorization server (its issuer is the account's MCP
+    # URL). These bind every request to that URL, so a client that sends no
+    # RFC 8707 `resource` still gets a token for this account only.
+    scope "/accounts/:account_slug/oauth", GoodBaseWeb.Oauth do
+      pipe_through [:oauth_public, :oauth_json]
+
+      post "/token", TokenController, :token
+      options "/token", TokenController, :options
+    end
+
     # The authorize endpoint is a browser page for a signed-in user.
     # :require_authenticated_user sends guests to log in and brings them back.
     scope "/oauth", GoodBaseWeb.Oauth do
+      pipe_through [:browser, :require_authenticated_user, :refuse_while_impersonating]
+
+      get "/authorize", AuthorizeController, :authorize
+    end
+
+    scope "/accounts/:account_slug/oauth", GoodBaseWeb.Oauth do
       pipe_through [:browser, :require_authenticated_user, :refuse_while_impersonating]
 
       get "/authorize", AuthorizeController, :authorize

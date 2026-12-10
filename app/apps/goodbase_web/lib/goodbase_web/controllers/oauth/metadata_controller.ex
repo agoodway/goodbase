@@ -15,10 +15,10 @@ defmodule GoodBaseWeb.Oauth.MetadataController do
     end)
   end
 
-  @doc "RFC 8414 authorization-server metadata, optionally scoped to an active account slug."
+  @doc "RFC 8414 authorization-server metadata: installation-wide, or an active account's."
   def authorization_server(conn, %{"account_slug" => slug}) do
-    with_active_account(conn, slug, fn _account ->
-      json(conn, Oauth.authorization_server_metadata())
+    with_active_account(conn, slug, fn account ->
+      json(conn, Oauth.authorization_server_metadata(account.slug))
     end)
   end
 

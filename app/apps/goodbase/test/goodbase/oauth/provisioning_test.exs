@@ -151,23 +151,36 @@ defmodule GoodBase.Oauth.ProvisioningTest do
     end
   end
 
-  describe "the introspection client requirement" do
-    test "required, an https issuer without the credentials is an error" do
+  describe "the introspection client is opt-in" do
+    test "an https issuer without the credentials provisions and adds no introspection client" do
       put_oauth_env(
-        require_introspection_client: true,
         issuer: "https://app.example.com",
         introspection_client_id: nil,
         introspection_client_secret: nil
       )
 
-      assert {:error, message} = Provisioning.provision()
-      assert message =~ "OAUTH_INTROSPECTION_CLIENT_ID"
+      assert :ok = Provisioning.provision()
+      refute Repo.exists?(from c in Client, where: c.name == "MCP introspection client")
     end
 
-    test "required, an https issuer with only the id is an error" do
+    test "both credentials provision a confidential introspection client" do
+      id = Ecto.UUID.generate()
+
       put_oauth_env(
-        require_introspection_client: true,
         issuer: "https://app.example.com",
+        introspection_client_id: id,
+        introspection_client_secret: "s3cret"
+      )
+
+      assert :ok = Provisioning.provision()
+      client = Repo.get!(Client, id)
+      assert client.confidential
+      assert client.supported_grant_types == ["introspect"]
+    end
+
+    test "only the id is a clear error" do
+      put_oauth_env(
+        issuer: "http://localhost:4002",
         introspection_client_id: Ecto.UUID.generate(),
         introspection_client_secret: nil
       )
@@ -176,44 +189,15 @@ defmodule GoodBase.Oauth.ProvisioningTest do
       assert message =~ "OAUTH_INTROSPECTION_CLIENT_SECRET"
     end
 
-    test "required, an http issuer without the credentials provisions" do
+    test "only the secret is a clear error" do
       put_oauth_env(
-        require_introspection_client: true,
-        issuer: "http://localhost:4002",
+        issuer: "https://app.example.com",
         introspection_client_id: nil,
-        introspection_client_secret: nil
+        introspection_client_secret: "s3cret"
       )
 
-      assert :ok = Provisioning.provision()
-    end
-
-    test "not required (dev), an https issuer without the credentials provisions" do
-      put_oauth_env(
-        require_introspection_client: false,
-        issuer: "https://dev.example.com",
-        introspection_client_id: nil,
-        introspection_client_secret: nil
-      )
-
-      assert :ok = Provisioning.provision()
-    end
-
-    test "the flag defaults to off" do
-      put_oauth_env(
-        issuer: "https://dev.example.com",
-        introspection_client_id: nil,
-        introspection_client_secret: nil
-      )
-
-      config = Application.get_env(:goodbase, GoodBase.Oauth)
-
-      Application.put_env(
-        :goodbase,
-        GoodBase.Oauth,
-        Keyword.delete(config, :require_introspection_client)
-      )
-
-      assert :ok = Provisioning.provision()
+      assert {:error, message} = Provisioning.provision()
+      assert message =~ "OAUTH_INTROSPECTION_CLIENT_ID"
     end
 
     test "a client id that is not a UUID is a clear error" do
