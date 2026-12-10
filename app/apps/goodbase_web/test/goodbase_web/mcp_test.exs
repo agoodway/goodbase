@@ -212,6 +212,32 @@ defmodule GoodBaseWeb.MCPTest do
       assert get_resp_header(conn, "www-authenticate") == []
     end
 
+    test "tools/list shows only the tools the token's scopes and the member's roles allow", %{
+      user: user,
+      account: account
+    } do
+      listed = fn mcp ->
+        build_conn()
+        |> post_mcp(mcp.account, mcp.token, request(1, "tools/list"))
+        |> json_response(200)
+        |> get_in(["result", "tools"])
+        |> Enum.map(& &1["name"])
+        |> Enum.sort()
+      end
+
+      assert listed.(mcp_for(%{user: user, account: account})) ==
+               ~w(add_note list_notes whoami)
+
+      assert listed.(mcp_for(%{user: user, account: account}, scope: "mcp:read")) ==
+               ~w(list_notes whoami)
+
+      viewer = member_with_custom_role(permissions: ["mcp:connect", "members:view"])
+      assert listed.(mcp_for(viewer)) == ~w(list_notes whoami)
+
+      inviter = member_with_custom_role(permissions: ["mcp:connect", "members:invite"])
+      assert listed.(mcp_for(inviter, scope: "mcp:write")) == ~w(add_note)
+    end
+
     test "the account owner may call every tool", %{mcp: mcp} do
       assert %{"text" => "hi"} = call_tool(mcp, "add_note", %{"text" => "hi"})
       assert_receive {:mcp_tool_ran, "add_note", _}

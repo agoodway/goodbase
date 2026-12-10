@@ -15,7 +15,9 @@ defmodule GoodBase.MCP.Server do
   It uses `Arbor.MCP.Server.Handler` and `Arbor.MCP.Server.DSL`, passing
   `name`, `version`, `instructions` and `components` through, with
   `GoodBase.MCP.Tools.Core` always first among the components. `init/1`
-  starts with an empty state map and may be overridden.
+  starts with an empty state map and may be overridden. `tools/list` shows
+  only the tools the request may call: its token holds the tool's scope and
+  its member the tool's permission.
 
   Declare tools in `GoodBase.MCP.Tools` component modules, not here: a tool
   declared in the server module has no `access` rule, and
@@ -38,6 +40,19 @@ defmodule GoodBase.MCP.Server do
       def init(_args), do: {:ok, %{}}
 
       defoverridable init: 1
+
+      @doc "Lists only the tools the request may call (`GoodBase.MCP.Policy.callable?/3`)."
+      @impl Arbor.MCP.Server.Handler
+      def handle_list_tools(cursor, state) do
+        alias GoodBase.MCP.{Context, Policy}
+
+        with {:ok, tools, next_cursor, state} <- super(cursor, state) do
+          rules = Policy.rules()
+          context = Context.current()
+          tools = Enum.filter(tools, &Policy.callable?(rules, &1.name, context))
+          {:ok, tools, next_cursor, state}
+        end
+      end
 
       @doc "Marks this module as a `GoodBase.MCP.Server`, for `GoodBase.MCP.Policy`."
       @spec __goodbase_mcp_server__() :: true

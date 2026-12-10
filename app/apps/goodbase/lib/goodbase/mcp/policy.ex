@@ -12,6 +12,7 @@ defmodule GoodBase.MCP.Policy do
 
   alias GoodBase.Accounts.Scope
   alias GoodBase.Authorization.Rule
+  alias GoodBase.MCP.Context
 
   @type rules :: %{String.t() => Rule.t()}
   @type refusal :: %{id: term(), tool: String.t(), permission: String.t()}
@@ -128,6 +129,19 @@ defmodule GoodBase.MCP.Policy do
       end
 
     if refusals == [], do: :ok, else: {:error, refusals}
+  end
+
+  @doc """
+  Whether a request acting for `context` may call the tool named `name`: the
+  tool has a rule, the token was granted its scope, and the member holds its
+  permission. `tools/list` lists only these tools.
+  """
+  @spec callable?(rules(), String.t(), Context.t()) :: boolean()
+  def callable?(rules, name, %Context{scope: scope, oauth_scopes: granted}) do
+    case Map.fetch(rules, name) do
+      {:ok, %Rule{scope: needed} = rule} -> needed in granted and Rule.permitted?(rule, scope)
+      :error -> false
+    end
   end
 
   @doc """
