@@ -80,6 +80,7 @@ config :goodbase_web, :admin_nav,
   feature_flags: [label: "Feature flags", path: "/admin/feature-flags"],
   email_templates: [label: "Email templates", path: "/admin/email-templates"],
   users: [label: "Users", path: "/admin/users"],
+  workflows: [label: "Workflows", path: "/admin/workflows"],
   components: [label: "Components", path: "/admin/components"]
 
 # Dashboard sidebar: sections of items, shown in this order. Keyword config
