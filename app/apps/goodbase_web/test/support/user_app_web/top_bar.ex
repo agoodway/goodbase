@@ -24,4 +24,13 @@ defmodule UserAppWeb.TopBar do
     />
     """
   end
+
+  @doc "A root body marker for `config :goodbase_web, :root_body` tests."
+  def root_body_marker(assigns) do
+    ~H"""
+    <div id="root-body-marker" data-path={@conn.request_path}>
+      {if @current_scope && @current_scope.user, do: @current_scope.user.email, else: "anon"}
+    </div>
+    """
+  end
 end

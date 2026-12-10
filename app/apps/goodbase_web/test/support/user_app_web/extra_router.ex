@@ -1,6 +1,6 @@
 defmodule UserAppWeb.ExtraRouter do
   @moduledoc """
-  Stand-in router for `config :goodbase_web, :extra_browser_routers` tests.
+  Stand-in router for `:extra_browser_routers` and keyword-list `:browser_router` tests.
   """
   use GoodBaseWeb.BrowserRouter
 

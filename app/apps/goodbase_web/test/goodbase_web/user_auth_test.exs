@@ -29,6 +29,32 @@ defmodule GoodBaseWeb.UserAuthTest do
       assert Accounts.get_user_by_session_token(token)
     end
 
+    test "emits [:goodbase_web, :user_auth, :logged_in] telemetry with conn and user", %{
+      conn: conn,
+      user: user
+    } do
+      ref = make_ref()
+      parent = self()
+
+      :telemetry.attach(
+        ref,
+        [:goodbase_web, :user_auth, :logged_in],
+        fn event, measurements, metadata, _config ->
+          send(parent, {ref, event, measurements, metadata})
+        end,
+        nil
+      )
+
+      on_exit(fn -> :telemetry.detach(ref) end)
+
+      _conn = UserAuth.log_in_user(conn, user)
+
+      assert_receive {^ref, [:goodbase_web, :user_auth, :logged_in], %{},
+                      %{conn: %Plug.Conn{}, user: emitted_user}}
+
+      assert emitted_user.id == user.id
+    end
+
     test "clears everything previously stored in the session", %{conn: conn, user: user} do
       conn = conn |> put_session(:to_be_removed, "value") |> UserAuth.log_in_user(user)
       refute get_session(conn, :to_be_removed)

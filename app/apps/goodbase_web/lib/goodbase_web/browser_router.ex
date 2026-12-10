@@ -74,6 +74,7 @@ defmodule GoodBaseWeb.BrowserRouter do
         plug :protect_from_forgery
         plug :put_secure_browser_headers
         plug :fetch_current_scope_for_user
+        plug GoodBaseWeb.Plugs.BrowserPlugs
       end
 
       pipeline :load_account do
@@ -136,9 +137,40 @@ defmodule GoodBaseWeb.BrowserRouter do
     end
   end
 
-  @doc "The user app's browser router, from `config :goodbase_web, :browser_router`, or nil."
+  @doc """
+  The configured browser routers, from `config :goodbase_web, :browser_router`.
+
+  Accepts a single router module or a keyword list of `key: Module` (where
+  `key: false` removes an entry), returning the loaded router modules in order.
+  """
+  @spec routers() :: [module()]
+  def routers do
+    case Application.get_env(:goodbase_web, :browser_router) do
+      module when is_atom(module) ->
+        if valid_router_module?(module), do: [module], else: []
+
+      entries when is_list(entries) ->
+        entries
+        |> Enum.map(fn
+          {key, module} when is_atom(key) -> module
+          _ -> nil
+        end)
+        |> Enum.filter(&valid_router_module?/1)
+
+      _other ->
+        []
+    end
+  end
+
+  defp valid_router_module?(module) when is_atom(module) and module not in [nil, false, true] do
+    Code.ensure_loaded?(module) and function_exported?(module, :__routes__, 0)
+  end
+
+  defp valid_router_module?(_), do: false
+
+  @doc "The first configured browser router from `config :goodbase_web, :browser_router`, or nil."
   @spec router() :: module() | nil
-  def router, do: Application.get_env(:goodbase_web, :browser_router)
+  def router, do: List.first(routers())
 
   @doc """
   Additional browser routers from `config :goodbase_web, :extra_browser_routers`,
@@ -152,7 +184,7 @@ defmodule GoodBaseWeb.BrowserRouter do
     case Application.get_env(:goodbase_web, :extra_browser_routers, []) do
       entries when is_list(entries) ->
         for {key, mod} when is_atom(key) and is_atom(mod) and not is_boolean(mod) <- entries,
-            Code.ensure_loaded?(mod) and function_exported?(mod, :__routes__, 0),
+            valid_router_module?(mod),
             do: mod
 
       _other ->
@@ -176,17 +208,7 @@ defmodule GoodBaseWeb.BrowserRouter do
     end
   end
 
-  defp all_routers do
-    case router() do
-      mod when is_atom(mod) and not is_nil(mod) ->
-        if Code.ensure_loaded?(mod) and function_exported?(mod, :__routes__, 0),
-          do: [mod | extra_routers()],
-          else: extra_routers()
-
-      _other ->
-        extra_routers()
-    end
-  end
+  defp all_routers, do: routers() ++ extra_routers()
 
   defp matches?(router_mod, conn, path) do
     Phoenix.Router.route_info(router_mod, conn.method, path, conn.host) != :error

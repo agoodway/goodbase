@@ -7,7 +7,15 @@ defmodule GoodBaseWeb.UserBrowserRouterTest do
 
   setup do
     restore =
-      for key <- [:browser_router, :dashboard_nav, :admin_nav, :dashboard_top_bar, :user_menu],
+      for key <- [
+            :browser_router,
+            :browser_plugs,
+            :root_body,
+            :dashboard_nav,
+            :admin_nav,
+            :dashboard_top_bar,
+            :user_menu
+          ],
           do: {key, Application.fetch_env(:goodbase_web, key)}
 
     on_exit(fn ->
@@ -197,5 +205,67 @@ defmodule GoodBaseWeb.UserBrowserRouterTest do
     Application.delete_env(:goodbase_web, :browser_router)
 
     assert get(c.conn, widgets_path(c.account)).status == 404
+  end
+
+  describe "keyword-list :browser_router" do
+    test "dispatches across multiple routers and skips false entries", c do
+      Application.put_env(:goodbase_web, :browser_router,
+        disabled: false,
+        user: UserAppWeb.Router,
+        extra: UserAppWeb.ExtraRouter
+      )
+
+      superadmin = superadmin_fixture()
+      {:ok, view1, _html} = c.conn |> log_in_user(superadmin) |> live("/admin/billing")
+      assert has_element?(view1, "#billing-page")
+
+      {:ok, view2, _html} = c.conn |> log_in_user(superadmin) |> live("/admin/extra-billing")
+      assert has_element?(view2, "#billing-page")
+
+      assert c.conn |> log_in_user(superadmin) |> get("/admin/does-not-exist") |> Map.get(:status) ==
+               404
+    end
+  end
+
+  describe ":browser_plugs" do
+    test "runs configured plugs in order and skips false entries", c do
+      Application.put_env(:goodbase_web, :browser_plugs,
+        off: false,
+        tag: {UserAppWeb.TagPlug, [val: "ran"]}
+      )
+
+      conn = get(c.conn, "/")
+      assert Plug.Conn.get_resp_header(conn, "x-browser-plug") == ["ran"]
+    end
+
+    test "stops when a plug halts the connection", c do
+      Application.put_env(:goodbase_web, :browser_plugs,
+        stopper: UserAppWeb.HaltPlug,
+        tag: {UserAppWeb.TagPlug, [val: "after-halt"]}
+      )
+
+      conn = get(c.conn, "/")
+      assert conn.status == 418
+      assert Plug.Conn.get_resp_header(conn, "x-browser-plug") == []
+    end
+  end
+
+  describe ":root_body" do
+    test "renders configured components before </body> on public and LiveView pages", c do
+      Application.put_env(:goodbase_web, :root_body,
+        disabled: false,
+        missing: {UserAppWeb.TopBar, :does_not_exist},
+        marker: {UserAppWeb.TopBar, :root_body_marker}
+      )
+
+      anon_html = c.conn |> get("/") |> html_response(200)
+      assert anon_html =~ ~s|id="root-body-marker"|
+      assert anon_html =~ ~s|data-path="/"|
+      assert anon_html =~ "anon"
+
+      {:ok, _view, lv_html} = c.conn |> log_in_user(c.user) |> live(widgets_path(c.account))
+      assert lv_html =~ ~s|id="root-body-marker"|
+      assert lv_html =~ c.user.email
+    end
   end
 end

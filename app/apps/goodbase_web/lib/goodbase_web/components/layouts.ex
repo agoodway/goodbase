@@ -486,10 +486,41 @@ defmodule GoodBaseWeb.Layouts do
     """
   end
 
+  @doc """
+  Components rendered at the end of `<body>` in `root.html.heex`, from
+  `config :goodbase_web, :root_body`, a keyword list of
+  `key: {Module, :function}`.
+
+  Each component receives `conn`, `current_scope` and `current_account` (nil
+  outside an account) and renders bare with no wrapper element. Because
+  `root.html.heex` runs on full HTTP requests, `@conn` is always present, so a
+  component can mount a sticky LiveView with `Phoenix.LiveView.Controller.live_render/3`.
+  Keyword config merges by key; `key: false` removes an entry.
+  """
+  attr :conn, :any, required: true
+  attr :current_scope, :map, default: nil
+  attr :current_account, :map, default: nil
+
+  def root_body(assigns) do
+    assigns = assign(assigns, :entries, configured_component_funs(:root_body))
+
+    ~H"""
+    <%= for {_key, fun} <- @entries do %>
+      {fun.(%{
+        __changed__: nil,
+        conn: @conn,
+        current_scope: @current_scope,
+        current_account: @current_account
+      })}
+    <% end %>
+    """
+  end
+
   defp configured_component_funs(config_key) do
     case Application.get_env(:goodbase_web, config_key, []) do
       entries when is_list(entries) ->
-        for {key, {module, function}} when is_atom(key) and is_atom(module) and is_atom(function) <-
+        for {key, {module, function}}
+            when is_atom(key) and is_atom(module) and is_atom(function) <-
               entries,
             Code.ensure_loaded?(module) and function_exported?(module, function, 1),
             do: {key, Function.capture(module, function, 1)}

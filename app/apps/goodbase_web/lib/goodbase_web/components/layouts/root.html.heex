@@ -90,5 +90,10 @@
       </nav>
     </header>
     {@inner_content}
+    <.root_body
+      conn={@conn}
+      current_scope={assigns[:current_scope]}
+      current_account={assigns[:current_account]}
+    />
   </body>
 </html>

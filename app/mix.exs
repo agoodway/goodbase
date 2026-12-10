@@ -61,9 +61,19 @@ defmodule GoodBase.Umbrella.MixProject do
   # and cannot be accessed from applications inside the apps/ folder.
   defp aliases do
     [
-      # Fetch and compile from the root first, then run `mix setup` in each
-      # child app. The root has deps of its own (the `check` tools).
-      setup: ["deps.get", "compile", "cmd mix setup"],
+      # Fetch, compile, and run database setup at the umbrella root so every
+      # app's migrations and feature modules (Authorization, Notifications,
+      # EmailTemplates) are on the code path during migrate and seed, then
+      # build web assets.
+      setup: [
+        "deps.get",
+        "compile",
+        "ecto.setup",
+        "cmd --app goodbase_web mix assets.setup",
+        "cmd --app goodbase_web mix assets.build"
+      ],
+      "ecto.setup": ["ecto.create", "ecto.migrate", "run apps/goodbase/priv/repo/seeds.exs"],
+      "ecto.reset": ["ecto.drop", "ecto.setup"],
       check: [
         "compile --warnings-as-errors",
         "deps.unlock --unused",
