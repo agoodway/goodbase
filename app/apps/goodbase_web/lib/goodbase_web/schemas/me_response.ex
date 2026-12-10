@@ -51,7 +51,8 @@ defmodule GoodBaseWeb.Schemas.MeResponse do
               scopes: %Schema{
                 type: :array,
                 items: %Schema{type: :string, enum: ApiKey.scopes()},
-                description: "What the key may do: `api:read`, `api:write`, or both"
+                description:
+                  "What the key may do: `api:read` and `api:write` here, `mcp:read` and `mcp:write` on the account's MCP endpoint"
               },
               expires_at: %Schema{type: :string, format: :"date-time", nullable: true}
             }

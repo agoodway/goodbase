@@ -45,7 +45,8 @@ defmodule GoodBaseWeb.ApiSpec do
             type: "http",
             scheme: "bearer",
             bearerFormat: "API key",
-            description: "An API key, with the scopes `api:read`, `api:write` or both."
+            description:
+              "An API key. Calls here need `api:read` or `api:write`; its `mcp:*` scopes are for the account's MCP endpoint."
           }
         }
       },

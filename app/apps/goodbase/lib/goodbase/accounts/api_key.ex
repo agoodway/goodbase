@@ -6,8 +6,10 @@ defmodule GoodBase.Accounts.ApiKey do
   that account and stops working when the membership is removed.
 
   A key holds scopes, as an OAuth token for MCP does: `api:read` and
-  `api:write`. Each API action declares the scope it needs and the permission
-  the member must hold (`GoodBaseWeb.ApiAccess`). Write does not imply read.
+  `api:write` for the JSON API, `mcp:read` and `mcp:write` for the account's
+  MCP endpoint. Each API action and MCP tool declares the scope it needs and
+  the permission the member must hold (`GoodBaseWeb.ApiAccess`,
+  `GoodBase.MCP.Tools`). Write does not imply read.
 
   The token is shown once, when the key is created. Only its SHA-256 hash is
   stored, with the first characters kept so a person can tell keys apart.
@@ -29,8 +31,7 @@ defmodule GoodBase.Accounts.ApiKey do
   @type t :: %__MODULE__{}
 
   @read "api:read"
-  @write "api:write"
-  @scopes [@read, @write]
+  @scopes [@read, "api:write", "mcp:read", "mcp:write"]
 
   @default_prefix "sk_"
   # Prefixes this app issued before the prefix was configurable.

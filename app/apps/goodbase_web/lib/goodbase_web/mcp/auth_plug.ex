@@ -6,10 +6,14 @@ defmodule GoodBaseWeb.MCP.AuthPlug do
 
     1. A bearer token is present. Otherwise 401 `invalid_request`.
     2. The token is valid, bound to this account's MCP URL, and its user
-       exists. Otherwise 401 `invalid_token`.
+       exists. Otherwise 401 `invalid_token`. The token is an OAuth access
+       token, or an API key (`GoodBase.Accounts.ApiKey`) of this account that
+       is active and unexpired; a key's `mcp:read` and `mcp:write` scopes
+       stand for the OAuth scopes below.
     3. The user may connect to the account over MCP
-       (`GoodBase.MCP.connect_scope/2`). Otherwise the 404 an unknown account
-       gets.
+       (`GoodBase.MCP.connect_scope/2`, and for an API key
+       `GoodBase.MCP.api_key_scope/2`, which also needs `api_keys:use`).
+       Otherwise the 404 an unknown account gets.
     4. A POST body was decoded as JSON by `Plug.Parsers`. Otherwise 415.
     5. The token's OAuth scopes cover the request
        (`GoodBase.MCP.Policy.authorize_scopes/3`). Otherwise 403
@@ -41,7 +45,7 @@ defmodule GoodBaseWeb.MCP.AuthPlug do
   alias Arbor.MCP.Server.AuthInfo
   alias Boruta.Oauth.Authorization.AccessToken
   alias GoodBase.Accounts
-  alias GoodBase.Accounts.User
+  alias GoodBase.Accounts.{ApiKey, User}
   alias GoodBase.MCP
   alias GoodBase.MCP.{Context, Policy}
   alias GoodBase.Oauth
@@ -104,37 +108,75 @@ defmodule GoodBaseWeb.MCP.AuthPlug do
   end
 
   defp authorize_bearer(conn, mode) do
+    case bearer_token(conn) do
+      {:ok, value} ->
+        if mode == :account and ApiKey.token_format?(value),
+          do: authorize_api_key(conn, value),
+          else: authorize_oauth(conn, mode, value)
+
+      :missing ->
+        Error.unauthorized(conn, "invalid_request", "A bearer access token is required.")
+    end
+  end
+
+  defp authorize_api_key(conn, value) do
+    account = conn.assigns.mcp_account
+
+    case Accounts.verify_api_token(value) do
+      {:ok, %ApiKey{account_user: %{account_id: account_id}} = api_key}
+      when account_id == account.id ->
+        Accounts.touch_api_key(api_key)
+        scopes = Policy.granted(Enum.join(api_key.scopes, " "))
+
+        authorize_member(conn, :account, fn -> MCP.api_key_scope(api_key, account) end, nil, %AuthInfo{
+          token: value,
+          subject: api_key.account_user.user_id,
+          scopes: scopes,
+          expires_at: api_key.expires_at && DateTime.to_unix(api_key.expires_at),
+          audience: Oauth.account_mcp_url(account.slug)
+        })
+
+      _invalid ->
+        invalid_token(conn)
+    end
+  end
+
+  defp authorize_oauth(conn, mode, value) do
     resource = resource_url(conn, mode)
 
-    with {:ok, value} <- bearer_token(conn),
-         {:ok, token} <- AccessToken.authorize(value: value),
+    with {:ok, token} <- AccessToken.authorize(value: value),
          true <- TokenResource.matches_value?(value, resource),
          %User{} = user <- Accounts.get_user(token.sub) do
-      authorize_member(conn, mode, user, token, %AuthInfo{
+      client_id = token.client && token.client.id
+      connect = fn -> connect_user(conn, mode, user) end
+
+      authorize_member(conn, mode, connect, client_id, %AuthInfo{
         token: value,
-        client_id: token.client && token.client.id,
+        client_id: client_id,
         subject: token.sub,
         scopes: Policy.granted(token.scope),
         expires_at: token.expires_at,
         audience: resource
       })
     else
-      :missing ->
-        Error.unauthorized(conn, "invalid_request", "A bearer access token is required.")
-
-      _invalid ->
-        Error.unauthorized(conn, "invalid_token", "The access token is invalid or expired.")
+      _invalid -> invalid_token(conn)
     end
   end
+
+  defp invalid_token(conn),
+    do: Error.unauthorized(conn, "invalid_token", "The access token is invalid or expired.")
 
   defp resource_url(conn, :account), do: Oauth.account_mcp_url(conn.assigns.mcp_account.slug)
   defp resource_url(_conn, :admin), do: Oauth.admin_mcp_url()
 
-  defp authorize_member(conn, mode, user, token, auth_info) do
+  defp connect_user(conn, :account, user), do: MCP.connect_scope(user, conn.assigns.mcp_account)
+  defp connect_user(_conn, :admin, user), do: MCP.connect_admin_scope(user)
+
+  defp authorize_member(conn, mode, connect, client_id, auth_info) do
     granted = auth_info.scopes
     rules = Policy.rules(mode)
 
-    with {:ok, scope} <- connect(conn, mode, user),
+    with {:ok, scope} <- connect(conn, connect),
          :ok <- check_rate_limit(conn, mode, scope),
          {:ok, body} <- request_body(conn),
          :ok <- authorize_scopes(conn, rules, body, granted),
@@ -142,7 +184,7 @@ defmodule GoodBaseWeb.MCP.AuthPlug do
          :ok <- authorize_permissions(conn, rules, body, scope) do
       conn
       |> assign(:mcp_scope, %Context{scope: scope, oauth_scopes: granted})
-      |> assign(:mcp_token_client_id, token.client && token.client.id)
+      |> assign(:mcp_token_client_id, client_id)
       |> HttpPlug.put_auth_info(auth_info)
       |> dispatch(mode)
     else
@@ -150,15 +192,8 @@ defmodule GoodBaseWeb.MCP.AuthPlug do
     end
   end
 
-  defp connect(conn, :account, user) do
-    case MCP.connect_scope(user, conn.assigns.mcp_account) do
-      {:ok, scope} -> {:ok, scope}
-      {:error, :unauthorized} -> {:halt, Error.not_found(conn)}
-    end
-  end
-
-  defp connect(conn, :admin, user) do
-    case MCP.connect_admin_scope(user) do
+  defp connect(conn, connect) do
+    case connect.() do
       {:ok, scope} -> {:ok, scope}
       {:error, :unauthorized} -> {:halt, Error.not_found(conn)}
     end

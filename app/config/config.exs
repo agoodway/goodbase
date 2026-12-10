@@ -206,6 +206,13 @@ config :goodbase_web, :dashboard_nav,
         icon: "hero-cog-6-tooth",
         path: "/dashboard/accounts/:account_slug/settings",
         permission: "account:manage"
+      ],
+      # Turning MCP off (GoodBase.MCP enabled: false) also needs `mcp: false` here.
+      mcp: [
+        label: "MCP",
+        icon: "hero-cpu-chip",
+        path: "/dashboard/accounts/:account_slug/mcp",
+        permission: "mcp:connect"
       ]
     ]
   ],

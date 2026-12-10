@@ -5,6 +5,8 @@ defmodule GoodBaseWeb.MCPTest do
   import Ecto.Query
 
   alias Arbor.MCP.Server
+  alias GoodBase.Accounts
+  alias GoodBase.Accounts.ApiKey
   alias GoodBase.Authorization.RolePermission
   alias GoodBase.MCPFixtures.NoteTools
   alias GoodBase.Oauth
@@ -145,6 +147,82 @@ defmodule GoodBaseWeb.MCPTest do
     end
   end
 
+  describe "API keys" do
+    defp key_token(%{user: user, account: account}, scopes) do
+      account_user = Accounts.get_account_user(user, account)
+
+      {:ok, {key, token}} =
+        Accounts.create_api_key(account_user, %{name: "Agent", scopes: scopes})
+
+      {key, token}
+    end
+
+    test "a key with mcp:read calls read tools and is refused write tools", ctx do
+      {_key, token} = key_token(ctx, ["mcp:read"])
+      mcp = %{account: ctx.account, token: token}
+
+      assert %{"scopes" => ["mcp:read"]} = call_tool(mcp, "whoami")
+      assert %{"notes" => []} = call_tool(mcp, "list_notes")
+
+      conn = post_mcp(build_conn(), ctx.account, token, call("add_note", 1, %{"text" => "x"}))
+      assert error_body(conn, 403) == "insufficient_scope"
+      assert challenge(conn) =~ ~s(scope="mcp:write")
+      refute add_note_ran?()
+    end
+
+    test "a key with mcp:write runs write tools", ctx do
+      {_key, token} = key_token(ctx, ["mcp:write"])
+
+      assert %{"text" => "x"} =
+               call_tool(%{account: ctx.account, token: token}, "add_note", %{"text" => "x"})
+    end
+
+    test "a key with only API scopes gets 403 insufficient_scope", ctx do
+      {_key, token} = key_token(ctx, ["api:read", "api:write"])
+
+      conn = post_mcp(build_conn(), ctx.account, token, call("whoami", 1))
+      assert error_body(conn, 403) == "insufficient_scope"
+    end
+
+    test "a key of account A is refused at account B, where the user is also a member", ctx do
+      other = account_fixture()
+      account_user_fixture(ctx.user, other, :owner)
+      {_key, token} = key_token(ctx, ["mcp:read"])
+
+      conn = post_mcp(build_conn(), other, token, call("whoami", 1))
+      assert error_body(conn, 401) == "invalid_token"
+    end
+
+    test "a revoked key is refused", ctx do
+      {key, token} = key_token(ctx, ["mcp:read"])
+      {:ok, _} = Accounts.revoke_api_key(key)
+
+      conn = post_mcp(build_conn(), ctx.account, token, call("whoami", 1))
+      assert error_body(conn, 401) == "invalid_token"
+    end
+
+    test "a made-up key-shaped token is refused", %{account: account} do
+      token = ApiKey.generate_token()
+
+      conn = post_mcp(build_conn(), account, token, call("whoami", 1))
+      assert error_body(conn, 401) == "invalid_token"
+    end
+
+    test "the member needs both mcp:connect and api_keys:use" do
+      for permissions <- [["mcp:connect"], ["api_keys:use"]] do
+        ctx = member_with_custom_role(permissions: permissions)
+        {_key, token} = key_token(ctx, ["mcp:read"])
+
+        conn = post_mcp(build_conn(), ctx.account, token, call("whoami", 1))
+        assert error_body(conn, 404) == "not_found", "with #{inspect(permissions)}"
+      end
+
+      ctx = member_with_custom_role(permissions: ["mcp:connect", "api_keys:use"])
+      {_key, token} = key_token(ctx, ["mcp:read"])
+      assert %{"email" => _} = call_tool(%{account: ctx.account, token: token}, "whoami")
+    end
+  end
+
   describe "permissions" do
     test "whoami answers for a Member" do
       mcp = mcp_for(member_with_template_role("member"))
@@ -205,7 +283,7 @@ defmodule GoodBaseWeb.MCPTest do
     test "a removed member gets 404", %{user: user, account: account, mcp: mcp} do
       assert %{"email" => _} = call_tool(mcp, "whoami")
 
-      Repo.delete!(GoodBase.Accounts.get_account_user(user, account))
+      Repo.delete!(Accounts.get_account_user(user, account))
 
       conn = post_mcp(build_conn(), account, mcp.token, call("whoami", 1))
       assert error_body(conn, 404) == "not_found"

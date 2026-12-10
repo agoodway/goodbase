@@ -482,6 +482,20 @@ bind every request to that account, so a client that does not send the RFC
 responses carry the RFC 9207 `iss` parameter, and the metadata advertises
 client ID metadata documents.
 
+Clients that send their own headers (scripts, CI, server-to-server agents)
+can skip OAuth and use an API key instead: `Authorization: Bearer sk_...`.
+The key needs `mcp:read`, `mcp:write` or both, chosen when it is made at
+`/dashboard/accounts/<slug>/api-keys`, and works only on its own account's
+endpoint. Its member needs `api_keys:use` as well as `mcp:connect`. Then the
+same checks apply as for an OAuth token.
+
+Each member finds the endpoint URL at `/dashboard/accounts/<slug>/mcp` (the
+"MCP" item in the sidebar, for members with `mcp:connect`), with setup
+snippets for common clients, the server's tools and whether their roles allow
+each, and the OAuth clients they connected to that account. Revoking a client
+there deletes its remembered consent and revokes its access and refresh
+tokens for that account (`GoodBase.Oauth.Grants`), so its next call fails.
+
 A fresh clone answers with one tool, `whoami`, which returns the user's email,
 the account's name and slug, and the granted OAuth scopes. Your app adds tools
 without editing `apps/goodbase` or `apps/goodbase_web`.
@@ -741,6 +755,10 @@ Set `enabled: false` in `config/user_app.exs`:
 
 Set it there, not in `runtime.exs`: the routes are decided at compile time. Then recompile (`mix compile --force`). With it
 off there are no MCP or OAuth routes, and the MCP supervisor does not start.
+Remove the sidebar's MCP item too:
+
+    config :goodbase_web, :dashboard_nav, account: [items: [mcp: false]]
+
 The OAuth tables and migrations stay. The seeds,
 `GoodBase.Release.migrate/0` and `provision_oauth/0` do nothing, so a disabled
 deployment needs no introspection variables.
@@ -1270,7 +1288,9 @@ OpenAPI document is served at `/api/v1/openapi`, and Swagger UI at
 Access works as it does for MCP tools. A request passes two checks:
 
 * **The key's scopes.** A key holds `api:read`, `api:write` or both, chosen
-  when it is made. Write does not imply read.
+  when it is made. Write does not imply read. A key may also hold `mcp:read`
+  and `mcp:write`, for the account's MCP endpoint (see "OAuth and MCP"); those
+  grant nothing here.
 * **The member's permissions.** The key acts as the member who made it, and
   their roles are resolved on every request. A member who loses a
   permission loses it through their keys at once.

@@ -45,7 +45,7 @@ defmodule GoodBaseWeb.ApiKeysLiveTest do
     {:ok, view, html} = live(conn, keys_path(ctx.account))
 
     assert has_element?(view, "#api-keys-#{mine.id}", "Deploy script")
-    assert has_element?(view, "#api-keys-#{mine.id}", "Read and write")
+    assert has_element?(view, "#api-keys-#{mine.id}", "API read and write")
     assert has_element?(view, "#api-keys-#{mine.id}", mine.token_prefix)
     assert has_element?(view, "#api-keys-#{mine.id}", "Never")
     refute has_element?(view, "#api-keys-#{theirs.id}")
@@ -176,7 +176,7 @@ defmodule GoodBaseWeb.ApiKeysLiveTest do
 
     assert has_element?(view, "#account-api-keys-#{mine.id}", "Mine")
     assert has_element?(view, "#account-api-keys-#{theirs.id}", "Theirs")
-    assert has_element?(view, "#account-api-keys-#{theirs.id}", "Read only")
+    assert has_element?(view, "#account-api-keys-#{theirs.id}", "API read")
     refute has_element?(view, "#account-api-keys-#{outside.id}")
     refute has_element?(view, "#api-keys-#{theirs.id}")
 

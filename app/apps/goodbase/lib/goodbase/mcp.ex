@@ -7,8 +7,10 @@ defmodule GoodBase.MCP do
   """
 
   alias GoodBase.Accounts
-  alias GoodBase.Accounts.{Account, Scope, User}
+  alias GoodBase.Accounts.{Account, ApiKey, Scope, User}
   alias GoodBase.Authorization
+  alias GoodBase.Authorization.Rule
+  alias GoodBase.MCP.Policy
 
   @doc """
   The account scope for a user connecting over MCP: loaded, and holding
@@ -41,6 +43,68 @@ defmodule GoodBase.MCP do
   end
 
   def connect_admin_scope(_user), do: {:error, :unauthorized}
+
+  @doc """
+  The account scope for an API key used on `account`'s MCP endpoint.
+
+  `api_key` comes from `GoodBase.Accounts.verify_api_token/1`, with its
+  membership's user and account loaded. The key must belong to `account`, the
+  user be confirmed, the account active, and the member hold both
+  `api_keys:use` (to use keys at all) and `mcp:connect`. Anything else is
+  unauthorized. Which tools the key may call is then decided by its `mcp:*`
+  scopes and the member's permissions, as for an OAuth token.
+  """
+  @spec api_key_scope(ApiKey.t(), Account.t()) :: {:ok, Scope.t()} | {:error, :unauthorized}
+  def api_key_scope(
+        %ApiKey{account_user: %{user: %User{} = user, account: %Account{id: id}}},
+        %Account{id: id} = account
+      )
+      when not is_nil(user.confirmed_at) do
+    with {:ok, scope} <- connect_scope(user, account),
+         true <- Authorization.can?(scope, "api_keys:use") do
+      {:ok, scope}
+    else
+      _ -> {:error, :unauthorized}
+    end
+  end
+
+  def api_key_scope(_api_key, _account), do: {:error, :unauthorized}
+
+  @typedoc "One tool of the running server, as `tools/1` lists it."
+  @type tool :: %{
+          name: String.t(),
+          description: String.t() | nil,
+          scope: String.t(),
+          permission: String.t() | nil,
+          allowed?: boolean()
+        }
+
+  @doc """
+  The running server's tools, by name, with the OAuth scope and permission
+  each needs and whether `scope`'s member holds that permission.
+  """
+  @spec tools(Scope.t()) :: [tool()]
+  def tools(%Scope{} = scope) do
+    rules = Policy.rules()
+    descriptions = Map.new(server().__mcp_dsl_component__().tools, &{&1.id, description(&1)})
+
+    rules
+    |> Enum.map(fn {name, %Rule{} = rule} ->
+      %{
+        name: name,
+        description: descriptions[name],
+        scope: rule.scope,
+        permission: rule.permission,
+        allowed?: Rule.permitted?(rule, scope)
+      }
+    end)
+    |> Enum.sort_by(& &1.name)
+  end
+
+  defp description(%{definition: %{description: description}}) when is_binary(description),
+    do: description
+
+  defp description(_tool), do: nil
 
   @doc "Whether the MCP endpoint is enabled. Defaults to `true`."
   @spec enabled?() :: boolean()

@@ -267,11 +267,13 @@
                     "type": "string"
                   },
                   "scopes": {
-                    "description": "What the key may do: `api:read`, `api:write`, or both",
+                    "description": "What the key may do: `api:read` and `api:write` here, `mcp:read` and `mcp:write` on the account's MCP endpoint",
                     "items": {
                       "enum": [
                         "api:read",
-                        "api:write"
+                        "api:write",
+                        "mcp:read",
+                        "mcp:write"
                       ],
                       "type": "string"
                     },
@@ -941,7 +943,7 @@
     "securitySchemes": {
       "bearerAuth": {
         "bearerFormat": "API key",
-        "description": "An API key, with the scopes `api:read`, `api:write` or both.",
+        "description": "An API key. Calls here need `api:read` or `api:write`; its `mcp:*` scopes are for the account's MCP endpoint.",
         "scheme": "bearer",
         "type": "http"
       }

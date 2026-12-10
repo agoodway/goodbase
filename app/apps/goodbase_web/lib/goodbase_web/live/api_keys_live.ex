@@ -18,8 +18,10 @@ defmodule GoodBaseWeb.ApiKeysLive do
   on_mount {GoodBaseWeb.UserAuth, {:require_permission, "api_keys:use"}}
 
   @scope_options [
-    {"api:read", "Read", "Call read endpoints"},
-    {"api:write", "Write", "Call endpoints that change data"}
+    {"api:read", "API read", "Call read endpoints"},
+    {"api:write", "API write", "Call endpoints that change data"},
+    {"mcp:read", "MCP read", "Call the MCP tools that read data"},
+    {"mcp:write", "MCP write", "Call the MCP tools that change data"}
   ]
 
   @expiry_options [
@@ -156,13 +158,15 @@ defmodule GoodBaseWeb.ApiKeysLive do
 
   defp checked_scopes(_scopes), do: []
 
+  # "API read and write, MCP read"
   defp access_label(scopes) do
-    case Enum.sort(scopes) do
-      ["api:read"] -> "Read only"
-      ["api:write"] -> "Write only"
-      ["api:read", "api:write"] -> "Read and write"
-      other -> Enum.join(other, ", ")
-    end
+    scopes
+    |> Enum.map(&String.split(&1, ":", parts: 2))
+    |> Enum.group_by(&hd/1, &List.last/1)
+    |> Enum.sort_by(fn {channel, _kinds} -> channel end)
+    |> Enum.map_join(", ", fn {channel, kinds} ->
+      String.upcase(channel) <> " " <> (kinds |> Enum.sort() |> Enum.join(" and "))
+    end)
   end
 
   defp expires_at(nil), do: nil
@@ -337,7 +341,7 @@ defmodule GoodBaseWeb.ApiKeysLive do
           }
           selected={@scopes}
           allow_empty
-          hint="The key also needs the permissions an endpoint asks for, which come from your roles."
+          hint="API scopes are for /api/v1, MCP scopes for this account's MCP endpoint. The key also needs the permissions an endpoint or tool asks for, which come from your roles."
           errors={Enum.map(@form[:scopes].errors, &("Access " <> translate_error(&1)))}
         />
         <.input

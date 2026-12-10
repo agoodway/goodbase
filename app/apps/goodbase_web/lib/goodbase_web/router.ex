@@ -279,6 +279,11 @@ defmodule GoodBaseWeb.Router do
     live "/roles/:id/edit", AccountRolesLive, :edit
     live "/api-keys", ApiKeysLive, :index
     live "/api-keys/new", ApiKeysLive, :new
+
+    if Application.compile_env(:goodbase, [GoodBase.MCP, :enabled], true) do
+      live "/mcp", MCPLive, :index
+    end
+
     live "/notifications", NotificationsLive, :index
     live "/notifications/:id/open", NotificationsLive, :open
     live "/settings", AccountSettingsLive, :edit

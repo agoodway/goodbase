@@ -166,6 +166,7 @@ An MCP endpoint serves each account at `/accounts/:account_slug/mcp`. The upstre
 - A permission the user lacks is a JSON-RPC error with code `-32003`; a missing OAuth scope is HTTP 403.
 - Only tools with an `access` rule run. The endpoint refuses a call to any other tool (including one added at runtime with `Arbor.MCP.Server.add_tool/3`) with `-32602`, and every `resources/`, `prompts/` and `tasks/` request with `-32601`, before the server sees it.
 - Your server module is named in `config/user_app.exs`, so tests serve it too. Test a tool by POSTing a `tools/call` to `/accounts/<slug>/mcp` with a bearer token from the OAuth flow; the README's "Testing your server" says how.
+- The endpoint also accepts an API key of the account with `mcp:read` or `mcp:write` in place of an OAuth token; its member needs `api_keys:use` and `mcp:connect`. Members copy the URL, see which tools their roles allow, and revoke connected OAuth clients at `/dashboard/accounts/:account_slug/mcp` (`GoodBaseWeb.MCPLive`, `GoodBase.Oauth.Grants`).
 - Narrow `config :goodbase_web, GoodBaseWeb.ClientIP` (`headers:`, `trusted_proxies:`) to the deployment's proxy: the client-registration rate limit keys on that IP.
 
 ## Routines
@@ -217,7 +218,7 @@ The API lives under `/api/v1`, authenticates with API keys, and documents itself
 - The user router's `/api/v1` routes are part of `GoodBaseWeb.ApiSpec`, the one spec served at `/api/v1/openapi` and written by `just cli spec`. The served spec is cached on first request: restart the dev server to see a new route.
 - Upstream's own routes pipe through `[:api, :api_authenticated]` in `GoodBaseWeb.Router`.
 - The plug assigns `current_api_key`, `current_account_user`, `current_user`, `current_account` and `current_scope`. Scope every query to `current_account`.
-- A key's scopes limit the key; they grant nothing. `access` is the first gate; guard writes in the context function as a page would.
+- A key's scopes limit the key; they grant nothing. `api:read`/`api:write` cover `/api/v1`; `mcp:read`/`mcp:write` cover the account's MCP endpoint. `access` is the first gate; guard writes in the context function as a page would.
 - Declare each action with `operation` (`use OpenApiSpex.ControllerSpecs`) and put response schemas in `GoodBaseWeb.Schemas` (a user app: its own schemas module). Test a response against its schema with `OpenApiSpex.TestAssertions.assert_schema/3`.
 - Return errors as `{:error, :not_found | :forbidden | :unauthorized | changeset}` and set `action_fallback GoodBaseWeb.FallbackController`.
 - Never store or log a token. `Accounts.create_api_key/2` returns it once; only its hash is kept.
