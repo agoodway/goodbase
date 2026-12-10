@@ -8,8 +8,19 @@ defmodule GoodBase.MCP.Policy do
   map.
 
   `mcp:read` and `mcp:write` are independent: write does not imply read.
+
+  Besides tools, a server may declare MCP Apps views: `ui://` resources with
+  the `text/html;profile=mcp-app` MIME type (`Arbor.MCP.Apps`). Each needs its
+  own `access` rule, keyed by its URI, and `resources/read` of it is checked
+  like a tool call. Every other resource, resource templates and prompts are
+  refused.
+
+  Agent Skills the endpoint serves (`GoodBase.MCP.skills_dir/0`) need
+  `mcp:read` and no permission: `skills/list`, `skills/get`, and
+  `resources/read` and `resources/directory/read` of `skill://` URIs.
   """
 
+  alias Arbor.MCP.Apps
   alias GoodBase.Accounts.Scope
   alias GoodBase.Authorization.Rule
   alias GoodBase.MCP.Context
@@ -22,12 +33,15 @@ defmodule GoodBase.MCP.Policy do
   # JSON-RPC error codes.
   @invalid_params -32_602
   @method_not_found -32_601
+  @resource_not_found -32_002
   @refused_method_prefixes ["resources/", "prompts/", "tasks/"]
 
   @channel "mcp"
   @read Rule.scope_name(@channel, :read)
   @write Rule.scope_name(@channel, :write)
-  @unsupported [resource_templates: "resource template", resources: "resource", prompts: "prompt"]
+  @unsupported [resource_templates: "resource template", prompts: "prompt"]
+  @ui_scheme "ui://"
+  @skill_scheme "skill://"
 
   @rules_key {__MODULE__, :rules}
   @admin_rules_key {__MODULE__, :admin_rules}
@@ -67,6 +81,10 @@ defmodule GoodBase.MCP.Policy do
   defp rules_key(:account), do: @rules_key
   defp rules_key(:admin), do: @admin_rules_key
 
+  @doc "Whether a rule's name is a `ui://` resource URI rather than a tool name."
+  @spec ui_resource?(term()) :: boolean()
+  def ui_resource?(name), do: is_binary(name) and String.starts_with?(name, @ui_scheme)
+
   @doc "Every MCP OAuth scope."
   @spec scopes() :: [String.t()]
   def scopes, do: [@read, @write]
@@ -85,21 +103,25 @@ defmodule GoodBase.MCP.Policy do
 
   Returns an error naming the problem when `server` is not such a module,
   has the wrong audience (`admin: true` on an account server or vice versa),
-  declares a resource, resource template or prompt, declares a tool in its
-  own body, exposes a tool with no `access` rule, has an `access` rule for a
-  tool it does not expose, mixes superadmin and account rules across
-  audiences, or names a permission outside the `GoodBase.Authorization`
-  catalog. Never raises.
+  declares a resource template, a prompt, or a resource that is not a `ui://`
+  MCP Apps view, declares a tool or resource in its own body, exposes a tool
+  or view with no `access` rule, has an `access` rule for one it does not
+  expose, links a tool to a view it does not declare, mixes superadmin and
+  account rules across audiences, or names a permission outside the
+  `GoodBase.Authorization` catalog. Never raises.
   """
   @spec build(module(), audience()) :: {:ok, rules()} | {:error, String.t()}
   def build(server, audience \\ :account) when audience in [:account, :admin] do
     with :ok <- ensure_server(server, audience),
          info = server.__mcp_dsl_component__(),
          :ok <- only_tools(server, info),
-         :ok <- no_inline_tools(server, info.tools),
-         declared = declared_rules(server, info.tools),
-         :ok <- every_tool_ruled(info.tools, declared),
-         :ok <- every_rule_used(info.tools, declared),
+         :ok <- only_ui_resources(server, info.resources),
+         entries = info.tools ++ info.resources,
+         :ok <- no_inline_tools(server, entries),
+         :ok <- ui_links(info),
+         declared = declared_rules(server, entries),
+         :ok <- every_tool_ruled(entries, declared),
+         :ok <- every_rule_used(entries, declared),
          :ok <- matching_audience_rules(declared, audience),
          :ok <- known_permissions(declared) do
       {:ok, Map.new(declared, fn {_module, tool, rule} -> {tool, rule} end)}
@@ -110,7 +132,9 @@ defmodule GoodBase.MCP.Policy do
   Checks a parsed JSON-RPC body against the granted OAuth scopes.
 
   `body` is `conn.body_params`, unwrapped exactly as `Arbor.MCP.HttpPlug`
-  unwraps it. A `tools/call` needs its tool's scope. Everything else,
+  unwraps it. A `tools/call` needs its tool's scope, and a `resources/read`
+  of a `ui://` view its view's scope, and a skill request `mcp:read`.
+  Everything else,
   including a malformed body, needs any one MCP scope (a call to a tool with
   no rule is refused by `authorize_methods/2`). A batch needs every member allowed. Returns the missing
   scopes otherwise.
@@ -125,11 +149,25 @@ defmodule GoodBase.MCP.Policy do
   end
 
   defp missing_scope(rules, request, granted) do
-    case rule_for(rules, request) do
-      {_name, %Rule{scope: scope}} -> if scope not in granted, do: {:error, [scope]}
-      nil -> nil
-    end
+    scope =
+      case rule_for(rules, request) do
+        {_name, %Rule{scope: scope}} -> scope
+        nil -> if skill_request?(request), do: @read
+      end
+
+    if scope && scope not in granted, do: {:error, [scope]}
   end
+
+  defp skill_request?(%{"method" => method}) when method in ["skills/list", "skills/get"],
+    do: true
+
+  defp skill_request?(%{"method" => method, "params" => %{"uri" => uri}})
+       when method in ["resources/read", "resources/directory/read"],
+       do: skill_uri?(uri)
+
+  defp skill_request?(_request), do: false
+
+  defp skill_uri?(uri), do: is_binary(uri) and String.starts_with?(uri, @skill_scheme)
 
   @doc """
   Checks the permission of every `tools/call` in a parsed JSON-RPC body,
@@ -169,9 +207,14 @@ defmodule GoodBase.MCP.Policy do
 
   A `tools/call` whose `params.name` is a string with no rule is refused with
   JSON-RPC `-32602` "Unknown tool: <name>": a tool added at runtime, or by a
-  handler override, has no rule and must not run. Any method under
+  handler override, has no rule and must not run. A `resources/read` of a URI
+  that is neither a declared `ui://` view nor a `skill://` file, and a
+  `resources/directory/read` of a non-`skill://` URI, are refused with
+  `-32002` "Resource not found: <uri>". `resources/list` passes, and
+  `skills/*` reaches the server, which answers `-32601` when it serves no
+  skills. Any other method under
   `resources/`, `prompts/` or `tasks/` is refused with `-32601` "Method not
-  found: <method>": only tools are supported. A malformed request (no
+  found: <method>". A malformed request (no
   `params`, a non-string name, a non-object member) is allowed through, for
   the server to answer with its own error. Returns one refusal per refused
   request, with its id.
@@ -189,10 +232,40 @@ defmodule GoodBase.MCP.Policy do
 
   defp method_refusal(rules, %{"method" => "tools/call", "params" => %{"name" => name}} = request)
        when is_binary(name) do
-    unless Map.has_key?(rules, name) do
+    unless Map.has_key?(rules, name) and not ui_resource?(name) do
       %{id: Map.get(request, "id"), code: @invalid_params, message: "Unknown tool: #{name}"}
     end
   end
+
+  defp method_refusal(
+         rules,
+         %{"method" => "resources/read", "params" => %{"uri" => uri}} = request
+       )
+       when is_binary(uri) do
+    unless skill_uri?(uri) or (ui_resource?(uri) and Map.has_key?(rules, uri)) do
+      %{
+        id: Map.get(request, "id"),
+        code: @resource_not_found,
+        message: "Resource not found: #{uri}"
+      }
+    end
+  end
+
+  defp method_refusal(
+         _rules,
+         %{"method" => "resources/directory/read", "params" => %{"uri" => uri}} = request
+       )
+       when is_binary(uri) do
+    unless skill_uri?(uri) do
+      %{
+        id: Map.get(request, "id"),
+        code: @resource_not_found,
+        message: "Resource not found: #{uri}"
+      }
+    end
+  end
+
+  defp method_refusal(_rules, %{"method" => "resources/list"}), do: nil
 
   defp method_refusal(_rules, %{"method" => method} = request) when is_binary(method) do
     if String.starts_with?(method, @refused_method_prefixes) do
@@ -233,13 +306,22 @@ defmodule GoodBase.MCP.Policy do
 
   defp rule_for(rules, %{"method" => "tools/call", "params" => %{"name" => name}})
        when is_binary(name) do
+    if ui_resource?(name), do: nil, else: fetch_rule(rules, name)
+  end
+
+  defp rule_for(rules, %{"method" => "resources/read", "params" => %{"uri" => uri}})
+       when is_binary(uri) do
+    if ui_resource?(uri), do: fetch_rule(rules, uri)
+  end
+
+  defp rule_for(_rules, _body), do: nil
+
+  defp fetch_rule(rules, name) do
     case Map.fetch(rules, name) do
       {:ok, rule} -> {name, rule}
       :error -> nil
     end
   end
-
-  defp rule_for(_rules, _body), do: nil
 
   defp ensure_server(server, audience) do
     cond do
@@ -274,17 +356,56 @@ defmodule GoodBase.MCP.Policy do
     end)
   end
 
-  defp no_inline_tools(server, tools) do
-    case Enum.find(tools, &(&1.module == server)) do
+  defp only_ui_resources(server, resources) do
+    mime_type = Apps.mime_type()
+
+    case Enum.find(resources, &(not ui_resource?(&1.id) or mime_of(&1) != mime_type)) do
       nil ->
         :ok
 
       entry ->
         {:error,
-         "tool #{inspect(entry.id)} is declared in the server module #{inspect(server)}; " <>
-           "declare it in a component module that uses GoodBase.MCP.Tools"}
+         "#{inspect(server)} declares the resource #{inspect(entry.id)} " <>
+           "(from #{inspect(entry.module)}); only ui:// MCP Apps views with " <>
+           "mime_type #{inspect(mime_type)} are supported"}
     end
   end
+
+  defp mime_of(%{definition: definition}), do: definition[:mimeType] || definition["mimeType"]
+
+  # Every tool's _meta.ui.resourceUri names a declared view, and its UI
+  # metadata is well formed (Arbor.MCP.Apps.validate_catalog/2).
+  defp ui_links(info) do
+    tools = Enum.map(info.tools, &string_keys(&1.definition))
+    resources = Enum.map(info.resources, &string_keys(&1.definition))
+
+    case Apps.validate_catalog(tools, resources) do
+      :ok ->
+        :ok
+
+      {:error, {:missing_ui_resource, uri}} ->
+        {:error, "a tool links to the view #{inspect(uri)}, which no component declares"}
+
+      {:error, {:invalid_app_field, field}} ->
+        {:error, "a tool's _meta.ui has an invalid #{field}"}
+    end
+  end
+
+  defp string_keys(map), do: map |> Jason.encode!() |> Jason.decode!()
+
+  defp no_inline_tools(server, entries) do
+    case Enum.find(entries, &(&1.module == server)) do
+      nil ->
+        :ok
+
+      entry ->
+        {:error,
+         "#{kind(entry.id)} #{inspect(entry.id)} is declared in the server module " <>
+           "#{inspect(server)}; declare it in a component module that uses GoodBase.MCP.Tools"}
+    end
+  end
+
+  defp kind(name), do: if(ui_resource?(name), do: "resource", else: "tool")
 
   # {owning module, tool name, rule} for every access rule of the server's
   # components and of every module that owns one of its tools.
@@ -332,7 +453,7 @@ defmodule GoodBase.MCP.Policy do
 
       entry ->
         {:error,
-         "tool #{inspect(entry.id)} in #{inspect(entry.module)} has no access rule; " <>
+         "#{kind(entry.id)} #{inspect(entry.id)} in #{inspect(entry.module)} has no access rule; " <>
            ~s|add access #{inspect(entry.id)}, scope: ..., permission: ...|}
     end
   end
@@ -348,7 +469,7 @@ defmodule GoodBase.MCP.Policy do
 
       {module, tool, _rule} ->
         {:error,
-         "the access rule for #{inspect(tool)} in #{inspect(module)} names no tool that module declares"}
+         "the access rule for #{inspect(tool)} in #{inspect(module)} names no tool or view that module declares"}
     end
   end
 
@@ -359,7 +480,7 @@ defmodule GoodBase.MCP.Policy do
 
       {module, tool, %Rule{permission: permission}} ->
         {:error,
-         "tool #{inspect(tool)} in #{inspect(module)} needs permission #{inspect(permission)}, " <>
+         "#{kind(tool)} #{inspect(tool)} in #{inspect(module)} needs permission #{inspect(permission)}, " <>
            "which is not in the GoodBase.Authorization catalog"}
     end
   end

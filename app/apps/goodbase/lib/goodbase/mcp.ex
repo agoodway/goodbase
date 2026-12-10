@@ -81,7 +81,8 @@ defmodule GoodBase.MCP do
 
   @doc """
   The running server's tools, by name, with the OAuth scope and permission
-  each needs and whether `scope`'s member holds that permission.
+  each needs and whether `scope`'s member holds that permission. MCP Apps
+  views (`ui://` resources) are left out.
   """
   @spec tools(Scope.t()) :: [tool()]
   def tools(%Scope{} = scope) do
@@ -89,6 +90,7 @@ defmodule GoodBase.MCP do
     descriptions = Map.new(server().__mcp_dsl_component__().tools, &{&1.id, description(&1)})
 
     rules
+    |> Enum.reject(fn {name, _rule} -> Policy.ui_resource?(name) end)
     |> Enum.map(fn {name, %Rule{} = rule} ->
       %{
         name: name,
@@ -136,6 +138,20 @@ defmodule GoodBase.MCP do
   """
   @spec admin_server() :: module() | nil
   def admin_server, do: Keyword.get(config(), :admin_server)
+
+  @doc """
+  The directory of Agent Skills the MCP endpoint serves, or `nil` (the
+  default) for none. Set by `config :goodbase, GoodBase.MCP, skills:` to a
+  path, or to `{app, path}` for a path inside that app's directory, such as
+  `{:my_app, "priv/skills"}`, which also works in a release.
+  """
+  @spec skills_dir() :: Path.t() | nil
+  def skills_dir do
+    case Keyword.get(config(), :skills) do
+      {app, path} when is_atom(app) and is_binary(path) -> Application.app_dir(app, path)
+      path when is_binary(path) or is_nil(path) -> path
+    end
+  end
 
   defp config, do: Application.get_env(:goodbase, __MODULE__, [])
 end

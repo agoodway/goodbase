@@ -7,7 +7,9 @@ defmodule GoodBaseWeb.Application do
 
   @impl true
   def start(_type, _args) do
-    GoodBase.DebugLog.register(handlers: [GoodBaseWeb.DebugLog.ExceptionHandler])
+    GoodBase.DebugLog.register(
+      handlers: [GoodBaseWeb.DebugLog.ExceptionHandler, GoodBaseWeb.DebugLog.MCPHandler]
+    )
 
     # Refuse to serve an API route that has no access rule, as the MCP
     # supervisor refuses a tool without one.

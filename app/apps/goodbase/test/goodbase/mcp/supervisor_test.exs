@@ -51,6 +51,40 @@ defmodule GoodBase.MCP.SupervisorTest do
     assert_raise ArgumentError, ~r/loose/, fn -> GoodBase.MCP.Supervisor.init([]) end
   end
 
+  @tag :tmp_dir
+  test "init/1 raises naming the config key when a skill is invalid", %{tmp_dir: dir} do
+    File.mkdir_p!(Path.join(dir, "broken"))
+    File.write!(Path.join([dir, "broken", "SKILL.md"]), "no frontmatter\n")
+    put_mcp_env(skills: dir)
+
+    assert_raise ArgumentError, ~r/invalid MCP skill .*broken.*skills:/s, fn ->
+      GoodBase.MCP.Supervisor.init([])
+    end
+  end
+
+  test "skills are added again when the runtime restarts" do
+    put_mcp_skills(Path.expand("../../support/skills", __DIR__))
+    runtime = Process.whereis(GoodBase.MCP.Runtime)
+    ref = Process.monitor(runtime)
+
+    Process.exit(runtime, :kill)
+    assert_receive {:DOWN, ^ref, :process, _pid, :killed}
+
+    # remove_skill/2 answers {:error, :not_found} until the skill is back.
+    assert eventually(fn ->
+             Arbor.MCP.Server.remove_skill(GoodBase.MCP.Runtime, "skill://release-notes/SKILL.md") ==
+               :ok
+           end)
+  end
+
+  defp eventually(fun, tries \\ 50) do
+    cond do
+      fun.() -> true
+      tries == 0 -> false
+      true -> Process.sleep(20) && eventually(fun, tries - 1)
+    end
+  end
+
   test "init/1 stores the server's rules and returns the runtime child" do
     put_mcp_env(server: GoodBase.MCPFixtures.Server)
     assert {:ok, {_flags, [_runtime]}} = GoodBase.MCP.Supervisor.init([])

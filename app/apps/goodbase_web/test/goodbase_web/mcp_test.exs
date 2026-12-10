@@ -223,6 +223,183 @@ defmodule GoodBaseWeb.MCPTest do
     end
   end
 
+  describe "MCP Apps views" do
+    @view "ui://notes/board.html"
+
+    defp read_view(mcp),
+      do:
+        post_mcp(
+          build_conn(),
+          mcp.account,
+          mcp.token,
+          request(9, "resources/read", %{"uri" => @view})
+        )
+
+    test "a tool linked to a view lists its resource URI and returns _meta", %{mcp: mcp} do
+      tools =
+        build_conn()
+        |> post_mcp(mcp.account, mcp.token, request(1, "tools/list"))
+        |> json_response(200)
+        |> get_in(["result", "tools"])
+
+      board = Enum.find(tools, &(&1["name"] == "show_board"))
+      assert board["_meta"]["ui"]["resourceUri"] == @view
+
+      body =
+        build_conn()
+        |> post_mcp(mcp.account, mcp.token, call("show_board", 2))
+        |> json_response(200)
+
+      assert %{"structuredContent" => %{"notes" => []}, "_meta" => %{"board" => "empty"}} =
+               body["result"]
+    end
+
+    test "a member with the view's permission reads its HTML", %{mcp: mcp} do
+      assert %{"result" => %{"contents" => [content]}} = mcp |> read_view() |> json_response(200)
+      assert content["uri"] == @view
+      assert content["mimeType"] == "text/html;profile=mcp-app"
+      assert content["text"] =~ "<title>Board</title>"
+    end
+
+    test "a member without the view's permission gets -32003" do
+      mcp = mcp_for(member_with_custom_role(permissions: ["mcp:connect"]))
+
+      assert %{
+               "id" => 9,
+               "error" => %{"code" => -32_003, "message" => "Missing permission: members:view"}
+             } =
+               mcp |> read_view() |> json_response(200)
+    end
+
+    test "a write-only token cannot read a read view", %{user: user, account: account} do
+      conn = read_view(mcp_for(%{user: user, account: account}, scope: "mcp:write"))
+      assert error_body(conn, 403) == "insufficient_scope"
+    end
+  end
+
+  describe "Agent Skills" do
+    @skill "skill://release-notes/SKILL.md"
+    @style "skill://release-notes/references/style.md"
+
+    setup do
+      GoodBase.MCPEnv.put_mcp_skills(
+        Path.expand("../../../goodbase/test/support/skills", __DIR__)
+      )
+    end
+
+    defp rpc(mcp, method, params) do
+      build_conn() |> post_mcp(mcp.account, mcp.token, request(3, method, params))
+    end
+
+    test "a read token lists, gets and reads a skill", %{mcp: mcp} do
+      assert %{"result" => %{"skills" => [entry]}} =
+               mcp |> rpc("skills/list", %{}) |> json_response(200)
+
+      assert entry["uri"] == @skill
+      assert entry["frontmatter"]["name"] == "release-notes"
+
+      assert %{"result" => %{"skill" => %{"resources" => resources}}} =
+               mcp |> rpc("skills/get", %{"uri" => @skill}) |> json_response(200)
+
+      assert @style in Enum.map(resources, & &1["uri"])
+
+      assert %{"result" => %{"contents" => [content]}} =
+               mcp |> rpc("resources/read", %{"uri" => @style}) |> json_response(200)
+
+      assert content["text"] =~ "Lead with what members can do now."
+
+      assert %{"result" => _listing} =
+               mcp
+               |> rpc("resources/directory/read", %{"uri" => "skill://release-notes"})
+               |> json_response(200)
+    end
+
+    test "a member needs no permission beyond mcp:connect" do
+      mcp = mcp_for(member_with_custom_role(permissions: ["mcp:connect"]))
+
+      assert %{"result" => %{"skills" => [_entry]}} =
+               mcp |> rpc("skills/list", %{}) |> json_response(200)
+    end
+
+    test "a write-only token cannot reach skills", %{user: user, account: account} do
+      mcp = mcp_for(%{user: user, account: account}, scope: "mcp:write")
+
+      for {method, params} <- [
+            {"skills/list", %{}},
+            {"skills/get", %{"uri" => @skill}},
+            {"resources/read", %{"uri" => @skill}},
+            {"resources/directory/read", %{"uri" => "skill://release-notes"}}
+          ] do
+        assert error_body(rpc(mcp, method, params), 403) == "insufficient_scope", method
+      end
+    end
+
+    test "a directory read outside skill:// is refused", %{mcp: mcp} do
+      assert %{"error" => %{"code" => -32_002}} =
+               mcp
+               |> rpc("resources/directory/read", %{"uri" => "file:///etc"})
+               |> json_response(200)
+    end
+  end
+
+  describe "telemetry" do
+    setup do
+      test_pid = self()
+      handler = "mcp-request-#{inspect(test_pid)}"
+
+      :telemetry.attach(
+        handler,
+        [:goodbase, :mcp, :request],
+        fn _event, _measurements, metadata, _config ->
+          send(test_pid, {:mcp_request, metadata})
+        end,
+        nil
+      )
+
+      on_exit(fn -> :telemetry.detach(handler) end)
+    end
+
+    test "a call carries the agent's gen_ai ids from params._meta", %{mcp: mcp} do
+      body =
+        "whoami"
+        |> call(4)
+        |> update_in(["params", "_meta"], fn meta ->
+          Map.merge(meta, %{
+            "gen_ai.conversation.id" => "conv_123",
+            "gen_ai.tool.call.id" => "call_456"
+          })
+        end)
+
+      assert %{"result" => _result} =
+               build_conn() |> post_mcp(mcp.account, mcp.token, body) |> json_response(200)
+
+      assert_receive {:mcp_request, metadata}
+
+      assert %{
+               method: "tools/call",
+               name: "whoami",
+               rpc_id: 4,
+               conversation_id: "conv_123",
+               tool_call_id: "call_456"
+             } = metadata
+
+      assert metadata.account_id == mcp.account.id
+    end
+
+    test "a refused request emits nothing", %{user: user, account: account} do
+      mcp = mcp_for(%{user: user, account: account}, scope: "mcp:write")
+      build_conn() |> post_mcp(mcp.account, mcp.token, call("list_notes", 5)) |> response(403)
+      refute_received {:mcp_request, _metadata}
+    end
+  end
+
+  test "without configured skills, skills/list is method not found", %{mcp: mcp} do
+    assert %{"error" => %{"code" => -32_601}} =
+             build_conn()
+             |> post_mcp(mcp.account, mcp.token, request(3, "skills/list"))
+             |> json_response(404)
+  end
+
   describe "permissions" do
     test "whoami answers for a Member" do
       mcp = mcp_for(member_with_template_role("member"))
@@ -304,13 +481,13 @@ defmodule GoodBaseWeb.MCPTest do
       end
 
       assert listed.(mcp_for(%{user: user, account: account})) ==
-               ~w(add_note list_notes whoami)
+               ~w(add_note list_notes show_board whoami)
 
       assert listed.(mcp_for(%{user: user, account: account}, scope: "mcp:read")) ==
-               ~w(list_notes whoami)
+               ~w(list_notes show_board whoami)
 
       viewer = member_with_custom_role(permissions: ["mcp:connect", "members:view"])
-      assert listed.(mcp_for(viewer)) == ~w(list_notes whoami)
+      assert listed.(mcp_for(viewer)) == ~w(list_notes show_board whoami)
 
       inviter = member_with_custom_role(permissions: ["mcp:connect", "members:invite"])
       assert listed.(mcp_for(inviter, scope: "mcp:write")) == ~w(add_note)
@@ -374,7 +551,15 @@ defmodule GoodBaseWeb.MCPTest do
                json_response(conn, 200)
     end
 
-    for method <- ["resources/read", "resources/list", "prompts/list", "tasks/list"] do
+    test "reading a resource added at runtime is refused as not found", %{mcp: mcp} do
+      body = request(6, "resources/read", %{"uri" => "fixture://secret"})
+      conn = post_mcp(build_conn(), mcp.account, mcp.token, body)
+
+      assert %{"id" => 6, "error" => %{"code" => -32_002}} = json_response(conn, 200)
+      refute_received {:runtime_resource_read, _}
+    end
+
+    for method <- ["resources/templates/list", "prompts/list", "tasks/list"] do
       test "#{method} is refused as method not found", %{mcp: mcp} do
         body = request(6, unquote(method), %{"uri" => "fixture://secret"})
         conn = post_mcp(build_conn(), mcp.account, mcp.token, body)

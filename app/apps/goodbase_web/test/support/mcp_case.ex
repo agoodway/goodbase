@@ -179,6 +179,9 @@ defmodule GoodBaseWeb.MCPCase do
         %{"method" => "tools/call", "params" => %{"name" => name}} when is_binary(name) ->
           [{"mcp-name", name}]
 
+        %{"method" => "resources/read", "params" => %{"uri" => uri}} when is_binary(uri) ->
+          [{"mcp-name", uri}]
+
         _other ->
           []
       end

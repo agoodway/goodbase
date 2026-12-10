@@ -513,8 +513,12 @@ happens when it is called.
 
 Only tools with an `access` rule run. A call to any other tool, for example one
 added to the running server with `Arbor.MCP.Server.add_tool/3`, is refused with
-a JSON-RPC error with code `-32602` ("Unknown tool"), and any `resources/`,
-`prompts/` or `tasks/` request with `-32601` ("Method not found"). Neither
+a JSON-RPC error with code `-32602` ("Unknown tool"). A `resources/read` of
+anything but a declared MCP Apps view or a `skill://` file (see "Agent
+Skills"), and a `resources/directory/read` outside `skill://`, are refused with
+`-32002` ("Resource not found"). Any other `resources/` request (except
+`resources/list`), and any `prompts/` or `tasks/` request, is refused with
+`-32601` ("Method not found"). None
 reaches the server, and a batch with a refused member runs none of its
 members.
 
@@ -711,12 +715,65 @@ tool with `superadmin: true` instead of `permission:`:
   OAuth scopes. It raises outside an MCP request, for example in a process the
   tool spawned. Pass `.scope` to the same context functions your pages call, and
   guard writes with `Authorization.permission_transaction/3`.
-* Tools only. A server with a resource, a prompt, or a tool declared inline in
-  the server module (not in a component) fails at startup, as does a tool with
-  no `access` rule, a rule for a tool that does not exist, and a permission
-  that is not in the catalog. The message names the tool.
+* Tools, plus MCP Apps views (below). A server with any other resource, a
+  prompt, or a tool declared inline in the server module (not in a component)
+  fails at startup, as does a tool or view with no `access` rule, a rule for a
+  tool that does not exist, a tool linked to a view nobody declares, and a
+  permission that is not in the catalog. The message names the tool.
 * To have `mix format` leave `access` without parentheses, add
   `import_deps: [:goodbase]` to your app's `.formatter.exs`.
+
+### Interactive views (MCP Apps)
+
+Hosts that support MCP Apps (Claude, ChatGPT, Grok and others) can render an
+HTML card for a tool's result. Declare the card as a `ui://` resource in a
+tools module, give it an `access` rule like a tool's, and link the tool to it:
+
+    access "show_invoice", scope: :read, permission: "invoices:view"
+
+    tool "show_invoice", "Show an invoice" do
+      param :id, :string, required: true
+      meta %{"ui" => %{"resourceUri" => "ui://invoices/card.html"}}
+
+      run fn %{id: id}, state ->
+        invoice = Invoices.get!(GoodBase.MCP.Context.current().scope, id)
+        {:ok, GoodBase.MCP.Result.ok(%{total: invoice.total}, %{"invoice" => invoice}), state}
+      end
+    end
+
+    access "ui://invoices/card.html", scope: :read, permission: "invoices:view"
+
+    resource "ui://invoices/card.html", "Invoice card" do
+      mime_type "text/html;profile=mcp-app"
+      read fn %{uri: uri}, state -> {:ok, GoodBase.MCP.Result.view(uri, @card_html), state} end
+    end
+
+`Result.ok/2` puts the second map in the result's `_meta`, which the host
+hands to the card and keeps out of the model's context. The first map is still
+the text and structured content, so the tool works in clients that show no
+card. `Result.view/3` takes the card's `_meta.ui` policy (`csp`,
+`permissions`, `prefersBorder`) as its third argument. Every `resources/read`
+of a view checks its scope and permission, like a tool call. The host
+sandboxes the HTML; Goodbase does not sanitize it, so build it from trusted
+templates.
+
+### Agent Skills
+
+The endpoint can also serve [Agent Skills](https://github.com/modelcontextprotocol/ext-skills):
+directories with a `SKILL.md` that teach an agent a workflow, such as how to use
+your tools together. Point the config at a directory of them:
+
+    # config/user_app.exs
+    config :goodbase, GoodBase.MCP, skills: {:my_app, "priv/skills"}
+
+`skills:` takes a path or `{app, path}` inside that app's directory, which also
+works in a release. At boot every skill under it is loaded with
+`Arbor.MCP.Skills.load_all/2`; an invalid skill stops the app from starting,
+as an invalid server does. Edit a skill and restart to publish the change.
+Agents reach them with `skills/list`, `skills/get` and `resources/read` or
+`resources/directory/read` of `skill://` URIs. These need the `mcp:read`
+scope and no permission, so every member who may connect can read every
+skill. Keep account data out of them.
 
 ### Testing your server
 
@@ -727,6 +784,17 @@ server only while they run. Test your tools the way a client calls them: get a
 token through the OAuth flow (or build one as `GoodBaseWeb.OauthFlow` in the
 upstream test support does) and POST a JSON-RPC `tools/call` to
 `/accounts/<slug>/mcp` with `Authorization: Bearer <token>`.
+
+### Tracing agent calls
+
+Each JSON-RPC message the endpoint authorizes emits `[:goodbase, :mcp,
+:request]` telemetry before it runs, with `account_id`, `user_id`,
+`client_id`, `method`, `name` (the tool or resource URI), `rpc_id`, and the
+OpenTelemetry `gen_ai.conversation.id` and `gen_ai.tool.call.id` an agent sent
+in `params._meta`, as `conversation_id` and `tool_call_id`. With the debug log
+on, every request (not notifications) is stored there, and its correlation id
+is the conversation id, so filtering `/admin/debug-log` by it lists one
+conversation's calls. Arguments and results are never stored.
 
 ### Redirect URIs for other clients
 

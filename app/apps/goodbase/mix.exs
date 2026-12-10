@@ -51,6 +51,8 @@ defmodule GoodBase.MixProject do
       {:dotenvy, "~> 1.1"},
       {:boruta, "~> 2.3.8"},
       {:arbor_mcp, "~> 2.0.0-rc.7"},
+      # Reads SKILL.md frontmatter for MCP Skills (GoodBase.MCP.Skills).
+      {:yamerl, "~> 0.10"},
       {:tz, "~> 0.28"},
       {:solid, "~> 1.5"},
       {:hammer, "~> 7.6"},

@@ -6,10 +6,15 @@ defmodule GoodBase.MCP.Supervisor do
   On start it builds the configured server's access rules with
   `GoodBase.MCP.Policy.build/1` and stores them for `GoodBase.MCP.Policy.rules/0`.
   An invalid server stops the app from booting.
+
+  When `GoodBase.MCP.skills_dir/0` names a directory, it loads every Agent
+  Skill under it with `Arbor.MCP.Skills.load_all/2` and adds them to the
+  runtime. An invalid skill also stops the app from booting.
   """
 
   use Supervisor
 
+  alias Arbor.MCP.{Server, Skills}
   alias GoodBase.MCP
   alias GoodBase.MCP.Policy
 
@@ -26,9 +31,43 @@ defmodule GoodBase.MCP.Supervisor do
       {:error, reason} -> raise ArgumentError, invalid_server_message(:server, server, reason)
     end
 
-    children = [runtime_child(MCP.Runtime, server)] ++ admin_children()
+    runtime = runtime_child(MCP.Runtime, server)
 
-    Supervisor.init(children, strategy: :one_for_one)
+    # The skills live in the runtime's registry, so they are added again
+    # whenever the runtime restarts (rest_for_one).
+    account_children =
+      case load_skills(MCP.skills_dir()) do
+        [] -> [runtime]
+        skills -> [runtime, %{id: :skills, start: {__MODULE__, :add_skills, [skills]}}]
+      end
+
+    children = account_children ++ admin_children()
+
+    Supervisor.init(children, strategy: :rest_for_one)
+  end
+
+  @doc false
+  @spec add_skills([Skills.Skill.t()]) :: :ignore | {:error, term()}
+  def add_skills(skills) do
+    case Server.add_skills(MCP.Runtime, skills) do
+      :ok -> :ignore
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  # An invalid skill stops the app from booting, as an invalid server does.
+  defp load_skills(nil), do: []
+
+  defp load_skills(dir) do
+    case Skills.load_all(dir) do
+      {:ok, skills} ->
+        skills
+
+      {:error, {path, reason}} ->
+        raise ArgumentError,
+              "invalid MCP skill #{path} (set by `config :goodbase, GoodBase.MCP, skills:`): " <>
+                inspect(reason)
+    end
   end
 
   defp admin_children do

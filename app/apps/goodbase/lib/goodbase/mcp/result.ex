@@ -1,6 +1,7 @@
 defmodule GoodBase.MCP.Result do
   @moduledoc "Builds MCP tool results from plain Elixir values."
 
+  alias Arbor.MCP.Apps
   alias Arbor.MCP.Server.Result
 
   @doc "A successful result carrying `value` as both JSON text and structured content."
@@ -8,6 +9,31 @@ defmodule GoodBase.MCP.Result do
   def ok(value) do
     value = jsonable(value)
     Result.structured(Jason.encode!(value), value)
+  end
+
+  @doc """
+  Like `ok/1`, with `meta` as the result's `_meta`: data for an MCP Apps view
+  that the host keeps out of the model's context. `value` is still the text
+  and structured content every client sees, so the tool works without a view.
+  """
+  @spec ok(term(), map()) :: map()
+  def ok(value, meta) when is_map(meta) do
+    value |> ok() |> Map.put(:_meta, jsonable(meta))
+  end
+
+  @doc """
+  The `resources/read` contents of an MCP Apps view: `html`, a complete HTML
+  document, served at `uri` (`ui://...`) with the `text/html;profile=mcp-app`
+  MIME type. `ui` is the view's `_meta.ui` policy (`csp`, `permissions`,
+  `domain`, `prefersBorder`). Raises `ArgumentError` on a malformed `uri` or
+  `ui`.
+  """
+  @spec view(String.t(), String.t(), map()) :: map()
+  def view(uri, html, ui \\ %{}) do
+    case Apps.html(uri, html, ui) do
+      {:ok, content} -> %{contents: [content]}
+      {:error, reason} -> raise ArgumentError, "invalid MCP Apps view: #{inspect(reason)}"
+    end
   end
 
   @doc "A tool error the calling model can read and correct."

@@ -46,14 +46,107 @@ defmodule GoodBase.MCPFixtures.NoteTools do
   end
 end
 
+defmodule GoodBase.MCPFixtures.ViewTools do
+  @moduledoc """
+  A fixture MCP Apps view, `ui://notes/board.html`, and a tool linked to it.
+  The view needs `members:view`, so a member without it cannot read it.
+  """
+  use GoodBase.MCP.Tools
+
+  alias GoodBase.MCP.Result, as: MCPResult
+
+  access "show_board", scope: :read, permission: nil
+
+  tool "show_board", "Show the notes board" do
+    meta(%{"ui" => %{"resourceUri" => "ui://notes/board.html"}})
+
+    run(fn _args, state ->
+      {:ok, MCPResult.ok(%{notes: []}, %{"board" => "empty"}), state}
+    end)
+  end
+
+  access "ui://notes/board.html", scope: :read, permission: "members:view"
+
+  resource "ui://notes/board.html", "The notes board" do
+    name("Notes board")
+    mime_type("text/html;profile=mcp-app")
+
+    read(fn %{uri: uri}, state ->
+      {:ok, MCPResult.view(uri, "<!doctype html><title>Board</title>"), state}
+    end)
+  end
+end
+
 defmodule GoodBase.MCPFixtures.Server do
   @moduledoc false
-  alias GoodBase.MCPFixtures.NoteTools
+  alias GoodBase.MCPFixtures.{NoteTools, ViewTools}
 
   use GoodBase.MCP.Server,
     name: "fixture",
     version: "0.0.1",
-    components: [NoteTools]
+    components: [NoteTools, ViewTools]
+end
+
+defmodule GoodBase.MCPFixtures.UnruledViewTools do
+  @moduledoc false
+  use GoodBase.MCP.Tools
+
+  alias GoodBase.MCP.Result, as: MCPResult
+
+  resource "ui://loose/view.html", "A view with no access rule" do
+    mime_type("text/html;profile=mcp-app")
+    read(fn %{uri: uri}, state -> {:ok, MCPResult.view(uri, "<p>x</p>"), state} end)
+  end
+end
+
+defmodule GoodBase.MCPFixtures.UnruledViewServer do
+  @moduledoc false
+  use GoodBase.MCP.Server,
+    name: "unruled-view",
+    version: "0.0.1",
+    components: [GoodBase.MCPFixtures.UnruledViewTools]
+end
+
+defmodule GoodBase.MCPFixtures.PlainHtmlTools do
+  @moduledoc false
+  use GoodBase.MCP.Tools
+
+  access "ui://plain/view.html", scope: :read, permission: nil
+
+  resource "ui://plain/view.html", "A ui:// resource without the Apps MIME type" do
+    mime_type("text/html")
+    read(fn %{uri: uri}, state -> {:ok, %{uri: uri, text: "<p>x</p>"}, state} end)
+  end
+end
+
+defmodule GoodBase.MCPFixtures.PlainHtmlServer do
+  @moduledoc false
+  use GoodBase.MCP.Server,
+    name: "plain-html",
+    version: "0.0.1",
+    components: [GoodBase.MCPFixtures.PlainHtmlTools]
+end
+
+defmodule GoodBase.MCPFixtures.BrokenLinkTools do
+  @moduledoc false
+  use GoodBase.MCP.Tools
+
+  alias GoodBase.MCP.Result, as: MCPResult
+
+  access "broken_link", scope: :read, permission: nil
+
+  tool "broken_link", "A tool linked to a view nobody declares" do
+    meta(%{"ui" => %{"resourceUri" => "ui://missing/view.html"}})
+    run(fn _args, state -> {:ok, MCPResult.ok(%{}), state} end)
+  end
+end
+
+defmodule GoodBase.MCPFixtures.BrokenLinkServer do
+  @moduledoc false
+  use GoodBase.MCP.Server,
+    name: "broken-link",
+    version: "0.0.1",
+    components: [GoodBase.MCPFixtures.BrokenLinkTools]
 end
 
 defmodule GoodBase.MCPFixtures.UnruledTools do

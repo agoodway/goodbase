@@ -2,8 +2,9 @@ defmodule GoodBaseWeb.DebugLog.ExceptionHandler do
   @moduledoc """
   Stores unhandled exceptions from requests and LiveViews in the debug log.
 
-  It is the one handler upstream registers, so the debug log screen shows
-  something before a user app captures events of its own.
+  Upstream registers it, with `GoodBaseWeb.DebugLog.MCPHandler`, so the
+  debug log screen shows something before a user app captures events of its
+  own.
 
   An exception that answers with a status below 500 (a 404, a bad request)
   is skipped. For the rest an entry holds the kind, the exception module,

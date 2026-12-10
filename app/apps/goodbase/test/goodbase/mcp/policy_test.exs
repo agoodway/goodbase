@@ -12,14 +12,17 @@ defmodule GoodBase.MCP.PolicyTest do
     AdminServer,
     AdminServerWithAccountTool,
     BadPermissionServer,
+    BrokenLinkServer,
     DanglingServer,
     InlineServer,
     NotAServer,
+    PlainHtmlServer,
     PromptServer,
     ResourceServer,
     Server,
     TemplateServer,
-    UnruledServer
+    UnruledServer,
+    UnruledViewServer
   }
 
   test "build/1 collects rules from Core and the server's components" do
@@ -27,7 +30,8 @@ defmodule GoodBase.MCP.PolicyTest do
     assert rules["whoami"] == %Rule{scope: "mcp:read", permission: nil}
     assert rules["list_notes"] == %Rule{scope: "mcp:read", permission: "members:view"}
     assert rules["add_note"] == %Rule{scope: "mcp:write", permission: "members:invite"}
-    assert map_size(rules) == 3
+    assert rules["ui://notes/board.html"] == %Rule{scope: "mcp:read", permission: "members:view"}
+    assert map_size(rules) == 5
   end
 
   test "build/2 collects superadmin rules from an admin server and DefaultAdminServer" do
@@ -83,7 +87,11 @@ defmodule GoodBase.MCP.PolicyTest do
         {DanglingServer, "ghost"},
         {BadPermissionServer, "nope:nothing"},
         {InlineServer, "component"},
-        {ResourceServer, "resource"},
+        {ResourceServer, "only ui:// MCP Apps views"},
+        {PlainHtmlServer, "text/html;profile=mcp-app"},
+        {UnruledViewServer,
+         "ui://loose/view.html\" in GoodBase.MCPFixtures.UnruledViewTools has no access rule"},
+        {BrokenLinkServer, "ui://missing/view.html"},
         {TemplateServer, "resource template \"fixture://notes/{id}\""},
         {PromptServer, "prompt \"summarize\""},
         {NotAServer, "GoodBase.MCP.Server"}
@@ -129,6 +137,25 @@ defmodule GoodBase.MCP.PolicyTest do
     test "write does not imply read", %{rules: r} do
       assert {:error, ["mcp:read"]} =
                Policy.authorize_scopes(r, call("list_notes"), ["mcp:write"])
+    end
+
+    test "a skill request needs mcp:read, other resource reads need any scope", %{rules: r} do
+      for body <- [
+            rpc("skills/list", %{}),
+            rpc("skills/get", %{"uri" => "skill://notes/SKILL.md"}),
+            rpc("resources/read", %{"uri" => "skill://notes/SKILL.md"}),
+            rpc("resources/directory/read", %{"uri" => "skill://notes"})
+          ] do
+        assert {:error, ["mcp:read"]} = Policy.authorize_scopes(r, body, ["mcp:write"])
+        assert :ok = Policy.authorize_scopes(r, body, ["mcp:read"])
+      end
+
+      assert :ok =
+               Policy.authorize_scopes(
+                 r,
+                 rpc("resources/directory/read", %{"uri" => "file:///x"}),
+                 ["mcp:write"]
+               )
     end
 
     test "a batch is refused when any member is", %{rules: r} do
@@ -266,12 +293,68 @@ defmodule GoodBase.MCP.PolicyTest do
       end
     end
 
+    test "skill:// reads and directory reads pass; other directory reads are refused",
+         %{rules: r} do
+      for body <- [
+            rpc("skills/list", %{}),
+            rpc("skills/get", %{"uri" => "skill://notes/SKILL.md"}),
+            rpc("resources/read", %{"uri" => "skill://notes/references/a.md"}),
+            rpc("resources/directory/read", %{"uri" => "skill://notes"})
+          ] do
+        assert :ok = Policy.authorize_methods(r, body)
+      end
+
+      assert {:error, [%{code: -32_002, message: "Resource not found: file:///x"}]} =
+               Policy.authorize_methods(
+                 r,
+                 rpc("resources/directory/read", %{"uri" => "file:///x"})
+               )
+    end
+
     test "a call to a tool with no rule is refused as an unknown tool", %{rules: r} do
       assert {:error, [%{id: 5, code: -32_602, message: "Unknown tool: no_such_tool"}]} =
                Policy.authorize_methods(r, call("no_such_tool", 5))
     end
 
-    for method <- ["resources/list", "resources/read", "prompts/get", "tasks/get", "tasks/list"] do
+    test "resources/read of a declared view passes; of any other URI it is not found", %{rules: r} do
+      read = fn uri ->
+        %{
+          "jsonrpc" => "2.0",
+          "id" => 3,
+          "method" => "resources/read",
+          "params" => %{"uri" => uri}
+        }
+      end
+
+      assert :ok = Policy.authorize_methods(r, read.("ui://notes/board.html"))
+
+      for uri <- ["fixture://secret", "ui://other/view.html"] do
+        assert {:error, [%{id: 3, code: -32_002, message: "Resource not found: " <> ^uri}]} =
+                 Policy.authorize_methods(r, read.(uri))
+      end
+    end
+
+    test "a view's URI cannot be called as a tool", %{rules: r} do
+      assert {:error, [%{code: -32_602}]} =
+               Policy.authorize_methods(r, call("ui://notes/board.html", 4))
+    end
+
+    test "resources/list passes", %{rules: r} do
+      assert :ok =
+               Policy.authorize_methods(r, %{
+                 "jsonrpc" => "2.0",
+                 "id" => 1,
+                 "method" => "resources/list"
+               })
+    end
+
+    for method <- [
+          "resources/templates/list",
+          "resources/subscribe",
+          "prompts/get",
+          "tasks/get",
+          "tasks/list"
+        ] do
       test "#{method} is refused as a method not found", %{rules: r} do
         body = %{"jsonrpc" => "2.0", "id" => 3, "method" => unquote(method), "params" => %{}}
 
@@ -319,6 +402,9 @@ defmodule GoodBase.MCP.PolicyTest do
   end
 
   defp scope(permissions), do: %Scope{permissions: MapSet.new(permissions), owner?: false}
+
+  defp rpc(method, params),
+    do: %{"jsonrpc" => "2.0", "id" => 1, "method" => method, "params" => params}
 
   defp call(name, id \\ 1) do
     %{

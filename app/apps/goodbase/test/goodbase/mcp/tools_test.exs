@@ -87,7 +87,7 @@ defmodule GoodBase.MCP.ToolsTest do
   describe "use GoodBase.MCP.Server" do
     test "prepends Core to account server components and AdminCore to admin servers" do
       tools = Server.__mcp_dsl_component__().tools
-      assert Enum.map(tools, & &1.id) == ["whoami", "list_notes", "add_note"]
+      assert Enum.map(tools, & &1.id) == ["whoami", "list_notes", "add_note", "show_board"]
       assert hd(tools).module == Core
       assert Server.__goodbase_mcp_audience__() == :account
 

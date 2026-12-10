@@ -15,6 +15,22 @@ defmodule GoodBase.MCP.Tools do
   `param`, `run` and the rest of the DSL are available, and adds `access/2`.
   Every tool needs exactly one `access` rule; `GoodBase.MCP.Policy` checks
   that when the MCP server starts.
+
+  A module may also declare MCP Apps views, `ui://` HTML resources a host
+  renders for a tool. Each needs an `access` rule keyed by its URI, checked on
+  every `resources/read`:
+
+      access "show_invoice", scope: :read, permission: "invoices:view"
+      tool "show_invoice", "Show an invoice" do
+        meta %{"ui" => %{"resourceUri" => "ui://invoices/card.html"}}
+        run fn args, state -> {:ok, GoodBase.MCP.Result.ok(invoice, %{"id" => id}), state} end
+      end
+
+      access "ui://invoices/card.html", scope: :read, permission: "invoices:view"
+      resource "ui://invoices/card.html", "Invoice card" do
+        mime_type "text/html;profile=mcp-app"
+        read fn %{uri: uri}, state -> {:ok, GoodBase.MCP.Result.view(uri, html), state} end
+      end
   """
 
   alias GoodBase.Authorization.Rule

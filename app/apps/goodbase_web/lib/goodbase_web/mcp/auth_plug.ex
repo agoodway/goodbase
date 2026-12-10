@@ -18,13 +18,23 @@ defmodule GoodBaseWeb.MCP.AuthPlug do
     5. The token's OAuth scopes cover the request
        (`GoodBase.MCP.Policy.authorize_scopes/3`). Otherwise 403
        `insufficient_scope`.
-    6. Every tool called has an access rule, and no method is a resource,
-       prompt or task method (`GoodBase.MCP.Policy.authorize_methods/2`).
-       Otherwise a JSON-RPC error (`-32602` unknown tool, `-32601` method not
-       found), and nothing runs.
+    6. Every tool called has an access rule, every resource read is of a
+       declared view or a skill file, and no method is a prompt or task
+       method (`GoodBase.MCP.Policy.authorize_methods/2`). Otherwise a
+       JSON-RPC error (`-32602` unknown tool, `-32002` resource not found,
+       `-32601` method not found), and nothing runs.
     7. The member's roles hold the permission of every tool called
        (`GoodBase.MCP.Policy.authorize_permissions/3`). Otherwise a JSON-RPC
        error, and no call runs.
+
+  Each JSON-RPC message of an authorized request emits
+  `[:goodbase, :mcp, :request]` before it is dispatched, with
+  `%{system_time: integer}` and the metadata `:account_id`, `:user_id`,
+  `:client_id` (nil for an API key), `:method`, `:name` (the tool or
+  resource URI, or nil), `:rpc_id`, and the OpenTelemetry
+  `gen_ai.conversation.id` and `gen_ai.tool.call.id` an agent sent in
+  `params._meta`, as `:conversation_id` and `:tool_call_id` (nil when
+  absent or not a string). `GoodBaseWeb.DebugLog.MCPHandler` stores them.
 
   Browser session cookies are never accepted. Permissions are read from the
   database on every request, so a role change applies to the next call.
@@ -128,13 +138,19 @@ defmodule GoodBaseWeb.MCP.AuthPlug do
         Accounts.touch_api_key(api_key)
         scopes = Policy.granted(Enum.join(api_key.scopes, " "))
 
-        authorize_member(conn, :account, fn -> MCP.api_key_scope(api_key, account) end, nil, %AuthInfo{
-          token: value,
-          subject: api_key.account_user.user_id,
-          scopes: scopes,
-          expires_at: api_key.expires_at && DateTime.to_unix(api_key.expires_at),
-          audience: Oauth.account_mcp_url(account.slug)
-        })
+        authorize_member(
+          conn,
+          :account,
+          fn -> MCP.api_key_scope(api_key, account) end,
+          nil,
+          %AuthInfo{
+            token: value,
+            subject: api_key.account_user.user_id,
+            scopes: scopes,
+            expires_at: api_key.expires_at && DateTime.to_unix(api_key.expires_at),
+            audience: Oauth.account_mcp_url(account.slug)
+          }
+        )
 
       _invalid ->
         invalid_token(conn)
@@ -182,6 +198,8 @@ defmodule GoodBaseWeb.MCP.AuthPlug do
          :ok <- authorize_scopes(conn, rules, body, granted),
          :ok <- authorize_methods(conn, rules, body),
          :ok <- authorize_permissions(conn, rules, body, scope) do
+      emit_requests(body, scope, client_id)
+
       conn
       |> assign(:mcp_scope, %Context{scope: scope, oauth_scopes: granted})
       |> assign(:mcp_token_client_id, client_id)
@@ -265,6 +283,39 @@ defmodule GoodBaseWeb.MCP.AuthPlug do
       {:error, refusals} -> {:halt, Error.permission_denied(conn, refusals)}
     end
   end
+
+  defp emit_requests(body, scope, client_id) do
+    account_id = scope.account && scope.account.id
+    base = %{account_id: account_id, user_id: scope.user.id, client_id: client_id}
+
+    requests =
+      case Policy.unwrap(body) do
+        {:batch, members} -> members
+        {:single, request} -> [request]
+      end
+
+    for %{"method" => method} = request <- requests, is_binary(method) do
+      params = if is_map(request["params"]), do: request["params"], else: %{}
+      meta = if is_map(params["_meta"]), do: params["_meta"], else: %{}
+
+      :telemetry.execute(
+        [:goodbase, :mcp, :request],
+        %{system_time: System.system_time()},
+        Map.merge(base, %{
+          method: method,
+          name: string(params["name"] || params["uri"]),
+          rpc_id: request["id"],
+          conversation_id: string(meta["gen_ai.conversation.id"]),
+          tool_call_id: string(meta["gen_ai.tool.call.id"])
+        })
+      )
+    end
+
+    :ok
+  end
+
+  defp string(value) when is_binary(value), do: value
+  defp string(_value), do: nil
 
   defp bearer_token(conn) do
     case get_req_header(conn, "authorization") do

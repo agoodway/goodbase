@@ -34,8 +34,10 @@ defmodule GoodBase.MCP.Server do
 
   Declare tools in `GoodBase.MCP.Tools` component modules, not here: a tool
   declared in the server module has no `access` rule, and
-  `GoodBase.MCP.Policy` rejects it. Resources, resource templates and prompts
-  are not supported yet.
+  `GoodBase.MCP.Policy` rejects it. The only resources supported are MCP Apps
+  views (`ui://` URIs with the `text/html;profile=mcp-app` MIME type), each
+  with its own `access` rule; other resources, resource templates and prompts
+  are refused.
   """
 
   @doc false

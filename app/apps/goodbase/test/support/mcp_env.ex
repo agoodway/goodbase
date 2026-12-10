@@ -55,6 +55,13 @@ defmodule GoodBase.MCPEnv do
   end
 
   @doc """
+  Serves the Agent Skills under `dir` (`skills:` in the `GoodBase.MCP` env),
+  restarting `GoodBase.MCP.Supervisor` as `put_mcp_server/1` does.
+  """
+  @spec put_mcp_skills(Path.t()) :: :ok
+  def put_mcp_skills(dir) when is_binary(dir), do: put_mcp_servers(skills: dir)
+
+  @doc """
   Merges `opts` (such as `server:` and/or `admin_server:`) into the
   `GoodBase.MCP` env and restarts `GoodBase.MCP.Supervisor`, restoring on exit.
   """
