@@ -32,6 +32,7 @@ defmodule GoodBase.Issues.CloudIPBlocker do
     :fetch_interval_ms,
     :retry_base_ms,
     :retry_max_ms,
+    :push_fun,
     role: :standby,
     range_count: 0,
     retry_count: 0,
@@ -76,6 +77,7 @@ defmodule GoodBase.Issues.CloudIPBlocker do
       fetch_interval_ms: Keyword.get(opts, :fetch_interval_ms, @default_fetch_interval_ms),
       retry_base_ms: Keyword.get(opts, :retry_base_ms, @default_retry_base_ms),
       retry_max_ms: Keyword.get(opts, :retry_max_ms, @default_retry_max_ms),
+      push_fun: Keyword.get(opts, :push_fun, &Distributor.push_to_node/2),
       retry_count: 0,
       range_count: 0,
       enabled: enabled
@@ -114,6 +116,14 @@ defmodule GoodBase.Issues.CloudIPBlocker do
   end
 
   @impl true
+  def handle_cast({:sync_node, target_node}, %{role: :leader} = state) do
+    push_current_trie(target_node, state)
+    {:noreply, state}
+  end
+
+  def handle_cast({:sync_node, _target_node}, state), do: {:noreply, state}
+
+  @impl true
   def handle_info(:fetch, %{role: :leader} = state) do
     case do_fetch(state) do
       {:ok, _result, new_state} ->
@@ -125,6 +135,16 @@ defmodule GoodBase.Issues.CloudIPBlocker do
   end
 
   def handle_info(:fetch, state), do: {:noreply, state}
+
+  @impl true
+  def handle_info({:nodeup, target_node}, %{role: :leader} = state) do
+    push_current_trie(target_node, state)
+    {:noreply, state}
+  end
+
+  def handle_info({:nodeup, _target_node}, state), do: {:noreply, state}
+
+  def handle_info({:nodedown, _target_node}, state), do: {:noreply, state}
 
   @impl true
   def handle_info({:DOWN, ref, :process, _pid, _reason}, %{leader_ref: ref} = state) do
@@ -144,6 +164,7 @@ defmodule GoodBase.Issues.CloudIPBlocker do
     case :global.register_name(__MODULE__, self()) do
       :yes ->
         Logger.info("GoodBase.Issues.CloudIPBlocker: Became leader on #{node()}")
+        _ = :net_kernel.monitor_nodes(true)
         send(self(), :fetch)
         %{state | role: :leader}
 
@@ -160,7 +181,24 @@ defmodule GoodBase.Issues.CloudIPBlocker do
 
       pid ->
         ref = Process.monitor(pid)
+        GenServer.cast(pid, {:sync_node, node()})
         %{state | role: :standby, leader_ref: ref}
+    end
+  end
+
+  defp push_current_trie(target_node, state) do
+    with true <- target_node != node(),
+         trie when not is_nil(trie) <- Store.get() do
+      start_push_task(fn -> state.push_fun.(target_node, trie) end)
+    end
+
+    :ok
+  end
+
+  defp start_push_task(fun) do
+    case Process.whereis(GoodBase.Issues.TaskSupervisor) do
+      nil -> Task.start(fun)
+      _pid -> Task.Supervisor.start_child(GoodBase.Issues.TaskSupervisor, fun)
     end
   end
 
@@ -180,19 +218,17 @@ defmodule GoodBase.Issues.CloudIPBlocker do
     case Fetcher.fetch(client) do
       {:ok, %{snapshot_id: snapshot_id, cidr_blocks: cidr_blocks}} ->
         trie = Store.build_and_put(cidr_blocks)
-        {nodes_updated, failed_nodes} = Distributor.broadcast(trie)
-        {retry_ok, still_failed} = retry_failed_distribution(trie, state.failed_nodes)
-        total_updated = nodes_updated + retry_ok
+        {nodes_updated, failed_nodes} = Distributor.broadcast(trie, push_fun: state.push_fun)
         range_count = length(cidr_blocks)
 
         result = %{
           range_count: range_count,
           snapshot_id: snapshot_id,
-          nodes_updated: total_updated
+          nodes_updated: nodes_updated
         }
 
         Logger.info(
-          "GoodBase.Issues.CloudIPBlocker: Fetched #{range_count} ranges (snapshot: #{snapshot_id}), distributed to #{total_updated} nodes"
+          "GoodBase.Issues.CloudIPBlocker: Fetched #{range_count} ranges (snapshot: #{snapshot_id}), distributed to #{nodes_updated} nodes"
         )
 
         new_state = %{
@@ -202,7 +238,7 @@ defmodule GoodBase.Issues.CloudIPBlocker do
             last_fetched_at: DateTime.utc_now(),
             last_error: nil,
             retry_count: 0,
-            failed_nodes: Enum.uniq(failed_nodes ++ still_failed)
+            failed_nodes: failed_nodes
         }
 
         {:ok, result, new_state}
@@ -211,28 +247,6 @@ defmodule GoodBase.Issues.CloudIPBlocker do
         Logger.warning("GoodBase.Issues.CloudIPBlocker: Fetch failed: #{inspect(reason)}")
         {:error, reason, %{state | last_error: reason}}
     end
-  end
-
-  defp retry_failed_distribution(_trie, []), do: {0, []}
-
-  defp retry_failed_distribution(trie, failed_nodes) do
-    connected = Node.list()
-    retryable = Enum.filter(failed_nodes, &(&1 in connected))
-
-    Enum.reduce(retryable, {0, []}, fn target_node, {ok, still_failed} ->
-      case retry_single_node(target_node, trie) do
-        :ok -> {ok + 1, still_failed}
-        :error -> {ok, [target_node | still_failed]}
-      end
-    end)
-    |> then(fn {ok, still_failed} -> {ok, Enum.reverse(still_failed)} end)
-  end
-
-  defp retry_single_node(target_node, trie) do
-    :erpc.call(target_node, Store, :put, [trie], 15_000)
-    :ok
-  catch
-    _kind, _reason -> :error
   end
 
   defp schedule_fetch(state, interval_ms) do

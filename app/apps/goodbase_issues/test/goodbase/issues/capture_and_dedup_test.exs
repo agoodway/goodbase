@@ -120,12 +120,18 @@ defmodule GoodBase.Issues.CaptureAndDedupTest do
         }
       )
 
+      Application.put_env(:goodbase_issues, :filter_parameters, ["ssn"])
+
       # 500 wrapped in Plug.Conn.WrapperError should be captured.
       conn =
-        Plug.Test.conn(:post, "/orders?page=2&token=secret123", %{
-          "password" => "hunter2",
-          "item" => "widget"
-        })
+        Plug.Test.conn(
+          :post,
+          "/orders?page=2&token=secret123&client_secret=cs_9&code_verifier=cv_8&customer_ssn=123-45-6789",
+          %{
+            "password" => "hunter2",
+            "item" => "widget"
+          }
+        )
         |> Plug.Conn.put_req_header("x-request-id", "req-phoenix-1")
         |> Plug.Conn.put_req_header("user-agent", "Mozilla/5.0 Test")
         |> Plug.Conn.put_req_header("referer", "https://app.example.com/cart?secret=abc")
@@ -172,7 +178,10 @@ defmodule GoodBase.Issues.CaptureAndDedupTest do
       assert occ.correlation_id == "req-phoenix-1"
       assert occ.context["params"]["password"] == "[FILTERED]"
       assert occ.context["params"]["item"] == "widget"
-      assert occ.context["query_string"] == "page=2&token=[FILTERED]"
+
+      assert occ.context["query_string"] ==
+               "page=2&token=[FILTERED]&client_secret=[FILTERED]&code_verifier=[FILTERED]&customer_ssn=[FILTERED]"
+
       assert occ.context["remote_ip"] == "198.51.100.77"
       assert occ.context["user_agent"] == "Mozilla/5.0 Test"
       assert occ.context["referer"] == "https://app.example.com/cart"
@@ -225,6 +234,78 @@ defmodule GoodBase.Issues.CaptureAndDedupTest do
                occ.stacktrace["lines"]
     end
 
+    test "captures LiveView render and LiveComponent update exceptions with context" do
+      start_supervised!({TelemetryCapture, attach_logger: false})
+
+      render_stack = [
+        {MyAppWeb.BillingLive, :render, 1, [file: ~c"lib/my_app_web/billing_live.ex", line: 91]}
+      ]
+
+      :telemetry.execute(
+        [:phoenix, :live_view, :render, :exception],
+        %{duration: 50},
+        %{
+          kind: :error,
+          reason: %KeyError{key: :plan, term: %{}},
+          stacktrace: render_stack,
+          socket: %{
+            id: "phx-render-1",
+            view: MyAppWeb.BillingLive,
+            assigns: %{live_action: :show}
+          }
+        }
+      )
+
+      component_stack = [
+        {MyAppWeb.PlanCard, :update, 2, [file: ~c"lib/my_app_web/plan_card.ex", line: 22]}
+      ]
+
+      :telemetry.execute(
+        [:phoenix, :live_component, :update, :exception],
+        %{duration: 40},
+        %{
+          kind: :error,
+          reason: %RuntimeError{message: "missing price"},
+          stacktrace: component_stack,
+          component: MyAppWeb.PlanCard,
+          socket: %{
+            id: "phx-comp-1",
+            view: MyAppWeb.BillingLive,
+            assigns: %{live_action: :show}
+          }
+        }
+      )
+
+      :ok = LocalWriter.flush()
+
+      errors = Issues.list_errors()
+      assert length(errors) == 2
+
+      render_err = Enum.find(errors, &(&1.kind == "KeyError"))
+      assert render_err.source_function == "MyAppWeb.BillingLive.render/1"
+      assert [render_occ] = Issues.list_occurrences(render_err.id)
+      assert render_occ.context["source"] == "live_view"
+      assert render_occ.context["socket_id"] == "phx-render-1"
+
+      comp_err = Enum.find(errors, &(&1.kind == "RuntimeError"))
+      assert comp_err.source_function == "MyAppWeb.PlanCard.update/2"
+      assert [comp_occ] = Issues.list_occurrences(comp_err.id)
+      assert comp_occ.context["component"] == "MyAppWeb.PlanCard"
+    end
+
+    test "Fingerprint treats third-party Hex deps as non-app frames and respects :in_app_applications" do
+      alias GoodBase.Issues.Fingerprint
+
+      refute Fingerprint.in_app_frame?(%{application: "db_connection"})
+      refute Fingerprint.in_app_frame?(%{application: "req"})
+      refute Fingerprint.in_app_frame?(%{application: "pgflow"})
+      assert Fingerprint.in_app_frame?(%{application: "my_product"})
+
+      Application.put_env(:goodbase_issues, :in_app_applications, [:my_product])
+      assert Fingerprint.in_app_frame?(%{application: "my_product"})
+      refute Fingerprint.in_app_frame?(%{application: "other_dep"})
+    end
+
     test "captures PgFlow task exceptions" do
       start_supervised!({TelemetryCapture, attach_logger: false})
 
@@ -249,10 +330,11 @@ defmodule GoodBase.Issues.CaptureAndDedupTest do
       assert error.reason == "HTTP 502 from upstream"
     end
 
-    test "LoggerHandler captures non-Phoenix crashes and ignores GoodBase.Issues internals" do
+    test "LoggerHandler captures throws and non-Phoenix crashes, and ignores GoodBase.Issues internals" do
       stack = [{MyApp.Worker, :handle_info, 2, [file: ~c"lib/my_app/worker.ex", line: 12]}]
+      throw_stack = [{MyApp.Parser, :parse, 1, [file: ~c"lib/my_app/parser.ex", line: 34]}]
 
-      # Internal module log is ignored.
+      # Internal module MFA log is ignored.
       LoggerHandler.log(
         %{
           level: :error,
@@ -261,6 +343,36 @@ defmodule GoodBase.Issues.CaptureAndDedupTest do
             pid: self(),
             mfa: {GoodBase.Issues.CloudForwarder, :send_now, 3},
             crash_reason: {%RuntimeError{message: "loop"}, stack}
+          }
+        },
+        %{}
+      )
+
+      # Internal registered process crashing inside OTP/Ecto is ignored.
+      LoggerHandler.log(
+        %{
+          level: :error,
+          msg: {:string, "writer crashed"},
+          meta: %{
+            pid: self(),
+            mfa: {:gen_server, :terminate, 7},
+            registered_name: GoodBase.Issues.LocalWriter,
+            crash_reason: {%RuntimeError{message: "db down"}, stack}
+          }
+        },
+        %{}
+      )
+
+      # Crash attributed to :goodbase_issues application is ignored.
+      LoggerHandler.log(
+        %{
+          level: :error,
+          msg: {:string, "issues app crash"},
+          meta: %{
+            pid: self(),
+            mfa: {Ecto.Adapters.SQL, :query, 4},
+            application: :goodbase_issues,
+            crash_reason: {%RuntimeError{message: "query failed"}, stack}
           }
         },
         %{}
@@ -281,14 +393,34 @@ defmodule GoodBase.Issues.CaptureAndDedupTest do
         %{}
       )
 
+      # Uncaught throw is classified as "throw", not "ErlangError".
+      LoggerHandler.log(
+        %{
+          level: :error,
+          msg: {:string, "uncaught throw"},
+          meta: %{
+            pid: self(),
+            registered_name: MyApp.Parser,
+            crash_reason: {{:nocatch, :invalid_token}, throw_stack}
+          }
+        },
+        %{}
+      )
+
       :ok = LocalWriter.flush()
 
-      assert [error] = Issues.list_errors()
-      assert error.kind == "RuntimeError"
-      assert error.source_function == "MyApp.Worker.handle_info/2"
-      assert [occ] = Issues.list_occurrences(error.id)
+      errors = Issues.list_errors()
+      assert length(errors) == 2
+
+      runtime_error = Enum.find(errors, &(&1.kind == "RuntimeError"))
+      assert runtime_error.source_function == "MyApp.Worker.handle_info/2"
+      assert [occ] = Issues.list_occurrences(runtime_error.id)
       assert occ.correlation_id == "job-corr-7"
       assert occ.context["source"] == "logger"
+
+      throw_error = Enum.find(errors, &(&1.kind == "throw"))
+      assert throw_error.source_function == "MyApp.Parser.parse/1"
+      assert throw_error.reason =~ "throw"
     end
   end
 end

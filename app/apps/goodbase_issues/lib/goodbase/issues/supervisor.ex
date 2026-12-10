@@ -35,8 +35,10 @@ defmodule GoodBase.Issues.Supervisor do
   end
 
   @doc """
-  Reconciles `LocalWriter`, `Retention`, and `TelemetryCapture` under this
-  supervisor to match the current `GoodBase.Settings` values.
+  Reconciles `LocalWriter`, `Retention`, `TelemetryCapture`, and optional cloud
+  monitors (`SystemMonitor`, `NetworkScanner`, `HeartbeatMonitor.Watcher`,
+  `CloudIPBlocker`) under this supervisor to match current `GoodBase.Settings`
+  values.
 
   Called by `GoodBase.Settings.Cache` when `issues:local_enabled` or
   `issues:cloud_enabled` changes live at `/admin/settings`.
@@ -54,13 +56,61 @@ defmodule GoodBase.Issues.Supervisor do
         sync_child(sup, LocalWriter, local?)
         sync_child(sup, Retention, local?)
         sync_child(sup, TelemetryCapture, local? or cloud?)
+        sync_cloud_monitors(sup, cloud?)
     end
   end
 
-  defp sync_child(sup, child_mod, true) do
-    case Supervisor.start_child(sup, child_mod) do
+  defp sync_cloud_monitors(sup, cloud?) do
+    monitor_config = SystemMonitor.Config.read()
+    scanner_config = NetworkScanner.Config.read()
+    cloud_ip_config = CloudIPBlocker.Config.read()
+    heartbeat_configs = HeartbeatMonitor.Config.read()
+
+    sync_child(sup, {SystemMonitor, []}, cloud? and monitor_config.enabled)
+    sync_child(sup, {NetworkScanner, []}, cloud? and scanner_config.enabled)
+    sync_cloud_ip_blocker(sup, cloud_ip_config, cloud?)
+    sync_heartbeats(sup, heartbeat_configs, cloud?)
+  end
+
+  defp sync_cloud_ip_blocker(sup, %{enabled: true} = config, true) do
+    [spec] = cloud_ip_blocker_children(config, true)
+    sync_child(sup, spec, true)
+  end
+
+  defp sync_cloud_ip_blocker(sup, _config, _cloud?) do
+    sync_child(sup, CloudIPBlocker, false)
+  end
+
+  defp sync_heartbeats(sup, configs, true) do
+    desired_ids = MapSet.new(configs, &{:heartbeat_watcher, &1.name})
+
+    for {{:heartbeat_watcher, _name} = id, _pid, _type, _mods} <- Supervisor.which_children(sup),
+        not MapSet.member?(desired_ids, id) do
+      stop_child(sup, id)
+    end
+
+    for spec <- heartbeat_monitor_children(configs, true) do
+      start_child_spec(sup, spec)
+    end
+
+    :ok
+  end
+
+  defp sync_heartbeats(sup, _configs, false) do
+    for {{:heartbeat_watcher, _name} = id, _pid, _type, _mods} <- Supervisor.which_children(sup) do
+      stop_child(sup, id)
+    end
+
+    :ok
+  end
+
+  defp sync_child(sup, child_spec, true), do: start_child_spec(sup, child_spec)
+  defp sync_child(sup, child_spec, false), do: stop_child(sup, child_id(child_spec))
+
+  defp start_child_spec(sup, child_spec) do
+    case Supervisor.start_child(sup, child_spec) do
       {:error, :already_present} ->
-        _ = Supervisor.restart_child(sup, child_mod)
+        _ = Supervisor.restart_child(sup, child_id(child_spec))
         :ok
 
       _other ->
@@ -68,11 +118,15 @@ defmodule GoodBase.Issues.Supervisor do
     end
   end
 
-  defp sync_child(sup, child_mod, false) do
-    _ = Supervisor.terminate_child(sup, child_mod)
-    _ = Supervisor.delete_child(sup, child_mod)
+  defp stop_child(sup, id) do
+    _ = Supervisor.terminate_child(sup, id)
+    _ = Supervisor.delete_child(sup, id)
     :ok
   end
+
+  defp child_id(%{id: id}), do: id
+  defp child_id({mod, _opts}) when is_atom(mod), do: mod
+  defp child_id(mod) when is_atom(mod), do: mod
 
   @impl true
   def init(_opts) do

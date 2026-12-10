@@ -17,7 +17,7 @@ defmodule GoodBase.IssuesWeb.HealthRouter do
 
   get "/health" do
     local_enabled = Config.local_enabled?()
-    cloud_enabled = Application.get_env(:goodbase_issues, :cloud_enabled, true) == true
+    cloud_enabled = Config.cloud_enabled?()
     cloud_configured = Config.cloud_configured?()
 
     {status_code, status_text} =

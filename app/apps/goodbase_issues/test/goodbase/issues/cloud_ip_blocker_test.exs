@@ -125,6 +125,75 @@ defmodule GoodBase.Issues.CloudIPBlockerTest do
       assert {:ok, %{snapshot_id: "snap-99", range_count: 2}} = CloudIPBlocker.fetch_now()
       _ = :sys.get_state(pid)
     end
+
+    test "Distributor handles timed-out node pushes without crashing the caller" do
+      trie = Iptrie.new([{"3.0.0.0/8", true}])
+
+      push_fun = fn
+        :fast@host, _trie ->
+          {:ok, :fast@host}
+
+        :slow@host, _trie ->
+          receive do
+            :never -> :ok
+          end
+      end
+
+      assert {1, [:slow@host]} ==
+               Distributor.broadcast(trie,
+                 nodes: [:fast@host, :slow@host],
+                 timeout: 50,
+                 push_fun: push_fun
+               )
+    end
+
+    test "leader pushes current trie on :nodeup and standby :sync_node" do
+      test_pid = self()
+
+      Req.Test.stub(GoodBase.Issues.CloudIPSyncStub, fn conn ->
+        case conn.request_path do
+          "/api/v1/cloud-ip-ranges/sync-state" ->
+            Req.Test.json(conn, %{"data" => %{"id" => "snap-sync"}})
+
+          "/api/v1/cloud-ip-ranges" ->
+            Req.Test.json(conn, %{
+              "data" => [%{"cidr" => "54.0.0.0/8"}],
+              "meta" => %{"page" => 1, "total_pages" => 1}
+            })
+        end
+      end)
+
+      Application.put_env(:goodbase_issues, :cloud_enabled, true)
+      Application.put_env(:goodbase_issues, :api_url, "https://goodissues.test")
+      Application.put_env(:goodbase_issues, :api_key, "sk_test_123")
+      Application.put_env(:goodbase_issues, :project_id, "proj-1")
+
+      Application.put_env(:goodbase_issues, :req_options,
+        plug: {Req.Test, GoodBase.Issues.CloudIPSyncStub}
+      )
+
+      push_fun = fn target_node, trie ->
+        send(test_pid, {:trie_pushed, target_node, Iptrie.lookup(trie, {54, 1, 2, 3}) != nil})
+        {:ok, target_node}
+      end
+
+      pid =
+        start_supervised!(
+          {CloudIPBlocker, enabled: true, fetch_interval_ms: 600_000, push_fun: push_fun}
+        )
+
+      assert {:ok, %{role: :leader, snapshot_id: "snap-sync"}} = CloudIPBlocker.status()
+
+      send(pid, {:nodeup, :peer_a@host})
+      assert_receive {:trie_pushed, :peer_a@host, true}, 1_000
+
+      GenServer.cast(pid, {:sync_node, :peer_b@host})
+      assert_receive {:trie_pushed, :peer_b@host, true}, 1_000
+
+      # Ignoring :nodedown keeps leader healthy.
+      send(pid, {:nodedown, :peer_a@host})
+      assert {:ok, %{role: :leader}} = CloudIPBlocker.status()
+    end
   end
 
   describe "GoodBase.IssuesWeb.Plugs.CloudIPBlocker" do

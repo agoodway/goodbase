@@ -37,6 +37,7 @@ defmodule GoodBase.IssuesWeb.BrowserErrorTest do
     end
 
     test "renders meta config and deferred script in root layout when enabled", %{conn: conn} do
+      Application.put_env(:goodbase_issues, :release, "v1.4.2")
       user = user_fixture()
       html = conn |> log_in_user(user) |> get("/") |> html_response(200)
       doc = LazyHTML.from_document(html)
@@ -48,6 +49,7 @@ defmodule GoodBase.IssuesWeb.BrowserErrorTest do
 
       assert Jason.decode!(content) == %{
                "endpoint" => "/gi/errors",
+               "release" => "v1.4.2",
                "context" => %{"user_id" => user.id}
              }
 
@@ -166,6 +168,57 @@ defmodule GoodBase.IssuesWeb.BrowserErrorTest do
 
       :ok = LocalWriter.flush()
       assert Issues.list_errors() == []
+    end
+
+    test "rate limits browser beacons per client IP while staying beacon-safe 200" do
+      original_rate_limit = Application.get_env(:goodbase, GoodBase.RateLimit)
+
+      on_exit(fn ->
+        if is_nil(original_rate_limit) do
+          Application.delete_env(:goodbase, GoodBase.RateLimit)
+        else
+          Application.put_env(:goodbase, GoodBase.RateLimit, original_rate_limit)
+        end
+
+        GoodBase.RateLimit.reset()
+      end)
+
+      Application.put_env(
+        :goodbase,
+        GoodBase.RateLimit,
+        enabled: true,
+        buckets: [browser_errors_ip: [window_seconds: 60, limit: 2]]
+      )
+
+      GoodBase.RateLimit.reset()
+
+      body = Jason.encode!(%{"type" => "error", "message" => "looping js error"})
+
+      post_beacon = fn ip ->
+        build_conn()
+        |> put_req_header("content-type", "application/json")
+        |> put_req_header("sec-fetch-site", "same-origin")
+        |> put_req_header("x-forwarded-for", ip)
+        |> post("/gi/errors/report", body)
+      end
+
+      assert json_response(post_beacon.("198.51.100.10"), 200) == %{"status" => "ok"}
+      assert json_response(post_beacon.("198.51.100.10"), 200) == %{"status" => "ok"}
+
+      # 3rd request from the same IP is silently dropped (still beacon-safe 200, connection: close).
+      limited = post_beacon.("198.51.100.10")
+      assert json_response(limited, 200) == %{"status" => "ok"}
+      assert Plug.Conn.get_resp_header(limited, "connection") == ["close"]
+
+      :ok = LocalWriter.flush()
+      assert [error] = Issues.list_errors()
+      assert error.occurrence_count == 2
+
+      # A different IP still succeeds under its own bucket.
+      assert json_response(post_beacon.("198.51.100.11"), 200) == %{"status" => "ok"}
+      :ok = LocalWriter.flush()
+      assert [updated] = Issues.list_errors()
+      assert updated.occurrence_count == 3
     end
 
     test "returns 404 for unknown subpaths under /gi/errors", %{conn: conn} do

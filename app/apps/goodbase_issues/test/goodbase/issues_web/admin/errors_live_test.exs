@@ -97,17 +97,20 @@ defmodule GoodBase.IssuesWeb.Admin.ErrorsLiveTest do
       assert has_element?(resolved_view, "#error-#{resolved_err.id}")
       refute has_element?(resolved_view, "#error-#{server_err.id}")
 
-      # Filter to browser only via URL query string.
+      # Filter to unresolved browser errors via URL query string.
       {:ok, filtered, _html} =
-        conn |> log_in_user(superadmin) |> live("/admin/errors?source=eq.browser")
+        conn
+        |> log_in_user(superadmin)
+        |> live("/admin/errors?status=eq.unresolved&source=eq.browser")
 
       refute has_element?(filtered, "#error-#{server_err.id}")
       assert has_element?(filtered, "#error-#{browser_err.id}")
 
-      # Resolve inline.
+      # Resolve inline removes the only matching browser error and reveals the empty state.
       filtered |> element("#toggle-status-#{browser_err.id}") |> render_click()
       assert {:ok, updated} = Issues.get_error(browser_err.id)
       assert updated.status == "resolved"
+      assert has_element?(filtered, "#issues-errors-empty")
     end
   end
 
@@ -116,6 +119,10 @@ defmodule GoodBase.IssuesWeb.Admin.ErrorsLiveTest do
          %{
            conn: conn
          } do
+      superadmin = superadmin_fixture()
+      affected_user = user_fixture()
+      account = account_fixture()
+
       {error, _occ1} = seed_error(correlation_id: "corr-xyz-99", reason: "first failure")
       error_id = error.id
 
@@ -144,15 +151,24 @@ defmodule GoodBase.IssuesWeb.Admin.ErrorsLiveTest do
                 arity: 2,
                 file: "lib/phoenix/router.ex",
                 line: 100
+              },
+              %{
+                application: nil,
+                module: nil,
+                function: "anonymous_frame",
+                arity: nil,
+                file: nil,
+                line: nil
               }
             ]
           },
           context: %{"attempt" => 2},
           correlation_id: "corr-xyz-100",
+          account_id: account.id,
+          user_id: affected_user.id,
           occurred_at: DateTime.add(DateTime.utc_now(), 1, :second)
         })
 
-      superadmin = superadmin_fixture()
       {:ok, view, _html} = conn |> log_in_user(superadmin) |> live("/admin/errors/#{error.id}")
 
       assert has_element?(view, "#issues-error-reason", "second failure")
@@ -160,11 +176,23 @@ defmodule GoodBase.IssuesWeb.Admin.ErrorsLiveTest do
       assert has_element?(view, "#select-occ-#{occ2.id}")
       assert has_element?(view, ~s|#issues-stacktrace li[data-in-app="true"]|, "Worker.run/1")
       assert has_element?(view, ~s|#issues-stacktrace li[data-in-app="false"]|, "Phoenix.Router")
+      assert has_element?(view, "#issues-stacktrace", "anonymous_frame")
+      assert has_element?(view, "#issues-occurrence-user", affected_user.email)
+
+      assert has_element?(
+               view,
+               ~s|#issues-account-debug-log-link[href="/admin/debug-log?account=eq.#{account.id}"]|,
+               account.name
+             )
 
       assert has_element?(
                view,
                ~s|#issues-debug-log-link[href="/admin/debug-log?correlation=eq.corr-xyz-100"]|
              )
+
+      # Selecting an unknown occurrence ID leaves the current occurrence intact.
+      render_click(view, "select-occurrence", %{"id" => Ecto.UUID.generate()})
+      assert has_element?(view, "#issues-occurrence-detail")
 
       # Resolve and mute.
       view |> element("#issues-error-toggle-status") |> render_click()

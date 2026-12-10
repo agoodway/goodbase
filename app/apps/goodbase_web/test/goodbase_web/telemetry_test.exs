@@ -15,9 +15,11 @@ defmodule GoodBaseWeb.TelemetryTest do
 
   setup do
     original = Application.get_env(:goodbase_web, Telemetry)
+    original_registered = Telemetry.registered_metrics()
 
     on_exit(fn ->
       Telemetry.reset_registered_metrics()
+      Enum.each(original_registered, &Telemetry.register_metrics/1)
 
       if original,
         do: Application.put_env(:goodbase_web, Telemetry, original),

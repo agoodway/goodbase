@@ -18,7 +18,52 @@ defmodule GoodBase.Issues.Fingerprint do
     sha256(["browser", kind, source_line, top_frame, normalized_message])
   end
 
-  @framework_apps ~w(elixir stdlib kernel logger plug phoenix phoenix_live_view bandit cowboy ecto ecto_sql postgrex telemetry)
+  @framework_apps ~w(
+    arbor_mcp
+    bandit
+    bcrypt_elixir
+    boruta
+    can_opener
+    cloak
+    cowboy
+    db_connection
+    ecto
+    ecto_sql
+    elixir
+    finch
+    gettext
+    goodissues_ex
+    hammer
+    horde
+    iptrie
+    jason
+    kernel
+    live_filter
+    logger
+    mint
+    nebulex
+    opentelemetry
+    opentelemetry_api
+    opentelemetry_ecto
+    opentelemetry_liveview
+    opentelemetry_phoenix
+    pgflow
+    phoenix
+    phoenix_ecto
+    phoenix_html
+    phoenix_live_view
+    phoenix_pubsub
+    plug
+    plug_cowboy
+    postgrex
+    req
+    stdlib
+    swoosh
+    telemetry
+    telemetry_metrics
+    telemetry_poller
+    thousand_island
+  )
 
   @doc "Derives `{source_function, source_line}` from normalized stacktrace frames."
   @spec source_location([map()]) :: {String.t(), String.t()}
@@ -29,15 +74,32 @@ defmodule GoodBase.Issues.Fingerprint do
     {format_function(frame), format_line(frame)}
   end
 
-  @doc "Returns whether a normalized stacktrace frame belongs to application code rather than framework/OTP dependencies."
+  @doc """
+  Returns whether a normalized stacktrace frame belongs to application code
+  rather than framework/OTP or Hex library dependencies.
+
+  When `config :goodbase_issues, in_app_applications: [...]` is configured,
+  only frames from those OTP applications are treated as in-app. Otherwise,
+  frames outside the built-in framework/library denylist are treated as in-app.
+  """
   @spec in_app_frame?(term()) :: boolean()
   def in_app_frame?(%{application: app}) when is_binary(app) and app != "",
-    do: app not in @framework_apps
+    do: in_app_application?(app)
 
   def in_app_frame?(%{"application" => app}) when is_binary(app) and app != "",
-    do: app not in @framework_apps
+    do: in_app_application?(app)
 
   def in_app_frame?(_frame), do: false
+
+  defp in_app_application?(app) do
+    case Application.get_env(:goodbase_issues, :in_app_applications) do
+      list when is_list(list) and list != [] ->
+        Enum.any?(list, &(to_string(&1) == app))
+
+      _default ->
+        app not in @framework_apps
+    end
+  end
 
   defp format_function(%{module: mod, function: fun, arity: arity})
        when is_binary(mod) and is_binary(fun) and is_integer(arity) do

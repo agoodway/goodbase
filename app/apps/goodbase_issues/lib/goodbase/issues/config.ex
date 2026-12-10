@@ -115,6 +115,12 @@ defmodule GoodBase.Issues.Config do
     positive_int(:cloud_max_in_flight, @default_cloud_max_in_flight)
   end
 
+  @doc "Optional release identifier (e.g. git SHA or app version) attached to browser error beacons."
+  @spec release() :: String.t() | nil
+  def release do
+    present_string(Application.get_env(:goodbase_issues, :release))
+  end
+
   @doc "Database write timeout for local error persistence, in milliseconds."
   @spec write_timeout_ms() :: pos_integer()
   def write_timeout_ms do

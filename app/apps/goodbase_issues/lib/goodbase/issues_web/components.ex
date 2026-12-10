@@ -41,11 +41,9 @@ defmodule GoodBase.IssuesWeb.Components do
       |> maybe_put("account_id", account_id(current_scope, current_account))
 
     payload =
-      if map_size(context) > 0 do
-        %{"endpoint" => "/gi/errors", "context" => context}
-      else
-        %{"endpoint" => "/gi/errors"}
-      end
+      %{"endpoint" => "/gi/errors"}
+      |> maybe_put("release", Config.release())
+      |> maybe_put("context", if(map_size(context) > 0, do: context, else: nil))
 
     Jason.encode!(payload)
   end

@@ -2,7 +2,10 @@ defmodule GoodBase.Issues.Otel.Config do
   @moduledoc """
   Reads OpenTelemetry auto-instrumentation configuration from `:goodbase_issues, :otel`.
 
-  Disabled by default. Defaults `:ecto_repo_prefix` to `[:goodbase, :repo]` so
+  Disabled by default. Requires both `enabled: true` and a non-empty
+  `:service_name` as an explicit gate before attaching instrumentation; the host
+  application configures the `:opentelemetry` SDK resource and exporter in
+  `config/runtime.exs`. Defaults `:ecto_repo_prefix` to `[:goodbase, :repo]` so
   GoodBase's primary repo is instrumented out of the box when OTel is enabled;
   set `ecto_repo_prefix: nil` to opt out.
   """

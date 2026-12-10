@@ -36,9 +36,11 @@ defmodule GoodBase.Issues.HeartbeatMonitor.Watcher do
 
   @impl true
   def handle_info(:check, %{config: config} = state) do
-    Task.Supervisor.async_nolink(GoodBase.Issues.TaskSupervisor, fn ->
-      HealthCheck.execute(config)
-    end)
+    if IssuesConfig.cloud_enabled?() do
+      Task.Supervisor.async_nolink(GoodBase.Issues.TaskSupervisor, fn ->
+        HealthCheck.execute(config)
+      end)
+    end
 
     {:noreply, state}
   end

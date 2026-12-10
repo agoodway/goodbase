@@ -106,13 +106,13 @@ defmodule GoodBase.Issues.LoggerHandler do
     }
   end
 
-  defp extract_crash(%{crash_reason: {reason, stacktrace}}) when is_list(stacktrace) do
-    {:ok, {:error, reason, stacktrace}}
-  end
-
   defp extract_crash(%{crash_reason: {{:nocatch, reason}, stacktrace}})
        when is_list(stacktrace) do
     {:ok, {:throw, reason, stacktrace}}
+  end
+
+  defp extract_crash(%{crash_reason: {reason, stacktrace}}) when is_list(stacktrace) do
+    {:ok, {:error, reason, stacktrace}}
   end
 
   defp extract_crash(%{crash_reason: reason}) when not is_nil(reason) do
@@ -142,11 +142,23 @@ defmodule GoodBase.Issues.LoggerHandler do
 
   defp format_kind(kind, _reason, _stacktrace), do: Atom.to_string(kind)
 
-  defp internal_log?(%{mfa: {mod, _fun, _arity}}) when is_atom(mod) do
-    mod |> Atom.to_string() |> String.starts_with?("Elixir.GoodBase.Issues")
+  defp internal_log?(meta) when is_map(meta) do
+    internal_module?(meta[:mfa]) or
+      internal_name?(meta[:registered_name]) or
+      meta[:application] == :goodbase_issues
   end
 
   defp internal_log?(_meta), do: false
+
+  defp internal_module?({mod, _fun, _arity}) when is_atom(mod), do: issues_module?(mod)
+  defp internal_module?(_mfa), do: false
+
+  defp internal_name?(name) when is_atom(name) and not is_nil(name), do: issues_module?(name)
+  defp internal_name?(_name), do: false
+
+  defp issues_module?(mod) do
+    mod |> Atom.to_string() |> String.starts_with?("Elixir.GoodBase.Issues")
+  end
 
   defp request_id(%{request_id: id}) when is_binary(id) and id != "", do: id
   defp request_id(_meta), do: nil

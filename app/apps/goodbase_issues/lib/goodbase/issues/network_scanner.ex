@@ -65,7 +65,13 @@ defmodule GoodBase.Issues.NetworkScanner do
 
   @impl true
   def handle_info(:scan, state) do
-    new_active_incidents = perform_scan(state)
+    new_active_incidents =
+      if IssuesConfig.cloud_enabled?() do
+        perform_scan(state)
+      else
+        state.active_incidents
+      end
+
     Process.send_after(self(), :scan, state.config.scan_interval_ms)
     {:noreply, %{state | active_incidents: new_active_incidents}}
   end

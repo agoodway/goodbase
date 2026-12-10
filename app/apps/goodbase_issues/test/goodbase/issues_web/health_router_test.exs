@@ -1,8 +1,12 @@
 defmodule GoodBase.IssuesWeb.HealthRouterTest do
   use GoodBaseWeb.ConnCase, async: false
 
+  import GoodBase.AccountsFixtures
+
   alias GoodBase.IssuesWeb.HealthRouter
   alias GoodBase.IssuesWeb.Plugs.HealthForward
+  alias GoodBase.Settings
+  alias GoodBase.Settings.Cache
 
   setup do
     original = Application.get_all_env(:goodbase_issues)
@@ -15,6 +19,8 @@ defmodule GoodBase.IssuesWeb.HealthRouterTest do
       for {key, val} <- original do
         Application.put_env(:goodbase_issues, key, val)
       end
+
+      GoodBase.Issues.Supervisor.sync()
     end)
 
     :ok
@@ -59,6 +65,35 @@ defmodule GoodBase.IssuesWeb.HealthRouterTest do
     resp = HealthRouter.call(build_conn(:get, "/health"), HealthRouter.init([]))
     assert resp.status == 503
     assert Jason.decode!(resp.resp_body)["status"] == "error"
+  end
+
+  test "reflects GoodBase.Settings override for issues:cloud_enabled" do
+    scope = user_scope_fixture()
+
+    Application.put_env(:goodbase_issues, :local_enabled, false)
+    Application.put_env(:goodbase_issues, :cloud_enabled, true)
+    Application.put_env(:goodbase_issues, :api_url, "https://goodissues.test")
+    Application.put_env(:goodbase_issues, :api_key, "sk_test_123")
+    Application.put_env(:goodbase_issues, :project_id, "proj-1")
+
+    on_exit(fn ->
+      Cache.delete("issues:cloud_enabled")
+      GoodBase.Issues.Supervisor.sync()
+    end)
+
+    assert :ok = Settings.put("issues:cloud_enabled", false, scope)
+
+    resp = HealthRouter.call(build_conn(:get, "/health"), HealthRouter.init([]))
+    assert resp.status == 503
+
+    assert Jason.decode!(resp.resp_body) == %{
+             "status" => "error",
+             "details" => %{
+               "local_enabled" => false,
+               "cloud_enabled" => false,
+               "cloud_configured" => false
+             }
+           }
   end
 
   test "returns 404 on unknown subpaths and HealthForward forwards /gi/health only" do

@@ -22,6 +22,8 @@ defmodule GoodBase.Issues.CloudForwarder do
   @failed [:goodbase_issues, :cloud, :failed]
   @muted [:goodbase_issues, :cloud, :muted]
   @muted_topic "goodbase:issues:muted"
+  @default_reload_ms 60_000
+  @default_retry_ms 5_000
 
   @doc "Starts the cloud forwarder admission-table owner."
   @spec start_link(keyword()) :: GenServer.on_start()
@@ -67,10 +69,10 @@ defmodule GoodBase.Issues.CloudForwarder do
   @doc """
   Reloads all muted fingerprints from `issues_errors` into the ETS cache.
 
-  Rescues database errors so callers and boot stay resilient when Postgres is
-  unavailable.
+  Returns `:ok` on success or `:error` when Postgres is temporarily
+  unavailable, so callers and boot stay resilient during database outages.
   """
-  @spec reload_muted(atom()) :: :ok
+  @spec reload_muted(atom()) :: :ok | :error
   def reload_muted(table \\ __MODULE__) when is_atom(table) do
     fingerprints =
       from(e in Error, where: e.muted == true, select: e.fingerprint)
@@ -88,7 +90,8 @@ defmodule GoodBase.Issues.CloudForwarder do
 
     :ok
   rescue
-    _error -> :ok
+    DBConnection.OwnershipError -> :ok
+    _error -> :error
   end
 
   @doc """
@@ -154,11 +157,21 @@ defmodule GoodBase.Issues.CloudForwarder do
       _ = Phoenix.PubSub.subscribe(GoodBase.PubSub, @muted_topic)
     end
 
+    reload_ms = Keyword.get(opts, :reload_interval_ms, @default_reload_ms)
+    retry_ms = Keyword.get(opts, :retry_interval_ms, @default_retry_ms)
+
+    state = %{
+      name: name,
+      table: table,
+      reload_ms: reload_ms,
+      retry_ms: retry_ms
+    }
+
     if Keyword.get(opts, :load_muted, true) do
-      reload_muted(table)
+      schedule_reload(reload_muted(table), state)
     end
 
-    {:ok, %{name: name, table: table}}
+    {:ok, state}
   end
 
   @impl true
@@ -170,7 +183,22 @@ defmodule GoodBase.Issues.CloudForwarder do
     {:noreply, state}
   end
 
+  def handle_info(:reload_muted, state) do
+    schedule_reload(reload_muted(state.table), state)
+    {:noreply, state}
+  end
+
   def handle_info(_message, state), do: {:noreply, state}
+
+  defp schedule_reload(:ok, %{reload_ms: ms}) when is_integer(ms) and ms > 0 do
+    Process.send_after(self(), :reload_muted, ms)
+  end
+
+  defp schedule_reload(:error, %{retry_ms: ms}) when is_integer(ms) and ms > 0 do
+    Process.send_after(self(), :reload_muted, ms)
+  end
+
+  defp schedule_reload(_status, _state), do: :ok
 
   defp put_muted_ets(table, fingerprint, true) do
     :ets.insert(table, {{:muted, fingerprint}, true})

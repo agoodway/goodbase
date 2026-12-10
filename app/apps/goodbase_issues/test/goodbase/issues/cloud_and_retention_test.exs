@@ -152,6 +152,9 @@ defmodule GoodBase.Issues.CloudAndRetentionTest do
           occurred_at: old_at
         })
 
+      {:ok, _muted} = Issues.set_muted(old_err, true)
+      assert CloudForwarder.muted?(old_err.fingerprint)
+
       # Error with one expired occurrence and one recent occurrence: error survives.
       {:ok, {mixed_err, _}} =
         LocalWriter.record_sync(%GoodBase.Issues.Event{
@@ -177,9 +180,19 @@ defmodule GoodBase.Issues.CloudAndRetentionTest do
       assert result == %{deleted_occurrences: 2, deleted_errors: 1}
 
       assert {:error, :not_found} = Issues.get_error(old_err.id)
+      refute CloudForwarder.muted?(old_err.fingerprint)
       assert {:ok, _} = Issues.get_error(mixed_err.id)
       assert [remaining] = Issues.list_occurrences(mixed_err.id)
       assert remaining.id == recent_occ.id
+    end
+  end
+
+  describe "LiveDashboard telemetry metrics" do
+    test "registers GoodBase.Issues.Metrics with GoodBaseWeb.Telemetry" do
+      names = GoodBaseWeb.Telemetry.metrics() |> Enum.map(& &1.name)
+      assert [:goodbase_issues, :local, :dropped, :count] in names
+      assert [:goodbase_issues, :cloud, :muted, :count] in names
+      assert [:goodbase_issues, :retention, :deleted_errors] in names
     end
   end
 

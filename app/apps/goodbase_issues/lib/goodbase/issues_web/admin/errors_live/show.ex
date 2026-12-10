@@ -66,8 +66,10 @@ defmodule GoodBase.IssuesWeb.Admin.ErrorsLive.Show do
 
   @impl true
   def handle_event("select-occurrence", %{"id" => occ_id}, socket) do
-    occurrence = Enum.find(socket.assigns.occurrences, &(&1.id == occ_id))
-    {:noreply, select_occurrence(socket, occurrence)}
+    case Enum.find(socket.assigns.occurrences, &(&1.id == occ_id)) do
+      nil -> {:noreply, socket}
+      occurrence -> {:noreply, select_occurrence(socket, occurrence)}
+    end
   end
 
   @impl true
@@ -129,6 +131,7 @@ defmodule GoodBase.IssuesWeb.Admin.ErrorsLive.Show do
     assign(socket,
       selected: nil,
       account_name: nil,
+      user_email: nil,
       stacktrace_frames: [],
       stacktrace_text: "",
       context_json: "{}"
@@ -142,15 +145,26 @@ defmodule GoodBase.IssuesWeb.Admin.ErrorsLive.Show do
         id -> Accounts.account_names([id])[id]
       end
 
+    user_email = lookup_user_email(occurrence.user_id)
     frames = parse_stacktrace_frames(occurrence.stacktrace)
 
     assign(socket,
       selected: occurrence,
       account_name: account_name,
+      user_email: user_email,
       stacktrace_frames: frames,
       stacktrace_text: Enum.map_join(frames, "\n", & &1.text),
       context_json: Jason.encode!(occurrence.context || %{}, pretty: true)
     )
+  end
+
+  defp lookup_user_email(nil), do: nil
+
+  defp lookup_user_email(user_id) do
+    case Accounts.get_user(user_id) do
+      %{email: email} when is_binary(email) -> email
+      _missing -> nil
+    end
   end
 
   defp parse_stacktrace_frames(%{"lines" => lines}) when is_list(lines) and lines != [] do
@@ -172,6 +186,11 @@ defmodule GoodBase.IssuesWeb.Admin.ErrorsLive.Show do
     loc = format_frame_location(frame["file"], frame["line"])
     app = if is_binary(frame["application"]), do: "(#{frame["application"]}) ", else: ""
     "#{app}#{call}#{loc}"
+  end
+
+  defp format_frame(%{"function" => fun} = frame) when is_binary(fun) and fun != "" do
+    loc = format_frame_location(frame["file"], frame["line"])
+    "#{fun}#{loc}"
   end
 
   defp format_frame(other), do: inspect(other)
@@ -326,13 +345,20 @@ defmodule GoodBase.IssuesWeb.Admin.ErrorsLive.Show do
               <span :if={!@selected.correlation_id}>—</span>
             </:item>
             <:item title="Account">
-              <span :if={@selected.account_id} class="font-mono text-xs">
+              <.text_link
+                :if={@selected.account_id}
+                id="issues-account-debug-log-link"
+                navigate={~p"/admin/debug-log?#{[account: "eq." <> @selected.account_id]}"}
+                title="Show debug log entries for this account"
+              >
                 {@account_name || @selected.account_id}
-              </span>
+              </.text_link>
               <span :if={!@selected.account_id}>—</span>
             </:item>
             <:item title="User">
-              <span :if={@selected.user_id} class="font-mono text-xs">{@selected.user_id}</span>
+              <span :if={@selected.user_id} id="issues-occurrence-user" class="font-mono text-xs">
+                {@user_email || @selected.user_id}
+              </span>
               <span :if={!@selected.user_id}>—</span>
             </:item>
             <:item :if={@selected.trace_id} title="Trace id">

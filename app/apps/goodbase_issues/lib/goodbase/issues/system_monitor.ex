@@ -136,10 +136,16 @@ defmodule GoodBase.Issues.SystemMonitor do
 
   @impl true
   def handle_info(:poll, state) do
-    {state, memsup_data} = maybe_promote_pending(state)
-    new_active_incidents = poll_metrics(state, memsup_data)
-    Process.send_after(self(), :poll, state.config.poll_interval_ms)
-    {:noreply, %{state | active_incidents: new_active_incidents}}
+    new_state =
+      if IssuesConfig.cloud_enabled?() do
+        {promoted, memsup_data} = maybe_promote_pending(state)
+        %{promoted | active_incidents: poll_metrics(promoted, memsup_data)}
+      else
+        state
+      end
+
+    Process.send_after(self(), :poll, new_state.config.poll_interval_ms)
+    {:noreply, new_state}
   end
 
   @impl true

@@ -23,7 +23,8 @@ defmodule GoodBase.IssuesWeb.Admin.ErrorsLive.Index do
        page_title: "Errors",
        local_enabled?: Config.local_enabled?(),
        cloud_configured?: Config.cloud_configured?(),
-       applied_default_status?: false
+       applied_default_status?: false,
+       visible_count: 0
      )
      |> stream_configure(:errors, dom_id: &"error-#{&1.id}")}
   end
@@ -92,7 +93,14 @@ defmodule GoodBase.IssuesWeb.Admin.ErrorsLive.Index do
     muted_mismatch? = not is_nil(filtered_muted) and filtered_muted != updated.muted
 
     if status_mismatch? or muted_mismatch? do
-      stream_delete(socket, :errors, updated)
+      visible_count = max(socket.assigns.visible_count - 1, 0)
+
+      socket
+      |> assign(
+        visible_count: visible_count,
+        empty?: visible_count == 0 and is_nil(socket.assigns.cursor)
+      )
+      |> stream_delete(:errors, updated)
     else
       stream_insert(socket, :errors, updated)
     end
@@ -108,9 +116,12 @@ defmodule GoodBase.IssuesWeb.Admin.ErrorsLive.Index do
         _short_page -> nil
       end
 
+    visible_count =
+      if cursor, do: socket.assigns.visible_count + length(errors), else: length(errors)
+
     socket
-    |> assign(cursor: next_cursor)
-    |> assign(empty?: if(cursor, do: false, else: errors == []))
+    |> assign(cursor: next_cursor, visible_count: visible_count)
+    |> assign(empty?: visible_count == 0 and is_nil(next_cursor))
     |> stream(:errors, errors, reset: is_nil(cursor))
   end
 

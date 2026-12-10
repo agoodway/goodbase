@@ -67,6 +67,30 @@ defmodule GoodBase.Issues.SystemMonitorTest do
         assert is_number(value) and value >= 0
       end
     end
+
+    test "prefers available_memory or free+cache+buffers on Linux to avoid page-cache false positives" do
+      assert {:ok, %{system_memory_percent: mem_pct, swap_percent: swap_pct}} =
+               Collectors.compute_memory_percents(
+                 total_memory: 1_000,
+                 free_memory: 50,
+                 available_memory: 700,
+                 total_swap: 200,
+                 free_swap: 150
+               )
+
+      assert_in_delta mem_pct, 30.0, 0.01
+      assert_in_delta swap_pct, 25.0, 0.01
+
+      assert {:ok, %{system_memory_percent: fallback_pct}} =
+               Collectors.compute_memory_percents(
+                 total_memory: 1_000,
+                 free_memory: 100,
+                 buffered_memory: 150,
+                 cached_memory: 350
+               )
+
+      assert_in_delta fallback_pct, 40.0, 0.01
+    end
   end
 
   describe "SystemMonitor GenServer" do
@@ -154,6 +178,17 @@ defmodule GoodBase.Issues.SystemMonitorTest do
 
       assert_receive {:sysmon_req, "POST", "/api/v1/incidents/sys-inc-1/resolve", _}
       assert :sys.get_state(pid).active_incidents == %{}
+
+      # Toggling cloud_enabled off stops further incident reporting on subsequent polls
+      Application.put_env(:goodbase_issues, :cloud_enabled, false)
+
+      :sys.replace_state(pid, fn state ->
+        %{state | active_metrics: [process_count: 1]}
+      end)
+
+      send(pid, :poll)
+      _ = :sys.get_state(pid)
+      refute_receive {:sysmon_req, "POST", "/api/v1/incidents", _}
     end
   end
 end

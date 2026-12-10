@@ -109,6 +109,29 @@ defmodule GoodBase.Issues.Sanitizer do
 
   def sanitize_url(_other), do: nil
 
+  @doc """
+  Redacts sensitive query parameters using case-insensitive substring matching
+  against built-in and configured filter keys (`:phoenix, :filter_parameters`
+  and `:goodbase_issues, :filter_parameters`).
+  """
+  @spec sanitize_query_string(term()) :: String.t() | nil
+  def sanitize_query_string(qs) when is_binary(qs) do
+    trimmed = String.trim_leading(qs, "?")
+
+    if trimmed == "" do
+      nil
+    else
+      sensitive = sensitive_keys()
+
+      trimmed
+      |> String.split("&")
+      |> Enum.map_join("&", &sanitize_query_pair(&1, sensitive))
+      |> cap(@max_url_chars)
+    end
+  end
+
+  def sanitize_query_string(_other), do: nil
+
   @doc "Redacts inline bearer tokens, basic auth credentials, and sensitive query parameters in text."
   @spec redact_text(String.t()) :: String.t()
   def redact_text(text) when is_binary(text) do
@@ -143,6 +166,26 @@ defmodule GoodBase.Issues.Sanitizer do
         |> List.first()
         |> redact_text()
     end
+  end
+
+  defp sanitize_query_pair(pair, sensitive) do
+    case String.split(pair, "=", parts: 2) do
+      [raw_key, raw_value] ->
+        if sensitive_key?(safe_uri_decode(raw_key), sensitive) do
+          "#{raw_key}=#{@redacted}"
+        else
+          "#{raw_key}=#{redact_text(raw_value)}"
+        end
+
+      [raw_key] ->
+        raw_key
+    end
+  end
+
+  defp safe_uri_decode(value) do
+    URI.decode_www_form(value)
+  rescue
+    ArgumentError -> value
   end
 
   defp sanitize_map(_map, _sensitive, depth) when depth >= @max_context_depth, do: @truncated

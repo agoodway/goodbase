@@ -76,14 +76,16 @@ defmodule GoodBaseWeb.Telemetry do
     :ok
   end
 
+  @doc "Returns the modules registered via `register_metrics/1`."
+  @spec registered_metrics() :: [module()]
+  def registered_metrics, do: :persistent_term.get(@registered, [])
+
   @doc "Forgets every module given to `register_metrics/1`. For tests."
   @spec reset_registered_metrics() :: :ok
   def reset_registered_metrics do
     :persistent_term.erase(@registered)
     :ok
   end
-
-  defp registered_metrics, do: :persistent_term.get(@registered, [])
 
   @doc """
   Every metric: upstream's own, then each registered module's.

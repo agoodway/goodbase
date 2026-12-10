@@ -12,7 +12,7 @@ defmodule GoodBase.Issues.Retention do
 
   require Logger
 
-  alias GoodBase.Issues.{Config, Error, Occurrence}
+  alias GoodBase.Issues.{CloudForwarder, Config, Error, Occurrence}
   alias GoodBase.Repo
 
   @default_interval_ms :timer.hours(1)
@@ -41,6 +41,10 @@ defmodule GoodBase.Issues.Retention do
 
     deleted_occurrences = delete_expired_occurrences(cutoff, batch, 0)
     deleted_errors = delete_orphaned_errors(cutoff, batch, 0)
+
+    if deleted_errors > 0 do
+      _ = CloudForwarder.reload_muted()
+    end
 
     :telemetry.execute(
       [:goodbase_issues, :retention],

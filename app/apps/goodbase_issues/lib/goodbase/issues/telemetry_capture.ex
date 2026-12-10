@@ -22,7 +22,9 @@ defmodule GoodBase.Issues.TelemetryCapture do
     [:phoenix, :live_view, :mount, :exception],
     [:phoenix, :live_view, :handle_params, :exception],
     [:phoenix, :live_view, :handle_event, :exception],
-    [:phoenix, :live_component, :handle_event, :exception]
+    [:phoenix, :live_view, :render, :exception],
+    [:phoenix, :live_component, :handle_event, :exception],
+    [:phoenix, :live_component, :update, :exception]
   ]
 
   @pgflow_events [
@@ -260,11 +262,7 @@ defmodule GoodBase.Issues.TelemetryCapture do
   defp live_params(params) when is_map(params) and map_size(params) > 0, do: params
   defp live_params(_other), do: nil
 
-  defp redacted_query_string(qs) when is_binary(qs) and qs != "" do
-    Sanitizer.redact_text("?" <> qs) |> String.trim_leading("?")
-  end
-
-  defp redacted_query_string(_other), do: nil
+  defp redacted_query_string(qs), do: Sanitizer.sanitize_query_string(qs)
 
   defp first_req_header(conn, header) do
     conn |> Plug.Conn.get_req_header(header) |> List.first()

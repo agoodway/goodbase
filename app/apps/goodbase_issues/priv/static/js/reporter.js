@@ -10,6 +10,9 @@
   var MAX_CONTEXT_DEPTH = 4;
   var MAX_CONTEXT_VALUE_CHARS = 1024;
   var MAX_BODY_CHARS = 60000;
+  var MAX_EVENTS_PER_PAGE = 25;
+  var DEDUP_WINDOW_MS = 1000;
+  var MAX_RECENT_SIGNATURES = 50;
   var KNOWN_PAYLOAD_KEYS = [
     "type",
     "name",
@@ -34,7 +37,10 @@
   var state = {
     endpoint: null,
     context: null,
-    installed: false
+    release: null,
+    installed: false,
+    sentCount: 0,
+    recent: {}
   };
 
   function init(opts) {
@@ -42,6 +48,7 @@
       opts = opts || {};
       state.endpoint = opts.endpoint || state.endpoint;
       state.context = opts.context || state.context;
+      state.release = opts.release || state.release;
 
       if (!state.installed && window && window.addEventListener) {
         window.addEventListener("error", handleError);
@@ -88,13 +95,25 @@
     }
   }
 
+  function isErrorObject(value) {
+    if (!value || typeof value !== "object") {
+      return false;
+    }
+
+    if (value instanceof Error) {
+      return true;
+    }
+
+    return Boolean(value.name && value.message && value.stack);
+  }
+
   function buildPayload(errorOrPayload, extraContext) {
     var payload = {};
 
-    if (errorOrPayload && errorOrPayload.name && errorOrPayload.message && errorOrPayload.stack) {
+    if (isErrorObject(errorOrPayload)) {
       payload.type = "error";
       payload.name = errorOrPayload.name;
-      payload.message = errorOrPayload.message;
+      payload.message = errorOrPayload.message || errorOrPayload.name || "Error";
       payload.stack = errorOrPayload.stack;
     } else {
       copyKnownPayloadFields(errorOrPayload, payload);
@@ -109,6 +128,10 @@
     payload.language = navigator && navigator.language;
     payload.timezone = browserTimezone();
     payload.timestamp = new Date().toISOString();
+
+    if (!payload.release && state.release) {
+      payload.release = state.release;
+    }
 
     var mergedContext = {};
     var hasContext = false;
@@ -151,9 +174,38 @@
     }
   }
 
+  function shouldThrottle(payload) {
+    if (state.sentCount >= MAX_EVENTS_PER_PAGE) {
+      return true;
+    }
+
+    var now = Date.now();
+    var signature = [
+      payload.type || "",
+      payload.message || "",
+      payload.source || "",
+      payload.line || "",
+      payload.col || ""
+    ].join("|");
+
+    var previous = state.recent[signature];
+    if (previous && now - previous < DEDUP_WINDOW_MS) {
+      return true;
+    }
+
+    var keys = Object.keys(state.recent);
+    if (keys.length >= MAX_RECENT_SIGNATURES) {
+      state.recent = {};
+    }
+
+    state.recent[signature] = now;
+    state.sentCount += 1;
+    return false;
+  }
+
   function send(payload) {
     try {
-      if (!state.endpoint) {
+      if (!state.endpoint || shouldThrottle(payload)) {
         return;
       }
 

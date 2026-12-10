@@ -4,19 +4,24 @@ defmodule GoodBase.IssuesWeb.BrowserErrorRouter do
   `POST /report`.
 
   Enforces JSON content type, browser Fetch Metadata (`Sec-Fetch-Site` of
-  `same-origin` or `same-site`), a 64 KB body cap, and resolves client IP
-  through `GoodBaseWeb.ClientIP`. Always responds with beacon-safe `200` on
-  `POST /report` so browser clients never retry or leak server state.
+  `same-origin` or `same-site`), a per-IP `GoodBase.RateLimit` bucket
+  (`:browser_errors_ip`, defaulting to 30 requests per minute), a 64 KB body
+  cap, and resolves client IP through `GoodBaseWeb.ClientIP`. Always responds
+  with beacon-safe `200` on `POST /report` so browser clients never retry or
+  leak server state.
   """
   use Plug.Router
 
   alias GoodBase.Issues.{Config, Dispatcher}
   alias GoodBase.IssuesWeb.BrowserErrorMapper
+  alias GoodBase.RateLimit
   alias GoodBaseWeb.ClientIP
 
   @max_body_bytes 65_536
   @read_timeout_ms 1_000
   @allowed_fetch_sites ["same-origin", "same-site"]
+  @rate_limit_scale_ms 60_000
+  @rate_limit_max 30
 
   plug :match
   plug :dispatch
@@ -24,9 +29,20 @@ defmodule GoodBase.IssuesWeb.BrowserErrorRouter do
   post "/report" do
     conn =
       if Config.browser_enabled?() and browser_report_request?(conn) do
-        {result, conn} = read_payload(conn)
-        maybe_dispatch(result, conn)
-        conn
+        remote_ip = ClientIP.from_conn(conn)
+
+        case RateLimit.check(:browser_errors_ip, remote_ip,
+               scale: @rate_limit_scale_ms,
+               limit: @rate_limit_max
+             ) do
+          {:allow, _count} ->
+            {result, conn} = read_payload(conn)
+            maybe_dispatch(result, conn, remote_ip)
+            conn
+
+          {:deny, _retry_after_ms} ->
+            put_resp_header(conn, "connection", "close")
+        end
       else
         conn
       end
@@ -86,18 +102,18 @@ defmodule GoodBase.IssuesWeb.BrowserErrorRouter do
     first_req_header(conn, "sec-fetch-site") in @allowed_fetch_sites
   end
 
-  defp maybe_dispatch({:ok, payload}, conn) when is_map(payload) do
-    case BrowserErrorMapper.to_event(payload, request_metadata(conn)) do
+  defp maybe_dispatch({:ok, payload}, conn, remote_ip) when is_map(payload) do
+    case BrowserErrorMapper.to_event(payload, request_metadata(conn, remote_ip)) do
       {:ok, event} -> Dispatcher.dispatch(event)
       {:error, _reason} -> :ok
     end
   end
 
-  defp maybe_dispatch(_other, _conn), do: :ok
+  defp maybe_dispatch(_other, _conn, _remote_ip), do: :ok
 
-  defp request_metadata(conn) do
+  defp request_metadata(conn, remote_ip) do
     %{
-      remote_ip: conn |> ClientIP.resolve() |> ClientIP.to_string(),
+      remote_ip: remote_ip,
       user_agent: first_req_header(conn, "user-agent"),
       request_id:
         first_resp_header(conn, "x-request-id") || first_req_header(conn, "x-request-id")

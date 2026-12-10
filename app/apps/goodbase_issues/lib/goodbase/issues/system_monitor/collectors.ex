@@ -62,21 +62,46 @@ defmodule GoodBase.Issues.SystemMonitor.Collectors do
   @spec collect_memsup() ::
           {:ok, %{system_memory_percent: float(), swap_percent: float()}} | :error
   def collect_memsup do
-    data = :memsup.get_system_memory_data()
+    compute_memory_percents(:memsup.get_system_memory_data())
+  catch
+    _kind, _reason -> :error
+  end
+
+  @doc """
+  Computes `:system_memory_percent` and `:swap_percent` from a `:memsup`
+  keyword list, preferring `:available_memory` (or `:free_memory` plus page
+  cache and buffers) so Linux cache usage does not trigger false alerts.
+  """
+  @spec compute_memory_percents(keyword()) ::
+          {:ok, %{system_memory_percent: float(), swap_percent: float()}} | :error
+  def compute_memory_percents(data) when is_list(data) do
     total = Keyword.get(data, :total_memory, 0)
-    free = Keyword.get(data, :free_memory, 0)
     total_swap = Keyword.get(data, :total_swap, 0)
     free_swap = Keyword.get(data, :free_swap, 0)
 
     if total > 0 do
-      mem_pct = (total - free) / total * 100
+      available = available_memory(data, total)
+      mem_pct = (total - available) / total * 100
       swap_pct = if total_swap > 0, do: (total_swap - free_swap) / total_swap * 100, else: 0.0
       {:ok, %{system_memory_percent: mem_pct, swap_percent: swap_pct}}
     else
       :error
     end
-  catch
-    _kind, _reason -> :error
+  end
+
+  defp available_memory(data, total) do
+    raw =
+      case Keyword.get(data, :available_memory) do
+        avail when is_integer(avail) and avail >= 0 ->
+          avail
+
+        _missing ->
+          Keyword.get(data, :free_memory, 0) +
+            Keyword.get(data, :buffered_memory, 0) +
+            Keyword.get(data, :cached_memory, 0)
+      end
+
+    raw |> max(0) |> min(total)
   end
 
   @doc "Returns `true` when the collector for `metric_key` is available on this host."
