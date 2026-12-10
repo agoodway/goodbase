@@ -723,3 +723,68 @@ fn files_list_get_url_create_presign_confirm_and_delete() {
     );
     assert!(out.stdout.is_empty());
 }
+
+#[test]
+fn account_inbound_webhook_commands_hit_account_paths_and_admin_stays_on_admin_paths() {
+    let (out, request) = run(
+        &["account-inbound-webhook-handlers"],
+        200,
+        JSON,
+        r#"{"data":[]}"#,
+    );
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(
+        request.starts_with("GET /api/v1/inbound-webhooks/handlers HTTP/1.1\r\n"),
+        "{request}"
+    );
+
+    let (out, request) = run(&["inbound-webhook-handlers"], 200, JSON, r#"{"data":[]}"#);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(
+        request.starts_with("GET /api/v1/admin/inbound-webhooks/handlers HTTP/1.1\r\n"),
+        "{request}"
+    );
+
+    let body = r#"{"name":"Billing","handler":"example"}"#;
+    let (out, request) = run(
+        &[
+            "account-inbound-webhook-endpoints",
+            "create",
+            "--body",
+            body,
+        ],
+        201,
+        JSON,
+        r#"{"data":{"id":"ep1","secret":"whsec_test"}}"#,
+    );
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(
+        request.starts_with("POST /api/v1/inbound-webhooks/endpoints HTTP/1.1\r\n"),
+        "{request}"
+    );
+    assert!(request.ends_with(body), "{request}");
+
+    let (out, request) = run(
+        &["account-inbound-webhook-endpoints", "secret", "ep1"],
+        200,
+        JSON,
+        r#"{"data":{"secret":"whsec_test"}}"#,
+    );
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(
+        request.starts_with("GET /api/v1/inbound-webhooks/endpoints/ep1/secret HTTP/1.1\r\n"),
+        "{request}"
+    );
+
+    let (out, request) = run(
+        &["account-inbound-webhook-events", "replay", "ev1"],
+        202,
+        JSON,
+        r#"{"id":"ev1","status":"pending"}"#,
+    );
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(
+        request.starts_with("POST /api/v1/inbound-webhooks/events/ev1/replay HTTP/1.1\r\n"),
+        "{request}"
+    );
+}

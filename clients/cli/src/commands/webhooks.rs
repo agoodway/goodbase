@@ -88,6 +88,44 @@ pub const RESOURCES: &[Resource] = &[
             op("replay", Post, "/admin/inbound-webhooks/events/{id}/replay"),
         ],
     },
+    Resource {
+        name: "account-inbound-webhook-handlers",
+        summary: "Account-eligible inbound webhook handlers",
+        default: "list",
+        help: include_str!("../../help/account-inbound-webhook-handlers.txt"),
+        operations: &[op("list", Get, "/inbound-webhooks/handlers")],
+    },
+    Resource {
+        name: "account-inbound-webhook-endpoints",
+        summary: "The account's inbound webhook endpoints",
+        default: "list",
+        help: include_str!("../../help/account-inbound-webhook-endpoints.txt"),
+        operations: &[
+            op("list", Get, "/inbound-webhooks/endpoints"),
+            op("get", Get, "/inbound-webhooks/endpoints/{id}"),
+            op("create", Post, "/inbound-webhooks/endpoints").body(),
+            op("update", Patch, "/inbound-webhooks/endpoints/{id}").body(),
+            op("delete", Delete, "/inbound-webhooks/endpoints/{id}"),
+            op("secret", Get, "/inbound-webhooks/endpoints/{id}/secret"),
+            op(
+                "rotate-secret",
+                Post,
+                "/inbound-webhooks/endpoints/{id}/secret/rotate",
+            )
+            .optional_body(),
+        ],
+    },
+    Resource {
+        name: "account-inbound-webhook-events",
+        summary: "The account's received inbound webhook events and replay",
+        default: "list",
+        help: include_str!("../../help/account-inbound-webhook-events.txt"),
+        operations: &[
+            op("list", Get, "/inbound-webhooks/events").query(),
+            op("get", Get, "/inbound-webhooks/events/{id}"),
+            op("replay", Post, "/inbound-webhooks/events/{id}/replay"),
+        ],
+    },
 ];
 
 #[cfg(test)]
@@ -175,6 +213,93 @@ mod tests {
         assert_eq!(
             events.path,
             "/api/v1/admin/inbound-webhooks/events?status=failed&handler=example"
+        );
+
+        let acct_handlers = request("account-inbound-webhook-handlers", &[]);
+        assert_eq!(acct_handlers.method, Get);
+        assert_eq!(acct_handlers.path, "/api/v1/inbound-webhooks/handlers");
+
+        let acct_list = request("account-inbound-webhook-endpoints", &[]);
+        assert_eq!(acct_list.method, Get);
+        assert_eq!(acct_list.path, "/api/v1/inbound-webhooks/endpoints");
+
+        let acct_create = request(
+            "account-inbound-webhook-endpoints",
+            &["create", "--body", r#"{"name":"A","handler":"example"}"#],
+        );
+        assert_eq!(acct_create.method, Post);
+        assert_eq!(acct_create.path, "/api/v1/inbound-webhooks/endpoints");
+        assert_eq!(
+            acct_create.body.as_deref(),
+            Some(br#"{"name":"A","handler":"example"}"#.as_slice())
+        );
+
+        let acct_get = request("account-inbound-webhook-endpoints", &["get", "ep1"]);
+        assert_eq!(acct_get.method, Get);
+        assert_eq!(acct_get.path, "/api/v1/inbound-webhooks/endpoints/ep1");
+
+        let acct_update = request(
+            "account-inbound-webhook-endpoints",
+            &["update", "ep1", "--body", r#"{"enabled":false}"#],
+        );
+        assert_eq!(acct_update.method, Patch);
+        assert_eq!(acct_update.path, "/api/v1/inbound-webhooks/endpoints/ep1");
+
+        let acct_delete = request("account-inbound-webhook-endpoints", &["delete", "ep1"]);
+        assert_eq!(acct_delete.method, Delete);
+        assert_eq!(acct_delete.path, "/api/v1/inbound-webhooks/endpoints/ep1");
+
+        let acct_secret = request("account-inbound-webhook-endpoints", &["secret", "ep1"]);
+        assert_eq!(acct_secret.method, Get);
+        assert_eq!(
+            acct_secret.path,
+            "/api/v1/inbound-webhooks/endpoints/ep1/secret"
+        );
+
+        let acct_rotate = request(
+            "account-inbound-webhook-endpoints",
+            &["rotate-secret", "ep1", "--body", r#"{"overlap_hours":0}"#],
+        );
+        assert_eq!(acct_rotate.method, Post);
+        assert_eq!(
+            acct_rotate.path,
+            "/api/v1/inbound-webhooks/endpoints/ep1/secret/rotate"
+        );
+        assert_eq!(
+            acct_rotate.body.as_deref(),
+            Some(br#"{"overlap_hours":0}"#.as_slice())
+        );
+
+        let acct_rotate_default = request(
+            "account-inbound-webhook-endpoints",
+            &["rotate-secret", "ep1"],
+        );
+        assert_eq!(acct_rotate_default.method, Post);
+        assert_eq!(
+            acct_rotate_default.path,
+            "/api/v1/inbound-webhooks/endpoints/ep1/secret/rotate"
+        );
+        assert_eq!(acct_rotate_default.body, None);
+
+        let acct_events = request(
+            "account-inbound-webhook-events",
+            &["--query", "status=failed&limit=10"],
+        );
+        assert_eq!(acct_events.method, Get);
+        assert_eq!(
+            acct_events.path,
+            "/api/v1/inbound-webhooks/events?status=failed&limit=10"
+        );
+
+        let acct_event = request("account-inbound-webhook-events", &["get", "ev1"]);
+        assert_eq!(acct_event.method, Get);
+        assert_eq!(acct_event.path, "/api/v1/inbound-webhooks/events/ev1");
+
+        let acct_replay = request("account-inbound-webhook-events", &["replay", "ev1"]);
+        assert_eq!(acct_replay.method, Post);
+        assert_eq!(
+            acct_replay.path,
+            "/api/v1/inbound-webhooks/events/ev1/replay"
         );
     }
 }

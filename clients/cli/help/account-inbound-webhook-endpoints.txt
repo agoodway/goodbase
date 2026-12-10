@@ -1,0 +1,36 @@
+{bin} account-inbound-webhook-endpoints — The account's inbound webhook endpoints.
+
+Usage:
+  {bin} account-inbound-webhook-endpoints list [--json] [--env <name>]
+  {bin} account-inbound-webhook-endpoints get <id> [--json] [--env <name>]
+  {bin} account-inbound-webhook-endpoints create --body <json> [--json] [--env <name>]
+  {bin} account-inbound-webhook-endpoints update <id> --body <json> [--json] [--env <name>]
+  {bin} account-inbound-webhook-endpoints delete <id> [--json] [--env <name>]
+  {bin} account-inbound-webhook-endpoints secret <id> [--json] [--env <name>]
+  {bin} account-inbound-webhook-endpoints rotate-secret <id> [--body <json>] [--json] [--env <name>]
+
+Subcommands:
+  list           The account's inbound endpoints, newest first
+                 (default if no subcommand given)
+  get            One endpoint with its receiver URL, without its secret
+  create         Create an endpoint; returns its receiver URL and secret once
+  update         Change name, description, enabled, or configurable verifier options
+  delete         Delete an endpoint and its received events
+  secret         Reveal the signing secret (needs api:write and inbound_webhooks:manage)
+  rotate-secret  Rotate the signing secret (optional pasted secret and overlap_hours)
+
+Options:
+  --body <json>      create: {"name": ..., "handler": ..., "description": ..., "secret": ...}
+                     update: any of name, description, enabled, auth_type, auth_config
+                     rotate-secret: optional {"secret": ..., "overlap_hours": 24}
+  --json             Print the API response unchanged
+  --env <name>       Use a named environment
+
+Exit Codes:
+  0    Success
+  1    Error (invalid arguments, missing configuration, or an API error)
+
+Examples:
+  {bin} account-inbound-webhook-endpoints
+  {bin} account-inbound-webhook-endpoints create --body '{"name": "Billing", "handler": "example"}'
+  {bin} account-inbound-webhook-endpoints rotate-secret 0193... --body '{"overlap_hours": 0}'

@@ -35,6 +35,30 @@ fn root_help_lists_built_ins_and_every_resource() {
         lists(&text, "openapi", "Print the API's OpenAPI document"),
         "{text}"
     );
+    assert!(
+        lists(
+            &text,
+            "account-inbound-webhook-handlers",
+            "Account-eligible inbound webhook handlers"
+        ),
+        "{text}"
+    );
+    assert!(
+        lists(
+            &text,
+            "account-inbound-webhook-endpoints",
+            "The account's inbound webhook endpoints"
+        ),
+        "{text}"
+    );
+    assert!(
+        lists(
+            &text,
+            "account-inbound-webhook-events",
+            "The account's received inbound webhook events and replay"
+        ),
+        "{text}"
+    );
     assert!(text.contains(&fill("{PREFIX}_URL")) && text.contains(&fill("{PREFIX}_API_KEY")));
     assert!(text.ends_with('\n') && !text.ends_with("\n\n"));
 }
@@ -54,13 +78,30 @@ fn every_help_form_prints_the_same_text() {
 
 #[test]
 fn no_placeholder_survives() {
-    for command in ["", "configure", "api", "me", "openapi"] {
+    for command in [
+        "",
+        "configure",
+        "api",
+        "me",
+        "openapi",
+        "account-inbound-webhook-handlers",
+        "account-inbound-webhook-endpoints",
+        "account-inbound-webhook-events",
+    ] {
         let text = stdout(&["help", command]);
-        assert!(!text.contains('{') || command == "api", "{command}: {text}");
         assert!(
             !text.contains("{bin}") && !text.contains("{commands}") && !text.contains("{setup}")
         );
         assert!(!text.contains("{PREFIX}") && !text.contains("{prefix}"));
+        if !matches!(
+            command,
+            "api"
+                | "account-inbound-webhook-endpoints"
+                | "account-inbound-webhook-events"
+                | "account-inbound-webhook-handlers"
+        ) {
+            assert!(!text.contains('{'), "{command}: {text}");
+        }
     }
 }
 
