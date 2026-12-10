@@ -288,9 +288,9 @@ config :goodbase_web, GoodBaseWeb.ClientIP,
 
 config :goodbase, GoodBase.MCP, enabled: true, allowed_hosts: :any, allowed_origins: []
 
-# Routines (apps/goodbase_routines): to serve its tools, uncomment both lines.
-# With your own MCP server, add its tool components there instead. See the
-# README's "Routines" section.
+# Routines (apps/goodbase_routines): to serve its tools, put both lines in
+# config/user_app.exs. With your own MCP server, add its tool components there
+# instead. See the README's "Routines" section.
 # config :goodbase, GoodBase.MCP, server: GoodBase.Routines.MCP.Server
 # config :goodbase, GoodBase.Authorization, features: [GoodBase.Routines.Permissions]
 
@@ -298,6 +298,16 @@ config :boruta, Boruta.Oauth,
   repo: GoodBase.Repo,
   issuer: "http://localhost:4000",
   contexts: [resource_owners: GoodBase.Oauth.ResourceOwners]
+
+# A user app's config goes in config/user_app.exs, which upstream never ships,
+# so rebasing on upstream does not conflict over it. It loads after the
+# defaults above, so its settings win, and before the environment files, so
+# dev.exs and test.exs still win for the settings they make.
+user_app_config = Path.expand("user_app.exs", __DIR__)
+
+if File.exists?(user_app_config) do
+  import_config user_app_config
+end
 
 # Import environment specific config. This must remain at the bottom
 # of this file so it overrides the configuration defined above.

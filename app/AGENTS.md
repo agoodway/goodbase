@@ -92,7 +92,7 @@ A user app plugs in from its own `Application.start/2`, before its supervisor st
 An account is named in URLs by its slug, never its id.
 
 - A user app puts account pages in its own browser router (`use GoodBaseWeb.BrowserRouter`, named by `config :goodbase_web, :browser_router, MyAppWeb.Router`), inside `account_scope MyAppWeb do ... end`. It mounts them under `/dashboard/accounts/:account_slug` in the dashboard layout, loads `@current_account` for a member and sends anyone else to `/dashboard`. Never add user routes to `GoodBaseWeb.Router`; it sends every `/dashboard` and `/admin` request it does not match to that router, and nothing else, so `~p` still checks other paths. `UserAppWeb.Router` in `apps/goodbase_web/test/support/user_app_web/` is the reference.
-- A user app replaces the account home page (`GoodBaseWeb.DashboardLive`, at `/dashboard/accounts/:account_slug`) with `config :goodbase_web, :dashboard_home, MyAppWeb.HomeLive` in `config/config.exs`. It is read at compile time, so set it there, not in `runtime.exs`. The LiveView joins upstream's account `live_session`: it gets `@current_scope` and `@current_account`, and assigns `active_nav: :dashboard` and `page_title` itself.
+- A user app replaces the account home page (`GoodBaseWeb.DashboardLive`, at `/dashboard/accounts/:account_slug`) with `config :goodbase_web, :dashboard_home, MyAppWeb.HomeLive` in `config/user_app.exs`. It is read at compile time, so set it there, not in `runtime.exs`. The LiveView joins upstream's account `live_session`: it gets `@current_scope` and `@current_account`, and assigns `active_nav: :dashboard` and `page_title` itself.
 - Add the page's sidebar item with `config :goodbase_web, :dashboard_nav, account: [items: [widgets: [label: "Widgets", icon: "hero-cube", path: "/dashboard/accounts/:account_slug/widgets", permission: "widgets:view"]]]` and assign `active_nav: :widgets` in the LiveView. Config merges by key; `key: false` removes an item or section. `GoodBaseWeb.Layouts.sidebar_content/1` documents the item options.
 - Build links with `account.slug`: `~p"/dashboard/accounts/#{@current_account.slug}/things"`.
 - Look an account up from a URL with `GoodBase.AccountContext.get_account_for_user_by_slug/2`. Ids stay for foreign keys, the session and internal lookups.
@@ -146,7 +146,7 @@ An MCP endpoint serves each account at `/accounts/:account_slug/mcp`. The upstre
 - Tools only. A server with a resource, a prompt, or a tool declared inline in the server module fails at startup, as does a tool with no `access` rule.
 - A permission the user lacks is a JSON-RPC error with code `-32003`; a missing OAuth scope is HTTP 403.
 - Only tools with an `access` rule run. The endpoint refuses a call to any other tool (including one added at runtime with `Arbor.MCP.Server.add_tool/3`) with `-32602`, and every `resources/`, `prompts/` and `tasks/` request with `-32601`, before the server sees it.
-- Your server module is named in `config/config.exs`, so tests serve it too. Test a tool by POSTing a `tools/call` to `/accounts/<slug>/mcp` with a bearer token from the OAuth flow; the README's "Testing your server" says how.
+- Your server module is named in `config/user_app.exs`, so tests serve it too. Test a tool by POSTing a `tools/call` to `/accounts/<slug>/mcp` with a bearer token from the OAuth flow; the README's "Testing your server" says how.
 - Narrow `config :goodbase_web, GoodBaseWeb.ClientIP` (`headers:`, `trusted_proxies:`) to the deployment's proxy: the client-registration rate limit keys on that IP.
 
 ## Routines

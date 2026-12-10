@@ -8,7 +8,7 @@ defmodule GoodBase.AuthorizationWritesTest do
   alias GoodBase.Accounts
   alias GoodBase.Accounts.{AccountUser, Impersonation, Scope}
   alias GoodBase.Authorization
-  alias GoodBase.Authorization.{AccountUserRole, Role, RolePermission}
+  alias GoodBase.Authorization.{AccountUserRole, Catalog, Role, RolePermission}
 
   setup do
     account = account_fixture()
@@ -350,12 +350,7 @@ defmodule GoodBase.AuthorizationWritesTest do
       assert {:ok, role} = Authorization.get_role(ctx.member_scope, member_role.id)
       assert role.member_count == 1
 
-      assert Enum.sort(Role.permission_names(role)) == [
-               "api_keys:use",
-               "fixture:view",
-               "mcp:connect",
-               "members:view"
-             ]
+      assert Enum.sort(Role.permission_names(role)) == Enum.sort(Catalog.template(:member))
     end
 
     test "get_role/2 is :not_found for another account's role and for a non-UUID id", ctx do

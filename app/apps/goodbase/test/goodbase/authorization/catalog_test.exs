@@ -39,6 +39,12 @@ defmodule GoodBase.Authorization.CatalogTest do
     Application.put_env(:goodbase, GoodBase.Authorization, features: features)
   end
 
+  # A user app's own features are configured too; these tests count on the
+  # fixture feature alone.
+  setup do
+    with_features([FixtureFeature])
+  end
+
   test "grouped/0 lists upstream features first, then the configured ones" do
     assert [{Members, _}, {Roles, _}, {Mcp, _}, {ApiKeys, _}, {FixtureFeature, _}] =
              Catalog.grouped()

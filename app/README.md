@@ -19,6 +19,16 @@ This is an Elixir umbrella project. It is composed of multiple apps:
 
 Each app has its own README and configuration.
 
+Your product is a separate app beside these; see
+[GETTING_STARTED.md](../GETTING_STARTED.md). Its config goes in
+`config/user_app.exs`, which upstream never ships, so rebasing on upstream does
+not conflict over it. `config/config.exs` imports it when it exists, after
+upstream's defaults and before `dev.exs`, `test.exs` and `prod.exs`. Your
+settings override the defaults; keyword lists deep-merge, so
+`config :goodbase, GoodBase.MCP, enabled: false` changes that key alone. The
+environment files still win for the settings they make. The config examples
+below go in `config/user_app.exs` unless they say otherwise.
+
 ## Worktrees and their databases
 
 Each [workie](https://github.com/agoodway/workie) worktree gets its own dev
@@ -495,7 +505,7 @@ product can run it as a periodic job.
 
 The client-registration rate limit keys on the client IP from
 `GoodBaseWeb.ClientIP`. Set its `headers:` and `trusted_proxies:` in
-`config/config.exs` to the proxy actually in front of your deployment, for
+`config/user_app.exs` to the proxy actually in front of your deployment, for
 example `headers: ["x-forwarded-for"]` or only `"fly-client-ip"` on Fly. A
 proxy that passes on a client-supplied copy of a listed header lets a caller
 choose their own IP and sidestep the limit.
@@ -546,7 +556,7 @@ lives in your app and `config` names it.
         components: [MyApp.MCP.InvoiceTools]
     end
 
-    # config/config.exs
+    # config/user_app.exs
     config :goodbase, GoodBase.MCP, server: MyApp.MCP.Server
 
 `GoodBase.MCP.Server` always adds `whoami`. The routines tool components (see
@@ -576,7 +586,7 @@ lives in your app and `config` names it.
 ### Testing your server
 
 Point `config :goodbase, GoodBase.MCP, server:` at your server module in
-`config/config.exs`, so every environment, test included, serves it. Upstream
+`config/user_app.exs`, so every environment, test included, serves it. Upstream
 tests do not change that setting for you: they install their own fixture
 server only while they run. Test your tools the way a client calls them: get a
 token through the OAuth flow (or build one as `GoodBaseWeb.OauthFlow` in the
@@ -595,14 +605,11 @@ apply:
 
 ### Turning it off
 
-Change `enabled: true` to `enabled: false` in the existing line in
-`config/config.exs`:
+Set `enabled: false` in `config/user_app.exs`:
 
-    config :goodbase, GoodBase.MCP, enabled: false, allowed_hosts: :any, allowed_origins: []
+    config :goodbase, GoodBase.MCP, enabled: false
 
-Edit that line rather than adding another above it, which the existing line
-would override. Set it in `config/config.exs`, not `runtime.exs`: the routes
-are decided at compile time. Then recompile (`mix compile --force`). With it
+Set it there, not in `runtime.exs`: the routes are decided at compile time. Then recompile (`mix compile --force`). With it
 off there are no MCP or OAuth routes, and the MCP supervisor and the OAuth
 metadata cache do not start. The OAuth tables and migrations stay. The seeds,
 `GoodBase.Release.migrate/0` and `provision_oauth/0` do nothing, so a disabled
@@ -632,9 +639,8 @@ another's runs, and each account gets its own agent instances.
 
 ### Turning it on
 
-Nothing is exposed until you serve the tools and list the permissions. In
-`config/config.exs`, uncomment the two routines lines next to the
-`GoodBase.MCP` line:
+Nothing is exposed until you serve the tools and list the permissions. Put
+these two lines in `config/user_app.exs`:
 
     config :goodbase, GoodBase.MCP, server: GoodBase.Routines.MCP.Server
     config :goodbase, GoodBase.Authorization, features: [GoodBase.Routines.Permissions]
@@ -771,7 +777,7 @@ what the key may do.
       end
     end
 
-    # config/config.exs
+    # config/user_app.exs
     config :goodbase_web, :api_router, MyAppWeb.ApiRouter
 
 A controller declares who may call each action with `access`, and each
@@ -858,7 +864,7 @@ Rules for routes:
 
 ### Testing your routes
 
-Naming your router in `config/config.exs` means every environment, test
+Naming your router in `config/user_app.exs` means every environment, test
 included, serves it. Test a route as a client calls it: create a key with
 `GoodBase.Accounts.create_api_key/2`, send it as `Authorization: Bearer
 <key>`, and check the body against its schema with

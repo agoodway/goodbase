@@ -29,12 +29,7 @@ defmodule GoodBase.AuthorizationTest do
       assert Role.permission_names(owner) == []
       assert Enum.sort(Role.permission_names(admin)) == Enum.sort(Catalog.template(:admin))
 
-      assert Enum.sort(Role.permission_names(member)) == [
-               "api_keys:use",
-               "fixture:view",
-               "mcp:connect",
-               "members:view"
-             ]
+      assert Enum.sort(Role.permission_names(member)) == Enum.sort(Catalog.template(:member))
     end
 
     test "seed_roles/1 returns Owner, Admin, Member in order" do
