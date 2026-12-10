@@ -16,15 +16,18 @@ defmodule GoodBase.Application do
     GoodBase.EmailTemplates.Catalog.validate!()
     # After the permission catalog: a page type names its permission.
     GoodBase.Views.Catalog.validate!()
+    GoodBase.Settings.Catalog.validate!()
     GoodBase.DebugLog.register(capture: [GoodBase.EmailTemplates.fallback_event()])
 
+    # The debug log reads its settings, so it starts after their cache.
     children =
-      [GoodBase.Repo] ++
-        GoodBase.DebugLog.Supervisor.children() ++
-        [
-          {DNSCluster, query: Application.get_env(:goodbase, :dns_cluster_query) || :ignore},
-          {Phoenix.PubSub, name: GoodBase.PubSub}
-        ] ++ GoodBase.MCP.children() ++ pgflow_children()
+      [
+        GoodBase.Repo,
+        {Phoenix.PubSub, name: GoodBase.PubSub},
+        GoodBase.Settings.Cache,
+        GoodBase.DebugLog.Supervisor,
+        {DNSCluster, query: Application.get_env(:goodbase, :dns_cluster_query) || :ignore}
+      ] ++ GoodBase.MCP.children() ++ pgflow_children()
 
     Supervisor.start_link(children, strategy: :one_for_one, name: GoodBase.Supervisor)
   end

@@ -1,7 +1,9 @@
 defmodule GoodBase.DebugLog.Settings do
   @moduledoc """
   The debug log's operational settings, read from
-  `config :goodbase, GoodBase.DebugLog`.
+  `config :goodbase, GoodBase.DebugLog`. Superadmins override `:enabled` and
+  `:retention_days` at `/admin/settings` (`GoodBase.Settings.Sources.DebugLog`),
+  unless `DEBUG_LOG_ENABLED` or `DEBUG_LOG_RETENTION_DAYS` is set.
 
     * `:enabled` - whether events are captured (default `true`)
     * `:retention_days` - how long entries are kept (default `30`)
@@ -21,9 +23,14 @@ defmodule GoodBase.DebugLog.Settings do
 
   @type key :: :enabled | :retention_days | :capacity | :max_bytes | :timeout_ms
 
-  @doc "Returns the configured value of `key`, or its default."
+  @doc "Returns the value of `key`: its override, its configured value, or its default."
   @spec get(key()) :: boolean() | pos_integer()
-  def get(key) when key in @keys do
+  def get(key) when key in [:enabled, :retention_days],
+    do: GoodBase.Settings.get("debug_log:#{key}")
+
+  def get(key) when key in @keys, do: configured(key)
+
+  defp configured(key) do
     :goodbase
     |> Application.get_env(GoodBase.DebugLog, [])
     |> Keyword.get(key, Keyword.fetch!(@defaults, key))
@@ -36,7 +43,7 @@ defmodule GoodBase.DebugLog.Settings do
   """
   @spec validate!() :: :ok
   def validate! do
-    Enum.each(@keys, fn key -> validate!(key, get(key)) end)
+    Enum.each(@keys, fn key -> validate!(key, configured(key)) end)
   end
 
   defp validate!(:enabled, value) when is_boolean(value), do: :ok

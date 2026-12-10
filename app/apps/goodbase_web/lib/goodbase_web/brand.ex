@@ -11,22 +11,23 @@ defmodule GoodBaseWeb.Brand do
 
   `mark` is a few letters drawn in a square, used when there is no `logo`.
   `logo` is a path to a static image, drawn at 2rem square in its place.
+
+  Superadmins override `name` and `mark` at `/admin/settings`
+  (`GoodBase.Settings.Sources.Brand`).
   """
 
   @doc "The product name. Default: \"GoodBase\"."
   @spec name() :: String.t()
-  def name, do: get(:name) || "GoodBase"
+  def name, do: GoodBase.Settings.get("brand:name")
 
   @doc "The letters drawn as the mark when there is no logo. Default: \"GB\"."
   @spec mark() :: String.t()
-  def mark, do: get(:mark) || "GB"
+  def mark, do: GoodBase.Settings.get("brand:mark")
 
   @doc "The path of a static logo image, or nil."
   @spec logo() :: String.t() | nil
-  def logo, do: get(:logo)
-
-  defp get(key) do
-    case Application.get_env(:goodbase_web, :brand, [])[key] do
+  def logo do
+    case Application.get_env(:goodbase_web, :brand, [])[:logo] do
       value when is_binary(value) and value != "" -> value
       _other -> nil
     end

@@ -145,7 +145,7 @@ defmodule GoodBase.DebugLog.WriterTest do
   end
 
   test "with the debug log disabled nothing is attached and register/1 still succeeds" do
-    assert DebugLog.Supervisor.children() == []
+    assert DebugLog.Supervisor.init([]) == :ignore
     assert DebugLog.register(capture: [[:t, :off]]) == :ok
     assert :telemetry.list_handlers([:t, :off]) == []
     assert :telemetry.execute([:t, :off], %{}, %{}) == :ok
@@ -201,7 +201,7 @@ defmodule GoodBase.DebugLog.WriterTest do
     on_exit(fn -> Application.put_env(:goodbase, GoodBase.DebugLog, original) end)
 
     Application.put_env(:goodbase, GoodBase.DebugLog, enabled: true)
-    assert DebugLog.Supervisor.children() == [DebugLog.Supervisor]
+    assert {:ok, {_flags, [_writer, _retention]}} = DebugLog.Supervisor.init([])
 
     Application.put_env(:goodbase, GoodBase.DebugLog, enabled: true, capacity: 0)
     assert_raise ArgumentError, ~r/capacity/, fn -> DebugLog.Supervisor.init([]) end
