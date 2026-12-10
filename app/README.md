@@ -995,6 +995,19 @@ the browser's tracking cookies name as the user. GoodAnalytics then merges
 the two, so the page views before sign-up, and the source that brought the
 visitor, belong to the user.
 
+An account's workspace holds a second copy of what its members do on its
+pages. `GoodBase.AnalyticsWeb.AccountPageViews`, an `:account_on_mount`
+hook, records each account page view there, LiveView navigations included,
+on the server. The account sees its members' activity, and the app
+workspace still holds every view once. Record your own server-side events
+with `GoodBase.Analytics.track/3`, which writes to the app workspace and,
+when the scope has an account, to the account's:
+
+    GoodBase.Analytics.track(scope, "report_exported", %{"format" => "csv"})
+
+Nothing is recorded for a session that impersonates a user, and a failure
+to record is logged without failing the page or the caller.
+
 ### Setting it up
 
 `mix setup` runs the migration that creates its tables. GoodAnalytics parses

@@ -18,7 +18,8 @@ for {key, entries} <- [
              only: ~w(good-analytics.js thumbmark.js vendor)
            ]}
       ],
-      root_head: [analytics: {GoodBase.AnalyticsWeb.Head, :script}]
+      root_head: [analytics: {GoodBase.AnalyticsWeb.Head, :script}],
+      account_on_mount: [analytics: GoodBase.AnalyticsWeb.AccountPageViews]
     ] do
   Application.put_env(
     :goodbase_web,
