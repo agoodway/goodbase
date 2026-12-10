@@ -36,10 +36,27 @@ defmodule GoodBase.Support.PubSub do
   @spec admin_tickets_topic() :: String.t()
   def admin_tickets_topic, do: "support:admin:tickets"
 
+  @doc "Per-user widget control topic (for opening a chosen session from the dashboard)."
+  @spec user_widget_topic(Ecto.UUID.t()) :: String.t()
+  def user_widget_topic(user_id), do: "support:user:#{user_id}:widget"
+
   @doc "Subscribes the calling process to `topic` on `GoodBase.PubSub`."
   @spec subscribe(String.t()) :: :ok | {:error, term()}
   def subscribe(topic) when is_binary(topic) do
     Phoenix.PubSub.subscribe(@pubsub, topic)
+  end
+
+  @doc "Unsubscribes the calling process from `topic` on `GoodBase.PubSub`."
+  @spec unsubscribe(String.t()) :: :ok
+  def unsubscribe(topic) when is_binary(topic) do
+    Phoenix.PubSub.unsubscribe(@pubsub, topic)
+  end
+
+  @doc "Asks a signed-in user's sticky widget to open and switch to `session_id`."
+  @spec broadcast_open_session(Ecto.UUID.t(), Ecto.UUID.t()) :: :ok
+  def broadcast_open_session(user_id, session_id) do
+    Phoenix.PubSub.broadcast(@pubsub, user_widget_topic(user_id), {:open_session, session_id})
+    :ok
   end
 
   @doc """

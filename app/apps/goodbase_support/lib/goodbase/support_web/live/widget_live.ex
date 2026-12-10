@@ -38,10 +38,12 @@ defmodule GoodBase.SupportWeb.WidgetLive do
           start_path: session["start_path"],
           ga_cookies: session["ga_cookies"] || %{},
           session: active,
+          sessions: [],
           tickets: if(active, do: Support.list_session_tickets(active.id), else: []),
           messages_empty?: true,
           bot_stream_id: nil,
           bot_stream_text: nil,
+          show_sessions?: false,
           show_email_form?: false,
           show_ticket_form?: false,
           error_notice: nil,
@@ -54,9 +56,7 @@ defmodule GoodBase.SupportWeb.WidgetLive do
         |> stream_configure(:messages, dom_id: &"widget-msg-#{&1.id}")
         |> load_messages(active)
 
-      if connected?(socket) and active do
-        PubSub.subscribe(PubSub.session_topic(active.id))
-      end
+      if connected?(socket), do: subscribe_on_mount(active, scope)
 
       {:ok, socket, layout: false}
     end
@@ -155,12 +155,63 @@ defmodule GoodBase.SupportWeb.WidgetLive do
     {:noreply,
      assign(socket,
        show_ticket_form?: opening?,
+       show_sessions?: false,
        error_notice: nil,
        ticket_form:
          to_form(%{"subject" => "", "description" => "", "email" => existing_email || ""},
            as: :ticket
          )
      )}
+  end
+
+  def handle_event("toggle_sessions", _params, socket) do
+    opening? = not socket.assigns.show_sessions?
+
+    sessions =
+      if opening?, do: Support.list_customer_sessions(socket.assigns.caller, limit: 15), else: []
+
+    {:noreply,
+     assign(socket,
+       show_sessions?: opening?,
+       show_ticket_form?: false,
+       sessions: sessions,
+       error_notice: nil
+     )}
+  end
+
+  def handle_event("select_session", %{"id" => session_id}, socket) do
+    case Support.get_customer_session(socket.assigns.caller, session_id) do
+      {:ok, session} ->
+        {:noreply, switch_session(socket, session)}
+
+      {:error, :not_found} ->
+        {:noreply, assign(socket, error_notice: "That chat session is no longer available.")}
+    end
+  end
+
+  def handle_event("new_chat", _params, socket) do
+    case Support.start_new_session(socket.assigns.caller,
+           start_path: socket.assigns.start_path,
+           cookies: socket.assigns.ga_cookies
+         ) do
+      {:ok, session} ->
+        {:noreply, switch_session(socket, session)}
+
+      {:error, :rate_limited} ->
+        {:noreply,
+         assign(socket,
+           error_notice: "You are starting chats too quickly. Please wait a moment."
+         )}
+
+      {:error, :unauthorized} ->
+        {:noreply,
+         assign(socket,
+           error_notice: "Your account role does not allow starting support chats."
+         )}
+
+      {:error, _reason} ->
+        {:noreply, assign(socket, error_notice: "Could not start a new chat. Please try again.")}
+    end
   end
 
   def handle_event("create_ticket", %{"ticket" => params}, socket) do
@@ -205,7 +256,23 @@ defmodule GoodBase.SupportWeb.WidgetLive do
   end
 
   @impl true
-  def handle_info({:message_created, %Message{visibility: :public} = msg}, socket) do
+  def handle_info({:open_session, session_id}, socket) do
+    case Support.get_customer_session(socket.assigns.caller, session_id) do
+      {:ok, session} ->
+        {:noreply,
+         socket
+         |> switch_session(session)
+         |> assign(open?: true, unread?: false)}
+
+      {:error, :not_found} ->
+        {:noreply, socket}
+    end
+  end
+
+  def handle_info(
+        {:message_created, %Message{visibility: :public, session_id: sid} = msg},
+        %{assigns: %{session: %Session{id: sid}}} = socket
+      ) do
     unread? = not socket.assigns.open? and msg.sender_type in [:admin, :bot]
 
     socket =
@@ -218,11 +285,16 @@ defmodule GoodBase.SupportWeb.WidgetLive do
     {:noreply, socket}
   end
 
-  def handle_info({:message_created, _internal}, socket), do: {:noreply, socket}
+  def handle_info({:message_created, _other}, socket), do: {:noreply, socket}
 
-  def handle_info({:session_updated, %Session{} = session}, socket) do
+  def handle_info(
+        {:session_updated, %Session{id: sid} = session},
+        %{assigns: %{session: %Session{id: sid}}} = socket
+      ) do
     {:noreply, assign(socket, session: session)}
   end
+
+  def handle_info({:session_updated, _other}, socket), do: {:noreply, socket}
 
   def handle_info({:bot_stream_start, stream_id}, socket) do
     {:noreply, assign(socket, bot_stream_id: stream_id, bot_stream_text: "")}
@@ -273,6 +345,18 @@ defmodule GoodBase.SupportWeb.WidgetLive do
           </div>
           <div class="flex shrink-0 items-center gap-1">
             <.button
+              id="support-widget-sessions-toggle"
+              type="button"
+              variant="ghost"
+              size="sm"
+              phx-click="toggle_sessions"
+              aria-label="Chat history"
+              aria-expanded={to_string(@show_sessions?)}
+              icon="hero-clock-mini"
+            >
+              <span class="sr-only">Chats</span>
+            </.button>
+            <.button
               id="support-widget-new-ticket"
               type="button"
               variant="ghost"
@@ -295,6 +379,57 @@ defmodule GoodBase.SupportWeb.WidgetLive do
             </.button>
           </div>
         </header>
+
+        <div
+          :if={@show_sessions?}
+          id="support-widget-sessions-drawer"
+          class="border-b border-base-300 bg-base-200/40 px-3 py-2.5"
+        >
+          <div class="mb-2 flex items-center justify-between gap-2">
+            <span class="font-mono text-[11px] font-semibold uppercase tracking-wider text-muted">
+              Conversations
+            </span>
+            <.button
+              id="support-widget-new-chat"
+              type="button"
+              variant="soft"
+              size="sm"
+              phx-click="new_chat"
+              icon="hero-plus-mini"
+            >
+              New chat
+            </.button>
+          </div>
+          <div :if={@sessions == []} class="py-2 text-xs text-muted">
+            No previous chats yet.
+          </div>
+          <div :if={@sessions != []} class="max-h-44 space-y-1 overflow-y-auto">
+            <button
+              :for={item <- @sessions}
+              id={"support-widget-session-#{item.id}"}
+              type="button"
+              phx-click="select_session"
+              phx-value-id={item.id}
+              class={[
+                "flex w-full items-center justify-between gap-2 rounded border px-2.5 py-1.5 text-left text-xs transition-colors",
+                if(@session && @session.id == item.id,
+                  do: "border-primary bg-base-100 font-medium text-base-content",
+                  else: "border-base-300 bg-base-100/70 text-base-content hover:bg-base-100"
+                )
+              ]}
+            >
+              <span class="flex items-center gap-1.5">
+                <span class="font-mono">{item.short_code}</span>
+                <.status_badge kind={status_badge_kind(item.status)}>
+                  {humanize_enum(item.status)}
+                </.status_badge>
+              </span>
+              <time class="font-mono text-[11px] text-muted">
+                {format_timestamp(item.last_message_at || item.inserted_at)}
+              </time>
+            </button>
+          </div>
+        </div>
 
         <div
           :if={@tickets != []}
@@ -437,6 +572,23 @@ defmodule GoodBase.SupportWeb.WidgetLive do
               </.bubble>
             </.message>
           </div>
+        </div>
+
+        <div
+          :if={@session && @session.status == :closed}
+          id="support-widget-closed-banner"
+          class="flex items-center justify-between gap-2 border-t border-base-300 bg-base-200/60 px-3 py-1.5 text-xs text-muted"
+        >
+          <span>Chat closed. Send a message to reopen.</span>
+          <.button
+            id="support-widget-closed-new-chat"
+            type="button"
+            variant="ghost"
+            size="sm"
+            phx-click="new_chat"
+          >
+            New chat
+          </.button>
         </div>
 
         <div
@@ -602,6 +754,38 @@ defmodule GoodBase.SupportWeb.WidgetLive do
     socket
     |> assign(messages_empty?: messages == [])
     |> stream(:messages, messages, reset: true)
+  end
+
+  defp switch_session(socket, %Session{} = new_session) do
+    prev = socket.assigns.session
+    if connected?(socket), do: swap_session_subscription(prev, new_session)
+
+    socket
+    |> assign(
+      session: new_session,
+      tickets: Support.list_session_tickets(new_session.id),
+      bot_stream_id: nil,
+      bot_stream_text: nil,
+      show_sessions?: false,
+      show_ticket_form?: false,
+      error_notice: nil
+    )
+    |> load_messages(new_session)
+  end
+
+  defp subscribe_on_mount(active, scope) do
+    if active, do: PubSub.subscribe(PubSub.session_topic(active.id))
+
+    if match?(%Scope{user: %{id: _}}, scope) do
+      PubSub.subscribe(PubSub.user_widget_topic(scope.user.id))
+    end
+  end
+
+  defp swap_session_subscription(%Session{id: same_id}, %Session{id: same_id}), do: :ok
+
+  defp swap_session_subscription(prev, %Session{id: new_id}) do
+    if prev, do: PubSub.unsubscribe(PubSub.session_topic(prev.id))
+    PubSub.subscribe(PubSub.session_topic(new_id))
   end
 
   defp maybe_clear_bot_stream(socket, %Message{sender_type: :bot}) do

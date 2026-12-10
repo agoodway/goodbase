@@ -41,7 +41,7 @@ defmodule GoodBase.SupportWeb.Admin.TicketsLive.Index do
 
   @impl true
   def handle_params(params, _uri, socket) do
-    config = filter_config()
+    config = filter_config(socket.assigns.admin_options, socket.assigns.account_options)
     {parsed, _other} = params |> string_params() |> LiveFilter.from_params(config)
     filters = offered_filters(parsed)
     opts = filter_opts(filters)
@@ -126,59 +126,57 @@ defmodule GoodBase.SupportWeb.Admin.TicketsLive.Index do
           </:stat>
         </.stats>
 
-        <.panel title="Tickets" icon="hero-ticket">
-          <div class="space-y-4">
-            <LiveFilter.bar filter={@livefilter} theme={:neutral} variant={:neutral} />
+        <div id="admin-tickets-filters" class="flex flex-wrap items-center gap-2">
+          <LiveFilter.bar filter={@livefilter} theme={:neutral} variant={:neutral} />
+        </div>
 
-            <.table
-              id="admin-tickets-table"
-              rows={@tickets}
-              empty={@tickets == []}
-              row_id={&"admin-ticket-#{&1.id}"}
-              row_click={&JS.navigate("/admin/support/tickets/#{&1.id}")}
-            >
-              <:col :let={ticket} label="Ticket">
-                <.tag>{Ticket.formatted_number(ticket)}</.tag>
-              </:col>
-              <:col :let={ticket} label="Subject">
-                <div class="font-medium text-base-content">{ticket.subject}</div>
-                <div class="font-mono text-xs text-muted">
-                  {ticket.requester_email || (ticket.requester_user && ticket.requester_user.email) ||
-                    "-"}
-                  <span :if={ticket.account}> · {ticket.account.name}</span>
-                </div>
-              </:col>
-              <:col :let={ticket} label="Status">
-                <.status_badge kind={status_badge_kind(ticket.status)} dot>
-                  {humanize_enum(ticket.status)}
-                </.status_badge>
-              </:col>
-              <:col :let={ticket} label="Priority">
-                <.status_badge kind={priority_badge_kind(ticket.priority)}>
-                  {humanize_enum(ticket.priority)}
-                </.status_badge>
-              </:col>
-              <:col :let={ticket} label="Source">
-                <.tag>{humanize_enum(ticket.source)}</.tag>
-              </:col>
-              <:col :let={ticket} label="Assignee">
-                <span class="font-mono text-xs text-muted">
-                  {(ticket.assigned_admin && ticket.assigned_admin.email) || "Unassigned"}
-                </span>
-              </:col>
-              <:col :let={ticket} label="Created">
-                <span class="font-mono text-xs text-muted">
-                  {format_timestamp(ticket.inserted_at)}
-                </span>
-              </:col>
-              <:empty_state>
-                <.empty_state icon="hero-ticket" title="No support tickets match">
-                  Create a new ticket or adjust the filters above.
-                </.empty_state>
-              </:empty_state>
-            </.table>
-          </div>
-        </.panel>
+        <.table
+          id="admin-tickets-table"
+          rows={@tickets}
+          empty={@tickets == []}
+          row_id={&"admin-ticket-#{&1.id}"}
+          row_click={&JS.navigate("/admin/support/tickets/#{&1.id}")}
+        >
+          <:col :let={ticket} label="Ticket">
+            <.tag>{Ticket.formatted_number(ticket)}</.tag>
+          </:col>
+          <:col :let={ticket} label="Subject">
+            <div class="font-medium text-base-content">{ticket.subject}</div>
+            <div class="font-mono text-xs text-muted">
+              {ticket.requester_email || (ticket.requester_user && ticket.requester_user.email) ||
+                "-"}
+              <span :if={ticket.account}> · {ticket.account.name}</span>
+            </div>
+          </:col>
+          <:col :let={ticket} label="Status">
+            <.status_badge kind={status_badge_kind(ticket.status)} dot>
+              {humanize_enum(ticket.status)}
+            </.status_badge>
+          </:col>
+          <:col :let={ticket} label="Priority">
+            <.status_badge kind={priority_badge_kind(ticket.priority)}>
+              {humanize_enum(ticket.priority)}
+            </.status_badge>
+          </:col>
+          <:col :let={ticket} label="Source">
+            <.tag>{humanize_enum(ticket.source)}</.tag>
+          </:col>
+          <:col :let={ticket} label="Assignee">
+            <span class="font-mono text-xs text-muted">
+              {(ticket.assigned_admin && ticket.assigned_admin.email) || "Unassigned"}
+            </span>
+          </:col>
+          <:col :let={ticket} label="Created">
+            <span class="font-mono text-xs text-muted">
+              {format_timestamp(ticket.inserted_at)}
+            </span>
+          </:col>
+          <:empty_state>
+            <.empty_state icon="hero-ticket" title="No support tickets match">
+              Create a new ticket or adjust the filters above.
+            </.empty_state>
+          </:empty_state>
+        </.table>
       </div>
 
       <.editor_dialog
@@ -282,7 +280,7 @@ defmodule GoodBase.SupportWeb.Admin.TicketsLive.Index do
     )
   end
 
-  defp filter_config do
+  defp filter_config(admin_options, account_options) do
     [
       LiveFilter.select(:status,
         label: "Status",
@@ -300,6 +298,16 @@ defmodule GoodBase.SupportWeb.Admin.TicketsLive.Index do
         label: "Source",
         operators: [:eq],
         options: @sources
+      ),
+      LiveFilter.select(:assigned_admin_id,
+        label: "Assignee",
+        operators: [:eq],
+        options: admin_options
+      ),
+      LiveFilter.select(:account_id,
+        label: "Account",
+        operators: [:eq],
+        options: account_options
       ),
       LiveFilter.text(:search,
         label: "Search",
@@ -321,12 +329,25 @@ defmodule GoodBase.SupportWeb.Admin.TicketsLive.Index do
       %{field: :source, operator: :eq, value: val} when is_binary(val) ->
         find_enum_opt(:source, val, Ticket.sources())
 
+      %{field: :assigned_admin_id, operator: :eq, value: val} when is_binary(val) ->
+        cast_uuid_opt(:assigned_admin_id, val)
+
+      %{field: :account_id, operator: :eq, value: val} when is_binary(val) ->
+        cast_uuid_opt(:account_id, val)
+
       %{field: :search, operator: :ilike, value: val} when is_binary(val) and val != "" ->
         [search: val]
 
       _ ->
         []
     end)
+  end
+
+  defp cast_uuid_opt(key, val) do
+    case Ecto.UUID.cast(val) do
+      {:ok, uuid} -> [{key, uuid}]
+      :error -> []
+    end
   end
 
   defp find_enum_opt(key, val, allowed) do

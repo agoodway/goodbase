@@ -37,20 +37,67 @@ defmodule GoodBase.Support.ResponderRunner do
   @doc """
   Runs one responder turn synchronously for `session_id` and
   `trigger_message_id`. Used both by the supervised task and by tests.
+
+  If another responder turn is already running for `session_id`, queues one
+  follow-up pass on the active task and returns `:queued_follow_up`.
   """
   @spec run_sync(Ecto.UUID.t(), Ecto.UUID.t()) ::
-          {:ok, atom()} | :skipped | :already_running | :discarded_takeover | {:error, term()}
+          {:ok, atom()} | :skipped | :queued_follow_up | :discarded_takeover | {:error, term()}
   def run_sync(session_id, trigger_message_id) do
     case Registry.register(GoodBase.Support.ResponderRegistry, {:session, session_id}, :running) do
       {:ok, _owner} ->
-        try do
-          do_run(session_id, trigger_message_id)
-        after
-          Registry.unregister(GoodBase.Support.ResponderRegistry, {:session, session_id})
+        {result, pending_follow_up} = run_registered(session_id, trigger_message_id)
+
+        case pending_follow_up do
+          nil -> result
+          next_message_id -> run_sync(session_id, next_message_id)
         end
 
-      {:error, {:already_registered, _pid}} ->
-        :already_running
+      {:error, {:already_registered, pid}} ->
+        send(pid, {:responder_follow_up, session_id, trigger_message_id})
+        :queued_follow_up
+    end
+  end
+
+  defp run_registered(session_id, trigger_message_id) do
+    result =
+      try do
+        first_result = do_run(session_id, trigger_message_id)
+        maybe_run_follow_up(session_id, first_result)
+      after
+        Registry.unregister(GoodBase.Support.ResponderRegistry, {:session, session_id})
+      end
+
+    pending_follow_up =
+      if result in [:discarded_takeover, {:ok, :handoff}] do
+        _ = drain_follow_up(session_id, nil)
+        nil
+      else
+        drain_follow_up(session_id, nil)
+      end
+
+    {result, pending_follow_up}
+  end
+
+  defp maybe_run_follow_up(session_id, result)
+       when result in [:discarded_takeover, {:ok, :handoff}] do
+    _ = drain_follow_up(session_id, nil)
+    result
+  end
+
+  defp maybe_run_follow_up(session_id, result) do
+    case drain_follow_up(session_id, nil) do
+      nil -> result
+      next_message_id -> do_run(session_id, next_message_id)
+    end
+  end
+
+  defp drain_follow_up(session_id, latest) do
+    receive do
+      {:responder_follow_up, ^session_id, next_message_id} ->
+        drain_follow_up(session_id, next_message_id)
+    after
+      0 -> latest
     end
   end
 

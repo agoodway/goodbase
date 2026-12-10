@@ -157,6 +157,63 @@ defmodule GoodBase.Support.ResponderRunnerTest do
     assert_email_sent(to: "ops@example.com")
   end
 
+  test "queues one follow-up pass when a second customer message arrives mid-generation" do
+    parent = self()
+    counter = :counters.new(1, [])
+
+    Application.put_env(:goodbase_support, :responder,
+      module: TestResponder,
+      handler: fn _msg, ctx ->
+        turn = :counters.get(counter, 1) + 1
+        :counters.put(counter, 1, turn)
+
+        if turn == 1 do
+          send(parent, :first_turn_started)
+
+          receive do
+            :release_first ->
+              {:ok, {:reply, "First reply (saw #{length(ctx.messages)} msgs)", %{}}}
+          after
+            2_000 -> {:error, :test_timeout}
+          end
+        else
+          bodies = Enum.map(ctx.messages, & &1.body)
+          send(parent, {:second_turn_saw, bodies})
+          {:ok, {:reply, "Follow-up reply", %{}}}
+        end
+      end
+    )
+
+    session = session_fixture(%{responder_mode: :bot, status: :waiting_on_support})
+    first_msg = message_fixture(session, %{sender_type: :customer, body: "First question"})
+
+    task =
+      Task.async(fn ->
+        ResponderRunner.run_sync(session.id, first_msg.id)
+      end)
+
+    assert_receive :first_turn_started
+
+    second_msg = message_fixture(session, %{sender_type: :customer, body: "Actually also this"})
+    assert :queued_follow_up == ResponderRunner.run_sync(session.id, second_msg.id)
+
+    send(task.pid, :release_first)
+
+    assert_receive {:second_turn_saw, bodies}
+    assert "First question" in bodies
+    assert "Actually also this" in bodies
+    assert {:ok, :reply} == Task.await(task)
+
+    bot_bodies =
+      session.id
+      |> Support.list_public_messages()
+      |> Enum.filter(&(&1.sender_type == :bot))
+      |> Enum.map(& &1.body)
+
+    assert bot_bodies == ["First reply (saw 1 msgs)", "Follow-up reply"]
+    assert Repo.get!(Session, session.id).bot_turn_count == 2
+  end
+
   test "hands off gracefully on responder error" do
     Application.put_env(:goodbase_support, :responder,
       module: TestResponder,

@@ -107,4 +107,46 @@ defmodule GoodBase.SupportWeb.Admin.TicketsLiveTest do
     assert has_element?(view, "#admin-ticket-visitor-context")
     assert html =~ "https://example.com/pricing"
   end
+
+  test "filters tickets by assigned_admin_id and account_id and ignores invalid UUIDs" do
+    admin_a = superadmin_fixture()
+    admin_b = superadmin_fixture()
+    account_a = account_fixture(%{name: "Alpha Corp"})
+    account_b = account_fixture(%{name: "Beta Labs"})
+
+    ticket_a =
+      ticket_fixture(%{
+        subject: "Alpha ticket",
+        account_id: account_a.id,
+        assigned_admin_id: admin_a.id
+      })
+
+    ticket_b =
+      ticket_fixture(%{
+        subject: "Beta ticket",
+        account_id: account_b.id,
+        assigned_admin_id: admin_b.id
+      })
+
+    conn = log_in_user(build_conn(), admin_a)
+
+    {:ok, _view, by_admin} =
+      live(conn, "/admin/support?assigned_admin_id=eq.#{admin_a.id}")
+
+    assert by_admin =~ ticket_a.subject
+    refute by_admin =~ ticket_b.subject
+
+    {:ok, _view, by_account} =
+      live(conn, "/admin/support?account_id=eq.#{account_b.id}")
+
+    assert by_account =~ ticket_b.subject
+    refute by_account =~ ticket_a.subject
+
+    # Malformed UUID in query string does not crash
+    {:ok, _view, invalid_html} =
+      live(conn, "/admin/support?assigned_admin_id=eq.not-a-uuid&account_id=eq.bad")
+
+    assert invalid_html =~ ticket_a.subject
+    assert invalid_html =~ ticket_b.subject
+  end
 end

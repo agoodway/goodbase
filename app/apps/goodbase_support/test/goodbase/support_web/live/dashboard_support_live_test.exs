@@ -8,6 +8,7 @@ defmodule GoodBase.SupportWeb.DashboardSupportLiveTest do
   alias GoodBase.Accounts.Scope
   alias GoodBase.Authorization
   alias GoodBase.Support
+  alias GoodBase.Support.PubSub
 
   setup :enable_support_web_hooks
 
@@ -97,5 +98,21 @@ defmodule GoodBase.SupportWeb.DashboardSupportLiveTest do
       |> live("/dashboard/accounts/#{account.slug}/support")
 
     assert render(view) =~ ticket.subject
+  end
+
+  test "clicking Open in widget on a recent chat broadcasts to the user's widget topic" do
+    %{account: account, user: member, scope: member_scope} = scoped_member_fixture(:member)
+    {:ok, session} = Support.get_or_create_session(member_scope)
+    PubSub.subscribe(PubSub.user_widget_topic(member.id))
+
+    {:ok, view, _html} =
+      build_conn()
+      |> log_in_user(member)
+      |> live("/dashboard/accounts/#{account.slug}/support")
+
+    view |> element("#dashboard-open-chat-#{session.id}") |> render_click()
+
+    session_id = session.id
+    assert_receive {:open_session, ^session_id}
   end
 end

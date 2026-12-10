@@ -12,6 +12,7 @@ defmodule GoodBase.Support do
   ## Sessions
 
   defdelegate get_or_create_session(caller, opts \\ []), to: Sessions
+  defdelegate start_new_session(caller, opts \\ []), to: Sessions
   defdelegate get_active_session(caller), to: Sessions
   defdelegate get_customer_session(caller, session_id), to: Sessions
   defdelegate list_customer_sessions(caller, opts \\ []), to: Sessions

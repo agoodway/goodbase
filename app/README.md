@@ -1768,7 +1768,7 @@ separate `:internal` PubSub topics and are never returned to customer views.
 Set `SUPPORT_ADMIN_ALERT_EMAIL` to receive immediate new-chat/ticket alerts and
 unanswered-chat reminders (default 10 minutes, configurable via
 `unanswered_reminder_minutes:`). All four email templates (`support:ticket_created`,
-`support:ticket_reply`, `support:admin_alert`, `support:unanswered_reminder`)
+`support:ticket_reply`, `support:ticket_resolved`, `support:admin_alert`)
 can be customised at `/admin/email-templates`.
 
 ### AI bot (Grok) and custom responders

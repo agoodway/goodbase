@@ -67,6 +67,32 @@ defmodule GoodBase.Support.Sessions do
 
   def get_or_create_session(_caller, _opts), do: {:error, :unauthorized}
 
+  @doc """
+  Always creates a fresh open chat session for `caller`, even when an earlier
+  open session already exists.
+
+  Refuses impersonating scopes (`{:error, :impersonating}`), enforces
+  `support:create` for account-scoped users, and checks per-IP rate limits for
+  anonymous visitors.
+  """
+  @spec start_new_session(customer_caller(), keyword()) ::
+          {:ok, Session.t()} | {:error, atom() | Ecto.Changeset.t()}
+  def start_new_session(caller, opts \\ [])
+
+  def start_new_session(%Scope{} = scope, opts) do
+    if Scope.impersonating?(scope) do
+      {:error, :impersonating}
+    else
+      create_user_session(scope, opts)
+    end
+  end
+
+  def start_new_session(%{visitor_token: token} = caller, opts) when is_binary(token) do
+    create_anon_session(caller, VisitorToken.hash(token), opts)
+  end
+
+  def start_new_session(_caller, _opts), do: {:error, :unauthorized}
+
   @doc "Returns the caller's active (non-closed) session, or `nil` without creating one."
   @spec get_active_session(customer_caller()) :: Session.t() | nil
   def get_active_session(%Scope{user: %User{}} = scope) do

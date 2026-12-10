@@ -63,57 +63,55 @@ defmodule GoodBase.SupportWeb.Admin.ChatsLive.Index do
       <div id="admin-support-chats-page" class="space-y-4">
         <SubNav.bar current={:chats} />
 
-        <.panel title="Live chats" icon="hero-chat-bubble-left-right">
-          <div class="space-y-4">
-            <LiveFilter.bar filter={@livefilter} theme={:neutral} variant={:neutral} />
+        <div id="admin-chats-filters" class="flex flex-wrap items-center gap-2">
+          <LiveFilter.bar filter={@livefilter} theme={:neutral} variant={:neutral} />
+        </div>
 
-            <.table
-              id="admin-chats-table"
-              rows={@sessions}
-              empty={@sessions == []}
-              row_id={&"admin-chat-#{&1.id}"}
-              row_click={&JS.navigate("/admin/support/chats/#{&1.id}")}
-            >
-              <:col :let={chat} label="Chat">
-                <.tag>{chat.short_code}</.tag>
-              </:col>
-              <:col :let={chat} label="Visitor">
-                <div class="font-medium text-base-content">
-                  {(chat.user && chat.user.email) || chat.visitor_email || chat.visitor_name ||
-                    "Anonymous"}
-                </div>
-                <div :if={chat.account} class="font-mono text-xs text-muted">
-                  {chat.account.name}
-                </div>
-              </:col>
-              <:col :let={chat} label="Status">
-                <.status_badge kind={status_badge_kind(chat.status)} dot>
-                  {humanize_enum(chat.status)}
-                </.status_badge>
-              </:col>
-              <:col :let={chat} label="Handler">
-                <.status_badge kind={if(chat.responder_mode == :bot, do: "primary", else: "neutral")}>
-                  {if chat.responder_mode == :bot, do: "AI assistant", else: "Human"}
-                </.status_badge>
-              </:col>
-              <:col :let={chat} label="Assignee">
-                <span class="font-mono text-xs text-muted">
-                  {(chat.assigned_admin && chat.assigned_admin.email) || "Unassigned"}
-                </span>
-              </:col>
-              <:col :let={chat} label="Last activity">
-                <span class="font-mono text-xs text-muted">
-                  {format_timestamp(chat.last_message_at || chat.inserted_at)}
-                </span>
-              </:col>
-              <:empty_state>
-                <.empty_state icon="hero-chat-bubble-left-right" title="No support chats yet">
-                  Chats started from the floating support widget will appear here live.
-                </.empty_state>
-              </:empty_state>
-            </.table>
-          </div>
-        </.panel>
+        <.table
+          id="admin-chats-table"
+          rows={@sessions}
+          empty={@sessions == []}
+          row_id={&"admin-chat-#{&1.id}"}
+          row_click={&JS.navigate("/admin/support/chats/#{&1.id}")}
+        >
+          <:col :let={chat} label="Chat">
+            <.tag>{chat.short_code}</.tag>
+          </:col>
+          <:col :let={chat} label="Visitor">
+            <div class="font-medium text-base-content">
+              {(chat.user && chat.user.email) || chat.visitor_email || chat.visitor_name ||
+                "Anonymous"}
+            </div>
+            <div :if={chat.account} class="font-mono text-xs text-muted">
+              {chat.account.name}
+            </div>
+          </:col>
+          <:col :let={chat} label="Status">
+            <.status_badge kind={status_badge_kind(chat.status)} dot>
+              {humanize_enum(chat.status)}
+            </.status_badge>
+          </:col>
+          <:col :let={chat} label="Handler">
+            <.status_badge kind={if(chat.responder_mode == :bot, do: "primary", else: "neutral")}>
+              {if chat.responder_mode == :bot, do: "AI assistant", else: "Human"}
+            </.status_badge>
+          </:col>
+          <:col :let={chat} label="Assignee">
+            <span class="font-mono text-xs text-muted">
+              {(chat.assigned_admin && chat.assigned_admin.email) || "Unassigned"}
+            </span>
+          </:col>
+          <:col :let={chat} label="Last activity">
+            <span class="font-mono text-xs text-muted">
+              {format_timestamp(chat.last_message_at || chat.inserted_at)}
+            </span>
+          </:col>
+          <:empty_state>
+            <.empty_state icon="hero-chat-bubble-left-right" title="No support chats yet">
+              Chats started from the floating support widget will appear here live.
+            </.empty_state>
+          </:empty_state>
+        </.table>
       </div>
     </Layouts.admin>
     """

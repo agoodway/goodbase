@@ -10,7 +10,7 @@ defmodule GoodBase.SupportWeb.DashboardSupportLive.Index do
   alias GoodBase.Accounts.Scope
   alias GoodBase.Authorization
   alias GoodBase.Support
-  alias GoodBase.Support.Ticket
+  alias GoodBase.Support.{PubSub, Ticket}
 
   on_mount {GoodBaseWeb.UserAuth, {:require_permission, "support:view"}}
 
@@ -93,6 +93,19 @@ defmodule GoodBase.SupportWeb.DashboardSupportLive.Index do
     end
   end
 
+  def handle_event("open_chat", %{"id" => session_id}, socket) do
+    scope = socket.assigns.current_scope
+
+    case Support.get_customer_session(scope, session_id) do
+      {:ok, session} ->
+        PubSub.broadcast_open_session(scope.user.id, session.id)
+        {:noreply, socket}
+
+      {:error, :not_found} ->
+        {:noreply, put_flash(socket, :error, "That chat session could not be found.")}
+    end
+  end
+
   @impl true
   def render(assigns) do
     ~H"""
@@ -115,46 +128,46 @@ defmodule GoodBase.SupportWeb.DashboardSupportLive.Index do
         </:actions>
       </.header>
 
-      <.panel title="Tickets" icon="hero-ticket">
-        <div class="space-y-4">
+      <div id="dashboard-support-tickets-section" class="space-y-4">
+        <div id="dashboard-tickets-filters" class="flex flex-wrap items-center gap-2">
           <LiveFilter.bar filter={@livefilter} theme={:neutral} variant={:neutral} />
-
-          <.table
-            id="dashboard-support-tickets"
-            rows={@tickets}
-            empty={@tickets == []}
-            row_id={&"ticket-row-#{&1.id}"}
-            row_click={
-              &JS.navigate("/dashboard/accounts/#{@current_account.slug}/support/tickets/#{&1.id}")
-            }
-          >
-            <:col :let={ticket} label="Ticket">
-              <.tag>{Ticket.formatted_number(ticket)}</.tag>
-            </:col>
-            <:col :let={ticket} label="Subject">
-              <span class="font-medium text-base-content">{ticket.subject}</span>
-            </:col>
-            <:col :let={ticket} label="Status">
-              <.status_badge kind={status_badge_kind(ticket.status)} dot>
-                {humanize_enum(ticket.status)}
-              </.status_badge>
-            </:col>
-            <:col :let={ticket} label="Priority">
-              <.status_badge kind={priority_badge_kind(ticket.priority)}>
-                {humanize_enum(ticket.priority)}
-              </.status_badge>
-            </:col>
-            <:col :let={ticket} label="Opened">
-              <span class="font-mono text-xs text-muted">{format_timestamp(ticket.inserted_at)}</span>
-            </:col>
-            <:empty_state>
-              <.empty_state icon="hero-ticket" title="No support tickets">
-                Open a ticket or start a live chat if you need help from support.
-              </.empty_state>
-            </:empty_state>
-          </.table>
         </div>
-      </.panel>
+
+        <.table
+          id="dashboard-support-tickets"
+          rows={@tickets}
+          empty={@tickets == []}
+          row_id={&"ticket-row-#{&1.id}"}
+          row_click={
+            &JS.navigate("/dashboard/accounts/#{@current_account.slug}/support/tickets/#{&1.id}")
+          }
+        >
+          <:col :let={ticket} label="Ticket">
+            <.tag>{Ticket.formatted_number(ticket)}</.tag>
+          </:col>
+          <:col :let={ticket} label="Subject">
+            <span class="font-medium text-base-content">{ticket.subject}</span>
+          </:col>
+          <:col :let={ticket} label="Status">
+            <.status_badge kind={status_badge_kind(ticket.status)} dot>
+              {humanize_enum(ticket.status)}
+            </.status_badge>
+          </:col>
+          <:col :let={ticket} label="Priority">
+            <.status_badge kind={priority_badge_kind(ticket.priority)}>
+              {humanize_enum(ticket.priority)}
+            </.status_badge>
+          </:col>
+          <:col :let={ticket} label="Opened">
+            <span class="font-mono text-xs text-muted">{format_timestamp(ticket.inserted_at)}</span>
+          </:col>
+          <:empty_state>
+            <.empty_state icon="hero-ticket" title="No support tickets">
+              Open a ticket or start a live chat if you need help from support.
+            </.empty_state>
+          </:empty_state>
+        </.table>
+      </div>
 
       <.panel title="Recent chats" icon="hero-chat-bubble-left-right">
         <.table
@@ -178,6 +191,19 @@ defmodule GoodBase.SupportWeb.DashboardSupportLive.Index do
             <span class="font-mono text-xs text-muted">
               {format_timestamp(chat.last_message_at || chat.inserted_at)}
             </span>
+          </:col>
+          <:col :let={chat} label="">
+            <.button
+              id={"dashboard-open-chat-#{chat.id}"}
+              type="button"
+              variant="ghost"
+              size="sm"
+              phx-click="open_chat"
+              phx-value-id={chat.id}
+              icon="hero-chat-bubble-left-right-mini"
+            >
+              Open in widget
+            </.button>
           </:col>
           <:empty_state>
             <.empty_state icon="hero-chat-bubble-left-right" title="No support chats yet">
