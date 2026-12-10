@@ -1088,7 +1088,7 @@ It plugs into every page through `goodbase_web`'s config hooks, set in
 
 | Hook | What it adds |
 |------|--------------|
-| `:browser_plugs` | `GoodBase.AnalyticsWeb.TrackingPlug`: the visitor cookies and the traffic source |
+| `:browser_plugs` | GoodAnalytics' tracking plug: the visitor cookies and the traffic source. `referrer_policy: false` keeps the app's own `strict-origin-when-cross-origin` |
 | `:root_head` | The browser client, which records a page view on load and on every LiveView navigation |
 | `:pre_parser_plugs` | The client's endpoint at `/ga/t`, and its scripts at `/ga/js` |
 | `:extra_browser_routers`, `:admin_nav`, `:dashboard_nav`, `:extra_permission_features` | The reports at `/admin/analytics` and `/dashboard/accounts/<slug>/analytics`, their nav items, and `analytics:view` |

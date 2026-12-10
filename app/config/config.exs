@@ -286,7 +286,9 @@ if app_enabled?.(:goodbase_analytics) do
   config :goodbase_analytics, ecto_repos: [GoodBase.Repo]
   config :good_analytics, repo: GoodBase.Repo
   config :ua_inspector, remote_release: "6.5.2"
-  config :goodbase_web, :browser_plugs, analytics: GoodBase.AnalyticsWeb.TrackingPlug
+
+  config :goodbase_web, :browser_plugs,
+    analytics: {GoodAnalytics.Core.Tracking.Plug, referrer_policy: false}
 
   config :goodbase_web, :pre_parser_plugs,
     analytics_beacon: {GoodBase.AnalyticsWeb.Beacon, []},

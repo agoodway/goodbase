@@ -56,7 +56,7 @@
   "fuse": {:hex, :fuse, "2.5.0", "71afa90be21da4e64f94abba9d36472faa2d799c67fedc3bd1752a88ea4c4753", [:rebar3], [], "hexpm", "7f52a1c84571731ad3c91d569e03131cc220ebaa7e2a11034405f0bac46a4fef"},
   "gen_smtp": {:hex, :gen_smtp, "1.3.0", "62c3d91f0dcf6ce9db71bcb6881d7ad0d1d834c7f38c13fa8e952f4104a8442e", [:rebar3], [{:ranch, ">= 1.8.0", [hex: :ranch, repo: "hexpm", optional: false]}], "hexpm", "0b73fbf069864ecbce02fe653b16d3f35fd889d0fdd4e14527675565c39d84e6"},
   "gettext": {:hex, :gettext, "1.0.2", "5457e1fd3f4abe47b0e13ff85086aabae760497a3497909b8473e0acee57673b", [:mix], [{:expo, "~> 0.5.1 or ~> 1.0", [hex: :expo, repo: "hexpm", optional: false]}], "hexpm", "eab805501886802071ad290714515c8c4a17196ea76e5afc9d06ca85fb1bfeb3"},
-  "good_analytics": {:git, "https://github.com/agoodway/goodanalytics.git", "958e8cbbd1caa5b9f6f71822503b9092df12b6df", [branch: "main"]},
+  "good_analytics": {:git, "https://github.com/agoodway/goodanalytics.git", "11c3d75215812a2342f866536afdd9b1b3481c1f", [branch: "main"]},
   "goodaudit_ex": {:git, "https://github.com/agoodway/goodaudit_ex.git", "cdd877d05c51c62c79f8a55a63075db967463c48", [branch: "main"]},
   "goodissues_ex": {:git, "https://github.com/agoodway/goodissues_ex.git", "d88dec847ad4caebb2b4406ea112cf60c14d34ae", [ref: "d88dec847ad4caebb2b4406ea112cf60c14d34ae"]},
   "gproc": {:hex, :gproc, "1.2.0", "b06dc2a5aaa78f8902e6c0032f29362ea1c1cda941216f085a04a76fc0cdf7cc", [:rebar3], [], "hexpm", "70c6f8c91fa5974296cd87974949d8eab953230414f31c4a623ff75131e0827a"},

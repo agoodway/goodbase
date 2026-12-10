@@ -7,7 +7,7 @@ Ecto.Adapters.SQL.Sandbox.mode(GoodBase.Repo, :manual)
 # config/test.exs leaves the analytics hooks off so the other apps' tests run
 # without this app. Turn them on as config/config.exs does.
 for {key, entries} <- [
-      browser_plugs: [analytics: GoodBase.AnalyticsWeb.TrackingPlug],
+      browser_plugs: [analytics: {GoodAnalytics.Core.Tracking.Plug, referrer_policy: false}],
       pre_parser_plugs: [
         analytics_beacon: {GoodBase.AnalyticsWeb.Beacon, []},
         analytics_js:
