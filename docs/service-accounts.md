@@ -5,7 +5,7 @@ A service account is an identity for software. It belongs to one account, holds 
 A service account acts in two ways:
 
 - **From outside**, with an API key or an OAuth access token sent to the JSON API, the account's MCP endpoint, or an optional app such as PgRest.
-- **Inside Goodbase**, when a trusted resolver loads it to run a job. The [CDC resolver](https://github.com/agoodway/goodbase-plugin-cdc/blob/main/docs/cdc/service-workflows.md) and inbound webhook actions work this way. See [Trusted execution](#trusted-execution).
+- **Inside Goodbase**, when a trusted resolver loads it to run a job. The [CDC resolver](../app/apps/goodbase_cdc/docs/cdc/service-workflows.md) and inbound webhook actions work this way. See [Trusted execution](#trusted-execution).
 
 People sign in with OAuth instead. An app that turns `GoodBase.Oauth` off leaves them without API access: the JSON API, MCP, PgRest, Realtime and Runtime production reads then accept no person's token. Service accounts cannot use [OAuth clients](#oauth-clients) then either. API keys are not affected. [GoodBase.ServiceAccounts](../app/apps/goodbase/lib/goodbase/service_accounts.ex) manages identities and [GoodBase.ServiceAccounts.Credentials](../app/apps/goodbase/lib/goodbase/service_accounts/credentials.ex) manages their API keys and OAuth clients.
 

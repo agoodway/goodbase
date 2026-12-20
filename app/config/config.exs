@@ -136,6 +136,14 @@ if app_enabled?.(:goodbase_webhooks) do
   config :goodbase, :extra_pgflow_consumers, webhooks: :goodbase_webhooks
 end
 
+# CDC (opt-in app): add `[include: [:goodbase_cdc]]` to `app/user_apps.exs`.
+# Capture stays disabled until config/user_app.exs sets `enabled: true` and
+# admits the plugin (see apps/goodbase_cdc/README.md).
+if app_enabled?.(:goodbase_cdc) do
+  config :goodbase_cdc, ecto_repos: [GoodBase.Repo]
+  config :goodbase_cdc, GoodBase.CDC, enabled: false
+end
+
 # Issues (optional app): local error tracking under /admin/errors and optional
 # GoodIssues Cloud forwarding. Exclude `:goodbase_issues` in `app/user_apps.exs`
 # (or delete `apps/goodbase_issues`) if you do not want it.

@@ -63,7 +63,7 @@ The hook receives the freshly authorized account scope. A veto hides the resourc
 on join and revokes existing access. Exceptions and `{:error, :unavailable}`
 close the channel for retry. Neither failure delivers an invalidation.
 
-For database changes include `goodbase_cdc` and follow [its setup](https://github.com/agoodway/goodbase-plugin-cdc). Add this entry alongside existing destinations only when both apps are installed.
+For database changes include the opt-in `goodbase_cdc` app and follow [its setup](../goodbase_cdc/README.md). Add this entry alongside existing destinations only when both apps are installed.
 
 ```elixir
 config :goodbase_cdc, :extra_destinations, widgets_live: GoodBase.Realtime.CDCDestination

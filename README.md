@@ -19,6 +19,7 @@ To explore a feature with a coding agent, try [`gb-brainstorm`](.agents/skills/g
 | --- | --- | --- | --- |
 | [`goodbase`](app/apps/goodbase) | Core | `ALPHA` | Core domain logic: accounts, roles and permissions, notifications, impersonation, OAuth 2.1 + PKCE, MCP server, saved views, Liquid email templates, audit logging, feature flags, runtime settings, distributed caching/processes, and rate limiting. |
 | [`goodbase_web`](app/apps/goodbase_web) | Core | `ALPHA` | Phoenix web interface, LiveView dashboard, admin console, `/api/v1` JSON API, and Phoenix Channels. |
+| [`goodbase_cdc`](app/apps/goodbase_cdc) | Opt-in | `ALPHA` | PostgreSQL logical replication change data capture, account-scoped routing, and authorized triggers. Off until `app/user_apps.exs` includes it. |
 | [`goodbase_analytics`](app/apps/goodbase_analytics) | Optional | `ALPHA` | App-wide and per-account page view and event tracking with GoodAnalytics. |
 | [`goodbase_issues`](app/apps/goodbase_issues) | Optional | `ALPHA` | Local error tracking (`/admin/errors`), GoodIssues Cloud forwarding, monitoring, OpenTelemetry, and cloud IP blocking. |
 | [`goodbase_realtime`](app/apps/goodbase_realtime) | Optional | `ALPHA` | Account-scoped realtime resource invalidations over Phoenix Channels. |
@@ -29,13 +30,12 @@ To explore a feature with a coding agent, try [`gb-brainstorm`](.agents/skills/g
 
 ### First-party plugins (`agoodway/goodbase-plugin-*`)
 
-**In Development** — All nine plugins live in separate repositories. To enable a plugin, add it as a Mix dependency and register it with `config :goodbase, :extra_plugins`. See the [plugin guide](app/docs/plugins.md) for host configuration.
+**In Development** — All eight plugins live in separate repositories. To enable a plugin, add it as a Mix dependency and register it with `config :goodbase, :extra_plugins`. See the [plugin guide](app/docs/plugins.md) for host configuration.
 
 - `goodbase-plugin-crm` — Account-scoped contacts, companies, and vCard transfers.
 - `goodbase-plugin-chatgpt` — ChatGPT MCP app distribution and auditing helpers.
 - `goodbase-plugin-flame` — Elastic FLAME compute pools and admin console.
 - `goodbase-plugin-pgrest` — PostgREST v14-compatible REST API (`/rest/v1`), disabled by default.
-- `goodbase-plugin-cdc` — PostgreSQL logical replication change data capture and trigger markers.
 - `goodbase-plugin-routines` — Exposes PgFlow flows, Jido actions, and Jido agents over MCP.
 - `goodbase-plugin-agent` — Conversational AI agents, approvals, schedules, and spending controls.
 - `goodbase-plugin-webrtc` — Audio/video rooms, 1:1 calls, WHIP/WHEP, recording, and media endpoints.

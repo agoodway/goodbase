@@ -38,8 +38,10 @@ This is an Elixir umbrella project. It is composed of multiple apps:
   realtime resource invalidations over Phoenix Channels
 * [GoodBase.Search](apps/goodbase_search) - Optional: authorized query
   filtering, managed keyword indexing, optional embeddings, and cited retrieval
+* [GoodBase.CDC](apps/goodbase_cdc) - Opt-in: PostgreSQL logical replication
+  change data capture, account-scoped routing, and authorized triggers
 
-First-party plugins (`agoodway/goodbase-plugin-{crm,chatgpt,flame,pgrest,cdc,routines,agent,webrtc,integrations}`)
+First-party plugins (`agoodway/goodbase-plugin-{crm,chatgpt,flame,pgrest,routines,agent,webrtc,integrations}`)
 live in standalone repositories and are installed as Mix dependencies admitted
 via `config :goodbase, :extra_plugins` in `app/config/user_app.exs`.
 
@@ -57,7 +59,13 @@ upstream never ships, like `config/user_app.exs`):
 
 # Or list every active app explicitly (:goodbase and :goodbase_web are required):
 # [only: [:goodbase, :goodbase_web, :my_app]]
+
+# Or turn on an opt-in app:
+# [include: [:goodbase_cdc]]
 ```
+
+Opt-in apps (`goodbase_cdc`) stay inactive unless `:include` or `:only`
+selects them.
 
 Excluded apps are omitted from Mix's umbrella `:apps` list, so `mix compile`,
 `mix test`, `mix ecto.migrate`, `mix format`, `mix credo`, `mix doctor`, and

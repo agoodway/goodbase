@@ -292,7 +292,7 @@ defmodule GoodBase.UmbrellaAppsTest do
 
     test "omits optional app config and cross-app hooks when those apps are excluded" do
       optional =
-        ~w(goodbase_analytics goodbase_issues goodbase_support goodbase_webhooks goodbase_realtime goodbase_runtime goodbase_search)a
+        ~w(goodbase_analytics goodbase_issues goodbase_support goodbase_webhooks goodbase_realtime goodbase_runtime goodbase_search goodbase_cdc)a
 
       excluded =
         @umbrella_root
@@ -310,6 +310,7 @@ defmodule GoodBase.UmbrellaAppsTest do
       refute Keyword.has_key?(dev_config, :goodbase_support)
       refute Keyword.has_key?(dev_config, :goodbase_webhooks)
       refute Keyword.has_key?(dev_config, :goodbase_runtime)
+      refute Keyword.has_key?(dev_config, :goodbase_cdc)
 
       refute get_in(dev_config, [:goodbase, :extra_settings_sources, :issues])
       refute get_in(dev_config, [:goodbase, :extra_permission_features, :analytics])
@@ -335,6 +336,7 @@ defmodule GoodBase.UmbrellaAppsTest do
       refute Keyword.has_key?(test_config, :goodbase_issues)
       refute Keyword.has_key?(test_config, :goodbase_webhooks)
       refute Keyword.has_key?(test_config, :goodbase_runtime)
+      refute Keyword.has_key?(test_config, :goodbase_cdc)
     end
 
     test "test.exs does not clobber user_app.exs registries" do

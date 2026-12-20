@@ -7,7 +7,7 @@ unless Mix.env() == :test and
 end
 
 unless Code.ensure_loaded?(GoodBase.CDC) and Code.ensure_loaded?(GoodBase.Routines.Summaries) do
-  raise "scripts/wave3/integration_test.exs requires the goodbase-plugin-cdc and goodbase-plugin-routines plugins to be installed"
+  raise "scripts/wave3/integration_test.exs requires the opt-in goodbase_cdc app and the goodbase-plugin-routines plugin"
 end
 
 Code.require_file("provider.exs", __DIR__)

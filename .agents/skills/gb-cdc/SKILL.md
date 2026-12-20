@@ -6,7 +6,7 @@ disable-model-invocation: false
 
 # Goodbase change capture
 
-Start with the installed `app/mix.lock`, `app/umbrella_apps.exs`, environment overrides, `app/user_apps.exs`, product migrations and current user config. Read the installed `goodbase-plugin-cdc` (`deps/goodbase_cdc/README.md`) runbook. Check actual callback names and versions. Keep changes in product migrations, user config and product modules. Preserve other registrations. Do not print runtime secrets or row values.
+Start with `app/umbrella_apps.exs`, environment overrides, `app/user_apps.exs` (CDC is opt-in, so it must be included), product migrations and current user config. Read the `app/apps/goodbase_cdc/README.md` runbook and its `docs/cdc` guides. Check actual callback names and versions. Keep changes in product migrations, user config and product modules. Preserve other registrations. Do not print runtime secrets or row values.
 
 ## Send order deletes to account webhooks
 

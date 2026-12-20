@@ -3,7 +3,7 @@ true = Node.alive?()
 true = System.fetch_env!("RT_TEST_DB") == GoodBase.Repo.config()[:database]
 
 unless Code.ensure_loaded?(GoodBase.CDC) do
-  raise "goodbase_realtime e2e/run.exs requires the goodbase-plugin-cdc plugin (:goodbase_cdc) to be installed"
+  raise "goodbase_realtime e2e/run.exs requires the opt-in goodbase_cdc umbrella app to be included"
 end
 
 ExUnit.start()

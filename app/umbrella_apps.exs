@@ -12,6 +12,11 @@ defmodule GoodBase.UmbrellaApps do
       # Or list the active apps explicitly:
       [only: [:goodbase, :goodbase_web, :my_app]]
 
+      # Turn on an opt-in upstream app, such as `:goodbase_cdc`:
+      [include: [:goodbase_cdc]]
+
+  Opt-in apps stay inactive unless selected with `:include` or `:only`.
+
   Environment variables override `user_apps.exs` for one-off commands or CI:
 
     * `GOODBASE_APPS=all` enables every app under `apps/`
@@ -32,8 +37,9 @@ defmodule GoodBase.UmbrellaApps do
     goodbase_webhooks
     goodbase_realtime
     goodbase_search
+    goodbase_cdc
   )a
-  @opt_in []
+  @opt_in [:goodbase_cdc]
   @allowed_keys [:only, :exclude, :include]
 
   @doc "Returns the upstream Goodbase umbrella app atoms."
