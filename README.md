@@ -1,0 +1,101 @@
+# Goodbase
+
+> [!WARNING]
+> **Status: ALPHA.** Goodbase is under active early development. APIs, database schemas, configuration, extension points, umbrella apps, and starter clients are still evolving and may change between commits without deprecation notices. Treat Goodbase as experimental, review upstream changes carefully before rebasing, and expect breaking changes until components graduate out of alpha.
+
+Goodbase is an open-source Elixir and Phoenix umbrella starter. The [Rust CLI](clients/cli/README.md) and the [standalone client templates](docs/client-templates.md) share a versioned JSON API. The web and iOS starters also use Phoenix Channels for live updates.
+
+Goodbase ships accounts, roles and permissions, notifications, impersonation, an OAuth 2.1 + PKCE and MCP server, saved views, Liquid email templates, audit logging, feature flags, runtime app settings, distributed caching and processes (with optional Durex GenServer state checkpointing), rate limiting, and optional umbrella apps for webhooks, error tracking, search, support, analytics, realtime invalidations, and runtime inspection.
+
+Your product lives in its own app under `app/apps/` with configuration in `app/config/user_app.exs`, leaving Goodbase's upstream apps unedited so you can rebase on upstream fixes and features without conflicts.
+
+To explore a feature with a coding agent, try [`gb-brainstorm`](.agents/skills/gb-brainstorm/SKILL.md). For example, “Use gb-brainstorm to help me think through why reviewers miss requests. What can our existing notifications do for them?”
+
+## Components and status
+
+### Umbrella apps (`app/apps/`)
+
+| App | Scope | Status | Description |
+| --- | --- | --- | --- |
+| [`goodbase`](app/apps/goodbase) | Core | `ALPHA` | Core domain logic: accounts, roles and permissions, notifications, impersonation, OAuth 2.1 + PKCE, MCP server, saved views, Liquid email templates, audit logging, feature flags, runtime settings, distributed caching/processes, and rate limiting. |
+| [`goodbase_web`](app/apps/goodbase_web) | Core | `ALPHA` | Phoenix web interface, LiveView dashboard, admin console, `/api/v1` JSON API, and Phoenix Channels. |
+| [`goodbase_analytics`](app/apps/goodbase_analytics) | Optional | `ALPHA` | App-wide and per-account page view and event tracking with GoodAnalytics. |
+| [`goodbase_issues`](app/apps/goodbase_issues) | Optional | `ALPHA` | Local error tracking (`/admin/errors`), GoodIssues Cloud forwarding, monitoring, OpenTelemetry, and cloud IP blocking. |
+| [`goodbase_realtime`](app/apps/goodbase_realtime) | Optional | `ALPHA` | Account-scoped realtime resource invalidations over Phoenix Channels. |
+| [`goodbase_runtime`](app/apps/goodbase_runtime) | Optional | `ALPHA` | Local BEAM VM inspection, LiveView workload replay, and optional audited production reads. |
+| [`goodbase_search`](app/apps/goodbase_search) | Optional | `ALPHA` | Authorized query filtering, managed keyword indexing, optional embeddings, and cited retrieval. |
+| [`goodbase_support`](app/apps/goodbase_support) | Optional | `ALPHA` | Sticky LiveView support chat widget, customer ticket portal, superadmin console, and optional AI responder. |
+| [`goodbase_webhooks`](app/apps/goodbase_webhooks) | Optional | `ALPHA` | Signed outbound webhooks (Standard Webhooks) with retries/redelivery and a durable inbound webhook inbox. |
+
+### First-party plugins (`agoodway/goodbase-plugin-*`)
+
+**In Development** — All nine plugins live in separate repositories. To enable a plugin, add it as a Mix dependency and register it with `config :goodbase, :extra_plugins`. See the [plugin guide](app/docs/plugins.md) for host configuration.
+
+- `goodbase-plugin-crm` — Account-scoped contacts, companies, and vCard transfers.
+- `goodbase-plugin-chatgpt` — ChatGPT MCP app distribution and auditing helpers.
+- `goodbase-plugin-flame` — Elastic FLAME compute pools and admin console.
+- `goodbase-plugin-pgrest` — PostgREST v14-compatible REST API (`/rest/v1`), disabled by default.
+- `goodbase-plugin-cdc` — PostgreSQL logical replication change data capture and trigger markers.
+- `goodbase-plugin-routines` — Exposes PgFlow flows, Jido actions, and Jido agents over MCP.
+- `goodbase-plugin-agent` — Conversational AI agents, approvals, schedules, and spending controls.
+- `goodbase-plugin-webrtc` — Audio/video rooms, 1:1 calls, WHIP/WHEP, recording, and media endpoints.
+- `goodbase-plugin-integrations` — External account OAuth connections, refresh, proofs, and retention.
+
+### Clients
+
+The Rust CLI lives in this repository. The five starter templates each have their own repository. See [Client templates and SDK distribution](docs/client-templates.md) for repository layouts and [goodbase-swift](https://github.com/agoodway/goodbase-swift) for the Swift package.
+
+| Client | Status | Description |
+| --- | --- | --- |
+| [Astro](https://github.com/agoodway/goodbase-astro) | `ALPHA` | Static marketing site with Starlight docs, blog, changelog and optional Support and Analytics. |
+| [Web](https://github.com/agoodway/goodbase-web) | `ALPHA` | TanStack Router + TanStack Query + Tailwind CSS v4 starter SPA consuming `/api/v1` and Phoenix Channels. |
+| [iOS](https://github.com/agoodway/goodbase-ios) | `ALPHA` | SwiftUI starter for iPhone and iPad (iOS 18+) with offline reads, Phoenix Channels, push notifications, and deep links. |
+| [`clients/cli`](clients/cli/README.md) | `ALPHA` | Rust command-line client for `/api/v1` and `goodbase runtime` inspection. |
+| [Browser extension](https://github.com/agoodway/goodbase-extension) | `ALPHA` | WXT Manifest V3 browser extension starter for Chrome and desktop Firefox. |
+| [Desktop](https://github.com/agoodway/goodbase-desktop) | `ALPHA` | Native Rust desktop starter built with GPUI and the Goodbase Rust SDK. |
+
+## Documentation
+
+- [GETTING_STARTED.md](GETTING_STARTED.md): Forking or cloning Goodbase, adding your product app, and staying current with upstream.
+- [app/README.md](app/README.md): Umbrella architecture, worktree databases, and technical reference for every upstream subsystem.
+- [WebMCP guide](docs/webmcp.md) **(Experimental, off by default)** shows how to expose UI actions, authorized reads, and user-confirmed writes to browser agents in LiveView and React.
+- [clients/cli/README.md](clients/cli/README.md): Starter Rust command-line client for `/api/v1`.
+- [GoodBase Runtime](docs/runtime.md) shows how to inspect a development VM, diagnose a LiveView save and compare runs. The [operator guide](docs/runtime-production.md) covers optional production reads.
+- [DESIGN.md](DESIGN.md): UI design system and shared component rules.
+- [AGENTS.md](AGENTS.md): Agent guidelines for building a product on Goodbase and extending it without modifying upstream files. To work on Goodbase itself, see [`.agents/skills/gb-develop/SKILL.md`](.agents/skills/gb-develop/SKILL.md).
+
+## Contributing
+
+**Every code contribution requires an RFC-style GitHub issue before any code is written or any pull request is opened. Pull requests opened without an RFC-style GitHub issue will be rejected.**
+
+Opening an RFC issue first lets contributors and maintainers discuss the problem, design tradeoffs, and Goodbase's upstream vs. user-app ownership boundary before anyone invests time writing code. If you only want to report broken behavior without proposing a fix, open a bug report instead.
+
+### How to report a bug
+
+1. **Using a coding agent (recommended):** Run the repository's `gb-bug-issue-open` skill ([`.agents/skills/gb-bug-issue-open/SKILL.md`](.agents/skills/gb-bug-issue-open/SKILL.md), also linked at `.claude/skills/gb-bug-issue-open`). It checks for duplicate issues, drafts the report in the expected format, and opens the GitHub issue once you review and approve it.
+2. **Manually on GitHub:** Open a [new bug report](https://github.com/agoodway/goodbase/issues/new?template=bug.yml) using the bug report template ([`.github/ISSUE_TEMPLATE/bug.yml`](.github/ISSUE_TEMPLATE/bug.yml), titled `Bug: <short description of the broken behavior>`) covering these sections:
+   - `Summary`: What breaks, who is affected, and how often.
+   - `Steps to reproduce`: Prerequisites and numbered steps, or known triggers for intermittent failures.
+   - `Expected behavior`: What should happen.
+   - `Actual behavior`: What happened, including relevant redacted errors or logs.
+   - `Environment`: Goodbase revision, relevant versions, enabled optional apps, and configuration if known.
+
+Leave out credentials, private data, and security vulnerabilities. You can report a bug without proposing a fix; if you plan to contribute a fix, link the bug report in an RFC issue before writing code.
+
+### How to open an RFC issue
+
+1. **Using a coding agent (recommended):** Run the repository's `gb-rfc-issue-open` skill ([`.agents/skills/gb-rfc-issue-open/SKILL.md`](.agents/skills/gb-rfc-issue-open/SKILL.md), also linked at `.claude/skills/gb-rfc-issue-open`). It checks existing issues and current extension points in the codebase, drafts the RFC in the expected format, and opens the GitHub issue once you review and approve it.
+2. **Manually on GitHub:** Open a [new RFC issue](https://github.com/agoodway/goodbase/issues/new?template=rfc.yml) using the RFC proposal template ([`.github/ISSUE_TEMPLATE/rfc.yml`](.github/ISSUE_TEMPLATE/rfc.yml), titled `RFC: <short description of the proposed change>`) covering these sections:
+   - `Summary`: What you are proposing and the intended outcome.
+   - `Motivation`: The concrete problem or use case, and why existing config, behaviours, or hooks do not solve it.
+   - `Proposed design`: Public APIs, extension points, configuration, schema, or UI/API/MCP/CLI changes.
+   - `Ownership boundary and compatibility`: Which apps are touched, how downstream user apps rebase cleanly, and whether optional apps stay removable.
+   - `Alternatives considered`: Other approaches you weighed, including keeping the change in a user app.
+   - `Open questions`: Tradeoffs or decisions you want feedback on before implementation.
+   - `Scope and non-goals`: What is explicitly out of scope.
+
+Wait for alignment in the RFC issue discussion before writing code, and link the RFC issue in your pull request when you open it.
+
+## License
+
+Goodbase is released under the [MIT License](LICENSE).

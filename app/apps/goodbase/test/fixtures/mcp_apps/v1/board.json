@@ -1,0 +1,64 @@
+{
+  "arguments": {},
+  "tools": [
+    {
+      "name": "show_board",
+      "description": "Show the notes board",
+      "inputSchema": {"type": "object", "properties": {}, "additionalProperties": false},
+      "outputSchema": {
+        "type": "object",
+        "required": ["notes"],
+        "properties": {
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "title"],
+              "properties": {"id": {"type": "string"}, "title": {"type": "string"}}
+            }
+          }
+        }
+      },
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "openWorldHint": false},
+      "_meta": {
+        "ui": {"resourceUri": "ui://notes/board-v1.html"},
+        "ui/resourceUri": "ui://notes/board-v1.html",
+        "example.org/category": "notes"
+      }
+    },
+    {
+      "name": "refresh_board",
+      "description": "Refresh the notes board",
+      "inputSchema": {"type": "object", "properties": {}, "additionalProperties": false},
+      "outputSchema": {
+        "type": "object",
+        "required": ["notes"],
+        "properties": {
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "title"],
+              "properties": {"id": {"type": "string"}, "title": {"type": "string"}}
+            }
+          }
+        }
+      },
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "openWorldHint": false},
+      "_meta": {"ui": {"resourceUri": "ui://notes/board-v1.html", "visibility": ["app"]}}
+    }
+  ],
+  "resources": [
+    {
+      "uri": "ui://notes/board-v1.html",
+      "name": "Notes board",
+      "description": "The notes board",
+      "mimeType": "text/html;profile=mcp-app"
+    }
+  ],
+  "access": {
+    "show_board": {"scope": "mcp:read", "permission": null},
+    "refresh_board": {"scope": "mcp:read", "permission": "members:view"},
+    "ui://notes/board-v1.html": {"scope": "mcp:read", "permission": "members:view"}
+  }
+}

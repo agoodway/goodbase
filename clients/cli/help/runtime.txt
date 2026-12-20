@@ -1,0 +1,81 @@
+{bin} runtime [discover] [options]
+
+  Inspect a development VM started from app/ with GOODBASE_RUNTIME=1.
+  Local inspection requires Linux and the runtime-local build feature.
+  mcp          Serve MCP on stdio [--worktree PATH] [--instance ID]
+               [--allow-observe] [--allow-trace] (trace requires observe)
+               History needs GOODBASE_RUNTIME_HISTORY=1 at VM launch.
+
+
+  discover     List instances in this checkout (default)
+  overview     Show VM counters, apps and available capabilities
+  health       Check core and web processes
+  components   List registered components
+  component ID Show one component and its process handle
+  supervision  Inspect the supervision tree [--root core|web|all] [--depth 0..2]
+  processes    Rank processes [--sort queue|memory|reductions]
+  process ID   Inspect a process handle from this instance
+
+  observe status                      Show recorder health and limits
+  observe start --window              Record activity across the VM
+  observe start --tab TAG --view NAME --event NAME
+                                      Arm one connected view for its next event
+    Add --key KEY for safe retries, --ttl-ms N or --grace-ms N.
+  observe stop ID                     End an observation
+  observe get ID                      Check whether it has sealed
+  observe events ID                   Read a page of recorded events
+  observe recent --since-ms N         Read recent events across the VM
+    Page with --limit N and --cursor TOKEN or replay with --snapshot TOKEN.
+    Filter by --root ID or --kind NAME and keep filters fixed across pages.
+
+  diagnose --observation ID [--snapshot REV] [--focus EVENT_OR_ROOT] [--limit 1..50]
+    List recorded callbacks for a sealed observation. Focus on one to
+    inspect database timings, repeated queries and missing evidence.
+
+  investigate --workload ID --out NEW_DIR [--patch FILE [--applied] [--policy FILE]]
+    Reproduce and diagnose a registered browser action in a trusted Linux
+    checkout. A trusted patch also runs a comparison in a disposable copy.
+    Use --applied when the checkout already contains the patch. Choose a
+    new directory outside the checkout. Exit codes match verify below.
+
+  trace plan  --observation ID --view ID --mfa Module.function/arity
+  trace start --observation ID --view ID --mfa Module.function/arity
+    Requires an enabled trace.v1 capability. Use --process ID for a process
+    target. Repeat --module NAME or --mfa to select calls. Bound capture
+    with --duration-ms N and --max-events N. Retry starts with --request-id.
+  trace status ID                     Show capture and cleanup status
+  trace stop ID                       Stop capture
+  trace read ID                       Page through entries [--limit N] [--cursor TOKEN]
+
+  verify freeze  --manifest FILE --out FILE
+    Freeze sealed observations from one local VM to a new private file.
+  verify assert  --run FILE --policy FILE
+  verify compare --baseline FILE --candidate FILE --policy FILE
+    Evaluate saved runs offline from a trusted checkout with the Runtime
+    Mix task compiled. Exit 0 for pass, 1 for fail, 2 for invalid input,
+    3 for inconclusive evidence and 4 for operational errors.
+
+  --worktree PATH   Select a checkout by its root directory
+  --instance ID     Pin a specific VM when multiple instances are running
+  --limit N         Return 1..100 rows for supervision or processes
+  --timeout-ms N    Set a 100..5000 ms deadline (default 2000)
+  --json            Write one JSON result, including errors
+  --help, -h        Show this help without reading API credentials
+
+Production reads require all four options on every request
+  --production --env NAME --deployment NAME --reason REASON
+  Use incident, investigation or verification for REASON. Sign in to
+  a named HTTPS environment first, with no default_account in the config:
+    {bin} login --env NAME --url URL --scopes api:read --account SLUG
+  Other scopes and API keys are refused. An operator must allow the grant ID
+  that login prints. Signing in again makes a new one.
+  URL, credential, header and local target overrides are rejected.
+
+  nodes [--limit N]
+  observations --node NODE [--action NAME] [--limit N] [--cursor TOKEN]
+  observation ID --node NODE
+  incidents [--action NAME] [--occurrence UUID] [--limit N] [--cursor TOKEN]
+  incident ID
+
+  Lists default to 10 rows and accept 1..25. Use --json for the full
+  projection. Partial reads succeed and report coverage gaps.

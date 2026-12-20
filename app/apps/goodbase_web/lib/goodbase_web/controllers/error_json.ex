@@ -1,0 +1,33 @@
+defmodule GoodBaseWeb.ErrorJSON do
+  @moduledoc """
+  This module is invoked by your endpoint in case of errors on JSON requests.
+
+  See config/config.exs.
+  """
+
+  # If you want to customize a particular status code,
+  # you may add your own clauses, such as:
+  #
+  # def render("500.json", _assigns) do
+  #   %{errors: %{detail: "Internal Server Error"}}
+  # end
+
+  # By default, Phoenix returns the status message from
+  # the template name. For example, "404.json" becomes
+  # "Not Found".
+  @doc """
+  Renders an error as a JSON body. 401 and 403 say what the API expects; any
+  other status gets its standard message.
+  """
+  def render("401.json", _assigns) do
+    %{errors: %{detail: "Unauthorized - valid credential required"}}
+  end
+
+  def render("403.json", _assigns) do
+    %{errors: %{detail: "Forbidden - insufficient permissions"}}
+  end
+
+  def render(template, _assigns) do
+    %{errors: %{detail: Phoenix.Controller.status_message_from_template(template)}}
+  end
+end

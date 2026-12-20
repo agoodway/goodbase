@@ -1,0 +1,20 @@
+{bin} account-inbound-webhook-handlers — Account-eligible inbound webhook handlers.
+
+Usage:
+  {bin} account-inbound-webhook-handlers list [--json] [--env <name>]
+
+Subcommands:
+  list    Inbound webhook handlers enabled for account receivers
+          (default if no subcommand given)
+
+Options:
+  --json             Print the API response unchanged
+  --env <name>       Use a named environment
+
+Exit Codes:
+  0    Success
+  1    Error (invalid arguments, missing configuration, or an API error)
+
+Examples:
+  {bin} account-inbound-webhook-handlers
+  {bin} account-inbound-webhook-handlers --json

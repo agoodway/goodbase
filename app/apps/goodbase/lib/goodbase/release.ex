@@ -1,0 +1,561 @@
+defmodule GoodBase.Release do
+  @moduledoc """
+  Tasks run from a release, where Mix is not available.
+
+      bin/goodbase eval "GoodBase.Release.migrate()"
+
+  `migrate/0` runs pending migrations for every discovered Ecto repo, provisions
+  OAuth (a no-op when `GoodBase.Oauth` is disabled), and runs any configured
+  post-migrate tasks. Coordinated installations require signed intent at migration and
+  signed fleet evidence via bin/postdeploy after replacement. Standalone
+  installations synchronize plugin activation after replacement with
+
+      bin/goodbase eval "GoodBase.Release.sync_plugins!()"
+
+  Migrations come from every app that lists the repo in its `:ecto_repos`
+  env and has a `priv/repo/migrations` directory, so another umbrella app
+  with its own tables sets `config :my_app, ecto_repos: [GoodBase.Repo]` (or
+  lists its own `Ecto.Repo` module).
+
+  Additional post-migrate hooks can be registered via keyword-merged
+  `config :goodbase, :extra_release_tasks` (`key: false` removes an entry) or
+  `config :goodbase, GoodBase.Release, post_migrate: [{MyApp.Release, :run}]`.
+  Repos can be excluded from `repos/0` via
+  `config :goodbase, GoodBase.Release, exclude_repos: [MyApp.ReadOnlyRepo]`.
+  """
+
+  alias GoodBase.DataMigration.Consumers.PluginSync
+  alias GoodBase.DataMigration.{Dispatcher, Runner, Store}
+  alias GoodBase.Oauth.Provisioning
+  alias GoodBase.Plugins.{Deployment, Runtime}
+  alias GoodBase.Release.{Ledger, Protocol}
+  alias GoodBase.Repo
+
+  @app :goodbase
+
+  @doc """
+  Runs pending migrations for all discovered repos, provisions OAuth scopes and
+  clients, and runs configured post-migrate tasks.
+  """
+  @spec migrate() :: :ok
+  def migrate do
+    load_app()
+
+    plan = Deployment.plan!()
+
+    if Protocol.standalone?() do
+      Deployment.serialize!(plan, fn -> standalone_migrate(plan) end)
+    else
+      true = Repo in repos()
+      {:ok, intent} = Protocol.migration(plan)
+      Deployment.serialize!(plan, fn -> coordinated_migrate(plan, intent) end)
+    end
+  end
+
+  defp standalone_migrate(plan) do
+    if Repo in repos(), do: Ledger.standalone!()
+    Deployment.verify!(plan, :preflight)
+    migrate_repos(plan)
+    provision_oauth()
+    run_post_migrate_tasks()
+  end
+
+  defp coordinated_migrate(plan, intent) do
+    Deployment.verify!(plan, :preflight)
+    row = Ledger.admit!(intent)
+
+    unless Ledger.receipt(row, "migrate") do
+      migrate_repos(plan)
+
+      Ledger.once!(row, "oauth", fn ->
+        :ok = provision_oauth()
+        1
+      end)
+
+      GoodBase.CatalogContributions.with_installation!(fn -> run_hooks(row) end)
+
+      {:ok, %{completed: count, pending: 0}} = Runner.run_phase(:pre_deploy, intent)
+      Ledger.once!(row, "migrate", fn -> count end)
+    end
+
+    :ok
+  end
+
+  defp run_hooks(row) do
+    for {task, index} <- Enum.with_index(post_migrate_tasks()) do
+      Ledger.once!(row, "hook-#{index}", fn ->
+        execute_post_migrate_task!(task)
+        1
+      end)
+    end
+  end
+
+  defp migrate_repos(plan) do
+    for repo <- repos() do
+      paths = migration_paths(repo)
+      {:ok, _, _} = Ecto.Migrator.with_repo(repo, &Ecto.Migrator.run(&1, paths, :up, all: true))
+    end
+
+    Deployment.verify!(plan, :final)
+  end
+
+  @doc "Synchronizes a standalone installation after rollout."
+  @spec sync_plugins!() :: map()
+  def sync_plugins! do
+    load_app()
+    unless Protocol.standalone?(), do: raise("coordinated deployment required")
+    plan = Deployment.plan!()
+
+    Deployment.serialize!(plan, fn ->
+      {:ok, statuses, _} =
+        Ecto.Migrator.with_repo(Repo, fn _ ->
+          Ledger.standalone!()
+          Deployment.verify!(plan, :final)
+
+          reconcile!()
+        end)
+
+      IO.puts("Plugin status #{inspect(statuses)}")
+      statuses
+    end)
+  end
+
+  defp reconcile! do
+    case PluginSync.reconcile() do
+      {:ok, %{plugins: statuses}} ->
+        statuses
+
+      {:retry, _} ->
+        raise "installation lock busy, retry plugin sync"
+
+      {:error, %{plugins: statuses}} ->
+        IO.puts("Plugin status #{inspect(statuses)}")
+        raise "plugin reconciliation blocked"
+
+      _ ->
+        raise "plugin reconciliation blocked"
+    end
+  end
+
+  @doc "Run signed post-rollout work and return a redacted report."
+  @spec postdeploy(keyword() | map()) :: {:ok | :retry | :error, map()}
+  def postdeploy(opts) do
+    load_app()
+    plan = Deployment.plan!()
+
+    with true <- Repo in repos(),
+         {:ok, intent} <- Protocol.verify(Map.new(opts), "postdeploy", plan) do
+      guarded_postdeploy(plan, intent)
+    else
+      {:error, identity} -> report(identity, :blocked, 0, :invalid_intent)
+      _ -> report(%{}, :blocked, 0)
+    end
+  rescue
+    _ -> report(%{}, :blocked, 0)
+  end
+
+  defp guarded_postdeploy(plan, intent) do
+    Deployment.serialize!(plan, fn ->
+      verified_postdeploy(plan, intent)
+    end)
+  rescue
+    e in RuntimeError ->
+      status = if e.message == "another plugin deployment is running", do: :busy, else: :blocked
+      report(intent, status, 0)
+
+    _ ->
+      report(intent, :blocked, 0)
+  end
+
+  defp verified_postdeploy(plan, intent) do
+    with {:ok, row} <- Repo.transact(fn -> Store.verify_deploy(intent) end),
+         count when is_integer(count) <- Ledger.receipt(row, "migrate") do
+      Deployment.verify!(plan, :final)
+
+      case Ledger.receipt(row, "postdeploy") do
+        nil -> run_postdeploy(row, intent)
+        completed -> report(intent, :ok, completed)
+      end
+    else
+      {:error, :stale_deployment} -> report(intent, :stale, 0)
+      _ -> report(intent, :blocked, 0)
+    end
+  end
+
+  defp run_postdeploy(row, intent) do
+    Ledger.once!(row, "postdeploy_started", fn -> 0 end)
+
+    {{tag, phase}, plugins} =
+      PluginSync.with_report(fn -> Runner.run_phase(:post_deploy, intent) end)
+
+    pending = phase.pending + length(phase.failures)
+
+    case {tag, phase.pending} do
+      {:ok, 0} ->
+        {:ok, _} = Runner.run_phase(:background, intent)
+        {:ok, _} = Runner.run_phase(:cleanup, intent)
+        {:ok, _} = Dispatcher.enqueue_pending()
+        Ledger.once!(row, "postdeploy", fn -> phase.completed end)
+        report(intent, :ok, phase.completed)
+
+      {:retry, _} ->
+        report(intent, :busy, phase.completed, :retry, pending)
+
+      _ ->
+        reason = if match?({:error, _}, plugins), do: :plugin_blocked, else: :migration_blocked
+        report(intent, :blocked, phase.completed, reason, pending)
+    end
+  end
+
+  defp report(intent, status, completed, reason \\ :deployment_blocked, pending \\ 1) do
+    {code, report} =
+      Protocol.result(Protocol.identity(intent), status, completed, reason, pending)
+
+    tag =
+      case code do
+        0 -> :ok
+        75 -> :retry
+        1 -> :error
+      end
+
+    {tag, report}
+  end
+
+  @doc "Release entry point for bin/postdeploy."
+  @spec postdeploy!() :: no_return()
+  def postdeploy!, do: postdeploy_cli!()
+
+  @doc "Emit the final result after the temporary repository has stopped."
+  @spec postdeploy_cli!() :: no_return()
+  def postdeploy_cli! do
+    {tag, report} = System.argv() |> Protocol.parse() |> postdeploy()
+    IO.puts(JSON.encode!(report))
+    System.halt(Map.fetch!(%{ok: 0, retry: 75, error: 1}, tag))
+  end
+
+  @doc "Read packaged metadata or durable deployment receipts."
+  @spec data_migrations!() :: :ok
+  def data_migrations! do
+    load_app()
+
+    result =
+      case System.argv() do
+        ["plan"] ->
+          Protocol.plan(Deployment.plan!())
+
+        ["shutdown"] ->
+          catalog = Deployment.catalog!()
+          %{shutdown_ms: Runtime.shutdown_ms!(catalog)}
+
+        ["status"] ->
+          {:ok, status, _} = Ecto.Migrator.with_repo(Repo, fn _ -> Ledger.status() end)
+          status
+
+        _ ->
+          raise ArgumentError, "expected plan or status"
+      end
+
+    IO.puts(JSON.encode!(result))
+  end
+
+  @doc "Checks packaged history and exact deployed plugin versions without migrating."
+  @spec check_plugins!() :: String.t()
+  def check_plugins! do
+    load_app()
+    fingerprint = Deployment.verify!(Deployment.plan!(), :final)
+    IO.puts(fingerprint)
+    fingerprint
+  end
+
+  @doc "Rolls `repo` back to `version`."
+  @spec rollback(module(), integer()) :: :ok
+  def rollback(repo, version) do
+    load_app()
+
+    run = fn ->
+      paths = migration_paths(repo)
+
+      {:ok, _, _} =
+        Ecto.Migrator.with_repo(repo, fn running ->
+          rollback_range!(running, paths, :down, to: version)
+        end)
+
+      :ok
+    end
+
+    unless Protocol.standalone?(), do: raise("coordinated deployment required")
+    if Repo in repos(), do: Deployment.rollback!(Deployment.plan!(), run), else: run.()
+  end
+
+  @doc "Rejects a range crossing an irreversible migration before executing its first down."
+  def rollback_range!(repo, paths, :down, opts) do
+    barriers =
+      Application.get_env(:goodbase, __MODULE__, []) |> Keyword.get(:irreversible_migrations, [])
+
+    if repo == GoodBase.Repo and barriers != [] do
+      applied = for {:up, v, name} <- Ecto.Migrator.migrations(repo, paths, opts), do: {v, name}
+      floor = rollback_floor(applied, opts)
+
+      reject_barriers!(barriers, applied, floor)
+    end
+
+    Ecto.Migrator.run(repo, paths, :down, opts)
+  end
+
+  defp reject_barriers!(barriers, applied, floor) do
+    for v <- barriers, v >= floor, List.keymember?(applied, v, 0) do
+      raise "rollback crosses irreversible migration #{v}"
+    end
+  end
+
+  defp rollback_floor(applied, opts) do
+    cond do
+      opts[:all] ->
+        0
+
+      opts[:to] ->
+        opts[:to]
+
+      opts[:to_exclusive] ->
+        opts[:to_exclusive] + 1
+
+      true ->
+        applied
+        |> Enum.reject(fn {_, name} -> name == "** FILE NOT FOUND **" end)
+        |> Enum.reverse()
+        |> Enum.take(opts[:step])
+        |> Enum.map(&elem(&1, 0))
+        |> Enum.min(fn -> :infinity end)
+    end
+  end
+
+  @doc """
+  Returns all `Ecto.Repo` modules listed in `:ecto_repos` across loaded
+  applications, placing `GoodBase.Repo` first followed by the rest sorted by
+  module name.
+
+  Honors `config :goodbase, GoodBase.Release, exclude_repos: [...]`.
+  """
+  @spec repos() :: [module()]
+  def repos do
+    excluded =
+      @app
+      |> Application.get_env(__MODULE__, [])
+      |> Keyword.get(:exclude_repos, [])
+
+    discovered =
+      for {app, _description, _version} <- Application.loaded_applications(),
+          repo <- Application.get_env(app, :ecto_repos, []),
+          is_atom(repo) and repo not in excluded,
+          do: repo
+
+    unique = Enum.uniq(discovered)
+    {primary, rest} = Enum.split_with(unique, &(&1 == GoodBase.Repo))
+    primary ++ Enum.sort(rest)
+  end
+
+  @doc """
+  The migration directories for `repo` across every loaded app whose
+  `:ecto_repos` env lists it, `:goodbase`'s first and the rest by app name.
+
+  Resolves each repo's migrations path following `Ecto.Migrator.migrations_path/1`
+  (honoring a configured repo `:priv` option, or `priv/<repo_name>/migrations`
+  otherwise, which is `priv/repo/migrations` for `GoodBase.Repo`). Apps without
+  the directory are skipped.
+  """
+  @spec migration_paths(module()) :: [String.t()]
+  def migration_paths(repo) do
+    for record <- GoodBase.DomainExtensions.entries(GoodBase.Plugins, :admitted, :extra_plugins),
+        is_map(record),
+        is_atom(record[:app]) do
+      _ = Application.load(record.app)
+    end
+
+    apps =
+      for {app, _description, _version} <- Application.loaded_applications(),
+          repo in Application.get_env(app, :ecto_repos, []),
+          do: app
+
+    {first, rest} = Enum.split_with(apps, &(&1 == @app))
+
+    for app <- first ++ Enum.sort(rest),
+        path <- app_migration_paths(app, repo),
+        File.dir?(path),
+        do: path
+  end
+
+  defp app_migration_paths(app, repo) do
+    case custom_repo_priv(app, repo) do
+      custom_priv when is_binary(custom_priv) ->
+        case :code.lib_dir(app) do
+          {:error, _} -> []
+          lib_dir -> [Path.join([to_string(lib_dir), custom_priv, "migrations"])]
+        end
+
+      _ ->
+        repo_dir = repo |> Module.split() |> List.last() |> Macro.underscore()
+
+        for priv_dir <- priv_dirs(app) do
+          Path.join([priv_dir, repo_dir, "migrations"])
+        end
+    end
+  end
+
+  defp custom_repo_priv(app, repo) do
+    case Application.get_env(app, repo, []) do
+      config when is_list(config) ->
+        Keyword.get(config, :priv) || loaded_repo_priv(app, repo)
+
+      _ ->
+        loaded_repo_priv(app, repo)
+    end
+  end
+
+  defp loaded_repo_priv(app, repo) do
+    if Code.ensure_loaded?(repo) and function_exported?(repo, :config, 0) do
+      config = repo.config()
+      if config[:otp_app] == app, do: config[:priv]
+    end
+  end
+
+  @doc """
+  Inserts the OAuth scopes and the clients in the configuration: the
+  introspection, web, native and confidential clients, and the shared loopback
+  client when `provision_local_client` is on. The MCP scopes are included only
+  while MCP is on. Safe to run again. Does nothing when `GoodBase.Oauth` is
+  disabled. Raises when a client conflicts with the configuration.
+  """
+  @spec provision_oauth() :: :ok
+  def provision_oauth do
+    load_app()
+
+    {:ok, result, _} =
+      Ecto.Migrator.with_repo(GoodBase.Repo, fn _repo -> Provisioning.provision() end)
+
+    case result do
+      :ok -> :ok
+      {:error, reason} -> raise "OAuth provisioning failed: #{reason}"
+    end
+  end
+
+  @doc """
+  Returns the ordered, deduplicated list of `{module, function, args}` tuples
+  configured under `:extra_release_tasks` and
+  `config :goodbase, GoodBase.Release, post_migrate: [...]`.
+
+  Accepts `{Mod, :fun}` (normalized to `{Mod, :fun, []}`) or `{Mod, :fun, args}`.
+  Raises `ArgumentError` if an entry is malformed.
+  """
+  @spec post_migrate_tasks() :: [{module(), atom(), [term()]}]
+  def post_migrate_tasks do
+    extra =
+      @app
+      |> Application.get_env(:extra_release_tasks, [])
+      |> normalize_extra_tasks()
+
+    configured =
+      @app
+      |> Application.get_env(__MODULE__, [])
+      |> Keyword.get(:post_migrate, [])
+      |> normalize_task_list()
+
+    Enum.uniq(extra ++ configured)
+  end
+
+  @doc """
+  Runs each task returned by `post_migrate_tasks/0` inside
+  `Ecto.Migrator.with_repo(GoodBase.Repo, ...)`.
+
+  Each task must return `:ok` or `{:ok, _}`; any other return value raises so
+  a failing release task halts deployment loudly.
+  """
+  @spec run_post_migrate_tasks() :: :ok
+  def run_post_migrate_tasks do
+    load_app()
+
+    case post_migrate_tasks() do
+      [] ->
+        :ok
+
+      tasks ->
+        {:ok, :ok, _} =
+          Ecto.Migrator.with_repo(GoodBase.Repo, fn _repo -> execute_tasks!(tasks) end)
+
+        :ok
+    end
+  end
+
+  defp execute_tasks!(tasks) do
+    GoodBase.CatalogContributions.with_installation!(fn ->
+      Enum.each(tasks, &execute_post_migrate_task!/1)
+    end)
+  end
+
+  defp execute_post_migrate_task!({mod, fun, args} = mfa) do
+    case apply(mod, fun, args) do
+      :ok ->
+        :ok
+
+      {:ok, _} ->
+        :ok
+
+      other ->
+        raise "Release post-migrate task #{inspect(mfa)} failed: #{inspect(other)}"
+    end
+  end
+
+  defp normalize_extra_tasks(entries) when is_list(entries) do
+    entries
+    |> Keyword.values()
+    |> Enum.flat_map(fn
+      val when val in [nil, false] -> []
+      list when is_list(list) -> normalize_task_list(list)
+      entry -> [normalize_task!(entry)]
+    end)
+  end
+
+  defp normalize_extra_tasks(other) do
+    raise ArgumentError,
+          "expected :extra_release_tasks to be a keyword list, got: #{inspect(other)}"
+  end
+
+  defp normalize_task_list(entries) when is_list(entries) do
+    entries
+    |> Enum.reject(&(&1 in [nil, false]))
+    |> Enum.map(&normalize_task!/1)
+  end
+
+  defp normalize_task_list(other) do
+    raise ArgumentError, "expected :post_migrate to be a list, got: #{inspect(other)}"
+  end
+
+  defp normalize_task!({mod, fun}) when is_atom(mod) and is_atom(fun), do: {mod, fun, []}
+
+  defp normalize_task!({mod, fun, args})
+       when is_atom(mod) and is_atom(fun) and is_list(args),
+       do: {mod, fun, args}
+
+  defp normalize_task!(other) do
+    raise ArgumentError,
+          "expected release task {Module, :fun} or {Module, :fun, args}, got: #{inspect(other)}"
+  end
+
+  defp priv_dirs(app) do
+    case :code.priv_dir(app) do
+      {:error, _} -> []
+      dir -> [to_string(dir)]
+    end
+  end
+
+  # `bin/goodbase eval` loads only what the code loads, so other apps of the
+  # release are loaded here for `repos/0` and `migration_paths/1` to see their env.
+  defp load_app do
+    Application.ensure_all_started(:ssl)
+    Application.ensure_loaded(@app)
+
+    for dir <- :code.get_path(),
+        file <- Path.wildcard(Path.join(to_string(dir), "*.app")) do
+      file |> Path.basename(".app") |> String.to_atom() |> Application.load()
+    end
+  end
+end

@@ -1,0 +1,7 @@
+{
+  "schema": "gb.runtime.policy.v1",
+  "checks": [
+    {"id": "save", "metric": "live_view.handler", "reduce": "median", "test": "change_bp_lte", "limit": -2000},
+    {"id": "database", "metric": "db.total", "reduce": "median", "test": "change_bp_lte", "limit": -2000}
+  ]
+}

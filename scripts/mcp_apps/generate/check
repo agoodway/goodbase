@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Exercise both generator entry points with real products and a separate test database.
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+unset GOODBASE_APPS GOODBASE_EXCLUDE_APPS MIX_BUILD_PATH MIX_BUILD_ROOT MIX_DEPS_PATH MIX_TEST_PARTITION
+
+playwright=$(command -v playwright) || { echo 'Install playwright on PATH to check Planner.' >&2; exit 1; }
+export CHROMIUM=${CHROMIUM:-$(command -v chromium || command -v google-chrome || true)}
+
+check() (
+  app=$1 tool=$2
+  product="$scratch/$app"
+  "$here/setup" "$product" "$app"
+  cd "$product/clients/mcp-apps/$app/$tool"
+  bun run typecheck
+  bun test
+  if [[ $app == planner ]]; then
+    node "$here/planner.mjs" "$playwright" "$product/app/apps/goodbase/test/fixtures/mcp_apps/v1/results.json"
+  fi
+
+  cd "$product/app"
+  export BRANCH_DB="mcp_${app}_${RANDOM}_${RANDOM}" MIX_ENV=test
+  trap 'mix ecto.drop --quiet' EXIT
+  mix test "apps/$app/test/$app/mcp/${tool}_tools_test.exs"
+)
+
+check notebook show_board
+check planner open_list

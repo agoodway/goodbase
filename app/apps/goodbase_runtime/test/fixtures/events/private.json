@@ -1,0 +1,37 @@
+{
+  "epoch": "ep_00000000000000000000000000000001",
+  "equality_hex_by_event": {
+    "ev_00000000000000000000000000000003": "abababababababababababababababababababababababababababababababab",
+    "ev_00000000000000000000000000000004": "abababababababababababababababababababababababababababababababab",
+    "ev_00000000000000000000000000000005": "abababababababababababababababababababababababababababababababab",
+    "ev_00000000000000000000000000000008": "abababababababababababababababababababababababababababababababab"
+  },
+  "trace": {
+    "observation_id": "obs_00000000000000000000000000000001_00000000000000000000000000000001",
+    "trace_id": "tr_00000000000000000000000000000001",
+    "process_id": "pr_85a67376ab03403a9b9a91ef115f2484",
+    "definitions": {
+      "d1": "GoodBase.Accounts.update_account_settings/2"
+    },
+    "point": {
+      "seq": "103",
+      "event_id": "ev_00000000000000000000000000000010",
+      "emitter_id": "em_00000000000000000000000000000004",
+      "emitter_seq": "1",
+      "kind": "beam.call",
+      "phase": "point",
+      "at": "2026-12-13T15:00:01.040000Z",
+      "mono_us": 1040000,
+      "span_id": "sp_00000000000000000000000000000010",
+      "evidence": "unlinked",
+      "view_id": "lv_00000000000000000000000000000001",
+      "attrs": {
+        "trace_id": "tr_00000000000000000000000000000001",
+        "process_id": "pr_85a67376ab03403a9b9a91ef115f2484",
+        "definition_id": "d1",
+        "trace_seq": 1,
+        "mfa": "GoodBase.Accounts.update_account_settings/2"
+      }
+    }
+  }
+}

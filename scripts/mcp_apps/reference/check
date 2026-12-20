@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+export CHROMIUM=${CHROMIUM:-$(command -v chromium || command -v google-chrome || true)}
+[[ -x $CHROMIUM ]] || { echo 'Set CHROMIUM to a Chromium executable.' >&2; exit 1; }
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+product="$scratch/notebook"
+"$here/../generate/setup" "$product"
+
+# Keep browser automation out of the generated client's dependency tree.
+npm install --prefix "$scratch" --ignore-scripts --no-fund --no-audit playwright-core@1.66.0
+cp "$here/reference.mjs" "$product/clients/mcp-apps/notebook/show_board/"
+cd "$product/app"
+export FIXTURES="$PWD/apps/goodbase/test/fixtures/mcp_apps/v1"
+cp "$here/notes.ex" apps/notebook/lib/notebook/
+cp "$here/reference_test.exs" apps/notebook/test/
+
+# Only the disposable product replaces the generated example and protects the view.
+tool=apps/notebook/lib/notebook/mcp/show_board_tools.ex
+sed -i.bak '
+  /# Replace the example/d
+  s/notes = .*"Pack samples".*/notes = Notebook.Notes.list(GoodBase.MCP.Context.current().scope)/
+  /access "ui:/s/permission: nil/permission: "members:view"/
+' "$tool"
+grep -Fq 'Notebook.Notes.list(' "$tool"
+grep -Fq 'permission: "members:view"' "$tool"
+
+export MIX_ENV=test MIX_TEST_PARTITION="_reference_$$_$RANDOM"
+trap 'mix ecto.drop --quiet; rm -rf "$scratch"' EXIT
+mix test apps/notebook/test/reference_test.exs --trace

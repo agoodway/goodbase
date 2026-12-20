@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+image=$1
+expected=$(openssl dgst -sha256 -r "$2"/{show_board,raw_limit,escaped_limit}.html | awk '{print $1}')
+name="mcp-release-$(openssl rand -hex 6)"
+cleanup() {
+  docker rm -fv "$name" "$name-db" >/dev/null 2>&1 || true
+  docker network rm "$name" >/dev/null
+}
+docker network create --internal "$name" >/dev/null
+trap cleanup EXIT
+
+POSTGRES_PASSWORD=$(openssl rand -hex 24)
+SECRET_KEY_BASE=$(openssl rand -hex 48)
+export POSTGRES_PASSWORD SECRET_KEY_BASE
+export DATABASE_URL="ecto://postgres:$POSTGRES_PASSWORD@$name-db/postgres"
+docker run -d --network "$name" --name "$name-db" -e POSTGRES_PASSWORD postgres:17-bookworm >/dev/null
+wait_for() {
+  local container=$1
+  shift
+  for _ in {1..60}; do
+    if docker exec "$container" "$@" >/dev/null 2>&1; then return; fi
+    if [[ $(docker inspect -f '{{.State.Running}}' "$container") != true ]]; then break; fi
+    sleep 1
+  done
+  echo "$container did not become ready" >&2
+  docker logs "$container" >&2
+  exit 1
+}
+wait_for "$name-db" pg_isready -h 127.0.0.1 -U postgres
+
+options=(--network "$name" -e DATABASE_URL -e SECRET_KEY_BASE -e MAILER_ADAPTER=disabled)
+docker run --rm "${options[@]}" "$image" /app/bin/migrate
+docker run -d "${options[@]}" --name "$name" "$image" >/dev/null
+wait_for "$name" /app/bin/goodbase rpc 'true = is_pid(Process.whereis(GoodBaseWeb.Endpoint))'
+
+actual=$(docker exec "$name" /app/bin/goodbase rpc '
+  nil = System.find_executable("bun")
+  false = File.exists?("/app/apps")
+  false = File.exists?("/app/mix.exs")
+
+  alias Boruta.Ecto.{Admin, Token}
+  alias GoodBase.{Accounts, Oauth, Repo}
+  {:ok, user} = Accounts.register_user(%{email: "reader@example.com"})
+  user = user |> Accounts.User.confirm_changeset() |> Repo.update!()
+  {:ok, account} = Accounts.create_account_with_owner(%{name: "Release test"}, user)
+
+  # A reader who signed in with OAuth. The consent page needs a browser, so store the token.
+  {:ok, client} = Admin.create_client(%{
+    name: "Read", redirect_uris: ["http://127.0.0.1/callback"], pkce: true,
+    supported_grant_types: ["authorization_code"],
+    access_token_ttl: 3600, authorization_code_ttl: 60, id_token_ttl: 3600, refresh_token_ttl: 3600
+  })
+  token = Base.encode16(:crypto.strong_rand_bytes(32))
+  Repo.insert!(%Token{
+    type: "access_token", value: token, client_id: client.id, sub: user.id,
+    scope: "mcp:read", expires_at: System.system_time(:second) + 3600
+  })
+  :ok = Oauth.TokenResource.stamp_value(token, Oauth.account_mcp_url(account.slug))
+
+  version = "2026-07-28"
+  method = "resources/read"
+  meta = %{
+    "io.modelcontextprotocol/protocolVersion" => version,
+    "io.modelcontextprotocol/clientCapabilities" => Arbor.MCP.Apps.put_capability()
+  }
+
+  for id <- ["board-v1", "raw", "escaped"] do
+    uri = "ui://notes/#{id}.html"
+    response = Req.post!("http://127.0.0.1:4000/accounts/#{account.slug}/mcp",
+      headers: [
+        {"authorization", "Bearer " <> token},
+        {"accept", "application/json, text/event-stream"},
+        {"mcp-protocol-version", version}, {"mcp-method", method}, {"mcp-name", uri}
+      ],
+      json: %{jsonrpc: "2.0", id: id, method: method, params: %{uri: uri, _meta: meta}}
+    )
+    200 = response.status
+    case response.body do
+      %{"id" => ^id, "result" => %{"contents" => [
+        %{"uri" => ^uri, "mimeType" => "text/html;profile=mcp-app", "text" => html}
+      ]}} -> IO.puts(Base.encode16(:crypto.hash(:sha256, html), case: :lower))
+      %{"error" => %{"code" => code}} -> raise "resources/read #{uri} returned MCP error #{code}"
+      _ -> raise "unexpected resources/read response for #{uri}"
+    end
+  end
+')
+if [[ $actual != "$expected" ]]; then
+  printf 'Board, raw and escaped SHA-256 mismatch. Expected:\n%s\nReceived:\n%s\n' "$expected" "$actual" >&2
+  exit 1
+fi
+{
+  read -r board
+  read -r raw
+  read -r escaped
+} <<<"$actual"
+echo "Mounted resources/read returned the built board without Bun or a checkout: $board"
+echo "Mounted resources/read matched raw limit: $raw"
+echo "Mounted resources/read matched escaped limit: $escaped"

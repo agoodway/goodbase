@@ -1,0 +1,69 @@
+{
+  "schema": "diagnostics.v1",
+  "rules": "local-v1",
+  "runtime_id": "ri_7946ced45017407cabb113734120fced",
+  "build_id": "build_a",
+  "observation_id": "obs_00000000000000000000000000000001_00000000000000000000000000000001",
+  "revision": "rev_00000000000000000000000000000001",
+  "epoch": "ep_00000000000000000000000000000001",
+  "watermark": "12",
+  "window": {"from": "2026-12-13T15:00:01.000000Z", "to": "2026-12-13T15:00:01.180000Z"},
+  "focus": {
+    "event_id": "ev_00000000000000000000000000000001",
+    "span_id": "sp_00000000000000000000000000000001",
+    "root_id": "root_00000000000000000000000000000001",
+    "kind": "lv.event",
+    "module": "GoodBaseWeb.AccountSettingsLive",
+    "event": "save",
+    "at": "2026-12-13T15:00:01.000000Z",
+    "duration_us": 180000,
+    "outcome": "stop",
+    "db": {
+      "completions": 4,
+      "statements": 3,
+      "controls": 1,
+      "errors": 0,
+      "other": 0,
+      "queue_us": {"sum": 32000, "max": 32000, "samples": 1, "max_event_id": "ev_00000000000000000000000000000002"},
+      "total_us": {"sum": 70000, "max": 34000, "samples": 4}
+    }
+  },
+  "renders": [],
+  "findings": [
+    {
+      "id": "339943c9f3aefbb484f4b1967e5f5ce6",
+      "code": "live.event_slow",
+      "owner": "sp_00000000000000000000000000000001",
+      "confidence": "high",
+      "evidence": ["ev_00000000000000000000000000000001", "ev_00000000000000000000000000000006"],
+      "duration_us": 180000
+    },
+    {
+      "id": "5a8186c51703e9a684e4c88411a363c1",
+      "code": "db.pool_wait",
+      "owner": "sp_00000000000000000000000000000001",
+      "confidence": "high",
+      "evidence": ["ev_00000000000000000000000000000002"],
+      "repo": "GoodBase.Repo",
+      "queue_us_max": 32000,
+      "queue_us_sum": 32000,
+      "samples": 1,
+      "operation": "begin"
+    },
+    {
+      "id": "a749cd1420653603ecc393ca41f25065",
+      "code": "db.repeat",
+      "owner": "sp_00000000000000000000000000000001",
+      "confidence": "high",
+      "evidence": ["ev_00000000000000000000000000000003", "ev_00000000000000000000000000000005"],
+      "repo": "GoodBase.Repo",
+      "fingerprint": "q1",
+      "count": 3,
+      "method": "enclosed",
+      "query_us_sum": null
+    }
+  ],
+  "coverage": {"status": "complete", "dropped": 0, "unattributed_queries": 0, "gaps": []},
+  "truncated": false,
+  "omitted_findings": 0
+}

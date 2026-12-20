@@ -1,0 +1,124 @@
+defmodule GoodBase.Runtime.Production.ReleaseTest do
+  use GoodBaseWeb.ConnCase, async: false
+  alias GoodBase.{Repo, TestEnv}
+  alias GoodBase.Runtime.{Identity, Production, SettingsSave}
+  alias GoodBase.Runtime.Local.Listener
+  alias GoodBase.Runtime.Production.{Collector, Operator, Policy, Reads, Release}
+  alias GoodBase.Runtime.Production.Storage.{Incident, NodeRegistration}
+  alias GoodBase.Runtime.Tracing.Manager
+
+  setup :register_and_log_in_user
+
+  setup context do
+    session = SettingsSave.connect(context)
+    rule = %{kind: :slow_liveview, id: "save", action: "settings.save", threshold_ms: 250}
+    aliases = %{{"GoodBaseWeb.AccountSettingsLive", "save"} => "settings.save"}
+    tenant = %{id: session.account.id, rules: [rule], readers: [], aliases: aliases}
+
+    policy = [
+      enabled: true,
+      deployment: Ecto.UUID.generate(),
+      policy_version: 1,
+      accounts: [tenant]
+    ]
+
+    opts = [trusted_tls: true, release_id: "test", cursor_key: :crypto.strong_rand_bytes(32)]
+    TestEnv.put_env_on_exit(:goodbase_runtime, Production, policy)
+    TestEnv.put_env_on_exit(:goodbase_runtime, Release, opts)
+    %{session: session, policy: policy, opts: opts, tenant: tenant}
+  end
+
+  test "a mismatched alias map, missing TLS assertion or invalid cursor key fails closed", c do
+    assert {:ok, :applied} = Operator.provision(c.policy, :absent)
+    mismatch = Keyword.put(c.policy, :accounts, [%{c.tenant | aliases: %{}}])
+    assert {:ok, original} = Policy.parse(c.policy)
+    assert {:ok, changed} = Policy.parse(mismatch)
+    refute Policy.pin(original) == Policy.pin(changed)
+
+    for {policy, opts} <- [
+          {mismatch, c.opts},
+          {c.policy, Keyword.delete(c.opts, :trusted_tls)},
+          {c.policy, Keyword.put(c.opts, :cursor_key, "bad")}
+        ] do
+      Application.put_env(:goodbase_runtime, Production, policy)
+      Application.put_env(:goodbase_runtime, Release, opts)
+      ref = Process.monitor(start_supervised!(Release, id: make_ref()))
+      assert_receive {:DOWN, ^ref, :process, _, reason}, 2000
+      assert reason in [:shutdown, :noproc]
+      refute Process.whereis(Reads)
+      refute Process.whereis(Collector)
+    end
+  end
+
+  @tag capture_log: true
+  test "a missed directory update recovers on the same boot", c do
+    assert {:ok, :applied} = Operator.provision(c.policy, :absent)
+    owner = start_supervised!(Release)
+    reads = eventually(fn -> Process.whereis(Reads) end)
+    registration = fn -> Repo.get_by!(NodeRegistration, account_id: c.tenant.id) end
+    first = registration.()
+
+    Repo.query!("""
+    CREATE FUNCTION pg_temp.skip_registration() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN RETURN NULL; END $$
+    """)
+
+    Repo.query!("CREATE TRIGGER skip_registration BEFORE UPDATE ON runtime_nodes
+                 FOR EACH ROW EXECUTE FUNCTION pg_temp.skip_registration()")
+    send(owner, :heartbeat)
+    :sys.get_state(owner)
+    assert registration.().last_seen_at == first.last_seen_at
+
+    Repo.query!("DROP TRIGGER skip_registration ON runtime_nodes")
+    send(owner, :heartbeat)
+    eventually(fn -> DateTime.after?(registration.().last_seen_at, first.last_seen_at) end)
+    assert Process.whereis(Reads) == reads
+    assert registration.().runtime_id == first.runtime_id
+  end
+
+  @tag capture_log: true
+  test "a real slow save seals once and revocation removes discovery and all collectors", c do
+    assert {:ok, :applied} = Operator.provision(c.policy, :absent)
+    [child] = Production.children()
+    owner = start_supervised!(child)
+    reads = eventually(fn -> Process.whereis(Reads) end)
+    assert is_pid(Process.whereis(Collector))
+    assert Repo.get_by!(NodeRegistration, account_id: c.tenant.id).release_id == "test"
+    for service <- [Identity, Listener, Manager], do: refute(Process.whereis(service))
+
+    Repo.query!("""
+    CREATE FUNCTION pg_temp.slow_settings() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN PERFORM pg_sleep(0.30); RETURN NEW; END $$
+    """)
+
+    Repo.query!("CREATE TRIGGER slow_settings BEFORE UPDATE OF time_zone ON accounts
+      FOR EACH ROW EXECUTE FUNCTION pg_temp.slow_settings()")
+
+    SettingsSave.save(c.session)
+
+    incident =
+      eventually(fn -> Repo.get_by(Incident, state: :sealed, account_id: c.tenant.id) end)
+
+    assert incident.action == "settings.save"
+    assert incident.evidence["db"]["observed_queries"] > 0
+    refute Jason.encode!(incident.evidence) =~ "America/Chicago"
+
+    ref = Process.monitor(owner)
+    assert {:ok, :applied} = Operator.disable(c.policy[:deployment], 1)
+    assert_receive {:DOWN, ^ref, :process, ^owner, :shutdown}, 5500
+    eventually(fn -> not Process.alive?(reads) and is_nil(Process.whereis(Collector)) end)
+    refute Process.whereis(Reads)
+    assert Repo.get!(Incident, incident.id).state == :sealed
+  end
+
+  defp eventually(fun, n \\ 150)
+  defp eventually(_, 0), do: flunk("production transition timed out")
+
+  defp eventually(fun, n) do
+    fun.() ||
+      (
+        Process.sleep(20)
+        eventually(fun, n - 1)
+      )
+  end
+end

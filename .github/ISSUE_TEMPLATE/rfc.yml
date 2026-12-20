@@ -1,0 +1,74 @@
+name: RFC proposal
+description: Propose a change to Goodbase before writing code or opening a pull request.
+title: "RFC: "
+labels: ["rfc"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Every contribution to Goodbase starts with an RFC issue so maintainers and contributors can align on the problem, design, and upstream ownership boundary before any code is written. Pull requests opened without a corresponding RFC issue will be rejected.
+
+        Scale the depth to the change: a small bug fix or focused extension point only needs a few sentences per section. If you use a coding agent, you can also run the repository's `gb-rfc-issue-open` skill (`.agents/skills/gb-rfc-issue-open/SKILL.md`) to draft and open this issue for you.
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: State what you are proposing and the intended outcome in 2 to 4 plain sentences.
+      placeholder: What change are you proposing, and what will work differently once it lands?
+    validations:
+      required: true
+
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Motivation
+      description: Describe the concrete problem, use case, or limitation today, and why existing config, behaviours, or hooks do not solve it.
+      placeholder: What blocks you today, and which current modules, config keys, or extension points did you check?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposed-design
+    attributes:
+      label: Proposed design
+      description: Describe public APIs, extension points, config keys, schema or migration changes, and affected surfaces (web UI, JSON API, MCP, CLI). Stay concrete enough to debate tradeoffs without writing full implementation code.
+      placeholder: How should this work from a downstream user app's or end user's perspective?
+    validations:
+      required: true
+
+  - type: textarea
+    id: ownership-boundary
+    attributes:
+      label: Ownership boundary and compatibility
+      description: Explain which apps are touched (goodbase, goodbase_web, optional goodbase_issues, goodbase_runtime, goodbase_support, goodbase_analytics, goodbase_webhooks, goodbase_realtime, or goodbase_search, clients/cli), whether downstream user apps rebase cleanly, whether existing config/routes/migrations stay compatible, and whether optional apps remain removable.
+      placeholder: How does this respect Goodbase's upstream vs. user-app boundary in AGENTS.md?
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Name at least one real alternative, including solving it in a user app or leaving upstream unchanged, and explain why the proposed approach is better.
+      placeholder: What other approaches did you weigh, and why not keep this in a user app?
+    validations:
+      required: true
+
+  - type: textarea
+    id: open-questions
+    attributes:
+      label: Open questions
+      description: List specific design decisions, tradeoffs, or edge cases where you want maintainer feedback before writing code.
+      placeholder: Which choices or edge cases should we settle in this discussion?
+    validations:
+      required: false
+
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope and non-goals
+      description: State what is in scope and what this proposal deliberately leaves out.
+      placeholder: What is explicitly out of scope for this change?
+    validations:
+      required: true

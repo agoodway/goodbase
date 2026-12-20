@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo=$(cd "$(dirname "$0")/../../.." && pwd)
+docker info >/dev/null
+scratch=$(mktemp -d)
+image="goodbase-mcp-$(openssl rand -hex 6)"
+cleanup() {
+  docker image rm "$image:text" "$image:board" >/dev/null 2>&1 || true
+  rm -rf "$scratch"
+}
+trap cleanup EXIT
+
+# Copy tracked starter files only. Exclude product config, uploads and local build output.
+cd "$scratch"
+git -C "$repo" ls-files -z app/{Dockerfile,.dockerignore,mix.exs,mix.lock,umbrella_apps.exs,rel} \
+  app/config/{config,dev,prod,runtime}.exs app/apps/{goodbase,goodbase_web} |
+  tar -C "$repo" -cf - --null -T - | tar -xf -
+
+docker build -t "$image:text" app/
+echo 'Text-only release built without a browser project.'
+
+# Mix loads the umbrella and its registrations before the generator runs.
+(
+  cd app
+  unset GOODBASE_APPS GOODBASE_EXCLUDE_APPS MIX_BUILD_PATH MIX_BUILD_ROOT MIX_DEPS_PATH ERL_LIBS
+  cp -R "$repo/app/deps" .
+  MIX_ENV=dev mix run --no-start -e '
+    Mix.Task.run("goodbase.gen.app", ["notebook"])
+
+    for {tool, view} <- [{"show_board", "board-v1"}, {"raw_limit", "raw"}, {"escaped_limit", "escaped"}] do
+      Mix.Task.rerun("goodbase.gen.mcp_tool", [
+        tool, "--app", "notebook", "--view", "ui://notes/#{view}.html", "--interactive"
+      ])
+    end
+  '
+)
+cat >> app/config/user_app.exs <<'EOF'
+config :goodbase, :extra_mcp_components,
+  "notebook.show_board": Notebook.MCP.ShowBoardTools,
+  "notebook.raw_limit": Notebook.MCP.RawLimitTools,
+  "notebook.escaped_limit": Notebook.MCP.EscapedLimitTools
+EOF
+(cd clients/mcp-apps/notebook/show_board && bun install --frozen-lockfile && bun run build)
+assets=app/apps/notebook/priv/mcp_apps
+asset=$assets/show_board.html
+test -s "$asset"
+
+# Both HTML text fragments hit 960 KiB: a binary term adds six bytes;
+# JSON doubles each quote and adds two string delimiters.
+head -c 983034 /dev/zero | tr '\0' x >"$assets/raw_limit.html"
+head -c 491519 /dev/zero | tr '\0' '"' >"$assets/escaped_limit.html"
+
+# Skip the standalone check. The production Dockerfile must reject unusable inputs itself.
+reject_build() {
+  local reason=$1
+  if docker build --force-rm -t "$image:board" app/ >build.log 2>&1; then
+    echo "Docker accepted an invalid MCP Apps view: $reason" >&2
+    exit 1
+  fi
+  if ! grep -F "$asset" build.log | grep -F "$reason" | grep -F 'bun run build'; then
+    tail -50 build.log >&2
+    exit 1
+  fi
+}
+
+mv "$asset" board.html
+reject_build 'no such file or directory'
+head -c 1100000 /dev/zero | tr '\0' x >"$asset"
+reject_build 'too large for MCP'
+
+mv board.html "$asset"
+docker build -t "$image:board" app/
+"$repo/scripts/mcp_apps/release/read" "$image:board" "$assets"

@@ -1,0 +1,11 @@
+defmodule PluginTest do
+  use ExUnit.Case
+
+  test "updated passes the payload and propagates the service response" do
+    refute Code.ensure_loaded?(GoodBase.Hooks)
+    data = %{"time_zone" => "Europe/Paris"}
+    result = {:error, make_ref()}
+    service = fn "settings.notify", ^data -> result end
+    assert ^result = AcmeSettings.Plugin.handle("updated", %{}, data, service)
+  end
+end

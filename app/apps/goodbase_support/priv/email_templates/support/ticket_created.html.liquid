@@ -1,0 +1,3 @@
+<p>We received your support ticket <strong>{{ ticket.number }}</strong>: {{ ticket.subject }}.</p>
+<p>{{ ticket.description }}</p>
+{% if ticket_url %}<p><a href="{{ ticket_url }}">View your ticket</a></p>{% endif %}

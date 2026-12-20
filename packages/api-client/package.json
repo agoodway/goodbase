@@ -1,0 +1,54 @@
+{
+  "name": "@agoodway/goodbase-api-client",
+  "version": "0.1.0-alpha.1",
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "files": [
+    "src/**/*.ts",
+    "!src/**/*.test.ts",
+    "codegen/**/*.ts",
+    "!codegen/**/*.test.ts",
+    "bin/*.ts",
+    "generate-web.ts",
+    "openapi.json",
+    "README.md"
+  ],
+  "bin": {
+    "goodbase-codegen-swift": "./bin/goodbase-codegen-swift.ts",
+    "goodbase-codegen-web": "./bin/goodbase-codegen-web.ts"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./generated": "./src/generated/index.ts",
+    "./operation-options": "./src/operation_options.ts",
+    "./react-query": "./src/generated/@tanstack/react-query.gen.ts",
+    "./generate-web": "./generate-web.ts",
+    "./codegen/swift": "./codegen/swift.ts",
+    "./codegen/contract": "./codegen/contract.ts",
+    "./codegen/manifest": "./codegen/manifest.ts",
+    "./codegen/web-sync": "./codegen/web-sync.ts",
+    "./codegen/swift-sync": "./codegen/swift-sync.ts"
+  },
+  "scripts": {
+    "generate": "openapi-ts && bun finalize-generated.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@hey-api/openapi-ts": "^0.86.0",
+    "@types/phoenix": "^1.6.6",
+    "phoenix": "^1.7.21",
+    "typescript": "^5.8.3",
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "@tanstack/react-query": "^5.75.0"
+  },
+  "devDependencies": {
+    "@tanstack/react-query": "^5.75.0",
+    "@types/bun": "^1.2.15"
+  }
+}

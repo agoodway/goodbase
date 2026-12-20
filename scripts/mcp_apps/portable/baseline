@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# removal/check supplies a product copy. Never replace its sources or app selection.
+set -euo pipefail
+
+if [[ $# != 1 || $1 != /* || $PWD != "${MCP_REMOVAL_ROOT:-$PWD}" ]]; then
+  echo 'Run baseline /absolute/output.json from the generated notebook root.' >&2
+  exit 2
+fi
+here=$(cd "$(dirname "$0")" && pwd)
+client=clients/mcp-apps/notebook/show_board
+asset=app/apps/notebook/priv/mcp_apps/show_board.html
+(
+  cd "$client"
+  bun install --frozen-lockfile
+  bun run typecheck
+  bun test
+  bun run build
+)
+
+# Product OAuth opt-ins are independent of the starter's default callbacks.
+if grep -rilE 'openai|chatgpt' app/{mix.exs,mix.lock,config/config.exs} \
+    app/apps/{goodbase,goodbase_web,notebook}/{lib,mix.exs} \
+    "$client"/{package.json,bun.lock,build.ts,src,preview} "$asset"; then
+  echo 'Unexpected vendor dependency or declaration in the portable build.' >&2
+  exit 1
+else
+  [[ $? == 1 ]] || exit 1
+fi
+
+cd app
+unset BRANCH_DB
+export MIX_ENV=test MIX_TEST_PARTITION="_portable_$$_$RANDOM"
+mix deps.get --check-locked
+probe=$(mktemp -d apps/notebook/test/portable.XXXXXXXX)
+trap 'rm -rf "$probe"; mix ecto.drop --quiet' EXIT
+export MCP_WIRE_OUTPUT="$PWD/$probe/catalog.json"
+cp "$here/wire_test.exs" "$probe/"
+mix test apps/notebook/test/notebook/mcp "$probe/wire_test.exs" \
+  apps/goodbase_web/test/goodbase_web/mcp_apps_test.exs \
+  apps/goodbase_web/test/goodbase_web/controllers/oauth_redirect_migration_test.exs
+cp "$MCP_WIRE_OUTPUT" "$1"

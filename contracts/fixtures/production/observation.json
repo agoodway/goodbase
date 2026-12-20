@@ -1,0 +1,109 @@
+{
+  "as_of": "2026-12-13T13:47:49.856134Z",
+  "captured_at": "2026-12-13T13:47:49.856134Z",
+  "coverage": {
+    "complete": false,
+    "gaps": [
+      {
+        "code": "incomplete",
+        "omitted": null,
+        "source": null
+      }
+    ],
+    "intervals": null,
+    "observed": [
+      "2026-12-13T13:47:48.576157Z",
+      "2026-12-13T13:47:48.580222Z"
+    ],
+    "requested": [
+      "2026-12-13T13:47:48.576157Z",
+      "2026-12-13T13:47:48.580222Z"
+    ],
+    "scope": "production_node",
+    "sources": {
+      "db": "unverified",
+      "liveview": "unverified",
+      "trace": "disabled"
+    },
+    "truncated": false
+  },
+  "data": {
+    "action": "save",
+    "attachment": null,
+    "db": {
+      "decode_samples": 0,
+      "decode_time_us": null,
+      "observed_queries": 1,
+      "query_samples": 1,
+      "query_time_us": 100,
+      "queue_samples": 0,
+      "queue_time_us": null,
+      "top_count": null,
+      "top_shape": null,
+      "total_samples": 1,
+      "total_time_us": 120
+    },
+    "duration_us": 1000000,
+    "ended_at": "2026-12-13T13:47:48.580222Z",
+    "epoch": "ep_0548eefee9a3a27d257fe58b81869771",
+    "events": [
+      {
+        "at": "2026-12-13T13:47:48.576157Z",
+        "duration_us": null,
+        "event_id": "ev_c558e301a82e58774b3f7678b353a95c",
+        "kind": "lv.event",
+        "phase": "start",
+        "seq": "1",
+        "shape": null
+      },
+      {
+        "at": "2026-12-13T13:47:48.580177Z",
+        "duration_us": 120,
+        "event_id": "ev_3433a5be6fd1fb8851981b85922a1147",
+        "kind": "db.query",
+        "phase": "point",
+        "seq": "2",
+        "shape": null
+      },
+      {
+        "at": "2026-12-13T13:47:48.580222Z",
+        "duration_us": 1000000,
+        "event_id": "ev_516f4d5e5c47698a3b91fab058c71442",
+        "kind": "lv.event",
+        "phase": "stop",
+        "seq": "3",
+        "shape": null
+      }
+    ],
+    "expires_at": null,
+    "incident_id": null,
+    "observation_id": "obs_0548eefee9a3a27d257fe58b81869771_0a509fb723452f3ab3afe168cd5ff759",
+    "policy_version": null,
+    "release_id": "release",
+    "revision": "rev_1b18ea966115dd3e2c0c4e9b2218d1be",
+    "rule_id": null,
+    "runtime_id": "ri_f408263bd556b2f27d1f65a59db89012",
+    "sealed_at": null,
+    "started_at": "2026-12-13T13:47:48.576157Z",
+    "threshold_us": null,
+    "trigger_event_id": null,
+    "triggered_at": null
+  },
+  "deployment": "test",
+  "duration_ms": 2,
+  "error": null,
+  "next_cursor": null,
+  "ok": true,
+  "omitted": [
+    "equality"
+  ],
+  "operation": "observation",
+  "profile": "production",
+  "redaction": "prod-v1",
+  "request_id": "req_54041def9c2c8cb742dfa797e13e63cb",
+  "runtime_id": "ri_f408263bd556b2f27d1f65a59db89012",
+  "schema": "runtime.production.v1",
+  "status": "partial",
+  "version": 1,
+  "worktree_id": null
+}

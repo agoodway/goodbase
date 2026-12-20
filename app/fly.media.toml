@@ -1,0 +1,47 @@
+# Dedicated Fly.io configuration for Goodbase WebRTC media nodes.
+#
+# Media nodes join the same BEAM cluster as the web app (via DNS_CLUSTER_QUERY
+# and a shared RELEASE_COOKIE), do not serve HTTP traffic (PHX_SERVER="false"),
+# and wait up to `kill_timeout` (300s) for active sessions to drain on deploy.
+#
+# Quick deploy:
+#   1. Replace `your-app-name-media` below and set DNS_CLUSTER_QUERY to include
+#      both the web app and media app internal DNS names.
+#   2. `fly apps create <your-app-name-media>` and attach the same Postgres database.
+#   3. Set shared secrets matching the web app:
+#        fly secrets set \
+#          DATABASE_URL="..." \
+#          SECRET_KEY_BASE="..." \
+#          RELEASE_COOKIE="..." \
+#          TURN_SERVER_URL="turn.example.com" \
+#          TURN_SHARED_SECRET="..." \
+#          --app <your-app-name-media>
+#   4. Deploy from `app/`:
+#        fly deploy -c fly.media.toml
+
+app = "your-app-name-media"
+primary_region = "iad"
+kill_timeout = 300
+
+[build]
+  dockerfile = "Dockerfile"
+
+  [build.args]
+    ENABLE_WEBRTC = "true"
+
+[env]
+  ENABLE_WEBRTC = "true"
+  WEBRTC_MEDIA_ENABLED = "true"
+  WEBRTC_MAX_DRAIN_MS = "270000"
+  WEBRTC_RELAY_ONLY = "true"
+  PHX_SERVER = "false"
+  ECTO_IPV6 = "true"
+  MAILER_ADAPTER = "disabled"
+
+[processes]
+  media = "/app/bin/goodbase start"
+
+[[vm]]
+  memory = "2gb"
+  cpu_kind = "shared"
+  cpus = 2

@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta http-equiv="refresh" content={"0;url=#{@url}"} />
+    <title>Returning to the application · {GoodBaseWeb.Brand.name()}</title>
+    <link rel="stylesheet" href={~p"/assets/css/app.css"} />
+  </head>
+  <body class="bg-grid flex min-h-screen items-center justify-center bg-base-100 px-4 text-base-content">
+    <main id="main" class="section-card w-full max-w-sm">
+      <div class="section-card-body space-y-4">
+        <.header>
+          Returning to the application
+          <:subtitle>You can close this tab once the application has opened.</:subtitle>
+        </.header>
+        <%!-- A plain anchor: the URL may use the client's own scheme, which <.link> refuses. --%>
+        <a
+          id="oauth-redirect-continue"
+          href={@url}
+          rel="noreferrer"
+          class="ui-button ui-button-primary ui-button-md"
+        >
+          Continue
+        </a>
+      </div>
+    </main>
+  </body>
+</html>

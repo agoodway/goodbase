@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# The scheduled CDC tests create logical replication slots. Keep their WAL,
+# roles, databases and cluster settings private to this run.
+here=$(cd "$(dirname "$0")" && pwd)
+cd "$here/../../app"
+unset GOODBASE_APPS GOODBASE_EXCLUDE_APPS PGHOSTADDR PGSERVICE MIX_BUILD_PATH MIX_BUILD_ROOT MIX_DEPS_PATH MIX_EXS DATABASE_URL
+export ERL_FLAGS="+S 4:4" MIX_TEST_PARTITION="" BRANCH_DB="opt_${BASHPID}_${RANDOM}"
+export PGHOST=localhost PGUSER=postgres PGPASSWORD=postgres PGTZ=Etc/UTC TZ=Etc/UTC
+export PGPORT=$((20000 + RANDOM))
+root=$(mktemp -d)
+cleanup() {
+  if [[ -f "$root/db/postmaster.pid" ]]; then
+    pg_ctl -D "$root/db" -m fast -w stop
+  fi
+  rm -rf "$root"
+}
+trap cleanup EXIT
+initdb -U postgres -D "$root/db" --auth-local=trust --auth-host=scram-sha-256 \
+  --pwfile=<(echo "$PGPASSWORD") --encoding=UTF8 --locale=C.UTF-8 >/dev/null
+pg_ctl -D "$root/db" -l "$root/postgres.log" \
+  -o "-k $root -p $PGPORT -c wal_level=logical -c timezone=Etc/UTC" -w start
+
+for env in dev test; do
+  db="goodbase_${BRANCH_DB}_$env"
+  createdb "$db"
+  psql -X -v ON_ERROR_STOP=1 -d postgres -c "ALTER DATABASE \"$db\" SET timezone='Etc/UTC'"
+done
+
+# Ecto supplies its own default port before Postgrex reads PGPORT. Override it
+# only in the private copy, keeping local configuration and builds untouched.
+rsync -a --exclude "/.env*" --exclude "/config/user_app*.exs" --exclude /user_apps.exs \
+  --exclude /priv/plts ./ "$root/app/"
+mkdir -p "$root/clients/cli/tests/fixtures"
+cp -R ../clients/cli/tests/fixtures/production "$root/clients/cli/tests/fixtures/"
+cd "$root/app"
+echo 'config :goodbase, GoodBase.Repo, port: String.to_integer(System.fetch_env!("PGPORT"))' >>config/runtime.exs
+
+export MIX_ENV=test
+mix ecto.migrate --quiet
+scenario() {
+  local line
+  line=$(grep -nF "test \"$2" "$1" | cut -d: -f1)
+  [[ $line =~ ^[0-9]+$ ]] || exit 1
+  printf '%s:%s\n' "$1" "$line"
+}
+
+scheduled=$(scenario apps/goodbase_search/test/indexing_test.exs 'scheduled pages resume')
+api=apps/goodbase_search/test/search_web/api_test.exs
+read_scope=$(scenario "$api" 'credentials need api:read')
+isolation=$(scenario "$api" 'a single resource is flat, account-scoped')
+# Location filters persist across umbrella children, so isolate them from whole-file suites.
+mix test "$scheduled" "$read_scope" "$isolation"
+mix test apps/goodbase_*/test/hook_adoption_test.exs \
+  apps/goodbase_support/test/goodbase/{support/sessions,support_web/live/widget_live}_test.exs \
+  apps/goodbase_analytics/test/goodbase/{analytics/account_tracking,analytics_web/account_live}_test.exs \
+  apps/goodbase_issues/test/goodbase/issues_web/browser_error_test.exs \
+  apps/goodbase_webhooks/test/{goodbase/webhooks/emit,goodbase_web/webhooks/inbound/plug}_test.exs \
+  apps/goodbase_realtime/test/realtime_test.exs
+
+runtime=goodbase,goodbase_web,goodbase_runtime
+GOODBASE_APPS=$runtime mix test apps/goodbase_runtime/test/{hook_adoption,goodbase/runtime_web/api_router}_test.exs
+GOODBASE_APPS=$runtime,goodbase_issues mix test apps/goodbase_runtime/test/hook_adoption_test.exs \
+  apps/goodbase_runtime/test/goodbase/runtime/observation/jobs_test.exs \
+  apps/goodbase_issues/test/goodbase/issues/incident_sink_test.exs
+
+unset GOODBASE_APPS
+export MIX_ENV=dev
+mix ecto.migrate --quiet
+mix run "$here/optional_boot.exs" default
+GOODBASE_APPS=goodbase,goodbase_web,goodbase_issues mix run "$here/optional_boot.exs" issues

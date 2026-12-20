@@ -1,0 +1,67 @@
+{bin} agents — Talk to the account's agents and follow their runs.
+
+Usage:
+  {bin} agents list [--account <slug>] [--json] [--env <name>]
+  {bin} agents conversations <agent> [--query 'cursor=<cursor>'] [--json]
+  {bin} agents start <agent> [--json]
+  {bin} agents show <conversation-id> [--query 'cursor=<cursor>'] [--json]
+  {bin} agents ask <conversation-id> --text <text|-> [--key <key>] [--wait <seconds>] [--json]
+  {bin} agents ask <agent> --new --text <text|-> [--key <key>] [--wait <seconds>] [--json]
+  {bin} agents status <run-id> [--json]
+  {bin} agents cancel <run-id> [--json]
+  {bin} agents approve <approval-id> [--json]
+  {bin} agents deny <approval-id> [--json]
+
+Subcommands:
+  list           Agents you may use in this account (default)
+  conversations  Your conversations with an agent, most recent first
+  start          Start an empty conversation with an agent
+  show           A conversation's messages, its active run and any
+                 pending approval
+  ask            Send a message and wait for the run. With --new the
+                 argument is an agent name and a new conversation starts
+  status         A run's status, tool calls, answer and pending approval
+  cancel         Ask a run to stop. A running run stops at its next step
+  approve, deny  Decide a pending approval (signed-in users only)
+
+ask
+  Sends the message with an Idempotency-Key (a new UUID unless --key is
+  given) and prints the key on standard error. Running ask again with the
+  same --key and text replays the request instead of starting a second
+  run. It then polls the run, backing off up to 5 seconds between polls,
+  until the run finishes or stops for an approval, for at most --wait
+  seconds (default 300; 0 returns the queued run at once).
+
+  On completion it prints the agent's answer. When the run waits for an
+  approval it prints the approval and a browser link and exits 0. A failed,
+  cancelled or interrupted run, or one still going when --wait runs out,
+  exits 1; check it later with 'agents status <run-id>'. Progress lines go
+  to standard error. With --json, standard output is only the final run,
+  exactly as the API sent it.
+
+Approvals
+  approve and deny work after '{bin} login' through the server's shared
+  local client. The server refuses a client that the CLI registered itself
+  with 403. Open the conversation in the browser instead:
+  <server>/dashboard/accounts/<slug>/agents/<agent>/conversations/<id>.
+
+Options:
+  --account <slug>   Target account slug. These commands need a person's sign-in
+                     ('{bin} login'): API keys are refused
+  --query <query>    For conversations and show: cursor=<next_cursor>
+                     from the previous page
+  --json             Print the API response unchanged
+  --env <name>       Use a named environment
+
+Exit Codes:
+  0    Success, or a run waiting for approval
+  1    Error (invalid arguments, missing configuration, an API error, or a
+       run that failed, was cancelled or did not finish in time)
+
+Examples:
+  {bin} agents
+  {bin} agents ask billing --new --text 'Why did invoice 1042 fail?'
+  {bin} agents ask 0193... --text 'Refund it' --wait 600
+  echo 'Summarize this week' | {bin} agents ask 0193... --text -
+  {bin} agents status 0193... --json
+  {bin} agents cancel 0193...

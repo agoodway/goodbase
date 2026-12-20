@@ -1,0 +1,21 @@
+
+==============================
+
+Hi {{ user.email }},
+
+You've been added to the {{ account.name }} account.
+
+You can open it at:
+
+{{ dashboard_url }}
+{% if set_password_url %}
+To set your password and get started, visit:
+
+{{ set_password_url }}
+{% elsif magic_link_enabled %}
+If you have not logged in before, enter this email address on the
+log-in page and we will send you a link.
+{% else %}
+Sign in on the log-in page to open this account.
+{% endif %}
+==============================

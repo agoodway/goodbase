@@ -1,0 +1,7 @@
+
+config :goodbase, :extra_plugins,
+  consumer: [
+    %{id: "acme.native", app: :acme_native, entry: AcmeNative.Entry, activation: :account, grants: [],
+      migration: AcmeNative.Migration, owner: :shop,
+      allowed_kinds: ~w(browser_router navigation assets api_router channel mcp_component runtime settings)a}
+  ]

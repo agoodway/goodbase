@@ -1,0 +1,12 @@
+{
+  "schema": "gb.runtime.policy.v1",
+  "checks": [
+    {
+      "id": "faster",
+      "metric": "live_view.handler",
+      "reduce": "max",
+      "test": "change_bp_lte",
+      "limit": -2000
+    }
+  ]
+}

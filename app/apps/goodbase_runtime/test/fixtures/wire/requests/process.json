@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "worktree_id": "wt_8ae5d288c74efc0abca56494828df9b92187e99f10b22802f8dff24521b70634",
+  "runtime_id": "ri_7946ced45017407cabb113734120fced",
+  "operation": "process",
+  "params": {
+    "id": "pr_85a67376ab03403a9b9a91ef115f2484"
+  },
+  "budget_ms": 750
+}

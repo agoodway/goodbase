@@ -1,0 +1,27 @@
+# Workie configuration: each worktree gets its own directory, its own dev and
+# test databases, and its own dev server port (see
+# app/scripts/setup_branch_db.sh).
+#
+#   workie begin feat/my-change    # create a worktree and its databases
+#   workie finish feat/my-change   # drop the databases and remove it
+
+# .env.dev and .env.test are committed and come with the worktree. .env and
+# .env.local are gitignored, so copy them from the checkout workie runs in.
+files_to_copy:
+  - app/.env
+  - app/.env.local
+
+hooks:
+  post_create:
+    - "app/scripts/warm_worktree_build.sh"
+    - "cd app && mix deps.get"
+    - "cd app && mix compile"
+    # Asset aliases live in the web app, not the umbrella root.
+    - "cd app/apps/goodbase_web && mix assets.setup"
+    - "cd app/apps/goodbase_web && mix assets.build"
+    - "app/scripts/setup_branch_db.sh"
+    - 'if [ -n "${GOODBASE_TIDEWAVE_CLIENTS:-}" ]; then python3 -I app/scripts/setup_mcp.py --from-env; fi'
+  pre_remove:
+    - "app/scripts/cleanup_branch_db.sh"
+  # Each command, not the whole list. A cold compile can pass 5 minutes.
+  timeout_minutes: 15

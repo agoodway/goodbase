@@ -1,0 +1,3 @@
+DROP TABLE $SCHEMA$.schema_version;
+--SPLIT--
+DROP SCHEMA $SCHEMA$;

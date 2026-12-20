@@ -1,0 +1,20 @@
+{bin} webhook-event-types — The event types webhook endpoints can subscribe to.
+
+Usage:
+  {bin} webhook-event-types list [--account <slug>] [--json] [--env <name>]
+
+Subcommands:
+  list       Each source's event types with a sample of their data
+             (default if no subcommand given)
+
+Options:
+  --account <slug>   Target account slug (a sign-in or a cross-account admin key)
+  --json             Print the API response unchanged
+  --env <name>       Use a named environment
+
+Exit Codes:
+  0    Success
+  1    Error (invalid arguments, missing configuration, or an API error)
+
+Examples:
+  {bin} webhook-event-types

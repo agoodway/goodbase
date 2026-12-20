@@ -1,0 +1,90 @@
+{
+  "runtime_id": "ri_7946ced45017407cabb113734120fced",
+  "epoch": "ep_00000000000000000000000000000001",
+  "observation_id": "obs_00000000000000000000000000000001_00000000000000000000000000000001",
+  "revision": "rev_00000000000000000000000000000001",
+  "root_id": "root_00000000000000000000000000000001",
+  "root_event_id": "ev_00000000000000000000000000000001",
+  "worktree_id": "wt_8ae5d288c74efc0abca56494828df9b92187e99f10b22802f8dff24521b70634",
+  "process_id": "pr_85a67376ab03403a9b9a91ef115f2484",
+  "view_id": "lv_00000000000000000000000000000001",
+  "emitter_id": "em_00000000000000000000000000000001",
+  "span_id": "sp_00000000000000000000000000000001",
+  "started_at": "2026-12-13T15:00:01.000000Z",
+  "ended_at": "2026-12-13T15:00:01.180000Z",
+  "repos": ["GoodBase.Repo"],
+  "metrics": {
+    "observation.roots": {
+      "value": 1,
+      "unit": "count",
+      "semantics": "connected-roots.v1",
+      "population": 1,
+      "samples": 1,
+      "gaps": [],
+      "refs": [{"kind": "event", "id": "ev_00000000000000000000000000000001"}],
+      "omitted_refs": 0
+    },
+    "observation.exceptions": {
+      "value": 0,
+      "unit": "count",
+      "semantics": "attributed-exceptions.v1",
+      "population": 0,
+      "samples": 0,
+      "gaps": [],
+      "refs": [],
+      "omitted_refs": 0
+    },
+    "live_view.handler": {
+      "value": 180000,
+      "unit": "us",
+      "semantics": "handle-event.v1",
+      "population": 1,
+      "samples": 1,
+      "gaps": [],
+      "refs": [
+        {"kind": "event", "id": "ev_00000000000000000000000000000001"},
+        {"kind": "event", "id": "ev_00000000000000000000000000000006"}
+      ],
+      "omitted_refs": 0
+    },
+    "db.queries": {
+      "value": 4,
+      "unit": "count",
+      "semantics": "sync-completions.v1",
+      "population": 4,
+      "samples": 4,
+      "gaps": [],
+      "refs": [
+        {"kind": "event", "id": "ev_00000000000000000000000000000002"},
+        {"kind": "event", "id": "ev_00000000000000000000000000000003"}
+      ],
+      "omitted_refs": 2
+    },
+    "db.total": {
+      "value": 70000,
+      "unit": "us",
+      "semantics": "sync-total.v1",
+      "population": 4,
+      "samples": 4,
+      "gaps": [],
+      "refs": [
+        {"kind": "event", "id": "ev_00000000000000000000000000000002"},
+        {"kind": "event", "id": "ev_00000000000000000000000000000003"}
+      ],
+      "omitted_refs": 2
+    },
+    "db.repeat": {
+      "value": 1,
+      "unit": "count",
+      "semantics": "local-v1.select-3",
+      "population": 3,
+      "samples": 3,
+      "gaps": [],
+      "refs": [
+        {"kind": "event", "id": "ev_00000000000000000000000000000003"},
+        {"kind": "finding", "id": "a749cd1420653603ecc393ca41f25065"}
+      ],
+      "omitted_refs": 0
+    }
+  }
+}

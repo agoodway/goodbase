@@ -1,0 +1,25 @@
+{bin} preferences — Your personal preferences.
+
+Usage:
+  {bin} preferences get [--json] [--env <name>]
+  {bin} preferences set --body <json> [--json] [--env <name>]
+
+Subcommands:
+  get        Show your personal time zone and resolved effective time zone
+             (default if no subcommand given)
+  set        Update your personal preferences
+
+Options:
+  --body <json>      JSON object with time_zone (an IANA name, or null to
+                     inherit the account's default time zone)
+  --json             Print the API response unchanged
+  --env <name>       Use a named environment
+
+Exit Codes:
+  0    Success
+  1    Error (invalid arguments, missing configuration, or an API error)
+
+Examples:
+  {bin} preferences
+  {bin} preferences set --body '{"time_zone": "America/New_York"}'
+  {bin} preferences set --body '{"time_zone": null}'

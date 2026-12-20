@@ -1,0 +1,658 @@
+{
+  "build_id": null,
+  "coverage": {
+    "disabled": [
+      "http",
+      "job",
+      "async"
+    ],
+    "enabled": [
+      "lv",
+      "db",
+      "render",
+      "domain",
+      "equality"
+    ],
+    "examined": 12,
+    "gaps": [
+      {
+        "affects": [
+          "render_attribution"
+        ],
+        "code": "interaction_link_missing",
+        "count": null,
+        "impact": "unknown",
+        "interval_us": null,
+        "scope": "cut"
+      },
+      {
+        "affects": [
+          "source"
+        ],
+        "code": "source_unavailable",
+        "count": null,
+        "impact": "unknown",
+        "interval_us": null,
+        "scope": "cut"
+      }
+    ],
+    "limitations": [
+      "matched_dispatch_only",
+      "callback_only",
+      "registered_domain_only",
+      "wrapped_jobs_only",
+      "finite_horizon",
+      "in_flight_producers"
+    ],
+    "missing": null,
+    "omitted_gaps": 0,
+    "scan_limit": false,
+    "status": "partial",
+    "unattributed_queries": 0
+  },
+  "epoch": "ep_00000000000000000000000000000001",
+  "finding_counts": {
+    "db.pool_wait": {
+      "complete": true,
+      "count": 1
+    },
+    "db.repeat": {
+      "complete": true,
+      "count": 1
+    },
+    "db.volume": {
+      "complete": true,
+      "count": 0
+    },
+    "live.event_slow": {
+      "complete": true,
+      "count": 1
+    },
+    "live.render_repeat": {
+      "complete": true,
+      "count": 0
+    },
+    "live.render_slow": {
+      "complete": true,
+      "count": 0
+    }
+  },
+  "findings": [
+    {
+      "code": "live.event_slow",
+      "confidence": "high",
+      "duration_us": 180000,
+      "evidence": [
+        "ev_00000000000000000000000000000001",
+        "ev_00000000000000000000000000000006"
+      ],
+      "id": "ad934bbee2f99ad9fa0e9d72b54c0eea",
+      "next_action": "inspect_callback",
+      "owner": "sp_00000000000000000000000000000001",
+      "reasons": [
+        "measured"
+      ],
+      "rules": "local-v1",
+      "stage": "sync"
+    },
+    {
+      "code": "db.repeat",
+      "confidence": "high",
+      "count": 3,
+      "evidence": [
+        "ev_00000000000000000000000000000003",
+        "ev_00000000000000000000000000000005"
+      ],
+      "fingerprint": "q1",
+      "id": "531ee218ce6a17eadf2a7bb3fac8e0ab",
+      "method": "enclosed",
+      "missing_sites": 3,
+      "next_action": "inspect_repeated_reads",
+      "owner": "sp_00000000000000000000000000000001",
+      "query_us_sum": 33000,
+      "reasons": [
+        "measured"
+      ],
+      "repo": "GoodBase.Repo",
+      "rules": "local-v1",
+      "samples": 3,
+      "sites": [],
+      "stage": "sync"
+    },
+    {
+      "code": "db.pool_wait",
+      "confidence": "high",
+      "evidence": [
+        "ev_00000000000000000000000000000002"
+      ],
+      "id": "a5c1debfa05f265136b10498b5167638",
+      "next_action": "inspect_concurrent_demand",
+      "operation": "begin",
+      "owner": "sp_00000000000000000000000000000001",
+      "queue_us_max": 32000,
+      "queue_us_sum": 32000,
+      "reasons": [
+        "measured"
+      ],
+      "repo": "GoodBase.Repo",
+      "rules": "local-v1",
+      "samples": 1,
+      "stage": "sync"
+    }
+  ],
+  "focus": {
+    "at": "2026-12-13T15:00:01.000000Z",
+    "by_repo": [
+      {
+        "completions": 4,
+        "controls": 1,
+        "decode_us": {
+          "max": 1000,
+          "max_event_id": "ev_00000000000000000000000000000003",
+          "missing": 1,
+          "population": 4,
+          "samples": 3,
+          "sum": 3000
+        },
+        "errors": 0,
+        "other": 0,
+        "query_us": {
+          "max": 11000,
+          "max_event_id": "ev_00000000000000000000000000000003",
+          "missing": 0,
+          "population": 4,
+          "samples": 4,
+          "sum": 35000
+        },
+        "queue_us": {
+          "max": 32000,
+          "max_event_id": "ev_00000000000000000000000000000002",
+          "missing": 3,
+          "population": 4,
+          "samples": 1,
+          "sum": 32000
+        },
+        "repo": "GoodBase.Repo",
+        "statements": 3,
+        "total_us": {
+          "max": 34000,
+          "max_event_id": "ev_00000000000000000000000000000002",
+          "missing": 0,
+          "population": 4,
+          "samples": 4,
+          "sum": 70000
+        },
+        "unknown": 0
+      }
+    ],
+    "connected": true,
+    "db": {
+      "completions": 4,
+      "controls": 1,
+      "decode_us": {
+        "max": 1000,
+        "max_event_id": "ev_00000000000000000000000000000003",
+        "missing": 1,
+        "population": 4,
+        "samples": 3,
+        "sum": 3000
+      },
+      "errors": 0,
+      "other": 0,
+      "query_us": {
+        "max": 11000,
+        "max_event_id": "ev_00000000000000000000000000000003",
+        "missing": 0,
+        "population": 4,
+        "samples": 4,
+        "sum": 35000
+      },
+      "queue_us": {
+        "max": 32000,
+        "max_event_id": "ev_00000000000000000000000000000002",
+        "missing": 3,
+        "population": 4,
+        "samples": 1,
+        "sum": 32000
+      },
+      "statements": 3,
+      "total_us": {
+        "max": 34000,
+        "max_event_id": "ev_00000000000000000000000000000002",
+        "missing": 0,
+        "population": 4,
+        "samples": 4,
+        "sum": 70000
+      },
+      "unknown": 0
+    },
+    "duration_us": 180000,
+    "emitter_id": "em_00000000000000000000000000000001",
+    "ended_at": "2026-12-13T15:00:01.180000Z",
+    "event": "save",
+    "event_id": "ev_00000000000000000000000000000001",
+    "flags": [],
+    "kind": "lv.event",
+    "late": false,
+    "missing_start": false,
+    "module": "GoodBaseWeb.AccountSettingsLive",
+    "omitted_by_repo": 0,
+    "outcome": "stop",
+    "root_id": "root_00000000000000000000000000000001",
+    "seq": "1",
+    "span_id": "sp_00000000000000000000000000000001",
+    "terminal_id": "ev_00000000000000000000000000000006",
+    "view_id": "lv_00000000000000000000000000000001"
+  },
+  "metrics": {
+    "db.queries": {
+      "gaps": [],
+      "omitted_refs": 2,
+      "population": 4,
+      "refs": [
+        {
+          "id": "ev_00000000000000000000000000000002",
+          "kind": "event"
+        },
+        {
+          "id": "ev_00000000000000000000000000000003",
+          "kind": "event"
+        }
+      ],
+      "samples": 4,
+      "semantics": "sync-completions.v1",
+      "unit": "count",
+      "value": 4
+    },
+    "db.repeat": {
+      "gaps": [],
+      "omitted_refs": 0,
+      "population": 3,
+      "refs": [
+        {
+          "id": "ev_00000000000000000000000000000003",
+          "kind": "event"
+        },
+        {
+          "id": "531ee218ce6a17eadf2a7bb3fac8e0ab",
+          "kind": "finding"
+        }
+      ],
+      "samples": 3,
+      "semantics": "local-v1.select-3",
+      "unit": "count",
+      "value": 1
+    },
+    "db.total": {
+      "gaps": [],
+      "omitted_refs": 2,
+      "population": 4,
+      "refs": [
+        {
+          "id": "ev_00000000000000000000000000000002",
+          "kind": "event"
+        },
+        {
+          "id": "ev_00000000000000000000000000000003",
+          "kind": "event"
+        }
+      ],
+      "samples": 4,
+      "semantics": "sync-total.v1",
+      "unit": "us",
+      "value": 70000
+    },
+    "live_view.handler": {
+      "gaps": [],
+      "omitted_refs": 0,
+      "population": 1,
+      "refs": [
+        {
+          "id": "ev_00000000000000000000000000000001",
+          "kind": "event"
+        },
+        {
+          "id": "ev_00000000000000000000000000000006",
+          "kind": "event"
+        }
+      ],
+      "samples": 1,
+      "semantics": "handle-event.v1",
+      "unit": "us",
+      "value": 180000
+    }
+  },
+  "observation_id": "obs_00000000000000000000000000000001_00000000000000000000000000000003",
+  "omitted_findings": 0,
+  "omitted_orphaned": 0,
+  "omitted_owners": 0,
+  "omitted_renders": 0,
+  "omitted_repos": 0,
+  "orphaned": [],
+  "owners": [
+    {
+      "at": "2026-12-13T15:00:01.000000Z",
+      "by_repo": [
+        {
+          "completions": 4,
+          "controls": 1,
+          "decode_us": {
+            "max": 1000,
+            "max_event_id": "ev_00000000000000000000000000000003",
+            "missing": 1,
+            "population": 4,
+            "samples": 3,
+            "sum": 3000
+          },
+          "errors": 0,
+          "other": 0,
+          "query_us": {
+            "max": 11000,
+            "max_event_id": "ev_00000000000000000000000000000003",
+            "missing": 0,
+            "population": 4,
+            "samples": 4,
+            "sum": 35000
+          },
+          "queue_us": {
+            "max": 32000,
+            "max_event_id": "ev_00000000000000000000000000000002",
+            "missing": 3,
+            "population": 4,
+            "samples": 1,
+            "sum": 32000
+          },
+          "repo": "GoodBase.Repo",
+          "statements": 3,
+          "total_us": {
+            "max": 34000,
+            "max_event_id": "ev_00000000000000000000000000000002",
+            "missing": 0,
+            "population": 4,
+            "samples": 4,
+            "sum": 70000
+          },
+          "unknown": 0
+        }
+      ],
+      "connected": true,
+      "db": {
+        "completions": 4,
+        "controls": 1,
+        "decode_us": {
+          "max": 1000,
+          "max_event_id": "ev_00000000000000000000000000000003",
+          "missing": 1,
+          "population": 4,
+          "samples": 3,
+          "sum": 3000
+        },
+        "errors": 0,
+        "other": 0,
+        "query_us": {
+          "max": 11000,
+          "max_event_id": "ev_00000000000000000000000000000003",
+          "missing": 0,
+          "population": 4,
+          "samples": 4,
+          "sum": 35000
+        },
+        "queue_us": {
+          "max": 32000,
+          "max_event_id": "ev_00000000000000000000000000000002",
+          "missing": 3,
+          "population": 4,
+          "samples": 1,
+          "sum": 32000
+        },
+        "statements": 3,
+        "total_us": {
+          "max": 34000,
+          "max_event_id": "ev_00000000000000000000000000000002",
+          "missing": 0,
+          "population": 4,
+          "samples": 4,
+          "sum": 70000
+        },
+        "unknown": 0
+      },
+      "duration_us": 180000,
+      "emitter_id": "em_00000000000000000000000000000001",
+      "ended_at": "2026-12-13T15:00:01.180000Z",
+      "event": "save",
+      "event_id": "ev_00000000000000000000000000000001",
+      "flags": [],
+      "group_limit": false,
+      "grouped_selects": 3,
+      "groups": [
+        {
+          "count": 3,
+          "evidence": [
+            "ev_00000000000000000000000000000003",
+            "ev_00000000000000000000000000000005"
+          ],
+          "fingerprint": "q1",
+          "method": "enclosed",
+          "missing_sites": 3,
+          "query_us_sum": 33000,
+          "repo": "GoodBase.Repo",
+          "samples": 3,
+          "sites": []
+        }
+      ],
+      "kind": "lv.event",
+      "late": false,
+      "missing_start": false,
+      "module": "GoodBaseWeb.AccountSettingsLive",
+      "omitted_by_repo": 0,
+      "omitted_groups": 0,
+      "outcome": "stop",
+      "root_id": "root_00000000000000000000000000000001",
+      "seq": "1",
+      "span_id": "sp_00000000000000000000000000000001",
+      "stage": "sync",
+      "successful_selects": 3,
+      "terminal_id": "ev_00000000000000000000000000000006",
+      "view_id": "lv_00000000000000000000000000000001"
+    },
+    {
+      "at": "2026-12-13T15:00:01.181000Z",
+      "by_repo": [],
+      "connected": true,
+      "db": {
+        "completions": 0,
+        "controls": 0,
+        "decode_us": {
+          "max": null,
+          "max_event_id": null,
+          "missing": 0,
+          "population": 0,
+          "samples": 0,
+          "sum": 0
+        },
+        "errors": 0,
+        "other": 0,
+        "query_us": {
+          "max": null,
+          "max_event_id": null,
+          "missing": 0,
+          "population": 0,
+          "samples": 0,
+          "sum": 0
+        },
+        "queue_us": {
+          "max": null,
+          "max_event_id": null,
+          "missing": 0,
+          "population": 0,
+          "samples": 0,
+          "sum": 0
+        },
+        "statements": 0,
+        "total_us": {
+          "max": null,
+          "max_event_id": null,
+          "missing": 0,
+          "population": 0,
+          "samples": 0,
+          "sum": 0
+        },
+        "unknown": 0
+      },
+      "duration_us": 10000,
+      "emitter_id": "em_00000000000000000000000000000001",
+      "ended_at": "2026-12-13T15:00:01.191000Z",
+      "event": null,
+      "event_id": "ev_0000000000000000000000000000000b",
+      "flags": [],
+      "group_limit": false,
+      "grouped_selects": 0,
+      "groups": [],
+      "kind": "lv.render",
+      "late": false,
+      "link_confidence": "low",
+      "missing_start": false,
+      "module": "GoodBaseWeb.AccountSettingsLive",
+      "omitted_by_repo": 0,
+      "omitted_groups": 0,
+      "outcome": "stop",
+      "relation": "adjacent",
+      "root_id": "root_00000000000000000000000000000003",
+      "seq": "11",
+      "span_id": "sp_0000000000000000000000000000000b",
+      "stage": "adjacent",
+      "successful_selects": 0,
+      "terminal_id": "ev_0000000000000000000000000000000c",
+      "view_id": "lv_00000000000000000000000000000001"
+    }
+  ],
+  "render_status": "observed",
+  "renders": [
+    {
+      "at": "2026-12-13T15:00:01.181000Z",
+      "by_repo": [],
+      "connected": true,
+      "db": {
+        "completions": 0,
+        "controls": 0,
+        "decode_us": {
+          "max": null,
+          "max_event_id": null,
+          "missing": 0,
+          "population": 0,
+          "samples": 0,
+          "sum": 0
+        },
+        "errors": 0,
+        "other": 0,
+        "query_us": {
+          "max": null,
+          "max_event_id": null,
+          "missing": 0,
+          "population": 0,
+          "samples": 0,
+          "sum": 0
+        },
+        "queue_us": {
+          "max": null,
+          "max_event_id": null,
+          "missing": 0,
+          "population": 0,
+          "samples": 0,
+          "sum": 0
+        },
+        "statements": 0,
+        "total_us": {
+          "max": null,
+          "max_event_id": null,
+          "missing": 0,
+          "population": 0,
+          "samples": 0,
+          "sum": 0
+        },
+        "unknown": 0
+      },
+      "duration_us": 10000,
+      "emitter_id": "em_00000000000000000000000000000001",
+      "ended_at": "2026-12-13T15:00:01.191000Z",
+      "event": null,
+      "event_id": "ev_0000000000000000000000000000000b",
+      "flags": [],
+      "group_limit": false,
+      "grouped_selects": 0,
+      "groups": [],
+      "kind": "lv.render",
+      "late": false,
+      "link_confidence": "low",
+      "missing_start": false,
+      "module": "GoodBaseWeb.AccountSettingsLive",
+      "omitted_by_repo": 0,
+      "omitted_groups": 0,
+      "outcome": "stop",
+      "relation": "adjacent",
+      "root_id": "root_00000000000000000000000000000003",
+      "seq": "11",
+      "span_id": "sp_0000000000000000000000000000000b",
+      "stage": "adjacent",
+      "successful_selects": 0,
+      "terminal_id": "ev_0000000000000000000000000000000c",
+      "view_id": "lv_00000000000000000000000000000001"
+    }
+  ],
+  "repos": [
+    "GoodBase.Repo"
+  ],
+  "revision": "rev_00000000000000000000000000000001",
+  "root_event_id": "ev_00000000000000000000000000000001",
+  "root_id": "root_00000000000000000000000000000001",
+  "rules": "local-v1",
+  "runtime_id": "ri_7946ced45017407cabb113734120fced",
+  "schema": "diagnostics.v1",
+  "suppressed": 0,
+  "truncated": false,
+  "unattributed": {
+    "completions": 0,
+    "controls": 0,
+    "decode_us": {
+      "max": null,
+      "max_event_id": null,
+      "missing": 0,
+      "population": 0,
+      "samples": 0,
+      "sum": 0
+    },
+    "errors": 0,
+    "other": 0,
+    "query_us": {
+      "max": null,
+      "max_event_id": null,
+      "missing": 0,
+      "population": 0,
+      "samples": 0,
+      "sum": 0
+    },
+    "queue_us": {
+      "max": null,
+      "max_event_id": null,
+      "missing": 0,
+      "population": 0,
+      "samples": 0,
+      "sum": 0
+    },
+    "statements": 0,
+    "total_us": {
+      "max": null,
+      "max_event_id": null,
+      "missing": 0,
+      "population": 0,
+      "samples": 0,
+      "sum": 0
+    },
+    "unknown": 0
+  },
+  "watermark": "12",
+  "window": {
+    "from": "2026-12-13T15:00:00.000000Z",
+    "to": "2026-12-13T15:00:01.200000Z"
+  }
+}

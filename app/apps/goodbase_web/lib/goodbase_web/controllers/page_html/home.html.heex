@@ -1,0 +1,36 @@
+<Layouts.app flash={@flash} current_scope={@current_scope}>
+  <section id="home-hero" class="space-y-6 py-4 sm:py-8">
+    <h1 class="text-3xl font-semibold tracking-tight text-base-content sm:text-4xl">
+      A working web app, API and MCP server from day one
+    </h1>
+    <p class="max-w-xl text-base text-muted">
+      Accounts, roles, API keys, an OpenAPI-described JSON API and an OAuth-protected
+      MCP endpoint are already here. Put your product in your own app under <code class="text-base-content">apps/</code>.
+    </p>
+
+    <.code_block>
+      <:line>mix setup</:line>
+      <:line>mix phx.server</:line>
+    </.code_block>
+
+    <div class="flex flex-wrap gap-3">
+      <%= if @current_scope do %>
+        <.button id="home-dashboard-link" href={~p"/dashboard"} variant="primary">
+          Go to dashboard
+        </.button>
+      <% else %>
+        <.button id="home-login-link" href={~p"/users/log-in"} variant="primary">
+          Log in
+        </.button>
+        <.button
+          :if={GoodBase.Auth.self_registration_available?()}
+          id="home-register-link"
+          href={~p"/users/register"}
+        >
+          Create an account
+        </.button>
+      <% end %>
+      <.button href={~p"/api/v1/docs"} variant="ghost">API reference</.button>
+    </div>
+  </section>
+</Layouts.app>

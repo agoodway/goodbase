@@ -1,0 +1,10 @@
+{
+  "schema": "gb.runtime.policy.v1",
+  "checks": [
+    {"id": "clean", "metric": "observation.exceptions", "reduce": "max", "test": "eq", "limit": 0},
+    {"id": "queries", "metric": "db.queries", "reduce": "max", "test": "lte", "limit": 4},
+    {"id": "total", "metric": "db.total", "reduce": "max", "test": "lte", "limit": 70000},
+    {"id": "fanout", "metric": "db.repeat", "reduce": "max", "test": "lte", "limit": 1},
+    {"id": "save", "metric": "live_view.handler", "reduce": "max", "test": "lte", "limit": 180000}
+  ]
+}

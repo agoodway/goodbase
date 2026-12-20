@@ -1,0 +1,635 @@
+defmodule GoodBase.RuntimeWeb.ApiRouterTest do
+  use ExUnit.Case, async: false
+
+  import Ecto.Query, only: [from: 2]
+  import ExUnit.CaptureLog
+  import GoodBase.AccountsFixtures
+  import Plug.Conn
+  import OpenApiSpex.TestAssertions, only: [assert_schema: 3]
+  alias Ecto.Adapters.SQL.Sandbox
+  alias GoodBase.{Accounts, Authorization, RateLimit, Repo}
+  alias GoodBase.Accounts.{Scope, User}
+  alias GoodBase.Oauth.GrantLifecycle
+  alias GoodBase.Runtime.Observation.Emitter.Context
+  alias GoodBase.Runtime.Production.Access.Lease
+  alias GoodBase.Runtime.Production.{Audit, Fields, History, IncidentService, Policy, Reads}
+  alias GoodBase.Runtime.Production.Audit.Admission
+  alias GoodBase.Runtime.Production.Directory.Storage
+  alias GoodBase.Runtime.Production.Storage.{AccessEvent, PolicyPin}
+  alias GoodBaseWeb.{ApiSpec, Endpoint}
+
+  @prefix "/api/v1/runtime/production"
+
+  setup do
+    Admission.init()
+    owner = Sandbox.start_owner!(Repo, shared: true)
+    on_exit(fn -> Sandbox.stop_owner(owner) end)
+    :ok
+  end
+
+  defp request(path, token \\ nil) do
+    conn =
+      Plug.Test.conn(:get, "https://localhost" <> @prefix <> path)
+      |> put_req_header("x-runtime-reason", "investigation")
+      |> put_req_header("x-runtime-deployment", "test")
+
+    if token do
+      conn
+      |> put_req_header("authorization", "Bearer " <> token)
+      |> put_req_header("x-goodbase-account", Process.get(:slug, "acme"))
+    else
+      conn
+    end
+  end
+
+  defp unknown_token, do: Base.encode16(:crypto.strong_rand_bytes(32))
+
+  defp call(conn) do
+    result = Endpoint.call(conn, Endpoint.init([]))
+    assert get_resp_header(result, "cache-control") == ["no-store"]
+    result
+  end
+
+  defp read(path, token, fixture \\ nil) do
+    result = call(request(path, token))
+    assert result.status == 200, result.resp_body
+    body = Jason.decode!(result.resp_body)
+    assert_schema(body, "RuntimeProductionResponse", ApiSpec.spec(:upstream))
+    assert body["profile"] == "production"
+
+    if fixture do
+      root = Path.expand("../../../../../../contracts/fixtures/production", __DIR__)
+      expected = Path.join(root, fixture <> ".json") |> File.read!() |> Jason.decode!()
+      assert stable_fields(body) == stable_fields(expected)
+    end
+
+    refute result.resp_body =~ "canary"
+    refute result.resp_body =~ token
+
+    [attempt, terminal] =
+      Repo.all(from(e in AccessEvent, where: e.request_id == ^body["request_id"], order_by: e.at))
+
+    assert attempt.disposition == :attempt
+    assert Atom.to_string(terminal.disposition) == body["status"]
+    assert terminal.bytes == byte_size(result.resp_body)
+    body["data"]
+  end
+
+  defp stable_fields(map) when is_map(map) do
+    Map.new(map, fn
+      {"duration_ms", ms} when is_integer(ms) and ms >= 0 -> {"duration_ms", :elapsed}
+      {key, value} -> {key, stable_fields(value)}
+    end)
+  end
+
+  defp stable_fields(list) when is_list(list), do: Enum.map(list, &stable_fields/1)
+
+  defp stable_fields(value) when is_binary(value) do
+    cond do
+      value =~ ~r/^obs_[0-9a-f]{32}_[0-9a-f]{32}$/ -> :observation_id
+      value =~ ~r/^(ep|ev|req|ri|inc|rev)_[0-9a-f]{32}$/ -> String.split(value, "_") |> hd()
+      match?({:ok, _, 0}, DateTime.from_iso8601(value)) -> :utc
+      true -> value
+    end
+  end
+
+  defp stable_fields(value), do: value
+
+  test "unpublished boot always returns an opaque 404 before auth or discovery" do
+    refute Process.whereis(Reads)
+
+    for path <- [
+          "/nodes",
+          "/nodes/bad/observations",
+          "/nodes/bad/observations/id",
+          "/incidents",
+          "/incidents/id"
+        ] do
+      assert %{status: 404, resp_body: ""} = call(request(path <> "?server=canary"))
+    end
+
+    assert Repo.all(AccessEvent) == []
+  end
+
+  test "only five account GETs appear in upstream and none in product" do
+    paths = fn scope ->
+      Enum.filter(ApiSpec.spec(scope).paths, fn {name, _} ->
+        String.starts_with?(name, @prefix)
+      end)
+    end
+
+    assert paths.(:app) == []
+    upstream = paths.(:upstream)
+    assert length(upstream) == 5
+
+    for {path, item} <- upstream do
+      permission =
+        if String.contains?(path, "/incidents"), do: "runtime:incidents", else: "runtime:inspect"
+
+      assert item.get.extensions["x-access"] == %{
+               "permission" => permission,
+               "scope" => "api:read"
+             }
+
+      assert Enum.all?([:put, :patch, :post, :delete], &is_nil(Map.get(item, &1)))
+    end
+  end
+
+  defmodule Unpublish do
+    @behaviour Plug
+    @impl true
+    def init(opts), do: opts
+    @impl true
+    def call(conn, _) do
+      Process.unregister(Reads)
+      conn
+    end
+  end
+
+  defmodule Halt do
+    @behaviour Plug
+    @impl true
+    def init(opts), do: opts
+    @impl true
+    def call(conn, _), do: conn |> send_resp(200, "canary") |> halt()
+  end
+
+  defp with_authenticated_plug(plug) do
+    previous = Application.get_env(:goodbase_web, :api_authenticated_plugs, [])
+    on_exit(fn -> Application.put_env(:goodbase_web, :api_authenticated_plugs, previous) end)
+    Application.put_env(:goodbase_web, :api_authenticated_plugs, runtime_test: plug)
+  end
+
+  describe "published boot" do
+    setup :boot
+
+    test "real history and incident reads share the captured save and return measured populations",
+         c do
+      stage(c)
+      assert [%{"runtime_id" => node}] = read("/nodes?limit=1", c.token, "nodes")["nodes"]
+      assert node == c.node
+      path = "/nodes/#{node}/observations"
+
+      assert [summary] =
+               read(path <> "?action=save&limit=1", c.token, "observations")["observations"]
+
+      obs = summary["observation_id"]
+      detail = read(path <> "/" <> obs, c.token, "observation")
+      assert detail["db"]["observed_queries"] == 1
+      assert detail["db"]["query_samples"] == 1
+      assert detail["db"]["query_time_us"] == 100
+      assert detail["db"]["total_samples"] == 1
+      assert detail["db"]["total_time_us"] == 120
+      assert detail["db"]["queue_samples"] == 0
+      assert is_nil(detail["db"]["queue_time_us"])
+      assert detail["db"]["decode_samples"] == 0
+      assert is_nil(detail["db"]["decode_time_us"])
+
+      assert [incident] =
+               read("/incidents?action=save&limit=1", c.token, "incidents")["incidents"]
+
+      sealed = read("/incidents/" <> incident["incident_id"], c.token, "incident")
+      assert sealed["observation_id"] == obs
+      assert sealed["db"]["query_time_us"] == 100
+      assert length(sealed["events"]) == 3
+    end
+
+    test "unauthenticated requests use isolated denial accounting before send" do
+      conn =
+        request("/nodes")
+        |> register_before_send(fn result ->
+          assert_sample("unauthenticated")
+          result
+        end)
+
+      assert %{status: 401, halted: true} = call(conn)
+    end
+
+    test "rejected tokens share a bounded sample and leave authenticated capacity intact", c do
+      for _ <- 1..4 do
+        assert %{status: 401} = call(request("/nodes", unknown_token()))
+      end
+
+      assert [[1]] =
+               Repo.query!(
+                 "SELECT max(n) FROM (SELECT count(*) n FROM runtime_ingress_denials GROUP BY hour_utc) counts"
+               ).rows
+
+      assert Repo.all(AccessEvent) == []
+      assert :ok = Audit.ready()
+      assert [_] = read("/nodes", c.token)["nodes"]
+    end
+
+    test "a per-peer burst is shed before authentication or audit writes", c do
+      results = for _ <- 1..65, do: call(request("/nodes", "bad")).status
+      assert 429 in results
+      assert Repo.all(AccessEvent) == []
+      assert %{status: 200} = call(%{request("/nodes", c.token) | remote_ip: {192, 0, 2, 1}})
+    end
+
+    test "a well-formed unknown token cannot disclose an incident or its target" do
+      token = unknown_token()
+      id = Context.id("inc_")
+
+      log =
+        capture_log(fn ->
+          result = call(request("/incidents/" <> id, token))
+          assert result.status == 401
+          refute result.resp_body =~ token
+          refute result.resp_body =~ id
+        end)
+
+      refute log =~ token
+      assert_sample("unauthenticated")
+      assert Enum.all?(Repo.all(AccessEvent), &is_nil(&1.incident_id))
+    end
+
+    test "unknown IDs return a static error without reflecting the lookup", c do
+      for path <- [
+            "/incidents/" <> Context.id("inc_"),
+            "/nodes/#{c.node}/observations/" <> Context.id(Context.id("obs_") <> "_")
+          ] do
+        result = call(request(path, c.token))
+        assert result.status == 404
+        assert Jason.decode!(result.resp_body) == %{"error" => %{"code" => "not_found"}}
+      end
+    end
+
+    test "general API rate limiter cannot exhaust the evidence ledger", c do
+      config = Application.fetch_env!(:goodbase, RateLimit)
+      RateLimit.reset()
+
+      on_exit(fn ->
+        Application.put_env(:goodbase, RateLimit, config)
+        RateLimit.reset()
+      end)
+
+      Application.put_env(
+        :goodbase,
+        RateLimit,
+        Keyword.merge(config, enabled: true, buckets: [api: [window_seconds: 60, limit: 1]])
+      )
+
+      me = %{request("", c.token) | request_path: "/api/v1/me", path_info: ~w(api v1 me)}
+      assert %{status: 200} = Endpoint.call(me, Endpoint.init([]))
+      result = call(request("/nodes", c.token))
+      assert result.status == 429
+      assert [_] = get_resp_header(result, "retry-after")
+      assert_sample("rate_limited")
+    end
+
+    test "secure ingress and closed schemas reject conflicting or ambiguous input", c do
+      nodes = request("/nodes", c.token)
+
+      for conn <- [
+            delete_req_header(nodes, "x-runtime-deployment"),
+            put_req_header(nodes, "x-runtime-reason", "canary"),
+            put_req_header(nodes, "x-runtime-server", "other"),
+            %{nodes | req_headers: [{"x-goodbase-account", c.account.slug} | nodes.req_headers]},
+            put_req_header(nodes, "x-goodbase-account", String.duplicate("a", 4096)),
+            %{nodes | req_headers: [{"x-runtime-reason", "incident"} | nodes.req_headers]},
+            request("/nodes?limit=1&%6cimit=2", c.token),
+            request("/nodes?cursor=abc", c.token),
+            request("/nodes?limit=26", c.token),
+            request("/nodes/#{c.node}/observations?node=other", c.token),
+            request("/incidents?cursor=" <> String.duplicate("a", 2049), c.token),
+            request("/incidents?server=canary", c.token),
+            request("/incidents/#{Context.id("inc_")}?limit=1", c.token)
+          ] do
+        assert %{status: 400, resp_body: ""} = call(conn)
+      end
+
+      assert %{status: 403} = call(%{nodes | scheme: :http})
+      assert %{status: 406} = call(put_req_header(nodes, "accept", "text/html"))
+
+      assert %{status: 401} =
+               call(%{
+                 nodes
+                 | req_headers: [{"authorization", "Bearer canary"} | nodes.req_headers]
+               })
+
+      assert_sample("unauthenticated")
+      assert_sample("invalid_request")
+      assert_sample("forbidden")
+    end
+
+    test "valid credentials outside the operator grant and a stale policy release no data", c do
+      other = oauth_access_token_fixture(c.user, scopes: ["api:read"])
+
+      assert %{status: 403} = call(request("/nodes", other))
+      assert_denial(:forbidden)
+      Repo.delete_all(PolicyPin)
+      result = call(request("/nodes", c.token))
+      assert result.status == 503
+      assert Jason.decode!(result.resp_body) == %{"error" => %{"code" => "policy_unavailable"}}
+    end
+
+    test "the account header is required and must name an account of the caller", c do
+      nodes = request("/nodes", c.token)
+      missing = call(delete_req_header(nodes, "x-goodbase-account"))
+      assert missing.status == 400
+
+      assert Jason.decode!(missing.resp_body) ==
+               %{"errors" => %{"detail" => "Missing X-Goodbase-Account header"}}
+
+      {:ok, foreign} = Accounts.create_account_with_owner(%{name: "Foreign"}, user_fixture())
+      {:ok, second} = Accounts.create_account_with_owner(%{name: "Second"}, c.user)
+      assert %{status: 404} = call(put_req_header(nodes, "x-goodbase-account", foreign.slug))
+      assert %{status: 403} = call(put_req_header(nodes, "x-goodbase-account", second.slug))
+      assert [_] = read("/nodes", c.token)["nodes"]
+    end
+
+    test "service accounts and admin keys are refused", c do
+      {_, admin} = admin_api_key_fixture(superadmin_fixture(), cross_account: true)
+
+      for service <- [
+            service_account_api_key_fixture(c.account, permissions: ["files:view"]),
+            service_account_access_token_fixture(c.account, permissions: ["files:view"])
+          ] do
+        alone = delete_req_header(request("/nodes", service), "x-goodbase-account")
+        assert %{status: 403} = call(alone)
+        assert %{status: 400} = call(request("/nodes", service))
+      end
+
+      assert %{status: 403} = call(request("/nodes", admin))
+      refute Repo.exists?(from(e in AccessEvent, where: e.disposition in [:complete, :partial]))
+    end
+
+    for {loss, status} <- [
+          revoked_grant: 401,
+          new_generation: 401,
+          expired_token: 401,
+          unconfirmed_user: 401,
+          suspended_account: 404,
+          locked_member: 404,
+          removed_member: 404,
+          lost_permission: 403
+        ] do
+      test "access ends with #{status} after: #{loss}", c do
+        assert [_] = read("/nodes", c.token)["nodes"]
+        lose(unquote(loss), c)
+        result = call(request("/nodes", c.token))
+        assert result.status == unquote(status)
+        refute result.resp_body =~ c.node
+      end
+    end
+
+    test "a token with more than read access is refused even when its grant is listed", c do
+      both = ["api:read", "api:write"]
+      update(c.access.grant, scopes: both)
+      update(c.access.row, scope: Enum.join(both, " "))
+      assert %{status: 403} = call(request("/nodes", c.token))
+      assert_denial(:forbidden)
+    end
+
+    test "a database failure answers 503, not 401", c do
+      log =
+        capture_log(fn ->
+          Repo.transaction(fn ->
+            Repo.query!("ALTER TABLE oauth_api_grants RENAME TO oauth_api_grants_gone")
+            result = call(request("/nodes", c.token))
+            assert result.status == 503
+
+            assert Jason.decode!(result.resp_body) ==
+                     %{"errors" => %{"detail" => "Authorization unavailable"}}
+
+            Repo.rollback(:restore)
+          end)
+        end)
+
+      refute log =~ c.token
+    end
+
+    test "a database failure while the account is selected answers 503 and is recorded", c do
+      # An empty temporary table hides the real one from this connection only.
+      Repo.query!("CREATE TEMP TABLE account_users ()")
+      Repo.query!("DISCARD PLANS")
+      result = call(request("/nodes", c.token))
+      assert result.status == 503
+
+      assert Jason.decode!(result.resp_body) ==
+               %{"errors" => %{"detail" => "Authorization unavailable"}}
+
+      assert Repo.exists?(from(e in AccessEvent, where: e.reason == :store_unavailable))
+      refute Repo.exists?(from(e in AccessEvent, where: e.disposition in [:complete, :partial]))
+    end
+
+    test "a continuation stays bound to its filters and original boot", c do
+      stage(c)
+      stage(c)
+      path = "/nodes/#{c.node}/observations?limit=1"
+      page = call(request(path, c.token))
+      assert page.status == 200
+      first = Jason.decode!(page.resp_body)
+      cursor = first["next_cursor"]
+      assert is_binary(cursor)
+      next = path <> "&cursor=" <> cursor
+      second = read(next, c.token)
+      refute second["observations"] == first["data"]["observations"]
+      assert %{status: 400} = call(request(next <> "&action=save", c.token))
+    end
+
+    test "unpublishing during authentication does not reroute an admitted request", c do
+      with_authenticated_plug(Unpublish)
+      assert [%{"runtime_id" => node}] = read("/nodes", c.token)["nodes"]
+      assert node == c.node
+      assert %{status: 404, resp_body: ""} = call(request("/nodes", c.token))
+    end
+
+    test "a successful halt before the controller cannot release bytes", c do
+      with_authenticated_plug(Halt)
+      assert %{status: 503, resp_body: "", halted: true} = call(request("/nodes", c.token))
+
+      assert_sample("store_unavailable")
+    end
+
+    test "attempt failure blocks reads independently of anonymous denials", c do
+      Repo.query!(
+        "ALTER TABLE runtime_access_events ADD CONSTRAINT reject_attempt CHECK (disposition <> 'attempt') NOT VALID"
+      )
+
+      log =
+        capture_log(fn ->
+          assert %{status: 401} = call(request("/nodes"))
+          assert %{status: 503, resp_body: ""} = call(request("/nodes", c.token))
+        end)
+
+      assert log =~ "Runtime audit unavailable"
+      assert Repo.all(AccessEvent) == []
+    end
+
+    test "a failed terminal insert suppresses the sealed response", c do
+      stage(c)
+
+      Repo.query!(
+        "ALTER TABLE runtime_access_events ADD CONSTRAINT reject_success CHECK (disposition NOT IN ('complete','partial')) NOT VALID"
+      )
+
+      log =
+        capture_log(fn ->
+          result = call(request("/nodes/#{c.node}/observations", c.token))
+          assert result.status == 503
+          refute result.resp_body =~ "obs_"
+        end)
+
+      refute log =~ c.token
+      refute log =~ "canary"
+      assert log =~ "Runtime audit unavailable"
+    end
+  end
+
+  defp lose(:revoked_grant, c) do
+    {:ok, :ok} = GrantLifecycle.reduce(Scope.for_user(c.user), c.access.client.id, [])
+  end
+
+  defp lose(:new_generation, c), do: update(c.access.grant, generation: 2)
+  defp lose(:expired_token, c), do: update(c.access.row, expires_at: 0)
+  defp lose(:unconfirmed_user, c), do: update(c.user, confirmed_at: nil)
+  defp lose(:suspended_account, c), do: update(c.account, status: :suspended)
+  defp lose(:locked_member, c), do: update(member(c), locked_at: DateTime.utc_now())
+  defp lose(:removed_member, c), do: Repo.delete!(member(c))
+
+  defp lose(:lost_permission, c),
+    do: {:ok, _} = Authorization.set_account_permissions(c.account, :custom, ["files:view"])
+
+  defp member(c), do: Accounts.get_account_user(c.user, c.account)
+  defp update(struct, attrs), do: Repo.update!(Ecto.Changeset.change(struct, attrs))
+
+  defp assert_sample(reason) do
+    assert Repo.all(AccessEvent) == []
+
+    assert [[id]] =
+             Repo.query!(
+               "SELECT request_id FROM runtime_ingress_denials WHERE reason = $1 LIMIT 1",
+               [reason]
+             ).rows
+
+    assert Fields.id?(id, "req_")
+  end
+
+  defp assert_denial(reason) do
+    [a, b] = Enum.sort_by(Repo.all(AccessEvent), & &1.at, DateTime)
+    assert a.disposition == :attempt
+    assert a.request_id == b.request_id
+    assert b.disposition == :denied
+    assert b.reason == reason
+    assert is_nil(b.account_id)
+    assert is_nil(b.grant_id)
+  end
+
+  defp boot(_) do
+    n = System.unique_integer([:positive])
+    {:ok, user} = Accounts.register_user(%{email: "api#{n}@example.com"})
+    user = user |> User.confirm_changeset() |> Repo.update!()
+    {:ok, account} = Accounts.create_account_with_owner(%{name: "API #{n}"}, user)
+    Process.put(:slug, account.slug)
+    now = DateTime.utc_now(:second)
+    access = oauth_access_fixture(user, scopes: ["api:read"])
+
+    reader = %{
+      grant_id: access.grant.id,
+      actor: :human,
+      rights: [:history, :incidents],
+      issued_at: now,
+      until: DateTime.add(now, 600)
+    }
+
+    rule = %{id: "save-v1", kind: :slow_liveview, action: "save", threshold_ms: 750, link: :off}
+
+    {:ok, policy} =
+      Policy.parse(
+        enabled: true,
+        deployment: "test",
+        policy_version: 1,
+        accounts: [%{id: account.id, readers: [reader], rules: [rule]}]
+      )
+
+    Repo.insert!(struct!(PolicyPin, Policy.pin(policy)))
+    node = Context.id("ri_")
+    history = start_supervised!({History, policy: policy, runtime_id: node, grace_ms: 0})
+    sources = %{pin: fn -> Storage.pin("test") end, ledger_ready: &Audit.ready/0}
+    lease = start_supervised!({Lease, policy: policy, account_id: account.id, sources: sources})
+    {:ok, binding} = History.bind(history, account.id, lease, %{{"Settings", "save"} => "save"})
+
+    opts = [
+      policy: policy,
+      history: history,
+      runtime_id: node,
+      release_id: "release",
+      cursor_key: :crypto.strong_rand_bytes(32)
+    ]
+
+    incidents = start_supervised!({IncidentService, opts ++ [leases: %{account.id => lease}]})
+
+    server =
+      start_supervised!({Reads, opts ++ [incidents: &IncidentService.read(incidents, &1, &2)]})
+
+    :ok = Reads.heartbeat(server, account.id, lease)
+    Process.register(server, Reads)
+
+    %{
+      token: access.token,
+      user: user,
+      account: account,
+      access: access,
+      node: node,
+      binding: binding,
+      scope: %{deployment: "test", runtime_id: node, account_id: account.id, epoch: binding.epoch}
+    }
+  end
+
+  defp stage(c) do
+    root = Context.id("root_")
+    context = Map.put(c.scope, :root_id, root)
+    span = Context.id("sp_")
+    em = Context.id("em_")
+
+    for {phase, n} <- [{"start", 1}, {"point", 2}, {"stop", 3}] do
+      event = %{
+        "kind" => "lv.event",
+        "phase" => phase,
+        "evidence" => "root",
+        "at" => DateTime.to_iso8601(DateTime.add(DateTime.utc_now(), -1)),
+        "mono_us" => n * 500_000,
+        "span_id" => span,
+        "root_id" => root,
+        "emitter_id" => em,
+        "event_id" => Context.id("ev_"),
+        "emitter_seq" => Integer.to_string(n),
+        "attrs" => %{
+          "view" => "Settings",
+          "event" => "save",
+          "connected" => true,
+          "assigns" => "canary"
+        }
+      }
+
+      data =
+        case n do
+          1 ->
+            event
+
+          2 ->
+            Map.merge(event, %{
+              "kind" => "db.query",
+              "evidence" => "scoped",
+              "parent_span_id" => span,
+              "duration_us" => 120,
+              "span_id" => Context.id("sp_"),
+              "attrs" => %{
+                "operation" => "SELECT",
+                "query_us" => 100,
+                "result" => "ok",
+                "sql" => "canary"
+              }
+            })
+
+          3 ->
+            Map.put(event, "duration_us", 1_000_000)
+        end
+
+      producer = fn -> data end
+      assert :ok = History.stage(c.binding, context, producer)
+    end
+  end
+end

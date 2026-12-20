@@ -1,0 +1,33 @@
+[workspace]
+members = ["."]
+resolver = "2"
+
+[package]
+name = "goodbase-gpui"
+version = "0.1.0-alpha.1"
+edition = "2024"
+rust-version = "1.99"
+license = "MIT"
+description = "Upstream GoodBase GPUI desktop shell, reactive queries, and auth runtime"
+
+[dependencies]
+base64 = "0.22"
+dirs = "6"
+ed25519-dalek = "2"
+futures-util = "0.3"
+goodbase-client = { version = "0.1.0-alpha.1", path = "../goodbase-client" }
+gpui-kit = "1.0.0"
+keyring = "4"
+notify-rust = "4"
+open = "5"
+rand = "0.8"
+semver = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "net", "macros"] }
+tokio-tungstenite = { version = "0.26", default-features = false, features = ["rustls-tls-webpki-roots", "connect"] }
+url = "2"
+
+[dev-dependencies]
+gpui-kit = { version = "1.0.0", features = ["test-support"] }

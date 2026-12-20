@@ -1,0 +1,217 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "run_id", "workload", "environment", "runtime_id", "build_id", "frozen_at", "samples"],
+  "properties": {
+    "schema": {"enum": ["gb.runtime.run.v1"]},
+    "run_id": {"type": "string", "pattern": "^run_[0-9a-f]{64}$"},
+    "workload": {"$ref": "#/definitions/workload"},
+    "environment": {"anyOf": [{"$ref": "#/definitions/environment"}, {"type": "null"}]},
+    "runtime_id": {"type": "string", "pattern": "^ri_[0-9a-f]{32}$"},
+    "build_id": {"anyOf": [{"type": "string", "pattern": "^[a-zA-Z0-9_.-]{1,128}$"}, {"type": "null"}]},
+    "frozen_at": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{6}Z$"},
+    "samples": {"type": "array", "items": {"$ref": "#/definitions/sample"}, "minItems": 1, "maxItems": 10}
+  },
+  "definitions": {
+    "label": {"type": "string", "pattern": "^[a-zA-Z0-9_.-]{1,64}$"},
+    "timestamp": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{6}Z$"},
+    "workload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "version",
+        "driver",
+        "fixture",
+        "action",
+        "oracle",
+        "root",
+        "warmups",
+        "trials",
+        "concurrency",
+        "profile"
+      ],
+      "properties": {
+        "id": {"$ref": "#/definitions/label"},
+        "version": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "driver": {"$ref": "#/definitions/label"},
+        "fixture": {"$ref": "#/definitions/label"},
+        "action": {"$ref": "#/definitions/label"},
+        "oracle": {"$ref": "#/definitions/label"},
+        "root": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["view", "event"],
+          "properties": {"view": {"$ref": "#/definitions/label"}, "event": {"$ref": "#/definitions/label"}}
+        },
+        "warmups": {"type": "integer", "minimum": 0, "maximum": 10},
+        "trials": {"type": "integer", "minimum": 1, "maximum": 10},
+        "concurrency": {"enum": [1]},
+        "profile": {"$ref": "#/definitions/label"}
+      }
+    },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["environment", "otp", "elixir", "db_profile", "capture"],
+      "properties": {
+        "environment": {"$ref": "#/definitions/label"},
+        "otp": {"$ref": "#/definitions/label"},
+        "elixir": {"$ref": "#/definitions/label"},
+        "db_profile": {"$ref": "#/definitions/label"},
+        "capture": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["scope", "trace", "equality", "repos"],
+          "properties": {
+            "scope": {"$ref": "#/definitions/label"},
+            "trace": {"enum": ["on", "off", "unknown"]},
+            "equality": {"type": "boolean"},
+            "repos": {"type": "array", "items": {"$ref": "#/definitions/label"}, "minItems": 0, "uniqueItems": true}
+          }
+        }
+      }
+    },
+    "sample": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "observation_id",
+        "outcome",
+        "revision",
+        "started_at",
+        "ended_at",
+        "root_id",
+        "root_event_id",
+        "metrics",
+        "gaps"
+      ],
+      "properties": {
+        "observation_id": {"anyOf": [{"type": "string", "pattern": "^obs_[0-9a-f]{32}_[0-9a-f]{32}$"}, {"type": "null"}]},
+        "outcome": {"enum": ["ok", "failed", "unknown"]},
+        "revision": {"anyOf": [{"type": "string", "pattern": "^rev_[0-9a-f]{32}$"}, {"type": "null"}]},
+        "started_at": {"anyOf": [{"$ref": "#/definitions/timestamp"}, {"type": "null"}]},
+        "ended_at": {"anyOf": [{"$ref": "#/definitions/timestamp"}, {"type": "null"}]},
+        "root_id": {"anyOf": [{"type": "string", "pattern": "^root_[0-9a-f]{32}$"}, {"type": "null"}]},
+        "root_event_id": {"anyOf": [{"type": "string", "pattern": "^ev_[0-9a-f]{32}$"}, {"type": "null"}]},
+        "metrics": {"$ref": "#/definitions/metrics"},
+        "gaps": {"type": "array", "items": {"$ref": "#/definitions/gap"}, "minItems": 0}
+      }
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "observation.roots",
+        "observation.exceptions",
+        "live_view.handler",
+        "db.queries",
+        "db.total",
+        "db.repeat"
+      ],
+      "properties": {
+        "observation.roots": {"allOf": [{"$ref": "#/definitions/metric"}, {"properties": {"unit": {"enum": ["count"]}}}]},
+        "observation.exceptions": {"allOf": [{"$ref": "#/definitions/metric"}, {"properties": {"unit": {"enum": ["count"]}}}]},
+        "live_view.handler": {"allOf": [{"$ref": "#/definitions/metric"}, {"properties": {"unit": {"enum": ["us"]}}}]},
+        "db.queries": {"allOf": [{"$ref": "#/definitions/metric"}, {"properties": {"unit": {"enum": ["count"]}}}]},
+        "db.total": {"allOf": [{"$ref": "#/definitions/metric"}, {"properties": {"unit": {"enum": ["us"]}}}]},
+        "db.repeat": {"allOf": [{"$ref": "#/definitions/metric"}, {"properties": {"unit": {"enum": ["count"]}}}]}
+      }
+    },
+    "metric": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "unit", "semantics", "refs", "omitted_refs"],
+      "properties": {
+        "value": {"anyOf": [{"type": "integer", "minimum": 0, "maximum": 9007199254740991}, {"type": "null"}]},
+        "unit": {"enum": ["count", "us"]},
+        "semantics": {"$ref": "#/definitions/label"},
+        "refs": {
+          "type": "array",
+          "items": {"$ref": "#/definitions/reference"},
+          "minItems": 0,
+          "maxItems": 2,
+          "uniqueItems": true
+        },
+        "omitted_refs": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}
+      }
+    },
+    "reference": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "id"],
+          "properties": {"kind": {"enum": ["event"]}, "id": {"type": "string", "pattern": "^ev_[0-9a-f]{32}$"}}
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "id"],
+          "properties": {"kind": {"enum": ["finding"]}, "id": {"type": "string", "pattern": "^[0-9a-f]{32}$"}}
+        }
+      ]
+    },
+    "gap": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["trial", "code", "affects", "lost"],
+      "properties": {
+        "trial": {"anyOf": [{"type": "integer", "minimum": 1, "maximum": 10}, {"type": "null"}]},
+        "code": {
+          "enum": [
+            "unknown_coverage",
+            "dropped",
+            "sampled",
+            "evicted",
+            "truncated",
+            "untracked_child",
+            "capture_disabled",
+            "redacted_selector",
+            "stale_revision",
+            "missing_duration",
+            "equality_denied",
+            "detector_disabled",
+            "scan_limit",
+            "unsupported_metric",
+            "missing_start",
+            "missing_stop",
+            "exceptional_root",
+            "trace_active",
+            "trace_unknown",
+            "missing_trial",
+            "expired",
+            "unpinned_revision",
+            "active",
+            "aborted",
+            "timed_out",
+            "no_unique_root",
+            "ambiguous_attribution",
+            "unknown_oracle",
+            "not_comparable",
+            "build_unavailable"
+          ]
+        },
+        "affects": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "observation.roots",
+              "observation.exceptions",
+              "live_view.handler",
+              "db.queries",
+              "db.total",
+              "db.repeat",
+              "workload",
+              "comparison"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "lost": {"anyOf": [{"type": "integer", "minimum": 0, "maximum": 9007199254740991}, {"type": "null"}]}
+      }
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{bin} logout — Sign out and revoke the stored tokens.
+
+Usage:
+  {bin} logout [--env <name>]
+
+Options:
+  --env <name>       Environment to sign out of (default: the default one)
+  --config <path>    Use this config file
+
+Behavior:
+  - Removes the tokens from the config file, then revokes them on the server
+    they came from
+  - The environment's URL and API key are kept
+
+Exit Codes:
+  0    Signed out, or there was no sign-in
+  1    Error. If the server could not be reached, the tokens are removed here
+       but may still work until you disconnect the app in your settings

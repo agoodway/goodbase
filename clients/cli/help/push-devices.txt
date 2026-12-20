@@ -1,0 +1,27 @@
+{bin} push-devices — Register or remove a device for push notifications.
+
+Usage:
+  {bin} push-devices register <installation_id> --body <json> [--env <name>]
+  {bin} push-devices delete <installation_id> [--env <name>]
+
+Sign in with '{bin} login' first; api:write is needed. Use the app
+installation's UUID as installation_id. The registration covers all your
+active accounts. Both commands print nothing on success.
+
+Subcommands:
+  register   Register or replace the APNs token for this installation
+  delete     Remove this installation from your push devices
+
+Options:
+  --body <json>      {"token":"<hex string>"} without spaces or separators
+                     in the token. Use - for stdin or @file to keep the
+                     device token out of your shell history.
+  --env <name>       Use a named environment
+
+Exit Codes:
+  0    Success
+  1    Error (invalid arguments, missing configuration, or an API error)
+
+Examples:
+  {bin} push-devices register "$INSTALLATION_ID" --body - < device.json
+  {bin} push-devices delete "$INSTALLATION_ID"

@@ -1,0 +1,3 @@
+CREATE SCHEMA $SCHEMA$;
+--SPLIT--
+CREATE TABLE $SCHEMA$.schema_version (id integer PRIMARY KEY);

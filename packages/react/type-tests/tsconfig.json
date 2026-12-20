@@ -1,0 +1,9 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "types": ["bun"],
+    "noEmit": true
+  },
+  "files": ["search.gen.ts", "search.ts"]
+}

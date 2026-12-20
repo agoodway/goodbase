@@ -1,0 +1,4 @@
+interface:
+  display_name: "GoodBase Runtime Investigate"
+  short_description: "Replay a browser workload and verify a local patch"
+  default_prompt: "Use $gb-runtime-investigate to reproduce account.zone.save and identify expensive queries."

@@ -1,0 +1,29 @@
+{bin} webhook-deliveries — Webhook deliveries and their attempts.
+
+Usage:
+  {bin} webhook-deliveries list [--account <slug>] [--query <query>] [--json] [--env <name>]
+  {bin} webhook-deliveries get <id> [--account <slug>] [--json] [--env <name>]
+  {bin} webhook-deliveries redeliver <id> [--account <slug>] [--json] [--env <name>]
+
+Subcommands:
+  list       Deliveries, newest first (default if no subcommand given)
+  get        One delivery with its event body and every attempt
+  redeliver  Queue one more attempt now, whatever its status
+
+Options:
+  --account <slug>   Target account slug (a sign-in or a cross-account admin key)
+  --query <query>    Filters for list: endpoint_id=<id>,
+                     status=pending|succeeded|failed, event_type=<name>,
+                     since=<ISO 8601 time>, limit=1..100,
+                     after=<id> (the next_after of the previous page)
+  --json             Print the API response unchanged
+  --env <name>       Use a named environment
+
+Exit Codes:
+  0    Success
+  1    Error (invalid arguments, missing configuration, or an API error)
+
+Examples:
+  {bin} webhook-deliveries
+  {bin} webhook-deliveries list --query 'status=failed&limit=20'
+  {bin} webhook-deliveries redeliver 0193...

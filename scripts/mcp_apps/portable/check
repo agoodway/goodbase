@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+unset GOODBASE_APPS GOODBASE_EXCLUDE_APPS MIX_BUILD_PATH MIX_BUILD_ROOT MIX_DEPS_PATH MIX_ENV BRANCH_DB
+export CHROMIUM=${CHROMIUM:-$(command -v chromium || command -v google-chrome)}
+export VERIFY_CHROMIUM="$CHROMIUM"
+
+product="$scratch/notebook"
+{
+  "$here/../generate/setup" "$product"
+  test ! -e "$product/app/apps/goodbase_chatgpt"
+  (cd "$product" && "$here/baseline" "$scratch/catalog.json")
+  "$here/../preview/check"
+  "$here/../reference/check"
+  echo 'Portable MCP Apps passed.'
+} >&2
+
+# Only the redacted wire transcript goes to stdout.
+cat "$scratch/catalog.json"

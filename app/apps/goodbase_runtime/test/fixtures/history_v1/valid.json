@@ -1,0 +1,407 @@
+{
+  "status": {
+    "request": {
+      "version": 1,
+      "worktree_id": "wt_8ae5d288c74efc0abca56494828df9b92187e99f10b22802f8dff24521b70634",
+      "runtime_id": "ri_7946ced45017407cabb113734120fced",
+      "operation": "history.status",
+      "params": {},
+      "budget_ms": 750
+    },
+    "response": {
+      "version": 1,
+      "operation": "history.status",
+      "ok": true,
+      "worktree_id": "wt_8ae5d288c74efc0abca56494828df9b92187e99f10b22802f8dff24521b70634",
+      "runtime_id": "ri_7946ced45017407cabb113734120fced",
+      "captured_at": "2026-12-13T15:00:01.180Z",
+      "duration_ms": 3,
+      "coverage": {
+        "scope": "local_node",
+        "complete": true,
+        "truncated": false,
+        "gaps": []
+      },
+      "redaction": "summary_v1",
+      "data": {
+        "sources": [
+          {
+            "source": "logger",
+            "available": true,
+            "writer_enabled": true,
+            "events": [
+              "logger.message"
+            ],
+            "oldest_at": "2026-12-13T15:00:00.123456Z",
+            "dropped": 0,
+            "overwritten": 0,
+            "evicted": 0
+          },
+          {
+            "source": "debug",
+            "available": true,
+            "writer_enabled": true,
+            "events": [
+              "account.created"
+            ],
+            "oldest_at": "2026-12-13T15:00:00.123456Z",
+            "dropped": null,
+            "overwritten": null,
+            "evicted": null
+          },
+          {
+            "source": "telemetry",
+            "available": true,
+            "writer_enabled": true,
+            "events": [
+              "phoenix.router_dispatch.stop"
+            ],
+            "oldest_at": "2026-12-13T15:00:00.123456Z",
+            "dropped": 0,
+            "overwritten": 0,
+            "evicted": 0
+          }
+        ]
+      },
+      "error": null
+    }
+  },
+  "status_error": {
+    "request": {
+      "version": 1,
+      "worktree_id": "wt_8ae5d288c74efc0abca56494828df9b92187e99f10b22802f8dff24521b70634",
+      "runtime_id": "ri_7946ced45017407cabb113734120fced",
+      "operation": "history.status",
+      "params": {},
+      "budget_ms": 750
+    },
+    "response": {
+      "version": 1,
+      "operation": "history.status",
+      "ok": false,
+      "worktree_id": "wt_8ae5d288c74efc0abca56494828df9b92187e99f10b22802f8dff24521b70634",
+      "runtime_id": "ri_7946ced45017407cabb113734120fced",
+      "captured_at": "2026-12-13T15:00:01.180Z",
+      "duration_ms": 3,
+      "coverage": {
+        "scope": "local_node",
+        "complete": false,
+        "truncated": false,
+        "gaps": []
+      },
+      "redaction": "summary_v1",
+      "data": null,
+      "error": {
+        "code": "access_denied",
+        "message": "Access denied.",
+        "retryable": false
+      }
+    }
+  },
+  "page": {
+    "request": {
+      "version": 1,
+      "worktree_id": "wt_8ae5d288c74efc0abca56494828df9b92187e99f10b22802f8dff24521b70634",
+      "runtime_id": "ri_7946ced45017407cabb113734120fced",
+      "operation": "history.page",
+      "params": {
+        "source": "logger",
+        "limit": 2
+      },
+      "budget_ms": 750
+    },
+    "response": {
+      "version": 1,
+      "operation": "history.page",
+      "ok": true,
+      "worktree_id": "wt_8ae5d288c74efc0abca56494828df9b92187e99f10b22802f8dff24521b70634",
+      "runtime_id": "ri_7946ced45017407cabb113734120fced",
+      "captured_at": "2026-12-13T15:00:01.180Z",
+      "duration_ms": 3,
+      "coverage": {
+        "scope": "local_node",
+        "complete": false,
+        "truncated": false,
+        "gaps": [
+          {
+            "section": "history",
+            "code": "unavailable",
+            "count": null
+          }
+        ]
+      },
+      "redaction": "summary_v1",
+      "data": {
+        "source": "logger",
+        "records": [
+          {
+            "source": "logger",
+            "at": "2026-12-13T15:00:00.023456Z",
+            "level": "info",
+            "event": "logger.message",
+            "message": "café ✓ [REDACTED]",
+            "correlation_id": "req_7",
+            "fields": {},
+            "truncated": false,
+            "id": "l_3"
+          },
+          {
+            "source": "logger",
+            "at": "2026-12-13T15:00:00.123456Z",
+            "level": "info",
+            "event": "logger.message",
+            "message": "café ✓ [REDACTED]",
+            "correlation_id": "req_7",
+            "fields": {},
+            "truncated": false,
+            "id": "l_2"
+          }
+        ],
+        "next_cursor": "vm_v1_opaque",
+        "coverage": {
+          "partial": true,
+          "dropped": 0,
+          "overwritten": 0,
+          "evicted": 0,
+          "gaps": [
+            "clock_regression"
+          ]
+        }
+      },
+      "error": null
+    }
+  },
+  "page_error": {
+    "request": {
+      "version": 1,
+      "worktree_id": "wt_8ae5d288c74efc0abca56494828df9b92187e99f10b22802f8dff24521b70634",
+      "runtime_id": "ri_7946ced45017407cabb113734120fced",
+      "operation": "history.page",
+      "params": {
+        "source": "logger",
+        "limit": 2,
+        "cursor": "vm_v1_expired"
+      },
+      "budget_ms": 750
+    },
+    "response": {
+      "version": 1,
+      "operation": "history.page",
+      "ok": false,
+      "worktree_id": "wt_8ae5d288c74efc0abca56494828df9b92187e99f10b22802f8dff24521b70634",
+      "runtime_id": "ri_7946ced45017407cabb113734120fced",
+      "captured_at": "2026-12-13T15:00:01.180Z",
+      "duration_ms": 3,
+      "coverage": {
+        "scope": "local_node",
+        "complete": false,
+        "truncated": false,
+        "gaps": []
+      },
+      "redaction": "summary_v1",
+      "data": null,
+      "error": {
+        "code": "cursor_expired",
+        "message": "Start a fresh traversal.",
+        "retryable": false
+      }
+    }
+  },
+  "get": {
+    "request": {
+      "version": 1,
+      "worktree_id": "wt_8ae5d288c74efc0abca56494828df9b92187e99f10b22802f8dff24521b70634",
+      "runtime_id": "ri_7946ced45017407cabb113734120fced",
+      "operation": "history.get",
+      "params": {
+        "source": "logger",
+        "id": "l_2"
+      },
+      "budget_ms": 750
+    },
+    "response": {
+      "version": 1,
+      "operation": "history.get",
+      "ok": true,
+      "worktree_id": "wt_8ae5d288c74efc0abca56494828df9b92187e99f10b22802f8dff24521b70634",
+      "runtime_id": "ri_7946ced45017407cabb113734120fced",
+      "captured_at": "2026-12-13T15:00:01.180Z",
+      "duration_ms": 3,
+      "coverage": {
+        "scope": "local_node",
+        "complete": true,
+        "truncated": false,
+        "gaps": []
+      },
+      "redaction": "summary_v1",
+      "data": {
+        "source": "logger",
+        "record": {
+          "source": "logger",
+          "at": "2026-12-13T15:00:00.123456Z",
+          "level": "info",
+          "event": "logger.message",
+          "message": "café ✓ [REDACTED]",
+          "correlation_id": "req_7",
+          "fields": {},
+          "truncated": false,
+          "id": "l_2"
+        }
+      },
+      "error": null
+    }
+  },
+  "get_error": {
+    "request": {
+      "version": 1,
+      "worktree_id": "wt_8ae5d288c74efc0abca56494828df9b92187e99f10b22802f8dff24521b70634",
+      "runtime_id": "ri_7946ced45017407cabb113734120fced",
+      "operation": "history.get",
+      "params": {
+        "source": "logger",
+        "id": "l_2"
+      },
+      "budget_ms": 750
+    },
+    "response": {
+      "version": 1,
+      "operation": "history.get",
+      "ok": false,
+      "worktree_id": "wt_8ae5d288c74efc0abca56494828df9b92187e99f10b22802f8dff24521b70634",
+      "runtime_id": "ri_7946ced45017407cabb113734120fced",
+      "captured_at": "2026-12-13T15:00:01.180Z",
+      "duration_ms": 3,
+      "coverage": {
+        "scope": "local_node",
+        "complete": false,
+        "truncated": false,
+        "gaps": []
+      },
+      "redaction": "summary_v1",
+      "data": null,
+      "error": {
+        "code": "unavailable",
+        "message": "Runtime is unavailable.",
+        "retryable": true
+      }
+    }
+  },
+  "context": {
+    "request": {
+      "version": 1,
+      "worktree_id": "wt_8ae5d288c74efc0abca56494828df9b92187e99f10b22802f8dff24521b70634",
+      "runtime_id": "ri_7946ced45017407cabb113734120fced",
+      "operation": "history.context",
+      "params": {
+        "source": "logger",
+        "anchor": "l_2",
+        "before": 1,
+        "after": 1
+      },
+      "budget_ms": 750
+    },
+    "response": {
+      "version": 1,
+      "operation": "history.context",
+      "ok": true,
+      "worktree_id": "wt_8ae5d288c74efc0abca56494828df9b92187e99f10b22802f8dff24521b70634",
+      "runtime_id": "ri_7946ced45017407cabb113734120fced",
+      "captured_at": "2026-12-13T15:00:01.180Z",
+      "duration_ms": 3,
+      "coverage": {
+        "scope": "local_node",
+        "complete": true,
+        "truncated": false,
+        "gaps": []
+      },
+      "redaction": "summary_v1",
+      "data": {
+        "source": "logger",
+        "anchor": {
+          "source": "logger",
+          "at": "2026-12-13T15:00:00.123456Z",
+          "level": "info",
+          "event": "logger.message",
+          "message": "café ✓ [REDACTED]",
+          "correlation_id": "req_7",
+          "fields": {},
+          "truncated": false,
+          "id": "l_2"
+        },
+        "before": [
+          {
+            "source": "logger",
+            "at": "2026-12-13T15:00:00.123456Z",
+            "level": "info",
+            "event": "logger.message",
+            "message": "café ✓ [REDACTED]",
+            "correlation_id": "req_7",
+            "fields": {},
+            "truncated": false,
+            "id": "l_1"
+          }
+        ],
+        "after": [
+          {
+            "source": "logger",
+            "at": "2026-12-13T15:00:00.023456Z",
+            "level": "info",
+            "event": "logger.message",
+            "message": "café ✓ [REDACTED]",
+            "correlation_id": "req_7",
+            "fields": {},
+            "truncated": false,
+            "id": "l_3"
+          }
+        ],
+        "before_count": 1,
+        "after_count": 1,
+        "coverage": {
+          "partial": false,
+          "dropped": 0,
+          "overwritten": 0,
+          "evicted": 0,
+          "gaps": []
+        }
+      },
+      "error": null
+    }
+  },
+  "context_error": {
+    "request": {
+      "version": 1,
+      "worktree_id": "wt_8ae5d288c74efc0abca56494828df9b92187e99f10b22802f8dff24521b70634",
+      "runtime_id": "ri_7946ced45017407cabb113734120fced",
+      "operation": "history.context",
+      "params": {
+        "source": "logger",
+        "anchor": "l_2",
+        "before": 11,
+        "after": 1
+      },
+      "budget_ms": 750
+    },
+    "response": {
+      "version": 1,
+      "operation": "history.context",
+      "ok": false,
+      "worktree_id": "wt_8ae5d288c74efc0abca56494828df9b92187e99f10b22802f8dff24521b70634",
+      "runtime_id": "ri_7946ced45017407cabb113734120fced",
+      "captured_at": "2026-12-13T15:00:01.180Z",
+      "duration_ms": 3,
+      "coverage": {
+        "scope": "local_node",
+        "complete": false,
+        "truncated": false,
+        "gaps": []
+      },
+      "redaction": "summary_v1",
+      "data": null,
+      "error": {
+        "code": "invalid_request",
+        "message": "Check the operation, arguments and limits.",
+        "retryable": false
+      }
+    }
+  }
+}

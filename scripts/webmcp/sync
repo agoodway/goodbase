@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if (( $# > 0 )) && [[ $# != 1 || $1 != --check ]]; then
+  echo "usage: scripts/webmcp/sync [--check]" >&2
+  exit 2
+fi
+
+cd "$(dirname "$0")/../.."
+src=packages/webmcp/src
+dest=app/apps/goodbase_web/assets/js/vendor/webmcp
+modules=(index.mjs registry.mjs host.mjs)
+
+if (( $# == 0 )); then
+  mkdir -p "$dest"
+fi
+
+shopt -s nullglob dotglob
+for path in "$dest"/*; do
+  for file in "${modules[@]}"; do
+    if [[ $path == "$dest/$file" && -f $path && ! -L $path ]]; then
+      continue 2
+    fi
+  done
+  echo "Unexpected WebMCP asset: $path" >&2
+  exit 1
+done
+
+for file in "${modules[@]}"; do
+  if (( $# == 0 )); then
+    cp "$src/$file" "$dest/$file"
+  elif ! cmp -s "$src/$file" "$dest/$file"; then
+    echo "$dest/$file is missing or changed. Run scripts/webmcp/sync" >&2
+    exit 1
+  fi
+done

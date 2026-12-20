@@ -1,0 +1,61 @@
+{bin} configure — Set up the API connection.
+
+To sign in as yourself, use '{bin} login' instead. API keys are for software.
+
+Usage:
+  {bin} configure [--env <name>] [--url <url>] [--api-key <key>]
+  {bin} configure show [--env <name>]
+
+Subcommands:
+  (none)     Save configuration values. Prompts for the base URL and the API
+             key when neither option is given
+  show       Display the configuration, with API keys masked
+
+Options:
+  --config <path>     Use this file instead of {PREFIX}_CONFIG or the default
+  --env <name>        Environment name (default: "default")
+  --url <url>         Base URL of the server (default: {default_url})
+  --api-key <key>     A service account's key (sk_sa_, created at
+                      /dashboard/accounts/<slug>/service-accounts) or an admin
+                      key (sk_adm_, created at /admin/api-keys)
+
+Behavior:
+  - Config is stored at ~/.{config_filename} (Windows: %USERPROFILE%\.{config_filename}),
+    or an existing $XDG_CONFIG_HOME/{bin}/config.json (~/.config by default).
+    The file is private and replaced atomically on save.
+  - Set default_account in the JSON file for account-scoped commands
+  - Several environments can be kept (--env production, --env staging)
+  - The first configured environment becomes the default; --env <name> on
+    any command selects another
+  - A key typed at the prompt is not echoed
+  - 'show' masks API keys (first and last 4 characters) and never shows
+    the tokens of a sign-in
+  - Changing the URL removes the stored API key unless a new one is given
+  - A sign-in in the same environment is used instead of its API key
+  - A service account's OAuth client is never stored. Pass --client-id and
+    --client-secret to the other commands, or set the variables below
+
+Environment:
+  {PREFIX}_URL        Overrides the selected environment's URL
+  {PREFIX}_API_KEY    Overrides the selected environment's sign-in and API key
+  {PREFIX}_CLIENT_ID, {PREFIX}_CLIENT_SECRET
+                     A service account's OAuth client. Overrides the same, but
+                     {PREFIX}_API_KEY wins over it
+
+  An empty variable counts as unset. A stored key or sign-in is not sent to
+  a {PREFIX}_URL that differs from its own; set a credential variable as well.
+  With both set, no configuration file is needed, which suits CI. 'configure'
+  never saves values taken from the variables, and 'show' lists the ones
+  that are set.
+
+Exit Codes:
+  0    Success
+  1    Error (invalid arguments, unreadable or unwritable config file)
+
+Examples:
+  {bin} configure
+  {bin} configure --url {default_url} --api-key sk_sa_xxxxxxxx
+  {bin} configure --env production --url https://app.example.com --api-key sk_sa_yyyyyyyy
+  {bin} configure show
+  {bin} configure show --env production
+  {PREFIX}_URL=https://app.example.com {PREFIX}_API_KEY=sk_sa_zzzzzzzz {bin} me

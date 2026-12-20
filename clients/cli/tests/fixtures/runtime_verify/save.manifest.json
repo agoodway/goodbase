@@ -1,0 +1,22 @@
+{
+  "schema": "gb.runtime.manifest.v1",
+  "workload": {
+    "id": "account.zone.save",
+    "version": 1,
+    "driver": "live_view_test.v1",
+    "fixture": "admin.utc.v1",
+    "action": "zone.chicago.v1",
+    "oracle": "flash.persisted.selected.v1",
+    "root": {"view": "GoodBaseWeb.AccountSettingsLive", "event": "save"},
+    "warmups": 1,
+    "trials": 1,
+    "concurrency": 1,
+    "profile": "sandbox.warm.v1"
+  },
+  "samples": [
+    {
+      "observation_id": "obs_00000000000000000000000000000001_00000000000000000000000000000001",
+      "outcome": "ok"
+    }
+  ]
+}

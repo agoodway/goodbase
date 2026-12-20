@@ -1,0 +1,30 @@
+{
+  "data": [
+    {
+      "actions": [],
+      "generation": "fixture-generation",
+      "id": "acme.native",
+      "operations": [
+        {
+          "id": "read",
+          "input": {},
+          "kind": "read",
+          "output": {},
+          "version": 1
+        }
+      ],
+      "pages": [
+        {
+          "actions": [],
+          "key": "overview",
+          "label": "Overview",
+          "order": 1,
+          "read": "read"
+        }
+      ],
+      "reads": [
+        "read"
+      ]
+    }
+  ]
+}

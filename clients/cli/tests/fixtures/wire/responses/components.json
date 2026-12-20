@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "operation": "components",
+  "ok": true,
+  "worktree_id": "wt_8ae5d288c74efc0abca56494828df9b92187e99f10b22802f8dff24521b70634",
+  "runtime_id": "ri_7946ced45017407cabb113734120fced",
+  "captured_at": "2026-12-13T15:00:01.180Z",
+  "duration_ms": 3,
+  "coverage": {
+    "scope": "local_node",
+    "complete": true,
+    "truncated": false,
+    "gaps": []
+  },
+  "redaction": "summary_v1",
+  "data": {
+    "components": [
+      {
+        "id": "core.debug_log",
+        "metrics": {}
+      },
+      {
+        "id": "core.repo",
+        "metrics": {}
+      },
+      {
+        "id": "core.settings_cache",
+        "metrics": {
+          "entry_count": "count",
+          "memory_bytes": "bytes"
+        }
+      },
+      {
+        "id": "core.supervisor",
+        "metrics": {}
+      },
+      {
+        "id": "web.endpoint",
+        "metrics": {}
+      },
+      {
+        "id": "web.supervisor",
+        "metrics": {}
+      }
+    ],
+    "total": 6,
+    "returned": 6
+  },
+  "error": null
+}

@@ -1,0 +1,39 @@
+{
+  "$schema": "./node_modules/fallow/schema.json",
+  "supportEntry": [
+    "packages/api-client/openapi-ts.config.ts",
+    "packages/api-client/bin/goodbase-codegen-swift.ts",
+    "packages/api-client/bin/goodbase-codegen-web.ts"
+  ],
+  "ignorePatterns": [
+    ".agents/**",
+    "app/**",
+    "clients/**",
+    "packages/api-client/src/generated/**"
+  ],
+  "ignoreExports": [
+    { "file": "packages/*/src/index.ts", "exports": ["*"] },
+    { "file": "packages/api-client/generate-web.ts", "exports": ["*"] },
+    { "file": "packages/api-client/codegen/*.ts", "exports": ["*"] }
+  ],
+  "boundaries": {
+    "zones": [
+      { "name": "theme", "patterns": ["packages/theme/**"] },
+      { "name": "api-client", "patterns": ["packages/api-client/**"] },
+      { "name": "react", "patterns": ["packages/react/**"] },
+      { "name": "ui", "patterns": ["packages/ui/**"] },
+      { "name": "search-react", "patterns": ["packages/search-react/**"] },
+      { "name": "webmcp", "patterns": ["packages/webmcp/**"] },
+      { "name": "webmcp-react", "patterns": ["packages/webmcp-react/**"] }
+    ],
+    "rules": [
+      { "from": "theme", "allow": [] },
+      { "from": "api-client", "allow": [] },
+      { "from": "react", "allow": ["api-client"] },
+      { "from": "ui", "allow": ["theme"] },
+      { "from": "search-react", "allow": ["api-client", "react", "ui"] },
+      { "from": "webmcp", "allow": [] },
+      { "from": "webmcp-react", "allow": ["webmcp"] }
+    ]
+  }
+}

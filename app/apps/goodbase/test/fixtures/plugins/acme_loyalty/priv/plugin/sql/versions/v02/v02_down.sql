@@ -1,0 +1,1 @@
+ALTER TABLE $SCHEMA$.awards DROP COLUMN note;

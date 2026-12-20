@@ -1,0 +1,12 @@
+{
+  "schema": "gb.runtime.policy.v1",
+  "checks": [
+    {
+      "id": "unsupported",
+      "metric": "db.n_plus_one",
+      "reduce": "max",
+      "test": "lte",
+      "limit": 0
+    }
+  ]
+}

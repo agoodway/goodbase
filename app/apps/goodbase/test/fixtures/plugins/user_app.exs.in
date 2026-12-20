@@ -1,0 +1,11 @@
+import Config
+config :shop, ecto_repos: [GoodBase.Repo]
+config :goodbase, GoodBase.Plugins,
+  admitted: [
+    %{id: "acme.loyalty",app: :acme_loyalty,entry: AcmeLoyalty.Plugin,activation: :account, adapter: Shop.Adapter,grants: ["loyalty.credit"],migration: AcmeLoyalty.Migration,owner: :shop},
+    %{id: "acme.settings",app: :acme_settings,entry: AcmeSettings.Plugin,activation: :account, adapter: Shop.Adapter,grants: ["settings.notify"]}
+  ]
+config :goodbase, GoodBase.Hooks,
+  sources: [GoodBase.HooksFixtures.CommerceSource, GoodBase.HooksFixtures.Settings],
+  activation: {GoodBase.Plugins.Activation, nil},
+  delivery: {GoodBase.Hooks.DeliveryAdapter, [with_effect: &GoodBase.Plugins.Activation.with_local_effect/3]}

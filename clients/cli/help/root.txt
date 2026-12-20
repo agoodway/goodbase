@@ -1,0 +1,53 @@
+{bin} — Command-line client for the {product} API.
+
+Usage:
+  {bin} <command> [subcommand] [arguments] [options]
+
+Setup:
+{setup}
+
+Commands:
+{commands}
+
+Options:
+  --config <path>    Select a config file
+  --timeout <secs>   Request timeout in seconds (default 30)
+  --header <header>  Send a "Name: Value" HTTP header (repeatable)
+  --env <name>       Use a named environment instead of the default
+  --account <slug>   Account to act on with a sign-in or an admin key. Omit it
+                     with a service account
+  --client-id <id>   Act as a service account with its OAuth client
+  --client-secret <secret>
+                     The client's secret. Prefer {PREFIX}_CLIENT_SECRET: other
+                     programs on this computer can read options
+  --client-scopes <scopes>
+                     Access to ask for (default: "api:read api:write")
+  --json             Print the API response unchanged
+  --help, -h         Show help
+  --version, -v      Show the version
+  --                 End of options: what follows is an argument, even if it
+                     starts with '-' (an ID such as -5)
+
+Environment:
+  {PREFIX}_CONFIG     Config file path
+  {PREFIX}_TIMEOUT    Request timeout in seconds
+  {PREFIX}_ACCOUNT    Account slug for account-scoped requests
+  {PREFIX}_URL        Server URL; overrides the environment's stored URL
+  {PREFIX}_API_KEY    API key; overrides the environment's sign-in and stored key
+  {PREFIX}_CLIENT_ID, {PREFIX}_CLIENT_SECRET, {PREFIX}_CLIENT_SCOPES
+                     The same as the options
+
+  With a URL and a credential set, no configuration file is needed.
+
+Credential used, first match:
+  1. --client-id and --client-secret, either of which may come from its variable
+  2. {PREFIX}_API_KEY
+  3. {PREFIX}_CLIENT_ID and {PREFIX}_CLIENT_SECRET
+  4. The environment's sign-in
+  5. The environment's stored API key
+
+Examples:
+  {bin} login --url {default_url}
+  {bin} configure --url {default_url} --api-key sk_sa_xxxxxxxx
+  {bin} me
+  {bin} help configure

@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="csrf-token" content={get_csrf_token()} />
+    <%!-- live_title wraps the default in the suffix too, so a page without a
+         title gets no suffix: the home page reads "GoodBase", not
+         "GoodBase · GoodBase". --%>
+    <.live_title
+      default={GoodBaseWeb.Brand.name()}
+      suffix={assigns[:page_title] && GoodBaseWeb.Brand.title_suffix()}
+      phx-no-format
+    >{assigns[:page_title]}</.live_title>
+    <link phx-track-static rel="stylesheet" href={~p"/assets/css/app.css"} />
+    <script defer phx-track-static type="text/javascript" src={~p"/assets/js/app.js"}>
+    </script>
+    <link :if={GoodBaseWeb.Brand.favicon()} rel="icon" href={GoodBaseWeb.Brand.favicon()} />
+    <.root_head
+      conn={assigns[:conn]}
+      page_title={assigns[:page_title]}
+      current_scope={assigns[:current_scope]}
+      current_account={assigns[:current_account]}
+    />
+    <script>
+      (() => {
+        // data-theme is always an explicit light or dark so every style follows
+        // it; data-theme-preference keeps what the person chose.
+        const systemTheme = matchMedia("(prefers-color-scheme: dark)");
+        const setTheme = (preference) => {
+          const theme = ["light", "dark"].includes(preference) ? preference : "system";
+          document.documentElement.dataset.themePreference = theme;
+          if (theme === "system") {
+            localStorage.removeItem("phx:theme");
+          } else {
+            localStorage.setItem("phx:theme", theme);
+          }
+          document.documentElement.dataset.theme =
+            theme === "system" ? (systemTheme.matches ? "dark" : "light") : theme;
+        };
+        setTheme(localStorage.getItem("phx:theme") || "system");
+        systemTheme.addEventListener("change", () => {
+          if (document.documentElement.dataset.themePreference === "system") setTheme("system");
+        });
+        window.addEventListener("storage", (e) => e.key === "phx:theme" && setTheme(e.newValue || "system"));
+        window.addEventListener("phx:set-theme", (e) => setTheme(e.target.dataset.phxTheme));
+      })();
+    </script>
+  </head>
+  <body class="bg-base-100 text-base-content">
+    <a href="#main" class="skip-link">Skip to main content</a>
+    <.configured_slot
+      config={:root_banner}
+      conn={@conn}
+      page_title={assigns[:page_title]}
+      current_scope={assigns[:current_scope]}
+      current_account={assigns[:current_account]}
+    />
+    <header
+      :if={assigns[:root_menu] != false}
+      id="root-menu"
+      class="flex flex-wrap items-center justify-between gap-3 border-b border-base-300 bg-base-100 px-4 py-3 sm:px-6"
+    >
+      <a href="/" class="flex items-center gap-3" aria-label={"#{GoodBaseWeb.Brand.name()} home"}>
+        <.brand_mark />
+        <span class="text-sm font-semibold">{GoodBaseWeb.Brand.name()}</span>
+      </a>
+      <.configured_slot
+        config={:public_nav}
+        conn={@conn}
+        page_title={assigns[:page_title]}
+        current_scope={assigns[:current_scope]}
+        current_account={assigns[:current_account]}
+      />
+      <nav aria-label="Account" class="flex flex-wrap items-center gap-2">
+        <.impersonation_chip :if={@current_scope} current_scope={@current_scope} />
+        <%= if assigns[:root_menu_auth] != false do %>
+          <%= if @current_scope do %>
+            <span class="hidden font-mono text-xs text-muted sm:block">
+              {@current_scope.user.email}
+            </span>
+            <.button href={~p"/dashboard"} variant="ghost" size="sm">Dashboard</.button>
+            <.button
+              :if={GoodBase.Accounts.Scope.superadmin?(@current_scope) && admin_home_path()}
+              id="admin-link"
+              href={admin_home_path()}
+              variant="ghost"
+              size="sm"
+            >
+              Admin
+            </.button>
+            <.button
+              :if={!impersonating?(@current_scope)}
+              href={~p"/users/settings"}
+              variant="ghost"
+              size="sm"
+            >
+              Settings
+            </.button>
+            <.button href={~p"/users/log-out"} method="delete" variant="ghost" size="sm">
+              Log out
+            </.button>
+          <% else %>
+            <.button
+              :if={GoodBase.Auth.self_registration_available?()}
+              id="register-link"
+              href={~p"/users/register"}
+              variant="ghost"
+              size="sm"
+            >
+              Register
+            </.button>
+            <.button
+              id="login-link"
+              href={~p"/users/log-in"}
+              variant="primary"
+              size="sm"
+            >
+              Log in
+            </.button>
+          <% end %>
+        <% end %>
+        <.theme_toggle />
+      </nav>
+    </header>
+    {@inner_content}
+    <.configured_slot
+      :if={assigns[:root_menu] != false}
+      config={:public_footer}
+      conn={@conn}
+      page_title={assigns[:page_title]}
+      current_scope={assigns[:current_scope]}
+      current_account={assigns[:current_account]}
+    />
+    <.command_palette conn={@conn} current_scope={assigns[:current_scope]} />
+    <.root_body
+      conn={@conn}
+      current_scope={assigns[:current_scope]}
+      current_account={assigns[:current_account]}
+    />
+  </body>
+</html>

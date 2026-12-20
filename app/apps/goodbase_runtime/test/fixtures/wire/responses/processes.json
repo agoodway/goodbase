@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "operation": "processes",
+  "ok": true,
+  "worktree_id": "wt_8ae5d288c74efc0abca56494828df9b92187e99f10b22802f8dff24521b70634",
+  "runtime_id": "ri_7946ced45017407cabb113734120fced",
+  "captured_at": "2026-12-13T15:00:01.180Z",
+  "duration_ms": 3,
+  "coverage": {
+    "scope": "local_node",
+    "complete": false,
+    "truncated": true,
+    "gaps": [
+      {
+        "section": "processes",
+        "code": "sample_limit",
+        "count": 320
+      },
+      {
+        "section": "processes",
+        "code": "process_gone",
+        "count": 2
+      },
+      {
+        "section": "processes",
+        "code": "row_limit",
+        "count": 509
+      }
+    ]
+  },
+  "redaction": "summary_v1",
+  "data": {
+    "processes": [
+      {
+        "process_id": "pr_85a67376ab03403a9b9a91ef115f2484",
+        "component_id": "core.settings_cache",
+        "status": "waiting",
+        "message_queue_len": 0,
+        "memory_bytes": 4896,
+        "reductions": 1310
+      }
+    ],
+    "population_at_start": 832,
+    "examined": 512,
+    "total": null,
+    "returned": 1
+  },
+  "error": null
+}

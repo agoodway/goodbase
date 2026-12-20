@@ -1,0 +1,31 @@
+{
+  "accountA": {
+    "content": [{"type": "text", "text": "Notes: Pack samples"}],
+    "structuredContent": {"notes": [{"id": "n1", "title": "Pack samples"}]},
+    "_meta": {"example.org/sentinel": "view-only-42"}
+  },
+  "accountB": {
+    "content": [{"type": "text", "text": "Notes: Book train"}],
+    "structuredContent": {"notes": [{"id": "n1", "title": "Book train"}]},
+    "_meta": {"example.org/sentinel": "view-only-42"}
+  },
+  "updatedA": {
+    "content": [{"type": "text", "text": "Notes: Pack samples; Call Lee"}],
+    "structuredContent": {"notes": [{"id": "n1", "title": "Pack samples"}, {"id": "n2", "title": "Call Lee"}]},
+    "_meta": {"example.org/sentinel": "view-only-42"}
+  },
+  "empty": {
+    "content": [{"type": "text", "text": "No notes yet."}],
+    "structuredContent": {"notes": []},
+    "_meta": {"example.org/sentinel": "view-only-42"}
+  },
+  "error": {
+    "content": [{"type": "text", "text": "The notes board is unavailable. Try again later."}],
+    "isError": true
+  },
+  "cancelled": {
+    "jsonrpc": "2.0",
+    "method": "ui/notifications/tool-cancelled",
+    "params": {"reason": "The user cancelled the refresh."}
+  }
+}

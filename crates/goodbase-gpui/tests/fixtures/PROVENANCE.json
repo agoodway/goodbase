@@ -1,0 +1,13 @@
+{
+  "sourceRevision": "383c69a318541536539dea19f07fffccc9f8a780",
+  "files": {
+    "included-pages.json": {
+      "source": "app/apps/goodbase_web/test/fixtures/native_plugin/included-pages.json",
+      "sha256": "17ead873a91fb4cd27fee2813fe1ac67778ac2e85b7cd26bca386e10d5c2f265"
+    },
+    "excluded-pages.json": {
+      "source": "app/apps/goodbase_web/test/fixtures/native_plugin/excluded-pages.json",
+      "sha256": "3b459147c8170c320545247d8ba79c22d55408311adafa4ad737f02c7aa78700"
+    }
+  }
+}

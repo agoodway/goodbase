@@ -1,0 +1,23 @@
+{
+  "logger": {"logger.message": []},
+  "debug": {},
+  "telemetry": {
+    "phoenix.router_dispatch.exception": ["duration_us"],
+    "phoenix.live_view.mount.exception": ["duration_us"],
+    "phoenix.live_view.handle_params.exception": ["duration_us"],
+    "phoenix.live_view.handle_event.exception": ["duration_us"],
+    "phoenix.live_component.handle_event.exception": ["duration_us"],
+    "goodbase.jobs.perform.exception": ["duration_us"],
+    "pgflow.worker.task.exception": ["duration_us"],
+
+    "phoenix.router_dispatch.stop": ["duration_us", "route", "status"],
+    "phoenix.live_view.mount.stop": ["duration_us"],
+    "phoenix.live_view.handle_params.stop": ["duration_us"],
+    "phoenix.live_view.handle_event.stop": ["duration_us"],
+    "phoenix.live_component.handle_event.stop": ["duration_us"],
+    "goodbase.repo.query": ["duration_us", "source", "operation"],
+    "goodbase.jobs.enqueue": ["job"],
+    "goodbase.jobs.perform.stop": ["duration_us", "job"],
+    "pgflow.worker.task.stop": ["duration_us", "job"]
+  }
+}

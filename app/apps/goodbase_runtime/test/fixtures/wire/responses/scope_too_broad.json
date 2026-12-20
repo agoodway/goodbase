@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "operation": "trace.plan",
+  "ok": false,
+  "worktree_id": "wt_8ae5d288c74efc0abca56494828df9b92187e99f10b22802f8dff24521b70634",
+  "runtime_id": "ri_7946ced45017407cabb113734120fced",
+  "captured_at": "2026-12-13T15:00:01.180Z",
+  "duration_ms": 3,
+  "coverage": {
+    "scope": "local_node",
+    "complete": false,
+    "truncated": false,
+    "gaps": []
+  },
+  "redaction": "summary_v1",
+  "data": null,
+  "error": {
+    "code": "scope_too_broad",
+    "message": "Select fewer modules or exact MFAs.",
+    "retryable": false,
+    "field": "module",
+    "matched": 41,
+    "limit": 16
+  }
+}

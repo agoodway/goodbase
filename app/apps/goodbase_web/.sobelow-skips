@@ -1,0 +1,8 @@
+Config.CSRF: Missing CSRF Protections,lib/goodbase_web/router.ex:33,52A956
+Config.CSWH: Cross-Site Websocket Hijacking,lib/goodbase_web/endpoint.ex:31,691A89B
+Config.CSWH: Cross-Site Websocket Hijacking,lib/goodbase_web/endpoint.ex:45,70A85FE
+Config.CSWH: Cross-Site Websocket Hijacking,lib/goodbase_web/endpoint.ex:56,46975B0
+XSS.Raw: XSS,lib/goodbase_web/components/templates.ex:68,28EB682
+XSS.Raw: XSS,lib/goodbase_web/components/templates.ex:70,2924E27
+XSS.Raw: XSS,lib/goodbase_web/components/templates.ex:72,7EB9248
+XSS.Raw: XSS,lib/goodbase_web/live/admin/templates_live/previews.ex:182,16ABF8C

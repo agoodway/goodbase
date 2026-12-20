@@ -1,0 +1,102 @@
+name: Coordinated deployment
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        type: choice
+        required: true
+        options: [staging, production]
+      provider:
+        type: choice
+        required: true
+        options: [fly, ssh]
+      operation:
+        type: choice
+        required: true
+        options: [status, deploy, resume, verify, rollback]
+      deployment_id:
+        description: Original deployment ID for resume or rollback
+        type: string
+      compatible_digest:
+        description: Reviewed compatible image digest for Fly rollback
+        type: string
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: goodbase-deploy-${{ inputs.environment }}
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    env:
+      FLY_NO_UPDATE_CHECK: "1"
+      DOCKER_CONFIG: ${{ github.workspace }}/.deploy-docker
+      GOODBASE_DEPLOY_ENVIRONMENT: ${{ inputs.environment }}
+      GOODBASE_DEPLOY_PROVIDER: ${{ inputs.provider }}
+      GOODBASE_DEPLOY_WORKFLOW: ${{ vars.GOODBASE_DEPLOY_WORKFLOW }}
+      GOODBASE_DEPLOY_BUCKET: ${{ vars.GOODBASE_DEPLOY_BUCKET }}
+      GOODBASE_FLY_APP: ${{ vars.GOODBASE_FLY_APP }}
+      GOODBASE_FLY_GROUPS: ${{ vars.GOODBASE_FLY_GROUPS }}
+      GOODBASE_SSH_APP: ${{ vars.GOODBASE_SSH_APP }}
+      GOODBASE_SSH_HOST: ${{ vars.GOODBASE_SSH_HOST }}
+      GOODBASE_SSH_REPOSITORY: ${{ vars.GOODBASE_SSH_REPOSITORY }}
+      GOODBASE_SSH_PORT: ${{ vars.GOODBASE_SSH_PORT || '22' }}
+      GOODBASE_COMPATIBLE_DIGEST: ${{ inputs.compatible_digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: '28'
+          elixir-version: '1.20'
+      - uses: extractions/setup-just@v3
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - if: inputs.provider == 'fly'
+        uses: superfly/flyctl-actions/setup-flyctl@master
+      - if: inputs.provider == 'ssh'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ vars.SSH_REGISTRY }}
+          username: ${{ vars.SSH_REGISTRY_USER }}
+          password: ${{ secrets.SSH_REGISTRY_PASSWORD }}
+      - name: Run the protected coordinator
+        env:
+          OPERATION: ${{ inputs.operation }}
+          DEPLOYMENT_ID: ${{ inputs.deployment_id }}
+          GOODBASE_DEPLOY_SIGNING_KEY: ${{ secrets.GOODBASE_DEPLOY_SIGNING_KEY }}
+          FLY_API_TOKEN: ${{ inputs.provider == 'fly' && secrets.FLY_API_TOKEN || '' }}
+          HOST_KEY: ${{ inputs.provider == 'ssh' && secrets.SSH_KNOWN_HOSTS || '' }}
+          SSH_KEY: ${{ inputs.provider == 'ssh' && secrets.DEPLOY_SSH_KEY || '' }}
+        run: |
+          set -euo pipefail
+          umask 077
+          if [[ "$GOODBASE_DEPLOY_PROVIDER" == fly ]]; then
+            mkdir -p "$DOCKER_CONFIG"
+            if ! command -v fly >/dev/null; then
+              ln -s "$(command -v flyctl)" "$RUNNER_TEMP/fly"
+              export PATH="$RUNNER_TEMP:$PATH"
+            fi
+            fly auth docker
+          else
+            export GOODBASE_SSH_KNOWN_HOSTS="$RUNNER_TEMP/known_hosts"
+            printf '%s\n' "$HOST_KEY" > "$GOODBASE_SSH_KNOWN_HOSTS"
+            eval "$(ssh-agent -s)"
+            trap 'ssh-agent -k >/dev/null' EXIT
+            ssh-add - <<< "$SSH_KEY"
+            unset SSH_KEY HOST_KEY
+          fi
+          case "$OPERATION" in
+            deploy) just deploy ;;
+            status) just deploy-status ;;
+            verify) just deploy-verify ;;
+            resume) just deploy-resume "${DEPLOYMENT_ID:?deployment ID required}" ;;
+            rollback) just deploy-rollback "${DEPLOYMENT_ID:?deployment ID required}" ;;
+            *) exit 1 ;;
+          esac

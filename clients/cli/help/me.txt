@@ -1,0 +1,31 @@
+{bin} me — Who you are signed in as.
+
+Usage:
+  {bin} me get [--json] [--env <name>]
+
+Subcommands:
+  get        Show the user or service account, the account, the credential
+             with its scopes and grant ID, and the permissions
+             (default if no subcommand given)
+
+Options:
+  --account <slug>   Account to show. Needed for a person's sign-in without
+                     a default account; omit it with a service account
+  --json             Print the API response unchanged
+  --env <name>       Use a named environment
+
+Behavior:
+  - Works with a sign-in ('{bin} login') or a service account's key or
+    OAuth client
+  - A quick way to check that the URL and credential are right
+  - The grant ID identifies a sign-in to an operator who allows production
+    Runtime reads. It stays the same until you sign in again
+
+Exit Codes:
+  0    Success
+  1    Error (invalid arguments, missing configuration, or an API error)
+
+Examples:
+  {bin} me
+  {bin} me --json
+  {bin} me --env production

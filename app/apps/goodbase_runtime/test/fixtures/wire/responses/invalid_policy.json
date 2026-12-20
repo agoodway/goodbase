@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "operation": "verify.assert",
+  "ok": false,
+  "worktree_id": null,
+  "runtime_id": null,
+  "captured_at": "2026-12-13T15:00:01.180Z",
+  "duration_ms": 3,
+  "coverage": {
+    "scope": "offline",
+    "complete": false,
+    "truncated": false,
+    "gaps": []
+  },
+  "redaction": "summary_v1",
+  "data": null,
+  "error": {
+    "code": "invalid_policy",
+    "message": "Check the verification policy.",
+    "retryable": false
+  }
+}

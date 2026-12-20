@@ -1,0 +1,76 @@
+defmodule GoodBaseWeb.Components.AccountSwitcher do
+  @moduledoc """
+  Account identity and switching at the foot of the dashboard sidebar.
+
+  Accounts are plain links, not live navigation, so the request passes through
+  `GoodBaseWeb.Plugs.LoadAccount` and the session remembers the chosen account.
+  During an account impersonation it lists the impersonator's own accounts,
+  since the target acts only inside one account.
+  """
+  use GoodBaseWeb, :live_component
+
+  alias GoodBase.AccountContext
+
+  @impl true
+  def render(assigns) do
+    ~H"""
+    <div id={@id}>
+      <div :if={!@multiple_accounts?} class="flex items-center gap-2.5 px-2.5 py-2">
+        <.account_identity account={@current_account} />
+      </div>
+
+      <.menu
+        :if={@multiple_accounts?}
+        id={"#{@id}-menu"}
+        label="Switch account"
+        position="top"
+        match_width
+        class="w-full"
+        trigger_class="w-full gap-2.5 px-2.5 py-2"
+      >
+        <:trigger>
+          <.account_identity account={@current_account} />
+          <.icon name="hero-chevron-up-down-mini" class="size-4 shrink-0 text-muted" />
+        </:trigger>
+        <li :for={account <- @accessible_accounts} id={"#{@id}-#{account.id}"}>
+          <.link
+            href={~p"/dashboard/accounts/#{account.slug}"}
+            class="menu-item"
+            aria-current={account.id == @current_account.id && "true"}
+          >
+            <span class="min-w-0 flex-1 truncate">{account.name}</span>
+            <.icon
+              :if={account.id == @current_account.id}
+              name="hero-check-mini"
+              class="size-4 shrink-0 text-primary"
+            />
+          </.link>
+        </li>
+      </.menu>
+    </div>
+    """
+  end
+
+  attr :account, :map, required: true
+
+  defp account_identity(assigns) do
+    ~H"""
+    <.avatar name={@account.name} />
+    <div class="min-w-0 flex-1 truncate text-left text-sm font-medium">{@account.name}</div>
+    """
+  end
+
+  @impl true
+  def update(assigns, socket) do
+    socket = assign(socket, assigns)
+
+    socket =
+      assign_new(socket, :accessible_accounts, fn ->
+        user = GoodBaseWeb.Impersonating.base_scope(assigns.current_scope).user
+        AccountContext.list_user_accounts(user)
+      end)
+
+    {:ok,
+     assign(socket, :multiple_accounts?, match?([_, _ | _], socket.assigns.accessible_accounts))}
+  end
+end

@@ -1,0 +1,369 @@
+{
+  "unknown_group": {
+    "request": {
+      "version": 1,
+      "worktree_id": "wt_8ae5d288c74efc0abca56494828df9b92187e99f10b22802f8dff24521b70634",
+      "runtime_id": "ri_7946ced45017407cabb113734120fced",
+      "operation": "overview",
+      "params": {},
+      "budget_ms": 750
+    },
+    "response": {
+      "version": 1,
+      "operation": "overview",
+      "ok": true,
+      "worktree_id": "wt_8ae5d288c74efc0abca56494828df9b92187e99f10b22802f8dff24521b70634",
+      "runtime_id": "ri_7946ced45017407cabb113734120fced",
+      "captured_at": "2026-12-13T15:00:01.180Z",
+      "duration_ms": 3,
+      "coverage": {
+        "scope": "local_node",
+        "complete": false,
+        "truncated": false,
+        "gaps": [
+          {
+            "section": "build_id",
+            "code": "unavailable",
+            "count": null
+          }
+        ]
+      },
+      "redaction": "summary_v1",
+      "data": {
+        "started_at": "2026-12-13T15:00:00.000Z",
+        "environment": "dev",
+        "build_id": null,
+        "uptime_ms": 1180,
+        "elixir_version": "1.20.4",
+        "otp_release": "28",
+        "schedulers_online": 4,
+        "process_count": 832,
+        "process_limit": 262144,
+        "run_queue": 0,
+        "apps": [
+          {
+            "id": "goodbase",
+            "started": true
+          },
+          {
+            "id": "goodbase_runtime",
+            "started": true
+          },
+          {
+            "id": "goodbase_web",
+            "started": true
+          }
+        ],
+        "returned": 3,
+        "total": 3,
+        "operations": [
+          "overview",
+          "health",
+          "supervision",
+          "processes",
+          "process",
+          "components",
+          "component",
+          "history.status",
+          "history.page",
+          "history.get",
+          "history.context"
+        ],
+        "roots": [
+          "core",
+          "web"
+        ],
+        "component_count": 6,
+        "capabilities": [
+          {
+            "id": "history.v2",
+            "enabled": true,
+            "reason": null,
+            "max_bytes": 65536,
+            "max_ms": 1000
+          },
+          {
+            "id": "inspection.v1",
+            "enabled": true,
+            "reason": null,
+            "max_bytes": 65536,
+            "max_ms": 1000
+          }
+        ]
+      },
+      "error": null
+    }
+  },
+  "incomplete_group": {
+    "request": {
+      "version": 1,
+      "worktree_id": "wt_8ae5d288c74efc0abca56494828df9b92187e99f10b22802f8dff24521b70634",
+      "runtime_id": "ri_7946ced45017407cabb113734120fced",
+      "operation": "overview",
+      "params": {},
+      "budget_ms": 750
+    },
+    "response": {
+      "version": 1,
+      "operation": "overview",
+      "ok": true,
+      "worktree_id": "wt_8ae5d288c74efc0abca56494828df9b92187e99f10b22802f8dff24521b70634",
+      "runtime_id": "ri_7946ced45017407cabb113734120fced",
+      "captured_at": "2026-12-13T15:00:01.180Z",
+      "duration_ms": 3,
+      "coverage": {
+        "scope": "local_node",
+        "complete": false,
+        "truncated": false,
+        "gaps": [
+          {
+            "section": "build_id",
+            "code": "unavailable",
+            "count": null
+          }
+        ]
+      },
+      "redaction": "summary_v1",
+      "data": {
+        "started_at": "2026-12-13T15:00:00.000Z",
+        "environment": "dev",
+        "build_id": null,
+        "uptime_ms": 1180,
+        "elixir_version": "1.20.4",
+        "otp_release": "28",
+        "schedulers_online": 4,
+        "process_count": 832,
+        "process_limit": 262144,
+        "run_queue": 0,
+        "apps": [
+          {
+            "id": "goodbase",
+            "started": true
+          },
+          {
+            "id": "goodbase_runtime",
+            "started": true
+          },
+          {
+            "id": "goodbase_web",
+            "started": true
+          }
+        ],
+        "returned": 3,
+        "total": 3,
+        "operations": [
+          "overview",
+          "health",
+          "supervision",
+          "processes",
+          "process",
+          "components",
+          "component",
+          "history.status",
+          "history.page",
+          "history.get"
+        ],
+        "roots": [
+          "core",
+          "web"
+        ],
+        "component_count": 6,
+        "capabilities": [
+          {
+            "id": "history.v1",
+            "enabled": true,
+            "reason": null,
+            "max_bytes": 65536,
+            "max_ms": 1000
+          },
+          {
+            "id": "inspection.v1",
+            "enabled": true,
+            "reason": null,
+            "max_bytes": 65536,
+            "max_ms": 1000
+          }
+        ]
+      },
+      "error": null
+    }
+  },
+  "wrong_target": {
+    "request": {
+      "version": 1,
+      "worktree_id": "wt_8ae5d288c74efc0abca56494828df9b92187e99f10b22802f8dff24521b70634",
+      "runtime_id": "ri_7946ced45017407cabb113734120fced",
+      "operation": "history.get",
+      "params": {
+        "source": "logger",
+        "id": "l_2"
+      },
+      "budget_ms": 750
+    },
+    "response": {
+      "version": 1,
+      "operation": "history.get",
+      "ok": true,
+      "worktree_id": "wt_8ae5d288c74efc0abca56494828df9b92187e99f10b22802f8dff24521b70634",
+      "runtime_id": "ri_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "captured_at": "2026-12-13T15:00:01.180Z",
+      "duration_ms": 3,
+      "coverage": {
+        "scope": "local_node",
+        "complete": true,
+        "truncated": false,
+        "gaps": []
+      },
+      "redaction": "summary_v1",
+      "data": {
+        "source": "logger",
+        "record": {
+          "source": "logger",
+          "at": "2026-12-13T15:00:00.123456Z",
+          "level": "info",
+          "event": "logger.message",
+          "message": "café ✓ [REDACTED]",
+          "correlation_id": "req_7",
+          "fields": {},
+          "truncated": false,
+          "id": "l_2"
+        }
+      },
+      "error": null
+    }
+  },
+  "unsafe_keys": {
+    "request": {
+      "version": 1,
+      "worktree_id": "wt_8ae5d288c74efc0abca56494828df9b92187e99f10b22802f8dff24521b70634",
+      "runtime_id": "ri_7946ced45017407cabb113734120fced",
+      "operation": "history.get",
+      "params": {
+        "source": "logger",
+        "id": "l_2"
+      },
+      "budget_ms": 750
+    },
+    "response": {
+      "version": 1,
+      "operation": "history.get",
+      "ok": true,
+      "worktree_id": "wt_8ae5d288c74efc0abca56494828df9b92187e99f10b22802f8dff24521b70634",
+      "runtime_id": "ri_7946ced45017407cabb113734120fced",
+      "captured_at": "2026-12-13T15:00:01.180Z",
+      "duration_ms": 3,
+      "coverage": {
+        "scope": "local_node",
+        "complete": true,
+        "truncated": false,
+        "gaps": []
+      },
+      "redaction": "summary_v1",
+      "data": {
+        "source": "logger",
+        "record": {
+          "source": "logger",
+          "at": "2026-12-13T15:00:00.123456Z",
+          "level": "info",
+          "event": "logger.message",
+          "message": "café ✓ [REDACTED]",
+          "correlation_id": "req_7",
+          "fields": {
+            "authorization": "unsafe"
+          },
+          "truncated": false,
+          "id": "l_2"
+        }
+      },
+      "error": null
+    }
+  },
+  "oversized_row": {
+    "request": {
+      "version": 1,
+      "worktree_id": "wt_8ae5d288c74efc0abca56494828df9b92187e99f10b22802f8dff24521b70634",
+      "runtime_id": "ri_7946ced45017407cabb113734120fced",
+      "operation": "history.get",
+      "params": {
+        "source": "logger",
+        "id": "l_2"
+      },
+      "budget_ms": 750
+    },
+    "response": {
+      "version": 1,
+      "operation": "history.get",
+      "ok": true,
+      "worktree_id": "wt_8ae5d288c74efc0abca56494828df9b92187e99f10b22802f8dff24521b70634",
+      "runtime_id": "ri_7946ced45017407cabb113734120fced",
+      "captured_at": "2026-12-13T15:00:01.180Z",
+      "duration_ms": 3,
+      "coverage": {
+        "scope": "local_node",
+        "complete": true,
+        "truncated": false,
+        "gaps": []
+      },
+      "redaction": "summary_v1",
+      "data": {
+        "source": "logger",
+        "record": {
+          "source": "logger",
+          "at": "2026-12-13T15:00:00.123456Z",
+          "level": "info",
+          "event": "logger.message",
+          "message": "🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐🌐",
+          "correlation_id": "req_7",
+          "fields": {},
+          "truncated": false,
+          "id": "l_2"
+        }
+      },
+      "error": null
+    }
+  },
+  "unknown_operation": {
+    "request": {
+      "version": 1,
+      "worktree_id": "wt_8ae5d288c74efc0abca56494828df9b92187e99f10b22802f8dff24521b70634",
+      "runtime_id": "ri_7946ced45017407cabb113734120fced",
+      "operation": "history.query",
+      "params": {
+        "source": "logger",
+        "id": "l_2"
+      },
+      "budget_ms": 750
+    },
+    "response": {
+      "version": 1,
+      "operation": "history.query",
+      "ok": true,
+      "worktree_id": "wt_8ae5d288c74efc0abca56494828df9b92187e99f10b22802f8dff24521b70634",
+      "runtime_id": "ri_7946ced45017407cabb113734120fced",
+      "captured_at": "2026-12-13T15:00:01.180Z",
+      "duration_ms": 3,
+      "coverage": {
+        "scope": "local_node",
+        "complete": true,
+        "truncated": false,
+        "gaps": []
+      },
+      "redaction": "summary_v1",
+      "data": {
+        "source": "logger",
+        "record": {
+          "source": "logger",
+          "at": "2026-12-13T15:00:00.123456Z",
+          "level": "info",
+          "event": "logger.message",
+          "message": "café ✓ [REDACTED]",
+          "correlation_id": "req_7",
+          "fields": {},
+          "truncated": false,
+          "id": "l_2"
+        }
+      },
+      "error": null
+    }
+  }
+}

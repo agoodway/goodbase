@@ -1,0 +1,65 @@
+[
+  {
+    "source": "logger",
+    "records": [
+      {
+        "source": "logger",
+        "at": "2026-12-13T15:00:00.023456Z",
+        "level": "info",
+        "event": "logger.message",
+        "message": "café ✓ [REDACTED]",
+        "correlation_id": "req_7",
+        "fields": {},
+        "truncated": false,
+        "id": "l_3"
+      },
+      {
+        "source": "logger",
+        "at": "2026-12-13T15:00:00.123456Z",
+        "level": "info",
+        "event": "logger.message",
+        "message": "café ✓ [REDACTED]",
+        "correlation_id": "req_7",
+        "fields": {},
+        "truncated": false,
+        "id": "l_2"
+      }
+    ],
+    "next_cursor": "vm_v1_opaque",
+    "coverage": {
+      "partial": true,
+      "dropped": 0,
+      "overwritten": 0,
+      "evicted": 0,
+      "gaps": [
+        "clock_regression"
+      ]
+    }
+  },
+  {
+    "source": "logger",
+    "records": [
+      {
+        "source": "logger",
+        "at": "2026-12-13T15:00:00.123456Z",
+        "level": "info",
+        "event": "logger.message",
+        "message": "café ✓ [REDACTED]",
+        "correlation_id": "req_7",
+        "fields": {},
+        "truncated": false,
+        "id": "l_1"
+      }
+    ],
+    "next_cursor": null,
+    "coverage": {
+      "partial": true,
+      "dropped": 0,
+      "overwritten": 0,
+      "evicted": 0,
+      "gaps": [
+        "clock_regression"
+      ]
+    }
+  }
+]

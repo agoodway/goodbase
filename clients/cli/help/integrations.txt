@@ -1,0 +1,28 @@
+{bin} integrations — Inspect account integration status.
+
+Usage:
+  {bin} integrations providers [--browser-link]
+  {bin} integrations connections [--query <query>]
+  {bin} integrations show <id>
+
+Options:
+  --account <slug>   Select the account. These commands need a person's sign-in
+                     ('{bin} login'): API keys are refused
+  --env <name>       Use a named environment
+  --json             Print the API response unchanged
+  --browser-link     Print available Goodbase links using the configured server
+  --query <query>    Exact provider slug, exclusive after_id, limit 1..100 (default 25)
+
+Examples:
+  {bin} integrations providers --browser-link
+  {bin} integrations connections --query 'provider=demo&after_id=42&limit=10'
+  {bin} integrations show 43 --json
+
+Providers is the default. IDs are positive decimal strings. Active status
+does not guarantee access. To make changes, sign in to Goodbase in your
+browser, check your account and identity, then confirm there. Reread status
+afterward. No browser opens automatically.
+
+Exit Codes:
+  0    Read succeeded
+  1    Invalid arguments, configuration or API error

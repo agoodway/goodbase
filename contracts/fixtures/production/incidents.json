@@ -1,0 +1,84 @@
+{
+  "as_of": "2026-12-13T13:47:49.873741Z",
+  "captured_at": "2026-12-13T13:47:49.871167Z",
+  "coverage": {
+    "complete": true,
+    "gaps": [],
+    "intervals": null,
+    "observed": null,
+    "requested": null,
+    "scope": "production_incident",
+    "sources": null,
+    "truncated": false
+  },
+  "data": {
+    "incidents": [
+      {
+        "action": "save",
+        "attachment": {
+          "occurrence_id": null,
+          "state": "off"
+        },
+        "db": {
+          "decode_samples": null,
+          "decode_time_us": null,
+          "observed_queries": 1,
+          "query_samples": 1,
+          "query_time_us": 100,
+          "queue_samples": null,
+          "queue_time_us": null,
+          "top_count": null,
+          "top_shape": null,
+          "total_samples": null,
+          "total_time_us": null
+        },
+        "duration_us": 1000000,
+        "ended_at": "2026-12-13T13:47:48.580222Z",
+        "epoch": "ep_0548eefee9a3a27d257fe58b81869771",
+        "events": null,
+        "expires_at": "2026-12-14T13:47:48.580222Z",
+        "incident_id": "inc_95f1364dabf74ad38878d49e207d22ff",
+        "observation_id": "obs_0548eefee9a3a27d257fe58b81869771_0a509fb723452f3ab3afe168cd5ff759",
+        "policy_version": 1,
+        "release_id": "release",
+        "revision": "rev_1b18ea966115dd3e2c0c4e9b2218d1be",
+        "rule_id": "save-v1",
+        "runtime_id": "ri_f408263bd556b2f27d1f65a59db89012",
+        "sealed_at": "2026-12-13T13:47:49.613235Z",
+        "started_at": "2026-12-13T13:47:47.580222Z",
+        "threshold_us": 750000,
+        "trigger_event_id": "ev_516f4d5e5c47698a3b91fab058c71442",
+        "triggered_at": "2026-12-13T13:47:48.580222Z"
+      }
+    ],
+    "observations": null,
+    "runtime_id": null,
+    "suppression": {
+      "count": null,
+      "last_reason": null,
+      "window": [
+        "2026-12-13T13:47:49.561047Z",
+        "2026-12-13T13:47:49.873741Z"
+      ]
+    }
+  },
+  "deployment": "test",
+  "duration_ms": 13,
+  "error": null,
+  "next_cursor": null,
+  "ok": true,
+  "omitted": [
+    "sql",
+    "params",
+    "assigns"
+  ],
+  "operation": "incidents",
+  "profile": "production",
+  "redaction": "prod-v1",
+  "request_id": "req_d5b4493461422bd5f2b263f0e68d24ba",
+  "runtime_id": null,
+  "schema": "runtime.production.v1",
+  "status": "complete",
+  "version": 1,
+  "worktree_id": null
+}

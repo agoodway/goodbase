@@ -1,0 +1,123 @@
+{
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "API key or OAuth 2.1 access token",
+        "description": "A service account or admin API key, or an OAuth 2.1 access token issued for `/api/v1`. Calls here need `api:read` or `api:write`.",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "title": "Native fixture",
+    "version": "1.0.0"
+  },
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/v1/native": {
+      "get": {
+        "callbacks": {},
+        "operationId": "nativeAccount",
+        "parameters": [
+          {
+            "description": "Target account slug. Required for OAuth access tokens; disallowed for service accounts.",
+            "in": "header",
+            "name": "X-Goodbase-Account",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "account_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "account_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Account"
+          }
+        },
+        "summary": "Read native account",
+        "tags": [],
+        "x-access": {
+          "permission": "plugins:view",
+          "scope": "api:read",
+          "service_account": true
+        },
+        "x-goodbase": {
+          "cache": {
+            "persist": false
+          },
+          "kind": "query",
+          "resource": "native_account"
+        }
+      },
+      "post": {
+        "callbacks": {},
+        "operationId": "nativeUpdate",
+        "parameters": [
+          {
+            "description": "Target account slug. Required for OAuth access tokens; disallowed for service accounts.",
+            "in": "header",
+            "name": "X-Goodbase-Account",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "account_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "account_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Account"
+          }
+        },
+        "summary": "Update native account",
+        "tags": [],
+        "x-access": {
+          "permission": "plugins:manage",
+          "scope": "api:write",
+          "service_account": true
+        },
+        "x-goodbase": {
+          "invalidates": [
+            "native_account"
+          ],
+          "kind": "mutation"
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ]
+}

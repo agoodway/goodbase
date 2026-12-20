@@ -1,0 +1,24 @@
+name: Phoenix OpenAPI snapshots
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  upstream:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: '27.3.4'
+          elixir-version: '1.19.4'
+      - name: Fetch locked dependencies for base umbrella apps
+        working-directory: app
+        run: GOODBASE_APPS=goodbase,goodbase_web,goodbase_issues,goodbase_runtime,goodbase_support,goodbase_analytics,goodbase_webhooks,goodbase_realtime,goodbase_search mix deps.get --only dev --check-locked
+      - name: Compare upstream snapshots with Phoenix
+        run: bash scripts/check_openapi.sh

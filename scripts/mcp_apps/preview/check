@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo=$(cd "$(dirname "$0")/../../.." && pwd)
+goodbase="$repo/app/apps/goodbase"
+template="$goodbase/priv/templates/mcp_apps"
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+client="$scratch/clients/mcp-apps/notebook/show_board"
+asset="$scratch/app/apps/notebook/priv/mcp_apps/show_board.html"
+mkdir -p "$client"
+cp -R "$template"/{package.json,bun.lock,tsconfig.json,build.ts,src} "$client/"
+cd "$client"
+echo '{"app":"notebook","tool":"show_board","uri":"ui://notes/board-v1.html"}' > view.json
+
+# Production must build without the development host and stay byte-identical with it.
+bun install --frozen-lockfile
+bun run build
+mv "$asset" "$scratch/production.html"
+cp -R "$template/preview" .
+bun run typecheck
+bun test
+bun run build
+cmp "$scratch/production.html" "$asset"
+
+# Keep the browser tools outside the generated client's dependencies.
+playwright=$(command -v playwright) || { echo 'Install playwright on PATH to check the preview.' >&2; exit 1; }
+export VERIFY_CHROMIUM=${VERIFY_CHROMIUM:-$(command -v chromium || true)}
+node "$repo/scripts/mcp_apps/preview/replay.mjs" "$playwright" "$goodbase/test/fixtures/mcp_apps/v1"

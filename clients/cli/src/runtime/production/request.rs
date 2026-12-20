@@ -1,0 +1,228 @@
+use crate::{
+    args::Args,
+    config::{self, Config, StoredLogin},
+    oauth::{self, Unusable},
+};
+use std::{collections::HashMap, path::PathBuf};
+use ureq::http::{HeaderValue, uri::Authority};
+
+pub(super) fn label(s: &str) -> bool {
+    s.len() <= 96 && s.starts_with(|c: char| c.is_ascii_alphanumeric()) && token(s)
+}
+
+pub(super) fn token(s: &str) -> bool {
+    (1..=2048).contains(&s.len())
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+}
+
+fn hex(s: &str) -> bool {
+    s.bytes()
+        .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+}
+
+pub(super) use crate::runtime::handle;
+
+pub(super) fn observation(s: &str) -> bool {
+    s.strip_prefix("obs_")
+        .and_then(|s| s.split_once('_'))
+        .is_some_and(|(epoch, trial)| handle(epoch, "") && handle(trial, ""))
+}
+
+pub(super) fn uuid(s: &str) -> bool {
+    s.split('-')
+        .map(|part| if hex(part) { part.len() } else { 0 })
+        .eq([8, 4, 4, 4, 12])
+}
+
+pub(super) struct Read<'a> {
+    pub operation: &'a str,
+    pub env: &'a str,
+    pub deployment: &'a str,
+    pub reason: &'a str,
+    pub node: Option<&'a str>,
+    pub id: Option<&'a str>,
+    pub action: Option<&'a str>,
+    pub occurrence: Option<&'a str>,
+    pub limit: usize,
+    pub path: String,
+}
+
+impl<'a> Read<'a> {
+    pub fn parse(operation: &'a str, args: &'a [String]) -> Option<Self> {
+        if args.iter().map(|s| s.len() + 1).sum::<usize>() + operation.len() > 4096 {
+            return None;
+        }
+        let args = crate::runtime::Arguments::parse(operation, args).ok()?;
+        let id = args.id;
+        let mut flags = args.flags.into_iter().collect::<HashMap<_, _>>();
+        let env = flags.remove("--env").filter(|s| label(s))?;
+        let deployment = flags.remove("--deployment").filter(|s| label(s))?;
+        let reason = flags
+            .remove("--reason")
+            .filter(|s| matches!(*s, "incident" | "investigation" | "verification"))?;
+        let node = flags.remove("--node");
+        if node.is_some_and(|s| !handle(s, "ri_")) {
+            return None;
+        }
+        let mut path = match (operation, node, id) {
+            ("nodes", None, None) => "/nodes".into(),
+            ("observations", Some(n), None) => format!("/nodes/{n}/observations"),
+            ("observation", Some(n), Some(i)) if observation(i) => {
+                format!("/nodes/{n}/observations/{i}")
+            }
+            ("incidents", None, None) => "/incidents".into(),
+            ("incident", None, Some(i)) if handle(i, "inc_") => format!("/incidents/{i}"),
+            _ => return None,
+        };
+        let mut limit = 10;
+        let mut action = None;
+        let mut occurrence = None;
+        if id.is_none() {
+            let mut separator = '?';
+            for flag in ["--action", "--occurrence", "--limit", "--cursor"] {
+                let Some(value) = flags.remove(flag) else {
+                    continue;
+                };
+                let key = flag.strip_prefix("--")?;
+                match key {
+                    "action" if operation != "nodes" && label(value) => action = Some(value),
+                    "occurrence" if operation == "incidents" && uuid(value) => {
+                        occurrence = Some(value)
+                    }
+                    "limit"
+                        if !value.starts_with('0') && value.bytes().all(|b| b.is_ascii_digit()) =>
+                    {
+                        limit = value.parse().ok().filter(|n| (1..=25).contains(n))?;
+                    }
+                    "cursor" if operation != "nodes" => (),
+                    _ => return None,
+                }
+                if !token(value) {
+                    return None;
+                }
+                path.push_str(&format!("{separator}{key}={value}"));
+                separator = '&';
+            }
+        }
+        flags.is_empty().then_some(Self {
+            operation,
+            env,
+            deployment,
+            reason,
+            node,
+            id,
+            action,
+            occurrence,
+            limit,
+            path,
+        })
+    }
+}
+
+pub(super) struct Target {
+    pub origin: String,
+    pub account: HeaderValue,
+    pub auth: HeaderValue,
+}
+
+impl Target {
+    pub fn load(name: &str) -> Result<Self, &'static str> {
+        let stored = Self::select(
+            name,
+            |suffix| std::env::var_os(format!("{}_{suffix}", crate::APP.env_prefix)).is_some(),
+            || {
+                let path = config::config_path(&Args::parse(&[])).ok()?;
+                let config = Config::load_at(&path).ok()?;
+                Some((path, config))
+            },
+        )
+        .ok_or("configuration")?;
+        let http = oauth::Http::new(
+            super::config(crate::client::OAUTH_TIMEOUT)
+                .build()
+                .new_agent(),
+            Default::default(),
+        );
+        Self::sign_in(&http, &stored)
+    }
+
+    pub(super) fn sign_in(http: &oauth::Http, stored: &StoredLogin) -> Result<Self, &'static str> {
+        let token =
+            oauth::access_token(http, stored, &stored.login.base_url).map_err(|why| match why {
+                Unusable::SignIn(_) => "unauthenticated",
+                Unusable::Failed(_) => "transport_error",
+            })?;
+        Self::new(stored, &token).ok_or("configuration")
+    }
+
+    /// The sign-in for production reads: a person's, with `api:read` alone,
+    /// bound to one account, in one environment that nothing overrides.
+    pub(super) fn select(
+        name: &str,
+        overridden: impl Fn(&str) -> bool,
+        load: impl FnOnce() -> Option<(PathBuf, Config)>,
+    ) -> Option<StoredLogin> {
+        if [
+            "URL",
+            "ACCOUNT",
+            "API_KEY",
+            "CLIENT_ID",
+            "CLIENT_SECRET",
+            "CONFIG",
+            "TIMEOUT",
+            "HEADER",
+        ]
+        .into_iter()
+        .any(overridden)
+        {
+            return None;
+        }
+        let (path, config) = load()?;
+        if config.default_account.is_some() {
+            return None;
+        }
+        let mut matches = config.environments?.into_iter().filter(|e| e.name == name);
+        let env = matches.next()?;
+        if matches.next().is_some() {
+            return None;
+        }
+        let url = env.base_url?;
+        let origin = url.strip_suffix('/').unwrap_or(&url);
+        let raw = origin.strip_prefix("https://")?;
+        let authority: Authority = raw.parse().ok()?;
+        if raw.len() > 255
+            || raw.contains(['@', '%', '\\', '#', '?', '/'])
+            || authority.host().is_empty()
+            || raw.contains('*')
+            || (authority.host() != raw && !matches!(authority.port_u16(), Some(1..)))
+        {
+            return None;
+        }
+        let login = env.oauth?;
+        if login.base_url != origin
+            || login.scopes != ["api:read"]
+            || !login.account.as_deref().is_some_and(label)
+        {
+            return None;
+        }
+        Some(StoredLogin {
+            path,
+            env: env.name,
+            login,
+        })
+    }
+
+    pub(super) fn new(stored: &StoredLogin, access_token: &str) -> Option<Self> {
+        if access_token.len() > 512 || !token(access_token) {
+            return None;
+        }
+        let mut auth = HeaderValue::from_str(&format!("Bearer {access_token}")).ok()?;
+        auth.set_sensitive(true);
+        Some(Self {
+            origin: stored.login.base_url.clone(),
+            account: HeaderValue::from_str(stored.login.account.as_deref()?).ok()?,
+            auth,
+        })
+    }
+}

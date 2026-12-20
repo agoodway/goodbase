@@ -1,0 +1,22 @@
+[
+  {"operation": "assert", "case": "complete", "ok": true, "status": "pass", "exit_code": 0},
+  {"operation": "freeze", "case": "published", "ok": true, "status": "frozen", "exit_code": 0},
+  {"operation": "assert", "case": "failed_with_loss", "ok": true, "status": "fail", "exit_code": 1},
+  {
+    "operation": "assert",
+    "case": "invalid/unknown_metric.policy.json",
+    "ok": false,
+    "status": "invalid",
+    "exit_code": 2,
+    "error": {"code": "invalid_policy", "retryable": false, "field": "checks[0].metric"}
+  },
+  {"operation": "assert", "case": "missing_timing", "ok": true, "status": "inconclusive", "exit_code": 3},
+  {
+    "operation": "assert",
+    "case": "missing_helper",
+    "ok": false,
+    "status": "error",
+    "exit_code": 4,
+    "error": {"code": "evaluator_unavailable", "retryable": false, "field": null}
+  }
+]

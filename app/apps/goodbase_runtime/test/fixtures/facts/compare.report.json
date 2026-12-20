@@ -1,0 +1,51 @@
+{
+  "schema": "gb.runtime.report.v1",
+  "evaluator": "1",
+  "mode": "compare",
+  "report_id": "report_8da00ca5853afe5cb68e9594e89e0819f8cd9ade2d982a7fe4f5de3332644ba8",
+  "policy_id": "policy_e0aa8395da261aa0e095008518207825921d2e5a8aabe7ac61c33dfa41970c6e",
+  "evaluated_at": "2026-12-13T15:00:04.000000Z",
+  "status": "pass",
+  "exit_code": 0,
+  "workload": "account.zone.save",
+  "gate": {"baseline": "pass", "candidate": "pass", "reasons": []},
+  "baseline": {
+    "run_id": "run_2767a6dc3ebebc74c515d0739ac80d6d317fcb4c89603f8dac9d08eea9ef5b35",
+    "runtime_id": "ri_7946ced45017407cabb113734120fced",
+    "build_id": "build_a",
+    "observations": ["obs_00000000000000000000000000000001_00000000000000000000000000000001"]
+  },
+  "candidate": {
+    "run_id": "run_cfe47caae4a1e333dbb1bcf3a7e5feddac0dc5139181b15e7904c8e62de9c073",
+    "runtime_id": "ri_7946ced45017407cabb113734120fced",
+    "build_id": "build_a",
+    "observations": ["obs_00000000000000000000000000000001_00000000000000000000000000000003"]
+  },
+  "checks": [
+    {
+      "id": "faster",
+      "metric": "live_view.handler",
+      "reduce": "max",
+      "test": "change_bp_lte",
+      "limit": -2000,
+      "unit": "us",
+      "status": "pass",
+      "reasons": [],
+      "baseline_values": [180000],
+      "candidate_values": [144000],
+      "baseline": 180000,
+      "candidate": 144000,
+      "delta": -36000,
+      "change_bp": ["-360000000", 180000],
+      "refs": [
+        {"side": "baseline", "trial": 1, "kind": "event", "id": "ev_00000000000000000000000000000001"},
+        {"side": "baseline", "trial": 1, "kind": "event", "id": "ev_00000000000000000000000000000006"},
+        {"side": "candidate", "trial": 1, "kind": "event", "id": "ev_00000000000000000000000000000014"},
+        {"side": "candidate", "trial": 1, "kind": "event", "id": "ev_00000000000000000000000000000015"}
+      ],
+      "omitted_refs": 0
+    }
+  ],
+  "gaps": [],
+  "omitted_gaps": 0
+}

@@ -1,0 +1,6 @@
+{
+  "list": {"event":"webmcp:list","input":{},"reply":{"tools":[{"name":"demo.search","description":"Search demo records","inputSchema":{"type":"object","properties":{"q":{"type":"string","maxLength":80}},"required":["q"],"additionalProperties":false}}]}},
+  "call": {"event":"webmcp:call","input":{"name":"demo.search","args":{"q":"Ada"}},"reply":{"ok":true,"data":{"items":[{"id":"1","label":"Ada"}]}}},
+  "invalid": {"name":"demo.search","args":{"q":5}},
+  "denied": {"name":"demo.hidden","args":{}}
+}

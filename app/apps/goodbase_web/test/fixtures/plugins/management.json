@@ -1,0 +1,128 @@
+{
+  "data": [
+    {
+      "can_disable": false,
+      "capabilities": [],
+      "contract_id": null,
+      "credentials": [
+        {
+          "choices": [
+            {
+              "label": "Primary",
+              "version": "opaque-v1"
+            }
+          ],
+          "key": "token",
+          "label": "Token",
+          "present": false,
+          "required": true
+        }
+      ],
+      "editable": true,
+      "enabled": false,
+      "fields": [
+        {
+          "key": "active",
+          "label": "Active",
+          "optional": false,
+          "type": "boolean",
+          "value": false
+        },
+        {
+          "key": "count",
+          "label": "Count",
+          "max": 10,
+          "min": 1,
+          "optional": false,
+          "type": "integer",
+          "value": 3
+        },
+        {
+          "key": "name",
+          "label": "Name",
+          "max": 8,
+          "min": 2,
+          "optional": false,
+          "type": "string",
+          "value": null
+        }
+      ],
+      "generation": null,
+      "host_managed": false,
+      "installed": {
+        "capabilities": [],
+        "contract_id": "example-v1",
+        "fields": {
+          "active": {
+            "default": false,
+            "required": true,
+            "type": "boolean"
+          },
+          "count": {
+            "default": 3,
+            "max": 10,
+            "min": 1,
+            "required": true,
+            "type": "integer"
+          },
+          "name": {
+            "max": 8,
+            "min": 2,
+            "required": true,
+            "type": "string"
+          }
+        },
+        "hooks": [],
+        "missing": null,
+        "operations": null,
+        "permissions": {},
+        "ready": true,
+        "secret_slots": {
+          "token": true
+        },
+        "settings_version": 1,
+        "version": null,
+        "workers": []
+      },
+      "mode": "account",
+      "plugin_id": "acme.account",
+      "revision": 0,
+      "secret_slots": [],
+      "settings": {},
+      "settings_version": null,
+      "status": "disabled"
+    },
+    {
+      "can_disable": false,
+      "capabilities": [],
+      "contract_id": "example-v1",
+      "credentials": [],
+      "editable": false,
+      "enabled": true,
+      "fields": [],
+      "generation": null,
+      "host_managed": true,
+      "installed": {
+        "capabilities": [],
+        "contract_id": "example-v1",
+        "fields": {},
+        "hooks": [],
+        "missing": null,
+        "operations": null,
+        "permissions": {},
+        "ready": true,
+        "secret_slots": {},
+        "settings_version": 1,
+        "version": null,
+        "workers": []
+      },
+      "mode": "installation",
+      "plugin_id": "acme.host",
+      "revision": null,
+      "secret_slots": [],
+      "settings": {},
+      "settings_version": 1,
+      "status": "ready"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "operation": "component",
+  "ok": false,
+  "worktree_id": "wt_8ae5d288c74efc0abca56494828df9b92187e99f10b22802f8dff24521b70634",
+  "runtime_id": null,
+  "captured_at": "2026-12-13T15:00:01.180Z",
+  "duration_ms": 3,
+  "coverage": {
+    "scope": "worktree",
+    "complete": false,
+    "truncated": false,
+    "gaps": []
+  },
+  "redaction": "summary_v1",
+  "data": null,
+  "error": {
+    "code": "stale_instance",
+    "message": "Run runtime discover and select a live instance.",
+    "retryable": false
+  }
+}

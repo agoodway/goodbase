@@ -1,0 +1,19 @@
+--- a/app/apps/goodbase/lib/goodbase/notifications.ex
++++ b/app/apps/goodbase/lib/goodbase/notifications.ex
+@@ -300,15 +300,7 @@
+           {:ok, non_neg_integer()} | {:error, {:invalid, :ids}}
+   def mark_read(%Scope{} = scope, selection) do
+     with {:ok, query} <- mark_query(scope, selection) do
+-      ids = Repo.all(select(query, [n], n.id))
+-      now = DateTime.utc_now()
+-
+-      Enum.each(ids, fn id ->
+-        notification = Repo.get!(query, id)
+-        notification |> Ecto.Changeset.change(read_at: now) |> Repo.update!()
+-      end)
+-
+-      count = length(ids)
++      {count, _} = Repo.update_all(query, set: [read_at: DateTime.utc_now()])
+
+       if count > 0 do
+         Phoenix.PubSub.broadcast(

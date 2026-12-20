@@ -1,0 +1,226 @@
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+@theme {
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "SF Mono", "Fira Code", ui-monospace, monospace;
+
+  --color-base-100: oklch(98% 0.005 90);
+  --color-base-200: oklch(95% 0.008 90);
+  --color-base-300: oklch(88% 0.012 90);
+  --color-base-content: oklch(15% 0.02 270);
+  --color-primary: oklch(45% 0.2 145);
+  --color-primary-content: oklch(98% 0.01 145);
+  --color-secondary: oklch(50% 0.15 45);
+  --color-secondary-content: oklch(98% 0.01 45);
+  --color-accent: oklch(50% 0.18 200);
+  --color-accent-content: oklch(98% 0.01 200);
+  --color-neutral: oklch(25% 0.02 270);
+  --color-neutral-content: oklch(95% 0.005 270);
+  --color-info: oklch(50% 0.18 240);
+  --color-info-content: oklch(98% 0.01 240);
+  --color-success: oklch(50% 0.22 145);
+  --color-success-content: oklch(98% 0.01 145);
+  --color-warning: oklch(60% 0.2 85);
+  --color-warning-content: oklch(15% 0.02 85);
+  --color-error: oklch(50% 0.25 25);
+  --color-error-content: oklch(98% 0.02 25);
+
+  --radius-selector: 0.125rem;
+  --radius-field: 0.125rem;
+  --radius-box: 0.25rem;
+}
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --color-base-100: oklch(98% 0.005 90);
+  --color-base-200: oklch(95% 0.008 90);
+  --color-base-300: oklch(88% 0.012 90);
+  --color-base-content: oklch(15% 0.02 270);
+  --color-primary: oklch(45% 0.2 145);
+  --color-primary-content: oklch(98% 0.01 145);
+  --color-secondary: oklch(50% 0.15 45);
+  --color-secondary-content: oklch(98% 0.01 45);
+  --color-accent: oklch(50% 0.18 200);
+  --color-accent-content: oklch(98% 0.01 200);
+  --color-neutral: oklch(25% 0.02 270);
+  --color-neutral-content: oklch(95% 0.005 270);
+  --color-info: oklch(50% 0.18 240);
+  --color-info-content: oklch(98% 0.01 240);
+  --color-success: oklch(50% 0.22 145);
+  --color-success-content: oklch(98% 0.01 145);
+  --color-warning: oklch(60% 0.2 85);
+  --color-warning-content: oklch(15% 0.02 85);
+  --color-error: oklch(50% 0.25 25);
+  --color-error-content: oklch(98% 0.02 25);
+  --radius-selector: 0.125rem;
+  --radius-field: 0.125rem;
+  --radius-box: 0.25rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+
+  --line: color-mix(
+    in oklch,
+    var(--color-base-content) 12%,
+    var(--color-base-100)
+  );
+  --line-soft: color-mix(
+    in oklch,
+    var(--color-base-content) 7%,
+    var(--color-base-100)
+  );
+  --text-muted: color-mix(
+    in oklch,
+    var(--color-base-content) 65%,
+    var(--color-base-100)
+  );
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-base-100: oklch(8% 0.01 270);
+  --color-base-200: oklch(6% 0.008 270);
+  --color-base-300: oklch(12% 0.012 270);
+  --color-base-content: oklch(92% 0.01 90);
+  --color-primary: oklch(85% 0.18 145);
+  --color-primary-content: oklch(10% 0.02 145);
+  --color-secondary: oklch(70% 0.12 45);
+  --color-secondary-content: oklch(10% 0.02 45);
+  --color-accent: oklch(75% 0.15 200);
+  --color-accent-content: oklch(10% 0.02 200);
+  --color-neutral: oklch(20% 0.015 270);
+  --color-neutral-content: oklch(80% 0.01 270);
+  --color-info: oklch(70% 0.15 240);
+  --color-info-content: oklch(95% 0.01 240);
+  --color-success: oklch(80% 0.2 145);
+  --color-success-content: oklch(10% 0.02 145);
+  --color-warning: oklch(85% 0.18 85);
+  --color-warning-content: oklch(15% 0.02 85);
+  --color-error: oklch(70% 0.22 25);
+  --color-error-content: oklch(95% 0.02 25);
+  --radius-selector: 0.125rem;
+  --radius-field: 0.125rem;
+  --radius-box: 0.25rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+
+  --line: color-mix(
+    in oklch,
+    var(--color-base-content) 12%,
+    var(--color-base-100)
+  );
+  --line-soft: color-mix(
+    in oklch,
+    var(--color-base-content) 7%,
+    var(--color-base-100)
+  );
+  --text-muted: color-mix(
+    in oklch,
+    var(--color-base-content) 65%,
+    var(--color-base-100)
+  );
+}
+
+@layer base {
+  html {
+    background-color: var(--color-base-100);
+    color: var(--color-base-content);
+    font-family: var(--font-sans);
+    letter-spacing: -0.01em;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  code,
+  pre,
+  kbd {
+    font-family: var(--font-mono);
+    letter-spacing: 0;
+  }
+
+  ::selection {
+    background: color-mix(in oklch, var(--color-primary) 30%, transparent);
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: color-mix(
+      in oklch,
+      var(--color-base-content) 22%,
+      var(--color-base-100)
+    );
+    border-radius: 2px;
+  }
+
+  :where(
+      a,
+      button,
+      select,
+      input,
+      textarea,
+      summary,
+      [tabindex]
+    ):focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer components {
+  .text-muted {
+    color: var(--text-muted);
+  }
+
+  .bg-grid {
+    background-image: linear-gradient(var(--grid-line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+    background-size: 40px 40px;
+    --grid-line: color-mix(
+      in oklch,
+      var(--color-base-content) 2.5%,
+      transparent
+    );
+  }
+
+  .brand-mark {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    border: 1px solid color-mix(in oklch, var(--color-primary) 25%, transparent);
+    border-radius: 0.125rem;
+    background: color-mix(in oklch, var(--color-primary) 15%, transparent);
+    color: var(--color-primary);
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+    font-weight: 700;
+    letter-spacing: 0;
+  }
+}

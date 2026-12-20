@@ -1,0 +1,7 @@
+<p>Your notifications in {{ account.name }}.</p>
+{% for group in groups %}<h3>{{ group.label }} ({{ group.count }})</h3>
+<ul>
+{% for item in group.items %}<li>{% if item.url %}<a href="{{ item.url }}">{{ item.title }}</a>{% else %}{{ item.title }}{% endif %}</li>
+{% endfor %}{% if group.more > 0 %}<li>and {{ group.more }} more</li>
+{% endif %}</ul>
+{% endfor %}

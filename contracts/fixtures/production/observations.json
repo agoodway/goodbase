@@ -1,0 +1,70 @@
+{
+  "as_of": "2026-12-13T13:47:49.834669Z",
+  "captured_at": "2026-12-13T13:47:49.834669Z",
+  "coverage": {
+    "complete": false,
+    "gaps": [
+      {
+        "code": "incomplete",
+        "omitted": null,
+        "source": null
+      }
+    ],
+    "intervals": null,
+    "observed": null,
+    "requested": null,
+    "scope": "production_node",
+    "sources": {
+      "db": "unverified",
+      "liveview": "unverified",
+      "trace": "disabled"
+    },
+    "truncated": false
+  },
+  "data": {
+    "incidents": null,
+    "observations": [
+      {
+        "action": "save",
+        "attachment": null,
+        "db": null,
+        "duration_us": 1000000,
+        "ended_at": "2026-12-13T13:47:48.580222Z",
+        "epoch": "ep_0548eefee9a3a27d257fe58b81869771",
+        "events": null,
+        "expires_at": null,
+        "incident_id": null,
+        "observation_id": "obs_0548eefee9a3a27d257fe58b81869771_0a509fb723452f3ab3afe168cd5ff759",
+        "policy_version": null,
+        "release_id": "release",
+        "revision": "rev_1b18ea966115dd3e2c0c4e9b2218d1be",
+        "rule_id": null,
+        "runtime_id": "ri_f408263bd556b2f27d1f65a59db89012",
+        "sealed_at": null,
+        "started_at": "2026-12-13T13:47:48.576157Z",
+        "threshold_us": null,
+        "trigger_event_id": null,
+        "triggered_at": null
+      }
+    ],
+    "runtime_id": "ri_f408263bd556b2f27d1f65a59db89012",
+    "suppression": null
+  },
+  "deployment": "test",
+  "duration_ms": 4,
+  "error": null,
+  "next_cursor": null,
+  "ok": true,
+  "omitted": [
+    "equality"
+  ],
+  "operation": "observations",
+  "profile": "production",
+  "redaction": "prod-v1",
+  "request_id": "req_43eda7bc9c81f6c90ecde28a37902494",
+  "runtime_id": "ri_f408263bd556b2f27d1f65a59db89012",
+  "schema": "runtime.production.v1",
+  "status": "partial",
+  "version": 1,
+  "worktree_id": null
+}

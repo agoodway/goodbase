@@ -1,0 +1,144 @@
+#!/usr/bin/env bash
+# Prepares a fresh Amp orb (Debian) to compile, test and run the Elixir
+# umbrella in app/, to build and check the Rust CLI in clients/cli, and to
+# run the verify-goodbase skill. Idempotent: a warm
+# rerun skips what is already installed.
+set -euo pipefail
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# Debian's elixir package is too old: config/runtime.exs uses the E regex
+# modifier, which needs Elixir 1.19. Use hex's build for Debian's OTP 27.
+ELIXIR_VERSION=1.19.4
+ELIXIR_OTP=27
+ELIXIR_SHA256=0ff2a75771d9b81d2b5d563df5c97bd27a58eeeb9b338323c1623b211ab4f2c2
+PLAYWRIGHT_VERSION=1.65.2
+
+step() {
+  local name=$1 start=$SECONDS
+  shift
+  echo "### setup: $name"
+  "$@"
+  echo "### setup: $name done in $((SECONDS - start))s"
+}
+
+apt_packages() {
+  local packages=(
+    erlang-dev erlang-xmerl erlang-os-mon erlang-parsetools erlang-tools
+    erlang-inets erlang-ssl erlang-eunit erlang-dialyzer
+    postgresql build-essential unzip python3
+    # Runs the justfile recipes, such as `just cli check`.
+    just
+    # Tailwind's default font stack. Without it Chromium falls back to Noto
+    # Color Emoji, whose space is about four times too wide.
+    fonts-noto-core
+    # Native dependencies for goodbase-gpui and gpui-kit headless tests.
+    pkg-config libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev
+    libx11-xcb-dev libasound2-dev libxcb-shape0-dev libxcb-xfixes0-dev
+    libvulkan1 mesa-vulkan-drivers
+  )
+  local missing=()
+  for p in "${packages[@]}"; do
+    dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q 'install ok installed' || missing+=("$p")
+  done
+  if [ ${#missing[@]} -gt 0 ]; then
+    sudo apt-get update -qq
+    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "${missing[@]}"
+  fi
+}
+
+install_elixir() {
+  local dir=/usr/local/lib/elixir-$ELIXIR_VERSION-otp-$ELIXIR_OTP
+  if [ ! -x "$dir/bin/elixir" ]; then
+    local tmp
+    tmp="$(mktemp -d)"
+    curl -fsSL --compressed -o "$tmp/elixir.zip" \
+      "https://builds.hex.pm/builds/elixir/v$ELIXIR_VERSION-otp-$ELIXIR_OTP.zip"
+    echo "$ELIXIR_SHA256  $tmp/elixir.zip" | sha256sum -c --quiet
+    sudo mkdir -p "$dir"
+    sudo unzip -q -o "$tmp/elixir.zip" -d "$dir"
+    rm -rf "$tmp"
+  fi
+  for bin in elixir elixirc iex mix; do
+    sudo ln -sfn "$dir/bin/$bin" "/usr/local/bin/$bin"
+  done
+  elixir --version | tail -1
+}
+
+configure_postgres() {
+  local conf_dir
+  conf_dir="$(ls -d /etc/postgresql/*/main | sort -V | tail -1)"
+  # Speed over durability: orbs are disposable.
+  sudo tee "$conf_dir/conf.d/orb.conf" > /dev/null <<'CONF'
+fsync = off
+synchronous_commit = off
+full_page_writes = off
+CONF
+  sudo service postgresql start
+  for _ in $(seq 1 30); do
+    pg_isready -q -h localhost && break
+    sleep 0.5
+  done
+  # Dev and test config expect postgres/postgres on localhost:5432.
+  sudo -u postgres psql -q -c "ALTER USER postgres PASSWORD 'postgres'"
+}
+
+mix_tools() {
+  ls "$HOME"/.mix/archives/hex-* > /dev/null 2>&1 || mix local.hex --force
+  [ -x "$HOME/.mix/elixir/1-19/rebar3" ] || mix local.rebar --force
+}
+
+mix_setup() {
+  cd "$repo_root/app"
+  # A restored _build can hold consolidated protocols from before a dependency
+  # added an implementation (Solid's String.Chars), which Mix does not redo.
+  # Rebuilding them is cheap; a stale copy stops the app at start.
+  rm -rf _build/*/consolidated _build/*/lib/*/consolidated
+  # deps, compile, database (create, migrate, idempotent seeds) and assets
+  mix setup
+  MIX_ENV=test mix compile
+}
+
+# verify-goodbase drives Chromium through the playwright npm module. Its
+# browser is the orb's Chrome, linked as `chromium` by .agents/resume.
+install_playwright() {
+  if [ "$(playwright --version 2>/dev/null)" != "Version $PLAYWRIGHT_VERSION" ]; then
+    sudo env PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install -g --no-fund --no-audit "playwright@$PLAYWRIGHT_VERSION"
+  fi
+}
+
+# The CLI in clients/cli: rustfmt and clippy are part of its gate. Linked into
+# ~/.local/bin, which is on the orb's PATH, so no shell profile is needed.
+install_rust() {
+  if [ ! -x "$HOME/.cargo/bin/rustup" ]; then
+    curl -fsSL --proto '=https' --tlsv1.2 https://sh.rustup.rs |
+      sh -s -- -y --no-modify-path --profile minimal --default-toolchain stable \
+        --component rustfmt,clippy
+  fi
+  mkdir -p "$HOME/.local/bin"
+  for bin in rustup cargo rustc rustfmt cargo-fmt cargo-clippy clippy-driver; do
+    ln -sfn "$HOME/.cargo/bin/$bin" "$HOME/.local/bin/$bin"
+  done
+  rustc --version
+  if [ -d "$repo_root/clients/cli" ]; then
+    # Dependencies and test binaries, so the first `just cli check` is quick.
+    (cd "$repo_root/clients/cli" && cargo test --locked --no-run --quiet)
+  fi
+}
+
+stop_postgres() {
+  # A clean shutdown, so the snapshot holds a consistent data directory.
+  # Debian's wrapper unit returns before the cluster is down.
+  sudo service postgresql stop
+  while pg_isready -q -h localhost; do sleep 0.2; done
+}
+
+step "apt packages" apt_packages
+step "elixir $ELIXIR_VERSION" install_elixir
+step "postgres" configure_postgres
+step "hex and rebar" mix_tools
+step "mix setup" mix_setup
+step "mcp config" python3 -I "$repo_root/app/scripts/setup_mcp.py" --from-env
+step "playwright" install_playwright
+step "rust" install_rust
+step "stop postgres" stop_postgres

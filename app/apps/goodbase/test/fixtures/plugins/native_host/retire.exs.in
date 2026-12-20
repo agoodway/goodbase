@@ -1,0 +1,6 @@
+
+config :goodbase, GoodBase.Plugins,
+  retained_migrations: [
+    %{id: "acme.native", app: :acme_native, owner: :shop, migration: AcmeNative.Migration,
+      prefix: "acme_native", target: 1}
+  ]

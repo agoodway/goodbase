@@ -1,0 +1,20 @@
+{
+  "name": "goodbase-clients",
+  "private": true,
+  "packageManager": "bun@1.4.5",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "typecheck": "bun run --filter '*' typecheck",
+    "test": "bun run --filter '*' test",
+    "architecture": "fallow architecture --fail-on-issues --quiet",
+    "analyze": "fallow --quiet || test $? -eq 1",
+    "lint": "biome check packages",
+    "format": "biome check --write packages"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^1.9.4",
+    "fallow": "3.57.0"
+  }
+}

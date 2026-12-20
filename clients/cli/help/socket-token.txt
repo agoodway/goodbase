@@ -1,0 +1,20 @@
+{bin} socket-token — Mint a short-lived Phoenix Channels handshake token.
+
+Usage:
+  {bin} socket-token create [--json] [--env <name>]
+
+Subcommands:
+  create     Mint a 60-second signed token for {api_prefix}/socket
+             (default if no subcommand given)
+
+Options:
+  --json             Print the API response unchanged
+  --env <name>       Use a named environment
+
+Exit Codes:
+  0    Success
+  1    Error (invalid arguments, missing configuration, or an API error)
+
+Examples:
+  {bin} socket-token
+  {bin} socket-token --json

@@ -1,0 +1,9 @@
+[workspace]
+resolver = "2"
+members = ["crates/goodbase-client", "crates/app-client"]
+exclude = ["app", "clients", "crates/goodbase-gpui"]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0-alpha.1"
+license = "MIT"

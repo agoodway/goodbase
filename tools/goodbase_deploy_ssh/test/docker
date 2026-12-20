@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""Disposable CLI and traffic controller. Never invoke a Docker daemon."""
+import json
+from pathlib import Path
+import sys
+
+
+def read(name, default=""):
+    return Path(name).read_text() if Path(name).exists() else default
+
+
+def event(name):
+    with open("events", "a") as file:
+        print(name, file=file)
+
+
+def output(value):
+    print(json.dumps(value))
+
+
+def option(name):
+    return args[args.index(name) + 1]
+
+
+fault = read("fault")
+op, *args = sys.argv[1:]
+active = read("active", "none")
+release = json.loads(read("intent.json", "{}"))
+if op == "pull":
+    event("prepare")
+elif op == "image":
+    if fault == "missing":
+        sys.exit(1)
+    output([{"Id": args[-1], "RepoDigests": [args[-1]]}])
+elif op == "active":
+    print(active)
+elif op == "compatible":
+    print("no" if fault == "incompatible" else "yes")
+elif op == "capacity":
+    print("denied" if fault == "capacity" else "available")
+elif op == "switch":
+    assert active == args[0]
+    if fault == "switch":
+        sys.exit(1)
+    event("rollout")
+    Path("active").write_text(args[1])
+    print("switched")
+elif op == "drain":
+    assert active != args[0]
+    if fault == "lost_drain":
+        Path("disconnect").touch()
+        sys.exit(1)
+    if fault == "drain":
+        sys.exit(1)
+    event("drain")
+    print("drained")
+elif op == "ready":
+    print("failed" if fault == "unhealthy" else "ready")
+elif op == "ps":
+    for path in Path(".").glob("gb-*"):
+        print(path.name)
+elif op == "inspect":
+    print(read(args[0]))
+elif op == "stop":
+    assert active not in args[-1]
+elif op == "rm":
+    Path(args[0]).unlink()
+elif op == "exec" and json.loads(read(args[0]))[0]["State"]["Status"] != "running":
+    sys.exit(1)
+elif op in ("exec", "run") and args[-1] == "shutdown":
+    output({"shutdown_ms": 60001 if fault == "over_" + op else 60000})
+elif op == "run" and args[-1] == "plan":
+    assert option("--network") == "none"
+    plan = json.loads(read("plan.json"))
+    plan["build_id"] = read(args[-3].split(":")[-1])
+    output(plan)
+elif op == "run":
+    assert release["image"] in args
+    identity = {k: release[k] for k in json.loads(read("intent-template.json"))}
+    for key, value in identity.items():
+        assert "GOODBASE_DEPLOY_" + key.upper() + "=" + str(value) in args
+    if "-d" in args:
+        if option("--name").endswith("worker"):
+            if fault == "first_worker":
+                sys.exit(1)
+            assert args[-2:] == ["/app/bin/goodbase", "start"]
+        else:
+            assert args[-1] == "/app/bin/server"
+        labels = dict(args[i+1].split("=", 1) for i,a in enumerate(args) if a == "--label")
+        Path(option("--name")).write_text(json.dumps([{
+            "Config": {"Image": release["image"], "Labels": labels},
+            "State": {"Status": "running"}, "Image": release["image"]}]))
+    elif args[-1] == "/app/bin/migrate":
+        event("migrate")
+        if fault == "migration":
+            sys.exit(1)
+        Path("ledger").write_text(json.dumps(dict(release, migrate="ok")))
+    elif args[-1] == "status":
+        event("status")
+        status = json.loads(read("ledger"))
+        status.pop("image", None)
+        status.pop("revision", None)
+        output(status)
+    elif "/app/bin/postdeploy" in args:
+        for key, value in identity.items():
+            assert option("--"+key.replace("_", "-")) == str(value)
+        assert len(list(Path(".").glob("gb-*"))) == 2
+        event("postdeploy")
+        code = {"blocked": 1, "busy": 75, "stale": 1}.get(fault, 0)
+        report = json.loads(read((fault if code else "success")+".json"))
+        report.update(identity)
+        if fault == "wrong":
+            report["generation"] += 1
+        elif not code:
+            Path("ledger").write_text(json.dumps(dict(release, migrate="ok", postdeploy="ok")))
+        if fault == "lost":
+            Path("disconnect").touch()
+        if fault in ("lost_unstarted", "lost_started"):
+            Path("ledger").write_text(
+                json.dumps(
+                    dict(
+                        release,
+                        migrate="ok",
+                        postdeploy="pending",
+                        postdeploy_started=(fault == "lost_started"),
+                    )
+                )
+            )
+            Path("disconnect").touch()
+        output(report)
+        sys.exit(code)
+    else:
+        sys.exit(1)
+else:
+    sys.exit(1)

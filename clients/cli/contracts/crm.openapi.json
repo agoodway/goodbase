@@ -1,0 +1,3047 @@
+{
+  "components": {
+    "responses": {},
+    "schemas": {
+      "CRMCompany": {
+        "properties": {
+          "domain": {
+            "description": "Unique per account",
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notes": {
+            "nullable": true,
+            "type": "string"
+          },
+          "tags": {
+            "description": "Lowercase",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "domain",
+          "tags",
+          "notes",
+          "inserted_at",
+          "updated_at"
+        ],
+        "title": "CRMCompany",
+        "type": "object"
+      },
+      "CRMCompanyListResponse": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/CRMCompany"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "Pass as `cursor` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "next_cursor"
+        ],
+        "title": "CRMCompanyListResponse",
+        "type": "object"
+      },
+      "CRMCompanyRequest": {
+        "description": "A new company needs `name`.",
+        "properties": {
+          "domain": {
+            "description": "Normalised: `https://www.Acme.com/` is stored as `acme.com`",
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notes": {
+            "nullable": true,
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "title": "CRMCompanyRequest",
+        "type": "object"
+      },
+      "CRMCompanyResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CRMCompany"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "CRMCompanyResponse",
+        "type": "object"
+      },
+      "CRMContact": {
+        "properties": {
+          "organizations": {
+            "items": {
+              "$ref": "#/components/schemas/CRMContactOrganization"
+            },
+            "type": "array"
+          },
+          "crypto_keys": {
+            "items": {
+              "$ref": "#/components/schemas/CRMContactCryptoKey"
+            },
+            "type": "array"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "titles": {
+            "items": {
+              "$ref": "#/components/schemas/CRMContactTitle"
+            },
+            "type": "array"
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "sort_as": {
+            "nullable": true,
+            "type": "string"
+          },
+          "do_not_contact": {
+            "type": "boolean"
+          },
+          "gender_identity": {
+            "nullable": true,
+            "type": "string"
+          },
+          "source_uri": {
+            "nullable": true,
+            "type": "string"
+          },
+          "given_name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "individual",
+              "group",
+              "location"
+            ],
+            "type": "string"
+          },
+          "do_not_contact_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "do_not_contact_reason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "instant_messaging": {
+            "items": {
+              "$ref": "#/components/schemas/CRMContactImpp"
+            },
+            "type": "array"
+          },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/CRMContactCategory"
+            },
+            "type": "array"
+          },
+          "anniversary": {
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "custom_properties": {
+            "items": {
+              "$ref": "#/components/schemas/CRMContactCustomProperty"
+            },
+            "type": "array"
+          },
+          "phones": {
+            "items": {
+              "$ref": "#/components/schemas/CRMContactPhone"
+            },
+            "type": "array"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "honorific_prefix": {
+            "nullable": true,
+            "type": "string"
+          },
+          "email": {
+            "description": "Preferred email address",
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
+          },
+          "family_name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "photo_uri": {
+            "nullable": true,
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "urls": {
+            "items": {
+              "$ref": "#/components/schemas/CRMContactUrl"
+            },
+            "type": "array"
+          },
+          "birthday": {
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "languages": {
+            "items": {
+              "$ref": "#/components/schemas/CRMContactLanguage"
+            },
+            "type": "array"
+          },
+          "nickname": {
+            "nullable": true,
+            "type": "string"
+          },
+          "formatted_name": {
+            "type": "string"
+          },
+          "rev": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "additional_names": {
+            "nullable": true,
+            "type": "string"
+          },
+          "addresses": {
+            "items": {
+              "$ref": "#/components/schemas/CRMContactAddress"
+            },
+            "type": "array"
+          },
+          "honorific_suffix": {
+            "nullable": true,
+            "type": "string"
+          },
+          "prodid": {
+            "nullable": true,
+            "type": "string"
+          },
+          "gender_sex": {
+            "nullable": true,
+            "type": "string"
+          },
+          "emails": {
+            "items": {
+              "$ref": "#/components/schemas/CRMContactEmail"
+            },
+            "type": "array"
+          },
+          "notes": {
+            "items": {
+              "$ref": "#/components/schemas/CRMContactNote"
+            },
+            "type": "array"
+          },
+          "relations": {
+            "items": {
+              "$ref": "#/components/schemas/CRMContactRelation"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "birthday",
+          "phones",
+          "titles",
+          "email",
+          "categories",
+          "custom_properties",
+          "formatted_name",
+          "languages",
+          "uid",
+          "updated_at",
+          "urls",
+          "tags",
+          "anniversary",
+          "do_not_contact_reason",
+          "nickname",
+          "honorific_prefix",
+          "photo_uri",
+          "rev",
+          "do_not_contact",
+          "inserted_at",
+          "do_not_contact_at",
+          "instant_messaging",
+          "source_uri",
+          "sort_as",
+          "prodid",
+          "notes",
+          "given_name",
+          "additional_names",
+          "honorific_suffix",
+          "id",
+          "gender_identity",
+          "crypto_keys",
+          "gender_sex",
+          "family_name",
+          "relations",
+          "addresses",
+          "emails",
+          "kind",
+          "organizations"
+        ],
+        "title": "CRMContact",
+        "type": "object"
+      },
+      "CRMContactAddress": {
+        "properties": {
+          "country": {
+            "nullable": true,
+            "type": "string"
+          },
+          "extended": {
+            "nullable": true,
+            "type": "string"
+          },
+          "geo_uri": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "label": {
+            "nullable": true,
+            "type": "string"
+          },
+          "locality": {
+            "nullable": true,
+            "type": "string"
+          },
+          "po_box": {
+            "nullable": true,
+            "type": "string"
+          },
+          "postal_code": {
+            "nullable": true,
+            "type": "string"
+          },
+          "pref": {
+            "maximum": 100,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          },
+          "raw_address": {
+            "nullable": true,
+            "type": "string"
+          },
+          "region": {
+            "nullable": true,
+            "type": "string"
+          },
+          "street": {
+            "nullable": true,
+            "type": "string"
+          },
+          "timezone": {
+            "nullable": true,
+            "type": "string"
+          },
+          "type": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "title": "CRMContactAddress",
+        "type": "object"
+      },
+      "CRMContactCategory": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "pref": {
+            "maximum": 100,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "title": "CRMContactCategory",
+        "type": "object"
+      },
+      "CRMContactCryptoKey": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "mediatype": {
+            "nullable": true,
+            "type": "string"
+          },
+          "pref": {
+            "maximum": 100,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          },
+          "type": {
+            "nullable": true,
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "title": "CRMContactCryptoKey",
+        "type": "object"
+      },
+      "CRMContactCustomProperty": {
+        "properties": {
+          "group": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": true,
+            "nullable": true,
+            "type": "object"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "value"
+        ],
+        "title": "CRMContactCustomProperty",
+        "type": "object"
+      },
+      "CRMContactEmail": {
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "label": {
+            "nullable": true,
+            "type": "string"
+          },
+          "pref": {
+            "maximum": 100,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          },
+          "type": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "address"
+        ],
+        "title": "CRMContactEmail",
+        "type": "object"
+      },
+      "CRMContactImpp": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "label": {
+            "nullable": true,
+            "type": "string"
+          },
+          "pref": {
+            "maximum": 100,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          },
+          "type": {
+            "nullable": true,
+            "type": "string"
+          },
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "uri"
+        ],
+        "title": "CRMContactImpp",
+        "type": "object"
+      },
+      "CRMContactLanguage": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "pref": {
+            "maximum": 100,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          },
+          "tag": {
+            "type": "string"
+          },
+          "type": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "tag"
+        ],
+        "title": "CRMContactLanguage",
+        "type": "object"
+      },
+      "CRMContactListResponse": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/CRMContact"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "Pass as `cursor` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "next_cursor"
+        ],
+        "title": "CRMContactListResponse",
+        "type": "object"
+      },
+      "CRMContactMergeRequest": {
+        "properties": {
+          "into_id": {
+            "description": "The contact that is kept. The path's contact is deleted.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "into_id"
+        ],
+        "title": "CRMContactMergeRequest",
+        "type": "object"
+      },
+      "CRMContactNote": {
+        "properties": {
+          "author_id": {
+            "description": "The person who added the note, or null when none is recorded",
+            "format": "uuid",
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "readOnly": true,
+            "type": "string"
+          },
+          "service_account_id": {
+            "description": "The service account that added the note, or null when none is recorded",
+            "format": "uuid",
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "content"
+        ],
+        "title": "CRMContactNote",
+        "type": "object"
+      },
+      "CRMContactNoteResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CRMContactNote"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "CRMContactNoteResponse",
+        "type": "object"
+      },
+      "CRMContactOrganization": {
+        "properties": {
+          "company_id": {
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "logo_uri": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "pref": {
+            "maximum": 100,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          },
+          "role": {
+            "nullable": true,
+            "type": "string"
+          },
+          "sort_as": {
+            "nullable": true,
+            "type": "string"
+          },
+          "title": {
+            "nullable": true,
+            "type": "string"
+          },
+          "type": {
+            "nullable": true,
+            "type": "string"
+          },
+          "units": {
+            "items": {
+              "type": "string"
+            },
+            "nullable": true,
+            "type": "array"
+          }
+        },
+        "title": "CRMContactOrganization",
+        "type": "object"
+      },
+      "CRMContactPhone": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "label": {
+            "nullable": true,
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "pref": {
+            "maximum": 100,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          },
+          "types": {
+            "items": {
+              "type": "string"
+            },
+            "nullable": true,
+            "type": "array"
+          }
+        },
+        "required": [
+          "number"
+        ],
+        "title": "CRMContactPhone",
+        "type": "object"
+      },
+      "CRMContactRelation": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "label": {
+            "nullable": true,
+            "type": "string"
+          },
+          "pref": {
+            "maximum": 100,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          },
+          "property": {
+            "nullable": true,
+            "type": "string"
+          },
+          "related_contact_id": {
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "type": {
+            "nullable": true,
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "title": "CRMContactRelation",
+        "type": "object"
+      },
+      "CRMContactRequest": {
+        "description": "Supply a name or email on create. On update, each supplied array replaces that collection. Include row IDs to keep existing rows.",
+        "properties": {
+          "organizations": {
+            "items": {
+              "$ref": "#/components/schemas/CRMContactOrganization"
+            },
+            "type": "array"
+          },
+          "crypto_keys": {
+            "items": {
+              "$ref": "#/components/schemas/CRMContactCryptoKey"
+            },
+            "type": "array"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "titles": {
+            "items": {
+              "$ref": "#/components/schemas/CRMContactTitle"
+            },
+            "type": "array"
+          },
+          "sort_as": {
+            "nullable": true,
+            "type": "string"
+          },
+          "do_not_contact": {
+            "type": "boolean"
+          },
+          "gender_identity": {
+            "nullable": true,
+            "type": "string"
+          },
+          "source_uri": {
+            "nullable": true,
+            "type": "string"
+          },
+          "given_name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "individual",
+              "group",
+              "location"
+            ],
+            "type": "string"
+          },
+          "do_not_contact_reason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "instant_messaging": {
+            "items": {
+              "$ref": "#/components/schemas/CRMContactImpp"
+            },
+            "type": "array"
+          },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/CRMContactCategory"
+            },
+            "type": "array"
+          },
+          "anniversary": {
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "company_id": {
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "custom_properties": {
+            "items": {
+              "$ref": "#/components/schemas/CRMContactCustomProperty"
+            },
+            "type": "array"
+          },
+          "phones": {
+            "items": {
+              "$ref": "#/components/schemas/CRMContactPhone"
+            },
+            "type": "array"
+          },
+          "honorific_prefix": {
+            "nullable": true,
+            "type": "string"
+          },
+          "email": {
+            "nullable": true,
+            "type": "string"
+          },
+          "family_name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "photo_uri": {
+            "nullable": true,
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "phone": {
+            "nullable": true,
+            "type": "string"
+          },
+          "urls": {
+            "items": {
+              "$ref": "#/components/schemas/CRMContactUrl"
+            },
+            "type": "array"
+          },
+          "birthday": {
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "languages": {
+            "items": {
+              "$ref": "#/components/schemas/CRMContactLanguage"
+            },
+            "type": "array"
+          },
+          "nickname": {
+            "nullable": true,
+            "type": "string"
+          },
+          "formatted_name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "rev": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "additional_names": {
+            "nullable": true,
+            "type": "string"
+          },
+          "addresses": {
+            "items": {
+              "$ref": "#/components/schemas/CRMContactAddress"
+            },
+            "type": "array"
+          },
+          "honorific_suffix": {
+            "nullable": true,
+            "type": "string"
+          },
+          "prodid": {
+            "nullable": true,
+            "type": "string"
+          },
+          "gender_sex": {
+            "nullable": true,
+            "type": "string"
+          },
+          "emails": {
+            "items": {
+              "$ref": "#/components/schemas/CRMContactEmail"
+            },
+            "type": "array"
+          },
+          "notes": {
+            "items": {
+              "$ref": "#/components/schemas/CRMContactNote"
+            },
+            "type": "array"
+          },
+          "relations": {
+            "items": {
+              "$ref": "#/components/schemas/CRMContactRelation"
+            },
+            "type": "array"
+          }
+        },
+        "title": "CRMContactRequest",
+        "type": "object"
+      },
+      "CRMContactResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CRMContact"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "CRMContactResponse",
+        "type": "object"
+      },
+      "CRMContactTitle": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "pref": {
+            "maximum": 100,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          },
+          "type": {
+            "nullable": true,
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "title": "CRMContactTitle",
+        "type": "object"
+      },
+      "CRMContactUpsertConflict": {
+        "properties": {
+          "errors": {
+            "properties": {
+              "contact_ids": {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "detail": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "detail",
+              "contact_ids"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "errors"
+        ],
+        "title": "CRMContactUpsertConflict",
+        "type": "object"
+      },
+      "CRMContactUpsertRequest": {
+        "description": "Supply email or emails. Matches any address, adds new properties and rejects matches across multiple contacts.",
+        "properties": {
+          "organizations": {
+            "items": {
+              "$ref": "#/components/schemas/CRMContactOrganization"
+            },
+            "type": "array"
+          },
+          "crypto_keys": {
+            "items": {
+              "$ref": "#/components/schemas/CRMContactCryptoKey"
+            },
+            "type": "array"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "titles": {
+            "items": {
+              "$ref": "#/components/schemas/CRMContactTitle"
+            },
+            "type": "array"
+          },
+          "sort_as": {
+            "nullable": true,
+            "type": "string"
+          },
+          "do_not_contact": {
+            "type": "boolean"
+          },
+          "gender_identity": {
+            "nullable": true,
+            "type": "string"
+          },
+          "source_uri": {
+            "nullable": true,
+            "type": "string"
+          },
+          "given_name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "individual",
+              "group",
+              "location"
+            ],
+            "type": "string"
+          },
+          "do_not_contact_reason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "instant_messaging": {
+            "items": {
+              "$ref": "#/components/schemas/CRMContactImpp"
+            },
+            "type": "array"
+          },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/CRMContactCategory"
+            },
+            "type": "array"
+          },
+          "anniversary": {
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "company_id": {
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "custom_properties": {
+            "items": {
+              "$ref": "#/components/schemas/CRMContactCustomProperty"
+            },
+            "type": "array"
+          },
+          "phones": {
+            "items": {
+              "$ref": "#/components/schemas/CRMContactPhone"
+            },
+            "type": "array"
+          },
+          "honorific_prefix": {
+            "nullable": true,
+            "type": "string"
+          },
+          "email": {
+            "nullable": true,
+            "type": "string"
+          },
+          "family_name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "photo_uri": {
+            "nullable": true,
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "phone": {
+            "nullable": true,
+            "type": "string"
+          },
+          "urls": {
+            "items": {
+              "$ref": "#/components/schemas/CRMContactUrl"
+            },
+            "type": "array"
+          },
+          "birthday": {
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "languages": {
+            "items": {
+              "$ref": "#/components/schemas/CRMContactLanguage"
+            },
+            "type": "array"
+          },
+          "nickname": {
+            "nullable": true,
+            "type": "string"
+          },
+          "formatted_name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "rev": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "additional_names": {
+            "nullable": true,
+            "type": "string"
+          },
+          "addresses": {
+            "items": {
+              "$ref": "#/components/schemas/CRMContactAddress"
+            },
+            "type": "array"
+          },
+          "honorific_suffix": {
+            "nullable": true,
+            "type": "string"
+          },
+          "prodid": {
+            "nullable": true,
+            "type": "string"
+          },
+          "gender_sex": {
+            "nullable": true,
+            "type": "string"
+          },
+          "emails": {
+            "items": {
+              "$ref": "#/components/schemas/CRMContactEmail"
+            },
+            "type": "array"
+          },
+          "notes": {
+            "items": {
+              "$ref": "#/components/schemas/CRMContactNote"
+            },
+            "type": "array"
+          },
+          "relations": {
+            "items": {
+              "$ref": "#/components/schemas/CRMContactRelation"
+            },
+            "type": "array"
+          }
+        },
+        "title": "CRMContactUpsertRequest",
+        "type": "object"
+      },
+      "CRMContactUrl": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "label": {
+            "nullable": true,
+            "type": "string"
+          },
+          "pref": {
+            "maximum": 100,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          },
+          "property": {
+            "nullable": true,
+            "type": "string"
+          },
+          "type": {
+            "nullable": true,
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "verified_at": {
+            "format": "date-time",
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "title": "CRMContactUrl",
+        "type": "object"
+      },
+      "CRMDoNotContactRequest": {
+        "properties": {
+          "reason": {
+            "description": "Kept only when `value` is true",
+            "nullable": true,
+            "type": "string"
+          },
+          "value": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "title": "CRMDoNotContactRequest",
+        "type": "object"
+      },
+      "CRMNoteRequest": {
+        "properties": {
+          "content": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "content"
+        ],
+        "title": "CRMNoteRequest",
+        "type": "object"
+      },
+      "CRMTagContactsRequest": {
+        "properties": {
+          "add": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ids": {
+            "description": "Contact IDs. IDs outside the account are skipped.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "remove": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "CRMTagContactsRequest",
+        "type": "object"
+      },
+      "CRMTagContactsResponse": {
+        "properties": {
+          "data": {
+            "properties": {
+              "count": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "count"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "CRMTagContactsResponse",
+        "type": "object"
+      },
+      "ErrorResponse": {
+        "properties": {
+          "errors": {
+            "properties": {
+              "detail": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "detail"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "errors"
+        ],
+        "title": "ErrorResponse",
+        "type": "object"
+      },
+      "ValidationErrorResponse": {
+        "properties": {
+          "errors": {
+            "additionalProperties": true,
+            "description": "Field name to messages, or `entries`: a list of `{index, field, message}`",
+            "type": "object"
+          }
+        },
+        "required": [
+          "errors"
+        ],
+        "title": "ValidationErrorResponse",
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "API key or OAuth 2.1 access token",
+        "description": "A service account or admin API key, or an OAuth 2.1 access token issued for `/api/v1`. Calls here need `api:read` or `api:write`.",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "## Authentication\n\nEvery endpoint needs a Bearer credential, sent as `Authorization: Bearer <token>`:\n\n- **OAuth 2.1 access tokens** (PKCE, resource `<issuer>/api/v1`) act as the\n  signed-in user across all accounts they belong to. User-scoped operations\n  (`user_scoped: true`) reject `X-Goodbase-Account`; account-scoped operations\n  require `X-Goodbase-Account: <slug>`.\n- **Service account API keys** act as one service account in one account, for\n  scripts and servers. People who may manage service accounts create them in the\n  account's dashboard. They call only operations marked `service_account: true`\n  and must not send `X-Goodbase-Account`.\n- **Service account access tokens** do the same until they expire, which is\n  soon: see `expires_in`. The service account's OAuth client gets them from\n  `/oauth/token` with the `client_credentials` grant and resource\n  `<issuer>/api/v1`.\n- **Admin API keys** are created by superadmins at `/admin/api-keys` without an\n  account membership. They call `superadmin: true` operations directly. When\n  minted with cross-account access, an admin key may also call account operations\n  marked `cross_account: true` by passing `X-Goodbase-Account: <slug>`.\n\nEach operation lists what it needs under `x-access`:\n\n- `scope`: the credential must hold it. `api:read` and `api:write` are\n  separate; a credential may hold either or both. Missing scope returns\n  403 with `WWW-Authenticate: Bearer error=\"insufficient_scope\"`.\n- `permission`: the user's roles in the account must grant it, or the service\n  account must hold it. With no `permission`, any member can call it. A caller\n  without it gets 403.\n- `service_account`: when `true`, a service account may call this operation.\n  Otherwise it gets 403.\n- `user_scoped`: when `true`, the operation acts on the authenticated user\n  without selecting an account, and `X-Goodbase-Account` is not allowed.\n- `superadmin`: when `true`, the caller must be a superadmin and\n  `X-Goodbase-Account` is not allowed.\n- `cross_account`: when `true`, a cross-account admin API key may call\n  this operation with `X-Goodbase-Account: <slug>`.\n",
+    "title": "GoodBase Plugin (goodbase.crm) API",
+    "version": "1.0.0"
+  },
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/v1/crm/companies": {
+      "get": {
+        "callbacks": {},
+        "description": "The account's companies by name, a page at a time.",
+        "operationId": "GoodBase.CRMWeb.Api.CompanyController.index",
+        "parameters": [
+          {
+            "description": "Matches name or domain",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only companies with this tag",
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "1 to 200, default 50",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The previous page's `next_cursor`",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Target account slug. Required for OAuth access tokens; disallowed for service accounts.",
+            "in": "header",
+            "name": "X-Goodbase-Account",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CRMCompanyListResponse"
+                }
+              }
+            },
+            "description": "Companies"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing API scope or CRM permission"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid fields"
+          }
+        },
+        "summary": "List companies",
+        "tags": [
+          "CRM"
+        ],
+        "x-access": {
+          "permission": "crm:view",
+          "scope": "api:read",
+          "service_account": true
+        },
+        "x-goodbase": {
+          "cache": {
+            "persist": true,
+            "stale_seconds": 30
+          },
+          "kind": "query",
+          "pagination": {
+            "next": "next_cursor",
+            "parameter": "cursor",
+            "type": "cursor"
+          },
+          "resource": "crm_companies"
+        }
+      },
+      "post": {
+        "callbacks": {},
+        "operationId": "GoodBase.CRMWeb.Api.CompanyController.create",
+        "parameters": [
+          {
+            "description": "Target account slug. Required for OAuth access tokens; disallowed for service accounts.",
+            "in": "header",
+            "name": "X-Goodbase-Account",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CRMCompanyRequest"
+              }
+            }
+          },
+          "description": "Company",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CRMCompanyResponse"
+                }
+              }
+            },
+            "description": "Created company"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing API scope or CRM permission"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid fields"
+          }
+        },
+        "summary": "Create a company",
+        "tags": [
+          "CRM"
+        ],
+        "x-access": {
+          "permission": "crm:edit",
+          "scope": "api:write",
+          "service_account": true
+        },
+        "x-goodbase": {
+          "invalidates": [
+            "crm_companies",
+            "crm_contacts"
+          ],
+          "kind": "mutation"
+        }
+      }
+    },
+    "/api/v1/crm/companies/{id}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Keeps contacts and their organization names, clearing links to this company.",
+        "operationId": "GoodBase.CRMWeb.Api.CompanyController.delete",
+        "parameters": [
+          {
+            "description": "Company ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Target account slug. Required for OAuth access tokens; disallowed for service accounts.",
+            "in": "header",
+            "name": "X-Goodbase-Account",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing API scope or CRM permission"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such company in this account"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A hook vetoed the delete, or other rows still reference the company"
+          }
+        },
+        "summary": "Delete a company",
+        "tags": [
+          "CRM"
+        ],
+        "x-access": {
+          "permission": "crm:delete",
+          "scope": "api:write",
+          "service_account": true
+        },
+        "x-goodbase": {
+          "invalidates": [
+            "crm_companies",
+            "crm_contacts"
+          ],
+          "kind": "mutation"
+        }
+      },
+      "get": {
+        "callbacks": {},
+        "operationId": "GoodBase.CRMWeb.Api.CompanyController.show",
+        "parameters": [
+          {
+            "description": "Company ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Target account slug. Required for OAuth access tokens; disallowed for service accounts.",
+            "in": "header",
+            "name": "X-Goodbase-Account",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CRMCompanyResponse"
+                }
+              }
+            },
+            "description": "Company"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing API scope or CRM permission"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such company in this account"
+          }
+        },
+        "summary": "Get a company",
+        "tags": [
+          "CRM"
+        ],
+        "x-access": {
+          "permission": "crm:view",
+          "scope": "api:read",
+          "service_account": true
+        },
+        "x-goodbase": {
+          "cache": {
+            "persist": true
+          },
+          "kind": "query",
+          "resource": "crm_companies"
+        }
+      },
+      "patch": {
+        "callbacks": {},
+        "operationId": "GoodBase.CRMWeb.Api.CompanyController.update",
+        "parameters": [
+          {
+            "description": "Company ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Target account slug. Required for OAuth access tokens; disallowed for service accounts.",
+            "in": "header",
+            "name": "X-Goodbase-Account",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CRMCompanyRequest"
+              }
+            }
+          },
+          "description": "Fields to change",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CRMCompanyResponse"
+                }
+              }
+            },
+            "description": "Company"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing API scope or CRM permission"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such company in this account"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid fields"
+          }
+        },
+        "summary": "Update a company",
+        "tags": [
+          "CRM"
+        ],
+        "x-access": {
+          "permission": "crm:edit",
+          "scope": "api:write",
+          "service_account": true
+        },
+        "x-goodbase": {
+          "invalidates": [
+            "crm_companies",
+            "crm_contacts"
+          ],
+          "kind": "mutation"
+        }
+      }
+    },
+    "/api/v1/crm/contacts": {
+      "get": {
+        "callbacks": {},
+        "description": "The account's contacts by formatted name, a page at a time.",
+        "operationId": "GoodBase.CRMWeb.Api.ContactController.index",
+        "parameters": [
+          {
+            "description": "Matches name, email or company name",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only contacts with this tag",
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only contacts of this company",
+            "in": "query",
+            "name": "company_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Filter by the flag",
+            "in": "query",
+            "name": "do_not_contact",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "1 to 200, default 50",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The previous page's `next_cursor`",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Target account slug. Required for OAuth access tokens; disallowed for service accounts.",
+            "in": "header",
+            "name": "X-Goodbase-Account",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CRMContactListResponse"
+                }
+              }
+            },
+            "description": "Contacts"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing API scope or CRM permission"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid fields"
+          }
+        },
+        "summary": "List contacts",
+        "tags": [
+          "CRM"
+        ],
+        "x-access": {
+          "permission": "crm:view",
+          "scope": "api:read",
+          "service_account": true
+        },
+        "x-goodbase": {
+          "cache": {
+            "persist": true,
+            "stale_seconds": 30
+          },
+          "kind": "query",
+          "pagination": {
+            "next": "next_cursor",
+            "parameter": "cursor",
+            "type": "cursor"
+          },
+          "resource": "crm_contacts"
+        }
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Without `company_id`, attaches the company whose domain matches a work email.",
+        "operationId": "GoodBase.CRMWeb.Api.ContactController.create",
+        "parameters": [
+          {
+            "description": "Target account slug. Required for OAuth access tokens; disallowed for service accounts.",
+            "in": "header",
+            "name": "X-Goodbase-Account",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CRMContactRequest"
+              }
+            }
+          },
+          "description": "Contact",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CRMContactResponse"
+                }
+              }
+            },
+            "description": "Created contact"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing API scope or CRM permission"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid fields"
+          }
+        },
+        "summary": "Create a contact",
+        "tags": [
+          "CRM"
+        ],
+        "x-access": {
+          "permission": "crm:edit",
+          "scope": "api:write",
+          "service_account": true
+        },
+        "x-goodbase": {
+          "invalidates": [
+            "crm_contacts"
+          ],
+          "kind": "mutation"
+        }
+      }
+    },
+    "/api/v1/crm/contacts/tags": {
+      "post": {
+        "callbacks": {},
+        "operationId": "GoodBase.CRMWeb.Api.ContactController.tag",
+        "parameters": [
+          {
+            "description": "Target account slug. Required for OAuth access tokens; disallowed for service accounts.",
+            "in": "header",
+            "name": "X-Goodbase-Account",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CRMTagContactsRequest"
+              }
+            }
+          },
+          "description": "Tags",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CRMTagContactsResponse"
+                }
+              }
+            },
+            "description": "Contacts changed"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing API scope or CRM permission"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid fields"
+          }
+        },
+        "summary": "Tag contacts in bulk",
+        "tags": [
+          "CRM"
+        ],
+        "x-access": {
+          "permission": "crm:edit",
+          "scope": "api:write",
+          "service_account": true
+        },
+        "x-goodbase": {
+          "invalidates": [
+            "crm_contacts"
+          ],
+          "kind": "mutation"
+        }
+      }
+    },
+    "/api/v1/crm/contacts/upsert": {
+      "post": {
+        "callbacks": {},
+        "description": "Matches any supplied email. Returns 201 on creation, 200 on update.",
+        "operationId": "GoodBase.CRMWeb.Api.ContactController.upsert",
+        "parameters": [
+          {
+            "description": "Target account slug. Required for OAuth access tokens; disallowed for service accounts.",
+            "in": "header",
+            "name": "X-Goodbase-Account",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CRMContactUpsertRequest"
+              }
+            }
+          },
+          "description": "Contact",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CRMContactResponse"
+                }
+              }
+            },
+            "description": "Updated contact"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CRMContactResponse"
+                }
+              }
+            },
+            "description": "Created contact"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing API scope or CRM permission"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CRMContactUpsertConflict"
+                }
+              }
+            },
+            "description": "Emails match multiple contacts"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid fields"
+          }
+        },
+        "summary": "Create or update a contact by email",
+        "tags": [
+          "CRM"
+        ],
+        "x-access": {
+          "permission": "crm:edit",
+          "scope": "api:write",
+          "service_account": true
+        }
+      }
+    },
+    "/api/v1/crm/contacts/{id}": {
+      "delete": {
+        "callbacks": {},
+        "operationId": "GoodBase.CRMWeb.Api.ContactController.delete",
+        "parameters": [
+          {
+            "description": "Contact ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Target account slug. Required for OAuth access tokens; disallowed for service accounts.",
+            "in": "header",
+            "name": "X-Goodbase-Account",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing API scope or CRM permission"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such contact in this account"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A hook vetoed the change, or other rows still reference the contact"
+          }
+        },
+        "summary": "Delete a contact",
+        "tags": [
+          "CRM"
+        ],
+        "x-access": {
+          "permission": "crm:delete",
+          "scope": "api:write",
+          "service_account": true
+        },
+        "x-goodbase": {
+          "invalidates": [
+            "crm_contacts"
+          ],
+          "kind": "mutation"
+        }
+      },
+      "get": {
+        "callbacks": {},
+        "operationId": "GoodBase.CRMWeb.Api.ContactController.show",
+        "parameters": [
+          {
+            "description": "Contact ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Target account slug. Required for OAuth access tokens; disallowed for service accounts.",
+            "in": "header",
+            "name": "X-Goodbase-Account",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CRMContactResponse"
+                }
+              }
+            },
+            "description": "Contact"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing API scope or CRM permission"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such contact in this account"
+          }
+        },
+        "summary": "Get a contact",
+        "tags": [
+          "CRM"
+        ],
+        "x-access": {
+          "permission": "crm:view",
+          "scope": "api:read",
+          "service_account": true
+        },
+        "x-goodbase": {
+          "cache": {
+            "persist": true
+          },
+          "kind": "query",
+          "resource": "crm_contacts"
+        }
+      },
+      "patch": {
+        "callbacks": {},
+        "operationId": "GoodBase.CRMWeb.Api.ContactController.update",
+        "parameters": [
+          {
+            "description": "Contact ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Target account slug. Required for OAuth access tokens; disallowed for service accounts.",
+            "in": "header",
+            "name": "X-Goodbase-Account",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CRMContactRequest"
+              }
+            }
+          },
+          "description": "Fields to change",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CRMContactResponse"
+                }
+              }
+            },
+            "description": "Contact"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing API scope or CRM permission"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such contact in this account"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid fields"
+          }
+        },
+        "summary": "Update a contact",
+        "tags": [
+          "CRM"
+        ],
+        "x-access": {
+          "permission": "crm:edit",
+          "scope": "api:write",
+          "service_account": true
+        },
+        "x-goodbase": {
+          "invalidates": [
+            "crm_contacts"
+          ],
+          "kind": "mutation"
+        }
+      }
+    },
+    "/api/v1/crm/contacts/{id}/do_not_contact": {
+      "put": {
+        "callbacks": {},
+        "operationId": "GoodBase.CRMWeb.Api.ContactController.do_not_contact",
+        "parameters": [
+          {
+            "description": "Contact ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Target account slug. Required for OAuth access tokens; disallowed for service accounts.",
+            "in": "header",
+            "name": "X-Goodbase-Account",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CRMDoNotContactRequest"
+              }
+            }
+          },
+          "description": "Flag",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CRMContactResponse"
+                }
+              }
+            },
+            "description": "Contact"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing API scope or CRM permission"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such contact in this account"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid fields"
+          }
+        },
+        "summary": "Set a contact's do-not-contact flag",
+        "tags": [
+          "CRM"
+        ],
+        "x-access": {
+          "permission": "crm:edit",
+          "scope": "api:write",
+          "service_account": true
+        },
+        "x-goodbase": {
+          "invalidates": [
+            "crm_contacts"
+          ],
+          "kind": "mutation"
+        }
+      }
+    },
+    "/api/v1/crm/contacts/{id}/merge": {
+      "post": {
+        "callbacks": {},
+        "description": "Moves references from the path's contact to `into_id`, fills `into_id`'s blank fields, and deletes the path's contact. Needs `crm:edit` too.",
+        "operationId": "GoodBase.CRMWeb.Api.ContactController.merge",
+        "parameters": [
+          {
+            "description": "Contact ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Target account slug. Required for OAuth access tokens; disallowed for service accounts.",
+            "in": "header",
+            "name": "X-Goodbase-Account",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CRMContactMergeRequest"
+              }
+            }
+          },
+          "description": "Target",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CRMContactResponse"
+                }
+              }
+            },
+            "description": "The kept contact"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing API scope or CRM permission"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such contact in this account"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A hook vetoed the change, or other rows still reference the contact"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid fields"
+          }
+        },
+        "summary": "Merge a contact into another",
+        "tags": [
+          "CRM"
+        ],
+        "x-access": {
+          "permission": "crm:delete",
+          "scope": "api:write",
+          "service_account": true
+        },
+        "x-goodbase": {
+          "invalidates": [
+            "crm_contacts"
+          ],
+          "kind": "mutation"
+        }
+      }
+    },
+    "/api/v1/crm/contacts/{id}/notes": {
+      "post": {
+        "callbacks": {},
+        "operationId": "GoodBase.CRMWeb.Api.ContactController.add_note",
+        "parameters": [
+          {
+            "description": "Contact ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Target account slug. Required for OAuth access tokens; disallowed for service accounts.",
+            "in": "header",
+            "name": "X-Goodbase-Account",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CRMNoteRequest"
+              }
+            }
+          },
+          "description": "Note",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CRMContactNoteResponse"
+                }
+              }
+            },
+            "description": "Created note"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing API scope or CRM permission"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such contact in this account"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid fields"
+          }
+        },
+        "summary": "Add a note to a contact",
+        "tags": [
+          "CRM"
+        ],
+        "x-access": {
+          "permission": "crm:edit",
+          "scope": "api:write",
+          "service_account": true
+        },
+        "x-goodbase": {
+          "invalidates": [
+            "crm_contacts"
+          ],
+          "kind": "mutation"
+        }
+      }
+    },
+    "/api/v1/crm/contacts/{id}/notes/{note_id}": {
+      "delete": {
+        "callbacks": {},
+        "operationId": "GoodBase.CRMWeb.Api.ContactController.delete_note",
+        "parameters": [
+          {
+            "description": "Contact ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Note ID",
+            "in": "path",
+            "name": "note_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Target account slug. Required for OAuth access tokens; disallowed for service accounts.",
+            "in": "header",
+            "name": "X-Goodbase-Account",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing API scope or CRM permission"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such contact in this account"
+          }
+        },
+        "summary": "Delete a contact note",
+        "tags": [
+          "CRM"
+        ],
+        "x-access": {
+          "permission": "crm:edit",
+          "scope": "api:write",
+          "service_account": true
+        },
+        "x-goodbase": {
+          "invalidates": [
+            "crm_contacts"
+          ],
+          "kind": "mutation"
+        }
+      }
+    },
+    "/api/v1/crm/contacts/{id}/vcard": {
+      "get": {
+        "callbacks": {},
+        "description": "Send Accept: text/vcard for a vCard 4.0 download. Errors use JSON.",
+        "operationId": "GoodBase.CRMWeb.Api.ContactController.vcard",
+        "parameters": [
+          {
+            "description": "Contact ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Target account slug. Required for OAuth access tokens; disallowed for service accounts.",
+            "in": "header",
+            "name": "X-Goodbase-Account",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/vcard": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "vCard 4.0"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing API scope or CRM permission"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such contact in this account"
+          }
+        },
+        "summary": "Download a contact as a vCard",
+        "tags": [
+          "CRM"
+        ],
+        "x-access": {
+          "permission": "crm:view",
+          "scope": "api:read",
+          "service_account": true
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "servers": [
+    {
+      "url": "http://localhost:4000",
+      "variables": {}
+    }
+  ],
+  "tags": []
+}

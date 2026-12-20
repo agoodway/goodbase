@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+cd -P -- "$(dirname -- "$0")"
+[ "$#" = 1 ] || exit 1
+case "$1" in
+  plan|budget)
+    if [ "$1" = budget ]; then set -- shutdown; fi
+    export MAILER_ADAPTER=disabled GA_API_KEY_SECRET=offline DATABASE_URL=ecto://localhost/offline
+    export SECRET_KEY_BASE=offline0000000000000000000000000000000000000000000000000000000000
+    export GOODBASE_OFFLINE_PLAN=1
+    ;;
+  shutdown|status) ;;
+  *) exit 1 ;;
+esac
+exec ./goodbase eval 'GoodBase.Release.data_migrations!()' "$1"

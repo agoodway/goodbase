@@ -1,0 +1,5 @@
+defmodule AcmeNative.NoChainEntry do
+  defdelegate manifest(), to: AcmeNative.Plugin
+  defdelegate registrations(), to: AcmeNative.MigrationEntry
+  defdelegate handle(id, ctx, data, service), to: AcmeNative.MigrationEntry
+end

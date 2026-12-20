@@ -1,0 +1,4 @@
+interface:
+  display_name: "GoodBase Runtime"
+  short_description: "Inspect a local VM and diagnose a live action"
+  default_prompt: "Use $gb-runtime to find what slowed down a LiveView action in my development VM."

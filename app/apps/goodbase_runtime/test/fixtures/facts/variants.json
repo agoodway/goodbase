@@ -1,0 +1,247 @@
+[
+  {
+    "name": "complete",
+    "outcome": "ok",
+    "gaps": [],
+    "coverage": {},
+    "checks": ["clean", "queries", "total", "fanout", "save"],
+    "expected": {"gate": "pass", "inconclusive": [], "failed": [], "status": "pass", "exit_code": 0}
+  },
+  {
+    "name": "clipped",
+    "outcome": "ok",
+    "gaps": [],
+    "coverage": {},
+    "checks": ["clean", "queries", "total", "fanout", "save"],
+    "finding_limit": 1,
+    "omitted_findings": 2,
+    "expected": {"gate": "pass", "inconclusive": [], "failed": [], "status": "pass", "exit_code": 0}
+  },
+  {
+    "name": "empty",
+    "outcome": "ok",
+    "gaps": [],
+    "coverage": {"db.queries": [0, 0], "db.total": [0, 0], "db.repeat": [0, 0]},
+    "checks": ["clean", "queries", "total", "fanout", "save"],
+    "values": {"db.queries": 0, "db.total": 0, "db.repeat": 0},
+    "expected": {"gate": "pass", "inconclusive": [], "failed": [], "status": "pass", "exit_code": 0}
+  },
+  {
+    "name": "equality_denied",
+    "outcome": "ok",
+    "gaps": [{"trial": 1, "code": "equality_denied", "affects": ["db.repeat"], "lost": null}],
+    "coverage": {"db.repeat": [3, 0]},
+    "checks": ["clean", "queries", "total", "fanout", "save"],
+    "expected": {"gate": "pass", "inconclusive": ["fanout"], "failed": [], "status": "inconclusive", "exit_code": 3}
+  },
+  {
+    "name": "missing_timing",
+    "outcome": "ok",
+    "gaps": [{"trial": 1, "code": "missing_duration", "affects": ["db.total"], "lost": null}],
+    "coverage": {"db.total": [4, 3]},
+    "checks": ["clean", "queries", "total", "fanout", "save"],
+    "expected": {"gate": "pass", "inconclusive": ["total"], "failed": [], "status": "inconclusive", "exit_code": 3}
+  },
+  {
+    "name": "dropped_query",
+    "outcome": "ok",
+    "gaps": [{"trial": 1, "code": "dropped", "affects": ["db.queries", "db.total", "db.repeat"], "lost": 1}],
+    "coverage": {"db.queries": [null, 3], "db.total": [null, 3], "db.repeat": [null, 2]},
+    "checks": ["clean", "queries", "total", "fanout", "save"],
+    "expected": {
+      "gate": "pass",
+      "inconclusive": ["queries", "total", "fanout"],
+      "failed": [],
+      "status": "inconclusive",
+      "exit_code": 3
+    }
+  },
+  {
+    "name": "sampled_zero",
+    "outcome": "ok",
+    "gaps": [{"trial": 1, "code": "sampled", "affects": ["db.queries", "db.total", "db.repeat"], "lost": null}],
+    "coverage": {"db.queries": [null, 0], "db.total": [null, 0], "db.repeat": [null, 0]},
+    "checks": ["clean", "queries", "total", "fanout", "save"],
+    "expected": {
+      "gate": "pass",
+      "inconclusive": ["queries", "total", "fanout"],
+      "failed": [],
+      "status": "inconclusive",
+      "exit_code": 3
+    }
+  },
+  {
+    "name": "failed_oracle",
+    "outcome": "failed",
+    "gaps": [],
+    "coverage": {},
+    "checks": ["clean", "queries", "total", "fanout", "save"],
+    "expected": {"gate": "fail", "inconclusive": [], "failed": [], "status": "fail", "exit_code": 1}
+  },
+  {
+    "name": "failed_with_loss",
+    "outcome": "failed",
+    "gaps": [{"trial": 1, "code": "dropped", "affects": ["db.queries", "db.total", "db.repeat"], "lost": 1}],
+    "coverage": {"db.queries": [null, 3], "db.total": [null, 3], "db.repeat": [null, 2]},
+    "checks": ["clean", "queries", "total", "fanout", "save"],
+    "expected": {
+      "gate": "fail",
+      "inconclusive": ["queries", "total", "fanout"],
+      "failed": [],
+      "status": "fail",
+      "exit_code": 1
+    }
+  },
+  {
+    "name": "unknown_oracle",
+    "outcome": "unknown",
+    "gaps": [{"trial": 1, "code": "unknown_oracle", "affects": ["workload"], "lost": null}],
+    "coverage": {},
+    "checks": ["clean", "queries", "total", "fanout", "save"],
+    "expected": {"gate": "inconclusive", "inconclusive": [], "failed": [], "status": "inconclusive", "exit_code": 3}
+  },
+  {
+    "name": "trace_active",
+    "outcome": "ok",
+    "gaps": [{"trial": 1, "code": "trace_active", "affects": ["live_view.handler", "db.total"], "lost": null}],
+    "coverage": {},
+    "checks": ["clean", "queries", "total", "fanout", "save"],
+    "expected": {
+      "gate": "pass",
+      "inconclusive": ["total", "save"],
+      "failed": [],
+      "status": "inconclusive",
+      "exit_code": 3
+    }
+  },
+  {
+    "name": "trace_unknown",
+    "outcome": "ok",
+    "gaps": [{"trial": 1, "code": "trace_unknown", "affects": ["live_view.handler", "db.total"], "lost": null}],
+    "coverage": {},
+    "checks": ["clean", "queries", "total", "fanout", "save"],
+    "expected": {
+      "gate": "pass",
+      "inconclusive": ["total", "save"],
+      "failed": [],
+      "status": "inconclusive",
+      "exit_code": 3
+    }
+  },
+  {
+    "name": "absent_diagnostics",
+    "outcome": "ok",
+    "gaps": [
+      {
+        "trial": 1,
+        "code": "unsupported_metric",
+        "affects": ["live_view.handler", "db.queries", "db.total", "db.repeat"],
+        "lost": null
+      }
+    ],
+    "coverage": {"live_view.handler": [null, 0], "db.queries": [null, 0], "db.total": [null, 0], "db.repeat": [null, 0]},
+    "checks": ["clean", "queries", "total", "fanout", "save"],
+    "expected": {
+      "gate": "pass",
+      "inconclusive": ["queries", "total", "fanout", "save"],
+      "failed": [],
+      "status": "inconclusive",
+      "exit_code": 3
+    }
+  },
+  {
+    "name": "observation_only",
+    "outcome": "ok",
+    "gaps": [
+      {
+        "trial": 1,
+        "code": "unsupported_metric",
+        "affects": ["live_view.handler", "db.queries", "db.total", "db.repeat"],
+        "lost": null
+      }
+    ],
+    "coverage": {"live_view.handler": [null, 0], "db.queries": [null, 0], "db.total": [null, 0], "db.repeat": [null, 0]},
+    "checks": ["clean"],
+    "expected": {"gate": "pass", "inconclusive": [], "failed": [], "status": "pass", "exit_code": 0}
+  },
+  {
+    "name": "no_root",
+    "outcome": "ok",
+    "gaps": [
+      {
+        "trial": 1,
+        "code": "no_unique_root",
+        "affects": ["observation.exceptions", "live_view.handler", "db.queries", "db.total", "db.repeat"],
+        "lost": null
+      }
+    ],
+    "coverage": {
+      "observation.roots": [0, 0],
+      "observation.exceptions": [null, 0],
+      "live_view.handler": [null, 0],
+      "db.queries": [null, 0],
+      "db.total": [null, 0],
+      "db.repeat": [null, 0]
+    },
+    "checks": ["clean", "queries", "total", "fanout", "save"],
+    "values": {"observation.roots": 0},
+    "expected": {
+      "gate": "fail",
+      "inconclusive": ["clean", "queries", "total", "fanout", "save"],
+      "failed": [],
+      "status": "fail",
+      "exit_code": 1
+    }
+  },
+  {
+    "name": "unscoped_eviction",
+    "outcome": "ok",
+    "gaps": [
+      {
+        "trial": 1,
+        "code": "evicted",
+        "affects": [
+          "workload",
+          "observation.roots",
+          "observation.exceptions",
+          "live_view.handler",
+          "db.queries",
+          "db.total",
+          "db.repeat"
+        ],
+        "lost": null
+      }
+    ],
+    "coverage": {
+      "observation.roots": [null, 0],
+      "observation.exceptions": [null, 0],
+      "live_view.handler": [null, 0],
+      "db.queries": [null, 0],
+      "db.total": [null, 0],
+      "db.repeat": [null, 0]
+    },
+    "checks": ["clean", "queries", "total", "fanout", "save"],
+    "expected": {
+      "gate": "inconclusive",
+      "inconclusive": ["clean", "queries", "total", "fanout", "save"],
+      "failed": [],
+      "status": "inconclusive",
+      "exit_code": 3
+    }
+  },
+  {
+    "name": "failed_budget_with_loss",
+    "outcome": "ok",
+    "gaps": [{"trial": 1, "code": "dropped", "affects": ["db.queries", "db.total", "db.repeat"], "lost": 1}],
+    "coverage": {"db.queries": [null, 3], "db.total": [null, 3], "db.repeat": [null, 2]},
+    "checks": ["clean", "queries", "total", "fanout", "save"],
+    "values": {"live_view.handler": 180001},
+    "expected": {
+      "gate": "pass",
+      "inconclusive": ["queries", "total", "fanout"],
+      "failed": ["save"],
+      "status": "fail",
+      "exit_code": 1
+    }
+  }
+]

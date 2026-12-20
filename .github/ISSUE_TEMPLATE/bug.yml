@@ -1,0 +1,42 @@
+name: Bug report
+description: Report broken behavior or a regression in Goodbase.
+title: "Bug: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Leave out credentials, private data and security vulnerabilities. You can also use the `gb-bug-issue-open` skill to draft this report.
+        If you plan to contribute a fix, link this report in a separate RFC before writing code.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What breaks, who is affected and how often?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Include prerequisites and numbered steps, or known triggers for intermittent failures.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What should happen?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What happened? Include relevant redacted errors or logs.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Include the Goodbase revision, relevant versions, enabled optional apps and configuration if known.

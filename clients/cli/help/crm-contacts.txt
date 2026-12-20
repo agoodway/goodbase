@@ -1,0 +1,56 @@
+{bin} crm-contacts — Contacts in the account (optional CRM app).
+
+Usage:
+  {bin} crm-contacts list [--query <query>] [--json] [--env <name>]
+  {bin} crm-contacts get <id> [--json] [--env <name>]
+  {bin} crm-contacts vcard <id> [--env <name>]
+  {bin} crm-contacts note add <id> --note <text> [--json] [--env <name>]
+  {bin} crm-contacts note delete <id> <note_id> [--env <name>]
+  {bin} crm-contacts create [--body <json>] [--email <address>]... [--note <text>]
+  {bin} crm-contacts upsert [--body <json>] [--email <address>]... [--note <text>]
+  {bin} crm-contacts update <id> [--body <json>] [--email <address>]... [--note <text>]
+  {bin} crm-contacts delete <id> [--json] [--env <name>]
+  {bin} crm-contacts merge <id> --body <json> [--json] [--env <name>]
+  {bin} crm-contacts tag --body <json> [--json] [--env <name>]
+  {bin} crm-contacts dnc <id> --body <json> [--json] [--env <name>]
+
+Subcommands:
+  list       Contacts by formatted name, with their organizations
+             (default if no subcommand given)
+  get        Show one contact
+  vcard      Write a vCard 4.0 file to standard output
+  note add   Append a note signed by the current user or service account
+  note delete  Delete one note from this contact
+  create     Create a contact with a name, nickname or email
+  upsert     Match any supplied email and add properties, or create a contact.
+             Fails if the addresses belong to different contacts.
+  update     Replace supplied collections and keep omitted ones. Using --email
+             replaces all emails. Using --note replaces all notes. To append
+             one note, use note add.
+  delete     Delete a contact. Fails if another app vetoes it.
+  merge      Merge the contact into into_id and delete it
+  tag        Add and remove tags on several contacts
+  dnc        Set or clear the do-not-contact flag
+
+Options:
+  --query <query>    Filters for list (q=<text>, tag=<tag>, company_id=<id>,
+                     do_not_contact=true|false, limit=1..200, cursor=<cursor>)
+  --body <json>      JSON body, @file, or - for stdin. Combine with --email
+                     or --note only if the body omits the corresponding fields.
+  --json             Print the API response unchanged
+  --env <name>       Use a named environment
+
+Exit Codes:
+  0    Success
+  1    Error (invalid arguments, missing configuration, or an API error)
+
+Examples:
+  {bin} crm-contacts
+  {bin} crm-contacts list --query 'tag=lead&limit=20'
+  {bin} crm-contacts upsert --email jane@acme.com --email jane@example.org --body '{"given_name":"Jane"}'
+  {bin} crm-contacts note add 01950000-0000-7000-8000-000000000001 --note "Call tomorrow"
+  {bin} crm-contacts vcard 01950000-0000-7000-8000-000000000001 > jane.vcf
+  {bin} crm-contacts update 01950000-0000-7000-8000-000000000001 --body '{"titles":[{"value":"CTO"}]}'
+  {bin} crm-contacts merge 01950000-0000-7000-8000-000000000001 --body '{"into_id":"01950000-0000-7000-8000-000000000002"}'
+  {bin} crm-contacts tag --body '{"ids":["01950000-0000-7000-8000-000000000001"],"add":["vip"]}'
+  {bin} crm-contacts dnc 01950000-0000-7000-8000-000000000001 --body '{"value":true,"reason":"Asked"}'

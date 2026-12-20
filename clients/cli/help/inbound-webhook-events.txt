@@ -1,0 +1,28 @@
+{bin} inbound-webhook-events — Received inbound webhook events and replay (superadmin only).
+
+Usage:
+  {bin} inbound-webhook-events list [--query <query>] [--json] [--env <name>]
+  {bin} inbound-webhook-events get <id> [--json] [--env <name>]
+  {bin} inbound-webhook-events replay <id> [--json] [--env <name>]
+
+Subcommands:
+  list    Received inbound events, newest first (default if no subcommand given)
+  get     One event with its raw body, sanitized headers, and processing attempts
+  replay  Queue a manual processing attempt for this event
+
+Options:
+  --query <query>    Filters for list: endpoint_id=<id>,
+                     status=pending|processed|ignored|failed, event_type=<name>,
+                     since=<ISO 8601 time>, limit=1..100,
+                     after=<id> (the next_after of the previous page)
+  --json             Print the API response unchanged
+  --env <name>       Use a named environment
+
+Exit Codes:
+  0    Success
+  1    Error (invalid arguments, missing configuration, or an API error)
+
+Examples:
+  {bin} inbound-webhook-events
+  {bin} inbound-webhook-events list --query 'status=failed&limit=20'
+  {bin} inbound-webhook-events replay 0193...

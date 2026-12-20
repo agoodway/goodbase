@@ -1,0 +1,1 @@
+{"schema":"gb.runtime.policy.v1","checks":[{"id":"reads","metric":"db.queries","reduce":"median","test":"delta_lte","limit":-16}]}

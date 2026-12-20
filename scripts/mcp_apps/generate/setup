@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Create a disposable product with a registered, built board for integration or release checks.
+set -euo pipefail
+
+if [[ $# -lt 1 || $# -gt 2 || ! ${2:-notebook} =~ ^(notebook|planner)$ ]]; then
+  echo 'Usage: scripts/mcp_apps/generate/setup NEW_DIRECTORY [notebook|planner]' >&2
+  exit 2
+fi
+
+repo=$(cd "$(dirname "$0")/../../.." && pwd)
+mkdir -- "$1"
+product=$(cd "$1" && pwd)
+app=${2:-notebook}
+unset GOODBASE_APPS GOODBASE_EXCLUDE_APPS MIX_BUILD_PATH MIX_BUILD_ROOT MIX_DEPS_PATH MIX_ENV
+
+# Copy only core sources, without optional apps or local config.
+cd "$repo"
+{
+  git ls-files -z -- app ':!app/apps' ':!app/.env*' ':!app/config/user_app*.exs' ':!app/user_apps.exs'
+  git ls-files -z -- app/apps/goodbase app/apps/goodbase_web
+} | tar -cf - --null -T - | tar -xf - -C "$product"
+
+# Reuse downloaded dependencies, but never another product's beams or build directory.
+if [[ -d app/deps ]]; then
+  cp -R app/deps "$product/app/"
+  for env in dev test; do
+    if [[ -d app/_build/$env/lib ]]; then
+      tar --exclude='*/lib/goodbase*' -cf - "app/_build/$env/lib" | tar -xf - -C "$product"
+    fi
+  done
+else
+  (cd "$product/app" && GOODBASE_APPS=goodbase,goodbase_web mix deps.get)
+fi
+
+cd "$product/app"
+GOODBASE_APPS=goodbase,goodbase_web mix compile
+GOODBASE_APPS=goodbase,goodbase_web mix goodbase.gen.app "$app"
+echo "[only: [:goodbase, :goodbase_web, :$app]]" > user_apps.exs
+if [[ $app == notebook ]]; then
+  tool=show_board
+  component=Notebook.MCP.ShowBoardTools
+  mix goodbase.gen.mcp_tool show_board --app notebook --view ui://notes/board-v1.html --interactive
+else
+  tool=open_list
+  component=Planner.MCP.OpenListTools
+  (cd apps/planner && mix goodbase.gen.mcp_tool open_list --view ui://plans/list-v2.html --interactive)
+fi
+
+cat >> config/user_app.exs <<EOF
+
+if config_env() != :test do
+  config :goodbase, :extra_mcp_components, "$app.$tool": $component
+end
+EOF
+
+client="$product/clients/mcp-apps/$app/$tool"
+(cd "$client" && bun install --frozen-lockfile && bun run build)
+mix compile --warnings-as-errors
+mix goodbase.mcp.check_assets
+echo "Built $app/$tool in $product"

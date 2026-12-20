@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "operation": "overview",
+  "ok": true,
+  "worktree_id": "wt_8ae5d288c74efc0abca56494828df9b92187e99f10b22802f8dff24521b70634",
+  "runtime_id": "ri_7946ced45017407cabb113734120fced",
+  "captured_at": "2026-12-13T15:00:01.180Z",
+  "duration_ms": 3,
+  "coverage": {
+    "scope": "local_node",
+    "complete": false,
+    "truncated": false,
+    "gaps": [
+      {
+        "section": "build_id",
+        "code": "unavailable",
+        "count": null
+      }
+    ]
+  },
+  "redaction": "summary_v1",
+  "data": {
+    "started_at": "2026-12-13T15:00:00.000Z",
+    "environment": "dev",
+    "build_id": null,
+    "uptime_ms": 1180,
+    "elixir_version": "1.20.4",
+    "otp_release": "28",
+    "schedulers_online": 4,
+    "process_count": 832,
+    "process_limit": 262144,
+    "run_queue": 0,
+    "apps": [
+      {
+        "id": "goodbase",
+        "started": true
+      },
+      {
+        "id": "goodbase_runtime",
+        "started": true
+      },
+      {
+        "id": "goodbase_web",
+        "started": true
+      }
+    ],
+    "returned": 3,
+    "total": 3,
+    "operations": [
+      "overview",
+      "health",
+      "supervision",
+      "processes",
+      "process",
+      "components",
+      "component"
+    ],
+    "roots": [
+      "core",
+      "web"
+    ],
+    "component_count": 6,
+    "capabilities": [
+      {
+        "id": "inspection.v1",
+        "enabled": true,
+        "reason": null,
+        "max_bytes": 65536,
+        "max_ms": 1000
+      }
+    ]
+  },
+  "error": null
+}

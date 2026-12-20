@@ -1,0 +1,68 @@
+{
+  "schema": "gb.runtime.run.v1",
+  "workload": {
+    "id": "account.zone.save",
+    "version": 1,
+    "driver": "live_view_test.v1",
+    "fixture": "admin.utc.v1",
+    "action": "zone.chicago.v1",
+    "oracle": "flash.persisted.selected.v1",
+    "root": {"view": "GoodBaseWeb.AccountSettingsLive", "event": "save"},
+    "warmups": 1,
+    "trials": 1,
+    "concurrency": 1,
+    "profile": "sandbox.warm.v1"
+  },
+  "environment": {
+    "environment": "test",
+    "otp": "28",
+    "elixir": "1.20.4",
+    "db_profile": "sandbox.warm.v1",
+    "capture": {"scope": "connected-event.v1", "trace": "off", "equality": true, "repos": ["GoodBase.Repo"]}
+  },
+  "runtime_id": "ri_7946ced45017407cabb113734120fced",
+  "build_id": "build_a",
+  "samples": [
+    {
+      "observation_id": "obs_00000000000000000000000000000001_00000000000000000000000000000003",
+      "outcome": "ok",
+      "revision": "rev_00000000000000000000000000000003",
+      "started_at": "2026-12-13T15:00:02.000000Z",
+      "ended_at": "2026-12-13T15:00:02.144000Z",
+      "root_id": "root_00000000000000000000000000000003",
+      "root_event_id": "ev_00000000000000000000000000000014",
+      "metrics": {
+        "observation.roots": {
+          "value": 1,
+          "unit": "count",
+          "semantics": "connected-roots.v1",
+          "refs": [{"kind": "event", "id": "ev_00000000000000000000000000000014"}],
+          "omitted_refs": 0
+        },
+        "observation.exceptions": {
+          "value": 0,
+          "unit": "count",
+          "semantics": "attributed-exceptions.v1",
+          "refs": [],
+          "omitted_refs": 0
+        },
+        "live_view.handler": {
+          "value": 144000,
+          "unit": "us",
+          "semantics": "handle-event.v1",
+          "refs": [
+            {"kind": "event", "id": "ev_00000000000000000000000000000014"},
+            {"kind": "event", "id": "ev_00000000000000000000000000000015"}
+          ],
+          "omitted_refs": 0
+        },
+        "db.queries": {"value": 0, "unit": "count", "semantics": "sync-completions.v1", "refs": [], "omitted_refs": 0},
+        "db.total": {"value": 0, "unit": "us", "semantics": "sync-total.v1", "refs": [], "omitted_refs": 0},
+        "db.repeat": {"value": 0, "unit": "count", "semantics": "local-v1.select-3", "refs": [], "omitted_refs": 0}
+      },
+      "gaps": []
+    }
+  ],
+  "run_id": "run_cfe47caae4a1e333dbb1bcf3a7e5feddac0dc5139181b15e7904c8e62de9c073",
+  "frozen_at": "2026-12-13T15:00:03.000000Z"
+}

@@ -1,0 +1,97 @@
+defmodule GoodBase.Issues.Retention do
+  @moduledoc """
+  Prunes local error occurrences and orphaned errors older than the configured
+  `:retention_days` setting.
+
+  Runs hourly on an in-process timer with jitter, matching
+  `GoodBase.DebugLog.Retention`. `run/1` is public for console runs and tests.
+  """
+  import Ecto.Query
+
+  alias GoodBase.IntervalWorker
+  alias GoodBase.Issues.{CloudForwarder, Config, Error, IncidentSink, Occurrence}
+  alias GoodBase.Repo
+
+  @default_batch 1_000
+
+  @doc "Starts the hourly retention GenServer."
+  @spec start_link(keyword()) :: GenServer.on_start()
+  def start_link(opts \\ []) do
+    IntervalWorker.start_link(
+      [
+        name: Keyword.get(opts, :name, __MODULE__),
+        run: &run/0,
+        label: "GoodBase.Issues retention"
+      ] ++ Keyword.take(opts, [:interval_ms])
+    )
+  end
+
+  @doc false
+  @spec child_spec(keyword()) :: Supervisor.child_spec()
+  def child_spec(opts) do
+    %{id: __MODULE__, start: {__MODULE__, :start_link, [opts]}}
+  end
+
+  @doc """
+  Deletes occurrences older than `retention_days`, then deletes errors whose
+  `last_occurrence_at` is older than `retention_days` and that have no
+  remaining occurrences.
+  """
+  @spec run(keyword()) :: %{
+          deleted_occurrences: non_neg_integer(),
+          deleted_errors: non_neg_integer()
+        }
+  def run(opts \\ []) do
+    now = Keyword.get_lazy(opts, :now, &DateTime.utc_now/0)
+    batch = Keyword.get(opts, :batch, @default_batch)
+    days = Keyword.get_lazy(opts, :retention_days, &Config.retention_days/0)
+    cutoff = DateTime.add(now, -days, :day)
+
+    deleted_occurrences = delete_expired_occurrences(cutoff, batch, 0)
+    deleted_errors = delete_orphaned_errors(cutoff, batch, 0)
+
+    if deleted_errors > 0 do
+      _ = CloudForwarder.reload_muted()
+    end
+
+    IncidentSink.prune_expired()
+
+    :telemetry.execute(
+      [:goodbase_issues, :retention],
+      %{deleted_occurrences: deleted_occurrences, deleted_errors: deleted_errors},
+      %{}
+    )
+
+    %{deleted_occurrences: deleted_occurrences, deleted_errors: deleted_errors}
+  end
+
+  defp delete_expired_occurrences(cutoff, batch, total) do
+    expired =
+      from(o in Occurrence, where: o.inserted_at < ^cutoff, select: o.id, limit: ^batch)
+
+    {count, _rows} =
+      Repo.delete_all(from(o in Occurrence, where: o.id in subquery(expired)), log: false)
+
+    if count < batch,
+      do: total + count,
+      else: delete_expired_occurrences(cutoff, batch, total + count)
+  end
+
+  defp delete_orphaned_errors(cutoff, batch, total) do
+    orphaned =
+      from(e in Error,
+        left_join: o in Occurrence,
+        on: o.error_id == e.id,
+        where: e.last_occurrence_at < ^cutoff and is_nil(o.id),
+        select: e.id,
+        limit: ^batch
+      )
+
+    {count, _rows} =
+      Repo.delete_all(from(e in Error, where: e.id in subquery(orphaned)), log: false)
+
+    if count < batch,
+      do: total + count,
+      else: delete_orphaned_errors(cutoff, batch, total + count)
+  end
+end

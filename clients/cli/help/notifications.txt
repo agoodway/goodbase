@@ -1,0 +1,26 @@
+{bin} notifications — Your notifications in the account.
+
+Usage:
+  {bin} notifications list [--query <query>] [--json] [--env <name>]
+  {bin} notifications read --body <json> [--json] [--env <name>]
+
+Subcommands:
+  list       Your notifications, newest first; unread ones are marked *
+             (default if no subcommand given)
+  read       Mark notifications read: {"ids": [...]} or {"all": true}
+
+Options:
+  --query <query>    Filters for list: unread=true, kind=<name>, limit=1..500,
+                     after=<id> (the next page)
+  --body <json>      Which notifications read marks
+  --json             Print the API response unchanged
+  --env <name>       Use a named environment
+
+Exit Codes:
+  0    Success
+  1    Error (invalid arguments, missing configuration, or an API error)
+
+Examples:
+  {bin} notifications
+  {bin} notifications list --query 'unread=true&limit=20'
+  {bin} notifications read --body '{"all": true}'

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MCP Apps preview</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      background: light-dark(oklch(98% 0.005 90), oklch(8% 0.01 270));
+      color: light-dark(oklch(15% 0.02 270), oklch(92% 0.01 90));
+      --primary: light-dark(oklch(45% 0.2 145), oklch(85% 0.18 145));
+      --line: color-mix(in oklch, currentColor 12%, transparent);
+      font: 14px system-ui, sans-serif;
+    }
+    main { max-width: 48rem; margin: auto; padding: 16px; overflow-wrap: anywhere }
+    header { display: flex; gap: 16px; align-items: center; justify-content: space-between; margin-bottom: 16px }
+    h1 { font-size: 18px; font-weight: 600; margin: 0 0 4px }
+    output, code, button { font: 13px ui-monospace, monospace }
+    output { color: var(--primary) }
+    button { flex: none; background: transparent; color: inherit; padding: 8px 12px; border: 1px solid var(--line); border-radius: 4px }
+    button:enabled:hover { cursor: pointer; border-color: var(--primary) }
+    button:disabled { opacity: 0.5 }
+    :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px }
+    iframe { width: 100%; max-width: 100%; max-height: 75vh; border: 0; outline: 1px solid var(--line); border-radius: 6px }
+    code { margin-left: 8px }
+  </style>
+  <main id="main">
+    <header>
+      <div><h1>MCP Apps preview</h1><output>Connecting…</output></div>
+      <button type="button" disabled>Close</button>
+    </header>
+    <iframe hidden title="Preview sandbox" sandbox="allow-scripts allow-same-origin" referrerpolicy="origin"></iframe>
+    <p>Model tools<code></code></p>
+  </main>
+  <script type="module" src="/browser.js"></script>
+</html>

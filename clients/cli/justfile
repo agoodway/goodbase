@@ -1,0 +1,55 @@
+# Recipes for the CLI. From the repo root: `just cli <recipe>`.
+
+# List available recipes
+default:
+    @just --list
+
+# Build a debug binary
+build:
+    cargo build --locked
+
+# Build the release binary at target/release
+release:
+    cargo build --release --locked
+
+# Run the tests
+test:
+    cargo test --locked
+
+# Format check, lints and tests: the gate for any change
+check:
+    cargo fmt --check
+    cargo clippy --locked --all-targets -- -D warnings
+    cargo test --locked
+
+# Run the CLI from source
+run *ARGS:
+    cargo run -- {{ARGS}}
+
+# Snapshot the API's OpenAPI document into the shared `goodbase-client` crate.
+# Tests in both `goodbase-client` and `clients/cli` check that every operation
+# in it is covered, so run this whenever the API changes. PORT and PHX_HOST
+# are pinned so a worktree's own port does not change the file.
+spec module="GoodBaseWeb.ApiSpec":
+    cd ../../app && GOODBASE_APPS=goodbase,goodbase_web,goodbase_issues,goodbase_runtime,goodbase_support,goodbase_analytics,goodbase_webhooks,goodbase_realtime,goodbase_search PORT=4000 PHX_HOST=localhost mix goodbase.openapi.export --scope upstream --spec {{quote(module)}} ../crates/goodbase-client/openapi.json
+
+# Snapshot product routes separately from the upstream API.
+spec-app module="GoodBaseWeb.ApiSpec":
+    cd ../../app && PORT=4000 PHX_HOST=localhost mix goodbase.openapi.export --scope app --spec {{quote(module)}} ../clients/cli/src/commands/app_openapi.json
+
+# Install the release binary under a product name.
+install name="goodbase": release
+    mkdir -p "${CARGO_HOME:-$HOME/.cargo}/bin"
+    install -m 755 "${CARGO_TARGET_DIR:-target}/release/goodbase" "${CARGO_HOME:-$HOME/.cargo}/bin/"{{quote(name)}}
+
+# Snapshot the combined OpenAPI document from a running server without
+# overwriting the upstream `goodbase-client` snapshot.
+spec-url url="http://localhost:4000" out="server.openapi.json":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # Written to a temporary file first, so a server that is down or a bad
+    # response leaves any existing file intact.
+    tmp=$(mktemp {{quote(out)}}.XXXXXX)
+    trap 'rm -f "$tmp"' EXIT
+    curl -fsS {{quote(url)}}/api/v1/openapi | jq -e . > "$tmp"
+    mv "$tmp" {{quote(out)}}

@@ -1,0 +1,3 @@
+<p><strong>{{ notification.title }}</strong></p>
+{% if notification.body %}<p>{{ notification.body }}</p>{% endif %}
+{% if notification.url %}<p><a href="{{ notification.url }}">Open it</a></p>{% endif %}

@@ -1,0 +1,12 @@
+Bundled Font Licenses
+=====================
+
+This crate embeds two variable TrueType fonts licensed under the SIL Open Font License, Version 1.1:
+
+1. DM Sans (dm-sans-latin-wght-normal.ttf)
+   Copyright 2014 The DM Sans Project Authors (https://github.com/googlefonts/dm-fonts)
+   Licensed under the SIL Open Font License, Version 1.1 (https://openfontlicense.org).
+
+2. JetBrains Mono (jetbrains-mono-latin-wght-normal.ttf)
+   Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
+   Licensed under the SIL Open Font License, Version 1.1 (https://openfontlicense.org).

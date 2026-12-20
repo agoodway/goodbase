@@ -1,0 +1,127 @@
+{
+  "version": 1,
+  "operation": "diagnose",
+  "ok": true,
+  "worktree_id": "wt_8ae5d288c74efc0abca56494828df9b92187e99f10b22802f8dff24521b70634",
+  "runtime_id": "ri_7946ced45017407cabb113734120fced",
+  "captured_at": "2026-12-13T15:00:01.180Z",
+  "duration_ms": 3,
+  "coverage": {
+    "scope": "local_node",
+    "complete": false,
+    "truncated": false,
+    "gaps": [
+      {
+        "section": "build_id",
+        "code": "unavailable",
+        "count": null
+      }
+    ]
+  },
+  "redaction": "summary_v1",
+  "data": {
+    "schema": "diagnostics.v1",
+    "rules": "local-v1",
+    "runtime_id": "ri_7946ced45017407cabb113734120fced",
+    "build_id": null,
+    "observation_id": "obs_00000000000000000000000000000001_00000000000000000000000000000001",
+    "revision": "rev_00000000000000000000000000000001",
+    "epoch": "ep_00000000000000000000000000000001",
+    "watermark": "6",
+    "window": {
+      "from": "2026-12-13T15:00:01.000000Z",
+      "to": "2026-12-13T15:00:01.180000Z"
+    },
+    "focus": {
+      "event_id": "ev_00000000000000000000000000000001",
+      "root_event_id": "ev_00000000000000000000000000000001",
+      "span_id": "sp_00000000000000000000000000000001",
+      "root_id": "root_00000000000000000000000000000001",
+      "view_id": "lv_00000000000000000000000000000001",
+      "kind": "lv.event",
+      "module": "GoodBaseWeb.AccountSettingsLive",
+      "event": "save",
+      "at": "2026-12-13T15:00:01.000000Z",
+      "duration_us": 180000,
+      "outcome": "stop",
+      "source": null,
+      "db": {
+        "completions": 4,
+        "statements": 3,
+        "controls": 1,
+        "errors": 0,
+        "other": 0,
+        "queue_us": {
+          "sum": 32000,
+          "max": 32000,
+          "samples": 1,
+          "max_event_id": "ev_00000000000000000000000000000002"
+        },
+        "total_us": {
+          "sum": 70000,
+          "max": 34000,
+          "samples": 4,
+          "max_event_id": "ev_00000000000000000000000000000002"
+        },
+        "repeat_groups": 1
+      }
+    },
+    "renders": [],
+    "findings": [
+      {
+        "id": "f_00000000000000000000000000000001",
+        "code": "live.event_slow",
+        "owner": "sp_00000000000000000000000000000001",
+        "duration_us": 180000,
+        "confidence": "high",
+        "evidence": [
+          "ev_00000000000000000000000000000001",
+          "ev_00000000000000000000000000000006"
+        ]
+      },
+      {
+        "id": "f_00000000000000000000000000000002",
+        "code": "db.repeat",
+        "owner": "sp_00000000000000000000000000000001",
+        "repo": "GoodBase.Repo",
+        "fingerprint": "q_00000000000000000000000000000001",
+        "count": 3,
+        "method": "enclosed",
+        "confidence": "high",
+        "evidence": [
+          "ev_00000000000000000000000000000003",
+          "ev_00000000000000000000000000000004",
+          "ev_00000000000000000000000000000005"
+        ]
+      },
+      {
+        "id": "f_00000000000000000000000000000003",
+        "code": "db.pool_wait",
+        "owner": "sp_00000000000000000000000000000001",
+        "queue_us_max": 32000,
+        "operation": "begin",
+        "confidence": "high",
+        "evidence": [
+          "ev_00000000000000000000000000000002"
+        ]
+      }
+    ],
+    "coverage": {
+      "status": "partial",
+      "dropped": 0,
+      "unattributed_queries": 0,
+      "gaps": [
+        {
+          "code": "unavailable",
+          "scope": "build_id",
+          "affects": [
+            "source"
+          ]
+        }
+      ]
+    },
+    "truncated": false,
+    "omitted_findings": 0
+  },
+  "error": null
+}

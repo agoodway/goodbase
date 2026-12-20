@@ -1,0 +1,52 @@
+{bin} plugins — Discover, use and manage plugins for one account.
+
+Usage:
+  {bin} plugins list
+  {bin} plugins read <id> <operation> [--query <query>]
+  {bin} plugins run <id> <operation> --body <json|@file|->
+  {bin} plugins installed
+  {bin} plugins inspect <id>
+  {bin} plugins update <id> --body <json|@file|->
+
+Use --env <name> to choose an environment and --json for the unchanged
+API response. Use --body - to read sensitive input from stdin so it stays
+out of shell history and process arguments.
+
+These commands need a person's sign-in ('{bin} login'). The server refuses
+service account and admin keys with 403. Select an account with --account,
+{PREFIX}_ACCOUNT, the account chosen at login or default_account.
+
+Member operations
+  list (the default) shows usable pages, operations and field types.
+  list and read need api:read. run needs api:write. Each operation also
+  requires its own permission. Use only non-sensitive, URL-encoded flat
+  query fields (decimal integers, true or false, or strings).
+
+  {bin} plugins list --json
+  {bin} plugins read acme.loyalty lookup --query 'count=3&active=true&name=Sam'
+  {bin} plugins run acme.loyalty adjust --body -
+
+  Supply a JSON object on stdin, using the current generation from list
+  or read. Both read and run return generation and data.
+  {"generation":"g7","input":{"points":10}}
+
+Management
+  installed and inspect need api:read and plugins:view. update needs
+  api:write and plugins:manage. These grants do not authorize member operations.
+
+  {bin} plugins installed --account acme
+  {bin} plugins inspect acme.loyalty --account acme
+  {bin} plugins update acme.loyalty --account acme --body -
+
+  Use the revision from inspect, or revision 0 for an absent binding.
+  For enable or configure, supply the complete config using the installed
+  contract ID and settings version. Example stdin for first enable:
+  {"revision":0,"change":"enable","config":{"contract_id":"C","settings_version":1,"capabilities":["balance","adjust"],"settings":{},"secret_refs":{}}}
+
+  Warning: disabling retains configuration and data. Check the current
+  revision (4 here) before disabling. Omit config.
+  {bin} plugins update acme.loyalty --account acme --body '{"revision":4,"change":"disable"}'
+
+Errors exit 1. On 409, refresh discovery or inspect the current revision
+and review the change. If a write's outcome is unknown, check its effect
+before submitting again.

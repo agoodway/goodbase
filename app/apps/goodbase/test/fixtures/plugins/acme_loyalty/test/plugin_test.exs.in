@@ -1,0 +1,11 @@
+defmodule PluginTest do
+  use ExUnit.Case
+
+  test "award passes the payload and propagates the service response" do
+    refute Code.ensure_loaded?(GoodBase.Hooks)
+    data = %{"order_id" => "one"}
+    result = {:error, make_ref()}
+    service = fn "loyalty.credit", ^data -> result end
+    assert ^result = AcmeLoyalty.Plugin.handle("award", %{}, data, service)
+  end
+end

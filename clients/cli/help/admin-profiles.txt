@@ -1,0 +1,11 @@
+{bin} admin-profiles — Inspect and change account profiles.
+
+Usage:
+  {bin} admin-profiles query --body '{"action":"list_operations"}'
+  {bin} admin-profiles preview --body @change.json
+  {bin} admin-profiles apply --body -
+
+Use an installation admin API key. Query needs api:read. Preview and
+apply need api:write. Supply account_id in the JSON body for an account
+change. Review the preview, then submit the same object with its token
+field added. Use --body - for sensitive input. Repeat preview on conflict.

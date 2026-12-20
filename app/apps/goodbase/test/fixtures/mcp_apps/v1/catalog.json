@@ -1,0 +1,45 @@
+{
+  "parity": {
+    "tools": [
+      {
+        "name": "archive_notes",
+        "description": "Archive notes",
+        "inputSchema": {"type": "object", "properties": {}},
+        "_meta": {"ui": {"resourceUri": "ui://notes/archive.html"}}
+      },
+      {
+        "name": "model_summary",
+        "description": "Summarize notes for the model",
+        "inputSchema": {"type": "object", "properties": {}},
+        "_meta": {"ui": {"visibility": ["model"]}}
+      },
+      {
+        "name": "note_count",
+        "description": "Count notes for the view",
+        "inputSchema": {"type": "object", "properties": {}},
+        "_meta": {"ui": {"visibility": ["app"]}}
+      }
+    ],
+    "resources": [
+      {"uri": "ui://notes/archive.html", "name": "Archive", "description": "Note archive", "mimeType": "text/html;profile=mcp-app"},
+      {"uri": "ui://notes/summary.html", "name": "Summary", "description": "Note summary", "mimeType": "text/html;profile=mcp-app"}
+    ],
+    "access": {
+      "archive_notes": {"scope": "mcp:write", "permission": null},
+      "model_summary": {"scope": "mcp:read", "permission": null},
+      "note_count": {"scope": "mcp:read", "permission": null},
+      "ui://notes/archive.html": {"scope": "mcp:write", "permission": null},
+      "ui://notes/summary.html": {"scope": "mcp:read", "permission": null}
+    },
+    "withBoardReadApps": {
+      "tools": ["model_summary", "note_count", "refresh_board", "show_board", "whoami"],
+      "resources": ["ui://notes/board-v1.html", "ui://notes/summary.html"]
+    }
+  },
+  "ordinary": {
+    "uri": "notes://readme",
+    "name": "Readme",
+    "description": "Notes help",
+    "mimeType": "text/plain"
+  }
+}

@@ -1,0 +1,17 @@
+{%- for group in groups -%}
+{%- if forloop.first -%}
+{{ group.label }} ({{ group.count }})
+{%- else %}
+
+{{ group.label }} ({{ group.count }})
+{%- endif -%}
+{%- for item in group.items %}
+  - {{ item.title }}
+{%- if item.url %}
+    {{ item.url }}
+{%- endif -%}
+{%- endfor -%}
+{%- if group.more > 0 %}
+  and {{ group.more }} more
+{%- endif -%}
+{%- endfor -%}

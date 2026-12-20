@@ -1,0 +1,41 @@
+[
+  {
+    "id": "account.zone.save",
+    "version": 1,
+    "driver": "playwright.v1",
+    "fixture": "admin.utc.v1",
+    "action": "zone.chicago.v1",
+    "oracle": "flash.selected.repo.v1",
+    "root": {"view": "GoodBaseWeb.AccountSettingsLive", "event": "save"},
+    "profile": "sandbox.stack.v1",
+    "warmups": 1,
+    "trials": 3,
+    "concurrency": 1
+  },
+  {
+    "id": "notifications.mark_all_read",
+    "version": 1,
+    "driver": "playwright.v1",
+    "fixture": "member.two_unread.v1",
+    "action": "inbox.mark_all.v1",
+    "oracle": "empty.read_at.repo.v1",
+    "root": {"view": "GoodBaseWeb.NotificationsLive", "event": "mark_all_read"},
+    "profile": "sandbox.stack.v1",
+    "warmups": 1,
+    "trials": 3,
+    "concurrency": 1
+  },
+  {
+    "id": "notifications.batch",
+    "version": 1,
+    "driver": "playwright.v1",
+    "fixture": "member.twelve_unread.control.v1",
+    "action": "inbox.mark_all.v1",
+    "oracle": "empty.read_at.scoped.v1",
+    "root": {"view": "GoodBaseWeb.NotificationsLive", "event": "mark_all_read"},
+    "profile": "sandbox.stack.v1",
+    "warmups": 1,
+    "trials": 3,
+    "concurrency": 1
+  }
+]

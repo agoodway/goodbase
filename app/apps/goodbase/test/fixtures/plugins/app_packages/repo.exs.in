@@ -1,0 +1,9 @@
+import Config
+
+config :goodbase, GoodBase.Repo,
+  url: System.fetch_env!("DATABASE_URL"),
+  ssl: [
+    verify: :verify_peer,
+    cacertfile: System.fetch_env!("PGSSLROOTCERT"),
+    server_name_indication: ~c"localhost"
+  ]

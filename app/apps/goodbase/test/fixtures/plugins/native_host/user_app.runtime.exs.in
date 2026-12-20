@@ -1,0 +1,3 @@
+import Config
+
+config :goodbase_web, GoodBaseWeb.Endpoint, http: [ip: {127, 0, 0, 1}, port: 0]

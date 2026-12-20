@@ -1,0 +1,87 @@
+{
+  "bounds": {
+    "after_seq": "90",
+    "stop_seq": "103",
+    "through_seq": "105",
+    "open_us": 1000000,
+    "close_us": 1200000,
+    "seal_us": 1700000
+  },
+  "events": [
+    {
+      "seq": "103",
+      "event_id": "ev_0000000000000000000000000000000d",
+      "emitter_id": "em_00000000000000000000000000000001",
+      "emitter_seq": "7",
+      "kind": "job.enqueue",
+      "phase": "point",
+      "at": "2026-12-13T15:00:01.170000Z",
+      "mono_us": 1170000,
+      "span_id": "sp_0000000000000000000000000000000d",
+      "evidence": "scoped",
+      "root_id": "root_00000000000000000000000000000001",
+      "parent_span_id": "sp_00000000000000000000000000000001",
+      "run_id": "run_00000000000000000000000000000001",
+      "attrs": {
+        "job": "DeliverJob",
+        "result": "ok"
+      }
+    },
+    {
+      "seq": "104",
+      "event_id": "ev_0000000000000000000000000000000e",
+      "emitter_id": "em_00000000000000000000000000000003",
+      "emitter_seq": "1",
+      "kind": "job.perform",
+      "phase": "start",
+      "at": "2026-12-13T15:00:01.300000Z",
+      "mono_us": 1300000,
+      "span_id": "sp_0000000000000000000000000000000e",
+      "evidence": "enqueue_run",
+      "root_id": "root_00000000000000000000000000000001",
+      "parent_span_id": "sp_0000000000000000000000000000000d",
+      "run_id": "run_00000000000000000000000000000001",
+      "attrs": {
+        "job": "DeliverJob",
+        "task_index": 0,
+        "attempt": 1
+      }
+    },
+    {
+      "seq": "105",
+      "event_id": "ev_0000000000000000000000000000000f",
+      "emitter_id": "em_00000000000000000000000000000003",
+      "emitter_seq": "2",
+      "kind": "job.perform",
+      "phase": "stop",
+      "at": "2026-12-13T15:00:01.350000Z",
+      "mono_us": 1350000,
+      "span_id": "sp_0000000000000000000000000000000e",
+      "evidence": "enqueue_run",
+      "root_id": "root_00000000000000000000000000000001",
+      "parent_span_id": "sp_0000000000000000000000000000000d",
+      "run_id": "run_00000000000000000000000000000001",
+      "duration_us": 50000,
+      "attrs": {
+        "job": "DeliverJob",
+        "task_index": 0,
+        "attempt": 1
+      }
+    }
+  ],
+  "emitter_seq_overrides": {
+    "ev_00000000000000000000000000000006": "8",
+    "ev_0000000000000000000000000000000b": "9",
+    "ev_0000000000000000000000000000000c": "10"
+  },
+  "late": [
+    "104",
+    "105"
+  ],
+  "zero_grace": {
+    "seal_us": 1200000,
+    "through_seq": "103",
+    "unfinished_header": "interrupted",
+    "unknown_tail": true
+  }
+}

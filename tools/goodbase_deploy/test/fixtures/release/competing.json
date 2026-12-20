@@ -1,0 +1,1 @@
+{"environment": "staging", "deployment_id": "deploy-42", "generation": 43, "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "plugin_fingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "phase": "post_deploy", "status": "ok", "completed": 1, "pending": 0, "failures": []}

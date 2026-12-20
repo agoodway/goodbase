@@ -1,0 +1,11 @@
+{bin} account-profile — Read the policy and usage for your account.
+
+Usage:
+  {bin} account-profile show [--query 'key=usage.api']
+  {bin} account-profile usage [--query 'action=read_usage_history&page=1']
+  {bin} account-profile openapi
+
+Needs api:read. With a sign-in, pass --account <slug> or have a default
+account. Omit --account with a service account.
+The default is show. Use --query 'action=list_visible_expirations' with
+show to see visible expiration dates. Use --json for the raw response.

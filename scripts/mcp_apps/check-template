@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo=$(cd "$(dirname "$0")/../.." && pwd)
+template="$repo/app/apps/goodbase/priv/templates/mcp_apps"
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+
+# Only the template and its lockfile should be needed to build this fixture.
+check() (
+  app=$1 tool=$2
+  product="$scratch/$app"
+  client="$product/clients/mcp-apps/$app/$tool"
+  output="$product/app/apps/$app/priv/mcp_apps/$tool.html"
+  mkdir -p "$client/src" "$client/preview"
+  cp "$template"/{package.json,bun.lock,tsconfig.json,build.ts} "$client/"
+  cd "$client"
+
+  printf '{"app":"%s","tool":"%s","uri":"ui://notes/board-v1.html"}\n' "$app" "$tool" > view.json
+  cat > src/entry.ts <<'TS'
+import { App } from "@modelcontextprotocol/ext-apps";
+import { tool } from "../view.json";
+import "./main";
+await new App({ name: tool, version: "1" }).connect();
+TS
+  echo 'import "./style.css";' > src/main.ts
+  echo '#root { display: grid; }' > src/style.css
+  cat > preview/index.ts <<'TS'
+import { AppBridge } from "@modelcontextprotocol/ext-apps/app-bridge";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+if (AppBridge && Client) console.log("preview-only", process.argv[2]);
+TS
+  cat > build.test.ts <<'TS'
+import { expect, test } from "bun:test";
+import { Window } from "happy-dom";
+import { app, tool } from "./view.json";
+
+test("the HTML contains the complete app and no host code", async () => {
+  const html = await Bun.file(`../../../../app/apps/${app}/priv/mcp_apps/${tool}.html`).text();
+  const window = new Window();
+  const doc = new window.DOMParser().parseFromString(html, "text/html");
+  expect(doc.getElementById("root")).not.toBeNull();
+  expect(doc.querySelector("style")?.textContent).toMatch(/display:\s*grid/);
+  expect(doc.querySelector("[src], link")).toBeNull();
+  expect(doc.scripts).toHaveLength(1);
+  const script = doc.scripts[0]!.textContent;
+  expect(new Bun.Transpiler().scanImports(script)).toEqual([]);
+  expect(script).toContain(tool);
+  expect(script).toContain("ui/initialize");
+  expect(html).not.toContain(process.env.PRODUCT!);
+  expect(html).not.toMatch(/preview-only|sourceMappingURL|openai|chatgpt/i);
+});
+TS
+
+  export BUN_INSTALL_CACHE_DIR="$product/cache"
+  bun install --frozen-lockfile
+  cmp bun.lock "$template/bun.lock"
+  if grep -Eiq 'openai|chatgpt|workspace:|file:' bun.lock; then
+    echo "Expected a portable dependency tree" >&2
+    exit 1
+  fi
+  bun run typecheck
+  bun run build
+  mv "$output" "$product/first.html"
+  bun run build
+  cmp "$product/first.html" "$output"
+  test "$(find "$product/app" -type f)" = "$output"
+  PRODUCT="$product" bun test
+  test "$(bun run preview sample)" = 'preview-only sample'
+
+  mv view.json valid.json
+  echo '{"app":"../other","tool":"show_board","uri":"ui://notes/board.html"}' > view.json
+  if bun run build > build.log 2>&1; then
+    echo "Accepted an app name containing a path" >&2
+    exit 1
+  fi
+  mv valid.json view.json
+
+  echo 'import "https://example.invalid/external.js";' >> src/entry.ts
+  if bun run build > build.log 2>&1; then
+    echo "Accepted an external module" >&2
+    exit 1
+  fi
+  grep -q 'external.js' build.log
+  cmp "$product/first.html" "$output"
+)
+
+check notebook show_board
+check shop_2 list_orders

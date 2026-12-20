@@ -1,0 +1,128 @@
+{
+  "schema": "gb.runtime.report.v1",
+  "evaluator": "1",
+  "mode": "assert",
+  "report_id": "report_edd1ead0a7dc149d18ae02c309c94685695f81302fa06ded85e7ec1628605d27",
+  "policy_id": "policy_3f2810cb319377e0eea2cdbce10fb957682168970781e3a256efb6e6aba6c6b3",
+  "evaluated_at": "2026-12-13T15:00:04.000000Z",
+  "status": "fail",
+  "exit_code": 1,
+  "workload": "account.zone.save",
+  "gate": {
+    "baseline": null,
+    "candidate": "fail",
+    "reasons": [{"side": "candidate", "trial": 1, "code": "oracle_failed"}]
+  },
+  "baseline": null,
+  "candidate": {
+    "run_id": "run_c41d92646577d4d2f7514c98011cc36fb97ed697f590cb382f1d59f861919cb8",
+    "runtime_id": "ri_7946ced45017407cabb113734120fced",
+    "build_id": "build_a",
+    "observations": ["obs_00000000000000000000000000000001_00000000000000000000000000000001"]
+  },
+  "checks": [
+    {
+      "id": "clean",
+      "metric": "observation.exceptions",
+      "reduce": "max",
+      "test": "eq",
+      "limit": 0,
+      "unit": "count",
+      "status": "pass",
+      "reasons": [],
+      "baseline_values": null,
+      "candidate_values": [0],
+      "baseline": null,
+      "candidate": 0,
+      "delta": null,
+      "change_bp": null,
+      "refs": [{"side": "candidate", "trial": 1, "kind": "event", "id": "ev_00000000000000000000000000000001"}],
+      "omitted_refs": 0
+    },
+    {
+      "id": "queries",
+      "metric": "db.queries",
+      "reduce": "max",
+      "test": "lte",
+      "limit": 4,
+      "unit": "count",
+      "status": "inconclusive",
+      "reasons": ["dropped"],
+      "baseline_values": null,
+      "candidate_values": [null],
+      "baseline": null,
+      "candidate": null,
+      "delta": null,
+      "change_bp": null,
+      "refs": [{"side": "candidate", "trial": 1, "kind": "event", "id": "ev_00000000000000000000000000000001"}],
+      "omitted_refs": 0
+    },
+    {
+      "id": "total",
+      "metric": "db.total",
+      "reduce": "max",
+      "test": "lte",
+      "limit": 70000,
+      "unit": "us",
+      "status": "inconclusive",
+      "reasons": ["dropped"],
+      "baseline_values": null,
+      "candidate_values": [null],
+      "baseline": null,
+      "candidate": null,
+      "delta": null,
+      "change_bp": null,
+      "refs": [{"side": "candidate", "trial": 1, "kind": "event", "id": "ev_00000000000000000000000000000001"}],
+      "omitted_refs": 0
+    },
+    {
+      "id": "fanout",
+      "metric": "db.repeat",
+      "reduce": "max",
+      "test": "lte",
+      "limit": 1,
+      "unit": "count",
+      "status": "inconclusive",
+      "reasons": ["dropped"],
+      "baseline_values": null,
+      "candidate_values": [null],
+      "baseline": null,
+      "candidate": null,
+      "delta": null,
+      "change_bp": null,
+      "refs": [{"side": "candidate", "trial": 1, "kind": "event", "id": "ev_00000000000000000000000000000001"}],
+      "omitted_refs": 0
+    },
+    {
+      "id": "save",
+      "metric": "live_view.handler",
+      "reduce": "max",
+      "test": "lte",
+      "limit": 180000,
+      "unit": "us",
+      "status": "pass",
+      "reasons": [],
+      "baseline_values": null,
+      "candidate_values": [180000],
+      "baseline": null,
+      "candidate": 180000,
+      "delta": null,
+      "change_bp": null,
+      "refs": [
+        {"side": "candidate", "trial": 1, "kind": "event", "id": "ev_00000000000000000000000000000001"},
+        {"side": "candidate", "trial": 1, "kind": "event", "id": "ev_00000000000000000000000000000006"}
+      ],
+      "omitted_refs": 0
+    }
+  ],
+  "gaps": [
+    {
+      "side": "candidate",
+      "trial": 1,
+      "code": "dropped",
+      "affects": ["db.queries", "db.total", "db.repeat"],
+      "lost": 1
+    }
+  ],
+  "omitted_gaps": 0
+}

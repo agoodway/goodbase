@@ -1,0 +1,33 @@
+{bin} api — Send a request to any API endpoint.
+
+Use this for endpoints that do not have a command yet.
+
+Usage:
+  {bin} api <method> <path> [--account <slug>] [--body <json>] [--query <query>] [--env <name>]
+
+Arguments:
+  <method>     GET, POST, PUT, PATCH, or DELETE (case-insensitive)
+  <path>       Path relative to {api_prefix}, starting with '/' (a leading {api_prefix} is ignored)
+
+Options:
+  --account <slug>   Target account slug (sends X-Goodbase-Account; needed after a sign-in)
+  --body <json>      JSON request body; @<file> reads it from a file and -
+                     from standard input
+  --query <query>    Query string (without '?')
+  --env <name>       Use a named environment
+
+Behavior:
+  - The path is sent as written; percent-encode IDs yourself
+  - Any 2xx response succeeds and its body is printed unchanged
+  - The body must be valid JSON; it is checked before anything is sent
+
+Exit Codes:
+  0    Success
+  1    Error (non-2xx response, missing configuration, invalid arguments)
+
+Examples:
+  {bin} api GET /me
+  {bin} api GET /widgets --query 'limit=50'
+  {bin} api POST /widgets --body '{"name":"Example"}'
+  {bin} api PATCH /widgets/<id> --body @widget.json
+  {bin} api DELETE /widgets/<id>

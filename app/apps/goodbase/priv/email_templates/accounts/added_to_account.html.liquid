@@ -1,0 +1,10 @@
+<p>Hi {{ user.email }},</p>
+<p>You've been added to the {{ account.name }} account.</p>
+<p><a href="{{ dashboard_url }}">Open {{ account.name }}</a></p>
+{% if set_password_url %}
+<p><a href="{{ set_password_url }}">Set your password</a> to get started.</p>
+{% elsif magic_link_enabled %}
+<p>If you have not logged in before, enter this email address on the log-in page and we will send you a link.</p>
+{% else %}
+<p>Sign in on the log-in page to open this account.</p>
+{% endif %}

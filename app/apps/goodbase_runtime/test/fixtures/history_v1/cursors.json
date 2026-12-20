@@ -1,0 +1,24 @@
+{
+  "vm": {
+    "token": "vm_v1_opaque",
+    "position": {
+      "version": 1,
+      "source": "logger",
+      "runtime_id": "ri_7946ced45017407cabb113734120fced",
+      "upper": 3,
+      "last": 2,
+      "filter_digest": "7777777777777777777777777777777777777777777777777777777777777777",
+      "limit": 2
+    }
+  },
+  "mcp": {
+    "handle": "mcp_session_opaque",
+    "sources": [
+      "logger"
+    ],
+    "remaining": [
+      "l_2"
+    ],
+    "continuation": "vm_v1_opaque"
+  }
+}

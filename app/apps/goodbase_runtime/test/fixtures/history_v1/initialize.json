@@ -1,0 +1,22 @@
+{
+  "initialize": {
+    "jsonrpc": "2.0", "id": 1, "method": "initialize",
+    "params": {
+      "protocolVersion": "2025-11-25",
+      "capabilities": {},
+      "clientInfo": {"name": "runtime-test", "version": "1"}
+    }
+  },
+  "negotiated": {
+    "jsonrpc": "2.0", "id": 1,
+    "result": {
+      "protocolVersion": "2025-11-25",
+      "capabilities": {"tools": {}},
+      "serverInfo": {"name": "rmcp", "version": "3.14.0"}
+    }
+  },
+  "initialized": {"jsonrpc": "2.0", "method": "notifications/initialized"},
+  "list": {"jsonrpc": "2.0", "id": "list", "method": "tools/list"},
+  "listed": {"jsonrpc": "2.0", "id": "list", "result": {"tools": []}},
+  "eof": "closed"
+}

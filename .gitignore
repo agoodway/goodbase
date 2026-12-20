@@ -1,0 +1,15 @@
+.verify/
+.amp/portals/
+/target/
+node_modules/
+
+/.fallow/
+
+/.amp/settings.json
+/.codex/config.toml
+/.grok/config.toml
+/.mcp.json
+/.agents/mcp_config.json
+
+__pycache__/
+*.py[cod]

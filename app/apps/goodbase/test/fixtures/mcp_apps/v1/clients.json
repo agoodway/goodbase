@@ -1,0 +1,31 @@
+{
+  "protocolVersions": {"legacy": "2025-11-25", "modern": "2026-07-28"},
+  "capabilities": {
+    "text": {},
+    "wrongMime": {"extensions": {"io.modelcontextprotocol/ui": {"mimeTypes": ["text/html"]}}},
+    "apps": {"extensions": {"io.modelcontextprotocol/ui": {"mimeTypes": ["text/html;profile=mcp-app"]}}}
+  },
+  "iframe": {
+    "initialize": {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "ui/initialize",
+      "params": {
+        "protocolVersion": "2026-01-26",
+        "appInfo": {"name": "Notes board", "version": "1.0"},
+        "appCapabilities": {"availableDisplayModes": ["inline"]}
+      }
+    },
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": {
+        "protocolVersion": "2026-01-26",
+        "hostInfo": {"name": "Fixture host", "version": "1.0"},
+        "hostCapabilities": {"serverTools": {}},
+        "hostContext": {"theme": "light", "displayMode": "inline"}
+      }
+    },
+    "initialized": {"jsonrpc": "2.0", "method": "ui/notifications/initialized", "params": {}}
+  }
+}

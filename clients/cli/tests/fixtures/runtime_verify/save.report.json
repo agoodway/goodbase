@@ -1,0 +1,128 @@
+{
+  "schema": "gb.runtime.report.v1",
+  "evaluator": "1",
+  "mode": "assert",
+  "report_id": "report_8a1e26bdd05b85cbefc8c5707af97c58bd90c0ad1bf0bb526c08429daed81530",
+  "policy_id": "policy_3f2810cb319377e0eea2cdbce10fb957682168970781e3a256efb6e6aba6c6b3",
+  "evaluated_at": "2026-12-13T15:00:04.000000Z",
+  "status": "pass",
+  "exit_code": 0,
+  "workload": "account.zone.save",
+  "gate": {"baseline": null, "candidate": "pass", "reasons": []},
+  "baseline": null,
+  "candidate": {
+    "run_id": "run_2767a6dc3ebebc74c515d0739ac80d6d317fcb4c89603f8dac9d08eea9ef5b35",
+    "runtime_id": "ri_7946ced45017407cabb113734120fced",
+    "build_id": "build_a",
+    "observations": ["obs_00000000000000000000000000000001_00000000000000000000000000000001"]
+  },
+  "checks": [
+    {
+      "id": "clean",
+      "metric": "observation.exceptions",
+      "reduce": "max",
+      "test": "eq",
+      "limit": 0,
+      "unit": "count",
+      "status": "pass",
+      "reasons": [],
+      "baseline_values": null,
+      "candidate_values": [0],
+      "baseline": null,
+      "candidate": 0,
+      "delta": null,
+      "change_bp": null,
+      "refs": [{"side": "candidate", "trial": 1, "kind": "event", "id": "ev_00000000000000000000000000000001"}],
+      "omitted_refs": 0
+    },
+    {
+      "id": "queries",
+      "metric": "db.queries",
+      "reduce": "max",
+      "test": "lte",
+      "limit": 4,
+      "unit": "count",
+      "status": "pass",
+      "reasons": [],
+      "baseline_values": null,
+      "candidate_values": [4],
+      "baseline": null,
+      "candidate": 4,
+      "delta": null,
+      "change_bp": null,
+      "refs": [
+        {"side": "candidate", "trial": 1, "kind": "event", "id": "ev_00000000000000000000000000000001"},
+        {"side": "candidate", "trial": 1, "kind": "event", "id": "ev_00000000000000000000000000000002"},
+        {"side": "candidate", "trial": 1, "kind": "event", "id": "ev_00000000000000000000000000000003"}
+      ],
+      "omitted_refs": 2
+    },
+    {
+      "id": "total",
+      "metric": "db.total",
+      "reduce": "max",
+      "test": "lte",
+      "limit": 70000,
+      "unit": "us",
+      "status": "pass",
+      "reasons": [],
+      "baseline_values": null,
+      "candidate_values": [70000],
+      "baseline": null,
+      "candidate": 70000,
+      "delta": null,
+      "change_bp": null,
+      "refs": [
+        {"side": "candidate", "trial": 1, "kind": "event", "id": "ev_00000000000000000000000000000001"},
+        {"side": "candidate", "trial": 1, "kind": "event", "id": "ev_00000000000000000000000000000002"},
+        {"side": "candidate", "trial": 1, "kind": "event", "id": "ev_00000000000000000000000000000003"}
+      ],
+      "omitted_refs": 2
+    },
+    {
+      "id": "fanout",
+      "metric": "db.repeat",
+      "reduce": "max",
+      "test": "lte",
+      "limit": 1,
+      "unit": "count",
+      "status": "pass",
+      "reasons": [],
+      "baseline_values": null,
+      "candidate_values": [1],
+      "baseline": null,
+      "candidate": 1,
+      "delta": null,
+      "change_bp": null,
+      "refs": [
+        {"side": "candidate", "trial": 1, "kind": "event", "id": "ev_00000000000000000000000000000001"},
+        {"side": "candidate", "trial": 1, "kind": "event", "id": "ev_00000000000000000000000000000003"},
+        {"side": "candidate", "trial": 1, "kind": "finding", "id": "a749cd1420653603ecc393ca41f25065"}
+      ],
+      "omitted_refs": 0
+    },
+    {
+      "id": "save",
+      "metric": "live_view.handler",
+      "reduce": "max",
+      "test": "lte",
+      "limit": 180000,
+      "unit": "us",
+      "status": "pass",
+      "reasons": [],
+      "baseline_values": null,
+      "candidate_values": [180000],
+      "baseline": null,
+      "candidate": 180000,
+      "delta": null,
+      "change_bp": null,
+      "refs": [
+        {"side": "candidate", "trial": 1, "kind": "event", "id": "ev_00000000000000000000000000000001"},
+        {"side": "candidate", "trial": 1, "kind": "event", "id": "ev_00000000000000000000000000000006"}
+      ],
+      "omitted_refs": 0
+    }
+  ],
+  "gaps": [],
+  "omitted_gaps": 0
+}

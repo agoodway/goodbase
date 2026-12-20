@@ -1,0 +1,10 @@
+{
+  "schema": "gb.runtime.policy.v1",
+  "checks": [
+    {"id": "fewer_queries", "metric": "db.queries", "reduce": "median", "test": "delta_lte", "limit": -12},
+    {"id": "one_statement", "metric": "db.queries", "reduce": "max", "test": "eq", "limit": 1},
+    {"id": "no_repeat", "metric": "db.repeat", "reduce": "max", "test": "eq", "limit": 0},
+    {"id": "callback", "metric": "live_view.handler", "reduce": "median", "test": "change_bp_lte", "limit": -2000},
+    {"id": "database", "metric": "db.total", "reduce": "median", "test": "change_bp_lte", "limit": -2000}
+  ]
+}

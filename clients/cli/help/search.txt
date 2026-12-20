@@ -1,0 +1,37 @@
+{bin} search — Search records exposed by the optional Search app.
+
+Usage:
+  {bin} search resources [--json] [--env <name>]
+  {bin} search query --body <json> [--json] [--env <name>]
+  {bin} search suggest --body <json> [--json] [--env <name>]
+  {bin} search resolve --body <json> [--json] [--env <name>]
+  {bin} search retrieve --body <json> [--json] [--env <name>]
+  {bin} search similar --body <json> [--json] [--env <name>]
+
+Subcommands:
+  resources  The resources you may search, their filters and the server's limits
+  query      Search one resource, several, or all exposed resources
+             (default if no subcommand given)
+  suggest    Typeahead results for one resource
+  resolve    Confirm selected IDs, in order, under a picker's filters
+  retrieve   Get cited passages. Estimates are not hard token limits.
+  similar    Find related records by text or source_id
+
+Options:
+  --body <json>      The request: q, resource or resources, filters, profile,
+                     limit, mode (direct or indexed), and after to continue
+                     a page. Include group only for grouped direct results.
+  --json             Print the API response unchanged
+  --env <name>       Use a named environment
+
+Exit Codes:
+  0    Success
+  1    Error (invalid arguments, missing configuration, or an API error)
+
+Examples:
+  {bin} search resources
+  {bin} search --body '{"q": "acme", "resources": ["customers", "projects"]}'
+  {bin} search suggest --body '{"resource": "customers", "q": "ac"}'
+  {bin} search resolve --body '{"resource": "customers", "ids": ["123", "456"]}'
+  {bin} search retrieve --body '{"resource":"docs","q":"refunds","count_mode":"estimated"}'
+  {bin} search similar --body '{"resource":"docs","source_id":"billing"}'

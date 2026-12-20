@@ -1,0 +1,49 @@
+{
+  "source": "logger",
+  "anchor": {
+    "source": "logger",
+    "at": "2026-12-13T15:00:00.123456Z",
+    "level": "info",
+    "event": "logger.message",
+    "message": "café ✓ [REDACTED]",
+    "correlation_id": "req_7",
+    "fields": {},
+    "truncated": false,
+    "id": "l_2"
+  },
+  "before": [
+    {
+      "source": "logger",
+      "at": "2026-12-13T15:00:00.123456Z",
+      "level": "info",
+      "event": "logger.message",
+      "message": "café ✓ [REDACTED]",
+      "correlation_id": "req_7",
+      "fields": {},
+      "truncated": false,
+      "id": "l_1"
+    }
+  ],
+  "after": [
+    {
+      "source": "logger",
+      "at": "2026-12-13T15:00:00.023456Z",
+      "level": "info",
+      "event": "logger.message",
+      "message": "café ✓ [REDACTED]",
+      "correlation_id": "req_7",
+      "fields": {},
+      "truncated": false,
+      "id": "l_3"
+    }
+  ],
+  "before_count": 1,
+  "after_count": 1,
+  "coverage": {
+    "partial": false,
+    "dropped": 0,
+    "overwritten": 0,
+    "evicted": 0,
+    "gaps": []
+  }
+}

@@ -1,0 +1,76 @@
+{
+  "as_of": "2026-12-13T13:47:49.677988Z",
+  "captured_at": "2026-12-13T13:47:49.677988Z",
+  "coverage": {
+    "complete": false,
+    "gaps": [
+      {
+        "code": "incomplete",
+        "omitted": null,
+        "source": null
+      }
+    ],
+    "intervals": null,
+    "observed": null,
+    "requested": null,
+    "scope": "production_directory",
+    "sources": {
+      "db": "unverified",
+      "liveview": "unverified",
+      "trace": "disabled"
+    },
+    "truncated": false
+  },
+  "data": {
+    "capabilities": [
+      "nodes",
+      "observations",
+      "observation",
+      "incidents",
+      "incident"
+    ],
+    "limits": {
+      "history_events": 1000,
+      "history_seconds": 60,
+      "incident_events": 100,
+      "read_ms": 2000,
+      "response_bytes": 65536,
+      "retention_seconds": 86400
+    },
+    "nodes": [
+      {
+        "last_seen": "2026-12-13T13:47:49.569172Z",
+        "release_id": "release",
+        "runtime_id": "ri_f408263bd556b2f27d1f65a59db89012"
+      }
+    ],
+    "partial": true,
+    "rules": [
+      {
+        "action": "save",
+        "enabled": false,
+        "id": "save-v1",
+        "kind": "slow_liveview",
+        "reason": "unavailable",
+        "threshold_us": 750000
+      }
+    ],
+    "sink": "off",
+    "truncated": false
+  },
+  "deployment": "test",
+  "duration_ms": 20,
+  "error": null,
+  "next_cursor": null,
+  "ok": true,
+  "omitted": [],
+  "operation": "nodes",
+  "profile": "production",
+  "redaction": "prod-v1",
+  "request_id": "req_b0d3d6c15bf1d728957420b02133a65a",
+  "runtime_id": null,
+  "schema": "runtime.production.v1",
+  "status": "partial",
+  "version": 1,
+  "worktree_id": null
+}

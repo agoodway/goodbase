@@ -1,0 +1,41 @@
+{
+  "name": "@agoodway/goodbase-search-react",
+  "version": "0.1.0-alpha.1",
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "files": [
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "!src/**/*.test.ts",
+    "!src/**/*.test.tsx"
+  ],
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@agoodway/goodbase-react": "workspace:*",
+    "@agoodway/goodbase-ui": "workspace:*"
+  },
+  "peerDependencies": {
+    "@tanstack/react-query": "^5.75.0",
+    "react": "^19.1.0"
+  },
+  "devDependencies": {
+    "@agoodway/goodbase-api-client": "workspace:*",
+    "@tanstack/react-query": "^5.75.0",
+    "@types/bun": "^1.2.15",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "happy-dom": "^21.0.4",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "typescript": "^5.8.3"
+  }
+}

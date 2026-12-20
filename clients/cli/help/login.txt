@@ -1,0 +1,39 @@
+{bin} login — Sign in through the browser.
+
+Usage:
+  {bin} login [--url <url>] [--scopes <scopes>] [--account <slug>] [--env <name>]
+
+Options:
+  --url <url>          Base URL of the server; saved for the environment.
+                       Without it: {PREFIX}_URL, then the environment's URL
+  --scopes <scopes>    Access to ask for (default: "api:read api:write").
+                       Use api:read for production Runtime reads
+  --account <slug>     Account to use when a command has no --account.
+                       Chosen for you when you belong to one account
+  --wait <seconds>     How long to wait for the browser (default 300)
+  --no-browser         Only print the address of the sign-in page
+  --env <name>         Environment to sign in to (default: the default one)
+  --config <path>      Use this config file
+
+Behavior:
+  - Opens the server's sign-in page and waits on a free port of 127.0.0.1,
+    so the browser must run on this computer. Over SSH, use an API key
+    or an OAuth client
+  - The server must use https, or http on this computer
+  - Tokens are stored in the private config file, sent only to the server
+    they came from, and renewed when they expire. They are never printed
+  - Signing in again replaces the earlier sign-in and revokes it
+  - The sign-in is used instead of the environment's API key.
+    {PREFIX}_API_KEY and {PREFIX}_CLIENT_ID still win over both
+  - If --url changes the environment's URL, its stored API key is removed
+  - The grant ID that is printed identifies this sign-in to an operator who
+    allows production Runtime reads. Signing in again makes a new one
+
+Exit Codes:
+  0    Signed in
+  1    Error (access denied, no answer in time, or an unsuitable server)
+
+Examples:
+  {bin} login --url {default_url}
+  {bin} login --account acme
+  {bin} login --env prod --url https://app.example.com --scopes api:read --account acme

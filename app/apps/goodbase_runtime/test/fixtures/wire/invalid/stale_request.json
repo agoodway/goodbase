@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "worktree_id": "wt_8ae5d288c74efc0abca56494828df9b92187e99f10b22802f8dff24521b70634",
+  "runtime_id": "ri_00000000000000000000000000000002",
+  "operation": "component",
+  "params": {
+    "id": "core.settings_cache"
+  },
+  "budget_ms": 750
+}

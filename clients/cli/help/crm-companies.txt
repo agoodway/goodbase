@@ -1,0 +1,34 @@
+{bin} crm-companies — Companies in the account (optional CRM app).
+
+Usage:
+  {bin} crm-companies list [--query <query>] [--json] [--env <name>]
+  {bin} crm-companies get <id> [--json] [--env <name>]
+  {bin} crm-companies create --body <json> [--json] [--env <name>]
+  {bin} crm-companies update <id> --body <json> [--json] [--env <name>]
+  {bin} crm-companies delete <id> [--json] [--env <name>]
+
+Subcommands:
+  list       Companies by name
+             (default if no subcommand given)
+  get        Show one company
+  create     Create a company (name is required)
+  update     Change a company's fields
+  delete     Delete a company and keep its contacts. Fails if another app
+             vetoes it.
+
+Options:
+  --query <query>    Filters for list (q=<text>, tag=<tag>, limit=1..200,
+                     cursor=<cursor>)
+  --body <json>      JSON body, @file, or - for stdin
+  --json             Print the API response unchanged
+  --env <name>       Use a named environment
+
+Exit Codes:
+  0    Success
+  1    Error (invalid arguments, missing configuration, or an API error)
+
+Examples:
+  {bin} crm-companies
+  {bin} crm-companies create --body '{"name":"Acme","domain":"acme.com"}'
+  {bin} crm-companies update 01950000-0000-7000-8000-000000000001 --body '{"notes":"Key account"}'
+  {bin} crm-companies delete 01950000-0000-7000-8000-000000000001

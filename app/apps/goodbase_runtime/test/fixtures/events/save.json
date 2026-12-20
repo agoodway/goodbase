@@ -1,0 +1,307 @@
+{
+  "schema": "observation.v1",
+  "worktree_id": "wt_8ae5d288c74efc0abca56494828df9b92187e99f10b22802f8dff24521b70634",
+  "runtime_id": "ri_7946ced45017407cabb113734120fced",
+  "process_id": "pr_85a67376ab03403a9b9a91ef115f2484",
+  "epoch": "ep_00000000000000000000000000000001",
+  "origin": "2026-12-13T15:00:00Z",
+  "selected": {
+    "observation_id": "obs_00000000000000000000000000000001_00000000000000000000000000000001",
+    "selector": {
+      "mode": "next_event",
+      "view_id": "lv_00000000000000000000000000000001",
+      "view": "GoodBaseWeb.AccountSettingsLive",
+      "event": "save"
+    },
+    "root_id": "root_00000000000000000000000000000001",
+    "root_event_id": "ev_00000000000000000000000000000001",
+    "revision": "rev_00000000000000000000000000000001"
+  },
+  "unrelated": {
+    "observation_id": "obs_00000000000000000000000000000001_00000000000000000000000000000002",
+    "selector": {
+      "mode": "next_event",
+      "view_id": "lv_00000000000000000000000000000002",
+      "view": "GoodBaseWeb.AccountSettingsLive",
+      "event": "save"
+    },
+    "root_id": "root_00000000000000000000000000000002",
+    "root_event_id": "ev_00000000000000000000000000000007",
+    "revision": "rev_00000000000000000000000000000002"
+  },
+  "window": "obs_00000000000000000000000000000001_00000000000000000000000000000003",
+  "bounds": {
+    "after_seq": "90",
+    "stop_seq": "102",
+    "through_seq": "102",
+    "open_us": 1000000,
+    "close_us": 1200000,
+    "seal_us": 1700000
+  },
+  "events": [
+    {
+      "seq": "91",
+      "event_id": "ev_00000000000000000000000000000001",
+      "emitter_id": "em_00000000000000000000000000000001",
+      "emitter_seq": "1",
+      "kind": "lv.event",
+      "phase": "start",
+      "at": "2026-12-13T15:00:01.000000Z",
+      "mono_us": 1000000,
+      "span_id": "sp_00000000000000000000000000000001",
+      "evidence": "root",
+      "root_id": "root_00000000000000000000000000000001",
+      "view_id": "lv_00000000000000000000000000000001",
+      "attrs": {
+        "view": "GoodBaseWeb.AccountSettingsLive",
+        "event": "save",
+        "connected": true
+      }
+    },
+    {
+      "seq": "92",
+      "event_id": "ev_00000000000000000000000000000007",
+      "emitter_id": "em_00000000000000000000000000000002",
+      "emitter_seq": "1",
+      "kind": "lv.event",
+      "phase": "start",
+      "at": "2026-12-13T15:00:01.005000Z",
+      "mono_us": 1005000,
+      "span_id": "sp_00000000000000000000000000000007",
+      "evidence": "root",
+      "root_id": "root_00000000000000000000000000000002",
+      "view_id": "lv_00000000000000000000000000000002",
+      "attrs": {
+        "view": "GoodBaseWeb.AccountSettingsLive",
+        "event": "save",
+        "connected": true
+      }
+    },
+    {
+      "seq": "93",
+      "event_id": "ev_00000000000000000000000000000008",
+      "emitter_id": "em_00000000000000000000000000000002",
+      "emitter_seq": "2",
+      "kind": "db.query",
+      "phase": "point",
+      "at": "2026-12-13T15:00:01.020000Z",
+      "mono_us": 1020000,
+      "span_id": "sp_00000000000000000000000000000008",
+      "evidence": "scoped",
+      "root_id": "root_00000000000000000000000000000002",
+      "parent_span_id": "sp_00000000000000000000000000000007",
+      "duration_us": 12000,
+      "attrs": {
+        "repo": "GoodBase.Repo",
+        "operation": "SELECT",
+        "result": "ok",
+        "query_us": 11000,
+        "decode_us": 1000
+      }
+    },
+    {
+      "seq": "94",
+      "event_id": "ev_00000000000000000000000000000002",
+      "emitter_id": "em_00000000000000000000000000000001",
+      "emitter_seq": "2",
+      "kind": "db.query",
+      "phase": "point",
+      "at": "2026-12-13T15:00:01.034000Z",
+      "mono_us": 1034000,
+      "span_id": "sp_00000000000000000000000000000002",
+      "evidence": "scoped",
+      "root_id": "root_00000000000000000000000000000001",
+      "parent_span_id": "sp_00000000000000000000000000000001",
+      "duration_us": 34000,
+      "attrs": {
+        "repo": "GoodBase.Repo",
+        "operation": "BEGIN",
+        "result": "ok",
+        "query_us": 2000,
+        "queue_us": 32000
+      }
+    },
+    {
+      "seq": "95",
+      "event_id": "ev_00000000000000000000000000000003",
+      "emitter_id": "em_00000000000000000000000000000001",
+      "emitter_seq": "3",
+      "kind": "db.query",
+      "phase": "point",
+      "at": "2026-12-13T15:00:01.050000Z",
+      "mono_us": 1050000,
+      "span_id": "sp_00000000000000000000000000000003",
+      "evidence": "scoped",
+      "root_id": "root_00000000000000000000000000000001",
+      "parent_span_id": "sp_00000000000000000000000000000001",
+      "duration_us": 12000,
+      "attrs": {
+        "repo": "GoodBase.Repo",
+        "operation": "SELECT",
+        "result": "ok",
+        "query_us": 11000,
+        "decode_us": 1000
+      }
+    },
+    {
+      "seq": "96",
+      "event_id": "ev_00000000000000000000000000000004",
+      "emitter_id": "em_00000000000000000000000000000001",
+      "emitter_seq": "4",
+      "kind": "db.query",
+      "phase": "point",
+      "at": "2026-12-13T15:00:01.065000Z",
+      "mono_us": 1065000,
+      "span_id": "sp_00000000000000000000000000000004",
+      "evidence": "scoped",
+      "root_id": "root_00000000000000000000000000000001",
+      "parent_span_id": "sp_00000000000000000000000000000001",
+      "duration_us": 12000,
+      "attrs": {
+        "repo": "GoodBase.Repo",
+        "operation": "SELECT",
+        "result": "ok",
+        "query_us": 11000,
+        "decode_us": 1000
+      }
+    },
+    {
+      "seq": "97",
+      "event_id": "ev_00000000000000000000000000000005",
+      "emitter_id": "em_00000000000000000000000000000001",
+      "emitter_seq": "5",
+      "kind": "db.query",
+      "phase": "point",
+      "at": "2026-12-13T15:00:01.080000Z",
+      "mono_us": 1080000,
+      "span_id": "sp_00000000000000000000000000000005",
+      "evidence": "scoped",
+      "root_id": "root_00000000000000000000000000000001",
+      "parent_span_id": "sp_00000000000000000000000000000001",
+      "duration_us": 12000,
+      "attrs": {
+        "repo": "GoodBase.Repo",
+        "operation": "SELECT",
+        "result": "ok",
+        "query_us": 11000,
+        "decode_us": 1000
+      }
+    },
+    {
+      "seq": "98",
+      "event_id": "ev_00000000000000000000000000000009",
+      "emitter_id": "em_00000000000000000000000000000001",
+      "emitter_seq": "6",
+      "kind": "domain.event",
+      "phase": "point",
+      "at": "2026-12-13T15:00:01.100000Z",
+      "mono_us": 1100000,
+      "span_id": "sp_00000000000000000000000000000009",
+      "evidence": "scoped",
+      "root_id": "root_00000000000000000000000000000001",
+      "parent_span_id": "sp_00000000000000000000000000000001",
+      "attrs": {
+        "name": "audit.logged",
+        "action": "account.settings_updated"
+      }
+    },
+    {
+      "seq": "99",
+      "event_id": "ev_0000000000000000000000000000000a",
+      "emitter_id": "em_00000000000000000000000000000002",
+      "emitter_seq": "3",
+      "kind": "lv.event",
+      "phase": "stop",
+      "at": "2026-12-13T15:00:01.155000Z",
+      "mono_us": 1155000,
+      "span_id": "sp_00000000000000000000000000000007",
+      "evidence": "root",
+      "root_id": "root_00000000000000000000000000000002",
+      "view_id": "lv_00000000000000000000000000000002",
+      "duration_us": 150000,
+      "attrs": {
+        "view": "GoodBaseWeb.AccountSettingsLive",
+        "event": "save",
+        "connected": true
+      }
+    },
+    {
+      "seq": "100",
+      "event_id": "ev_00000000000000000000000000000006",
+      "emitter_id": "em_00000000000000000000000000000001",
+      "emitter_seq": "7",
+      "kind": "lv.event",
+      "phase": "stop",
+      "at": "2026-12-13T15:00:01.180000Z",
+      "mono_us": 1180000,
+      "span_id": "sp_00000000000000000000000000000001",
+      "evidence": "root",
+      "root_id": "root_00000000000000000000000000000001",
+      "view_id": "lv_00000000000000000000000000000001",
+      "duration_us": 180000,
+      "attrs": {
+        "view": "GoodBaseWeb.AccountSettingsLive",
+        "event": "save",
+        "connected": true
+      }
+    },
+    {
+      "seq": "101",
+      "event_id": "ev_0000000000000000000000000000000b",
+      "emitter_id": "em_00000000000000000000000000000001",
+      "emitter_seq": "8",
+      "kind": "lv.render",
+      "phase": "start",
+      "at": "2026-12-13T15:00:01.181000Z",
+      "mono_us": 1181000,
+      "span_id": "sp_0000000000000000000000000000000b",
+      "evidence": "root",
+      "root_id": "root_00000000000000000000000000000003",
+      "view_id": "lv_00000000000000000000000000000001",
+      "attrs": {
+        "view": "GoodBaseWeb.AccountSettingsLive",
+        "connected": true
+      }
+    },
+    {
+      "seq": "102",
+      "event_id": "ev_0000000000000000000000000000000c",
+      "emitter_id": "em_00000000000000000000000000000001",
+      "emitter_seq": "9",
+      "kind": "lv.render",
+      "phase": "stop",
+      "at": "2026-12-13T15:00:01.191000Z",
+      "mono_us": 1191000,
+      "span_id": "sp_0000000000000000000000000000000b",
+      "evidence": "root",
+      "root_id": "root_00000000000000000000000000000003",
+      "view_id": "lv_00000000000000000000000000000001",
+      "duration_us": 10000,
+      "attrs": {
+        "view": "GoodBaseWeb.AccountSettingsLive",
+        "connected": true
+      }
+    }
+  ],
+  "coverage": {
+    "policy": "local-v1",
+    "state": "covered",
+    "enabled": [
+      "lv",
+      "db",
+      "domain",
+      "job",
+      "render",
+      "equality"
+    ],
+    "disabled": [
+      "http",
+      "async"
+    ],
+    "limitations": [
+      "finite_horizon"
+    ],
+    "gaps": [],
+    "trace": "clear"
+  }
+}

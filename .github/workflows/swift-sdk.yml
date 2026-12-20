@@ -1,0 +1,35 @@
+name: Swift & TS SDK codegen
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  generation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun test ./packages/api-client/codegen
+      - run: bun run --cwd packages/api-client generate
+      - run: git diff --exit-code -- packages/api-client/src/generated
+
+  swift-sdk:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Approve the pinned Apple OpenAPI plugin on this runner
+        run: |
+          mkdir -p ~/Library/org.swift.swiftpm/security
+          echo '[{"fingerprint":"fbf4512ebc69ccbca33aa3c5fa4393887e687b76","packageIdentity":"swift-openapi-generator","targetName":"OpenAPIGenerator"}]' > ~/Library/org.swift.swiftpm/security/plugins.json
+      - name: Test sdks/swift
+        working-directory: sdks/swift
+        run: swift test
