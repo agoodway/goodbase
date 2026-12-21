@@ -95,6 +95,11 @@ defmodule GoodBaseWeb.Components.Actions do
   out for an icon-only button. After a click the icon turns into a check
   and screen readers hear "Copied" for 2 seconds.
 
+  When the browser refuses the Clipboard API, as it does in a frame not
+  allowed `clipboard-write`, the button copies through a hidden text area
+  instead. When that fails too, the icon turns into a cross and the button
+  says "Copy failed: select the text and copy it".
+
   ## Examples
 
       <.copy_button id="copy-commit" value={@run.source_commit} label="Copy commit" />
@@ -120,11 +125,15 @@ defmodule GoodBaseWeb.Components.Actions do
     >
       <.icon
         name="hero-clipboard-document-micro"
-        class="size-4 shrink-0 group-data-[copied]:hidden"
+        class="size-4 shrink-0 group-data-[copied]:hidden group-data-[copy-failed]:hidden"
       />
       <.icon
         name="hero-check-micro"
         class="hidden size-4 shrink-0 text-primary group-data-[copied]:inline-block"
+      />
+      <.icon
+        name="hero-x-mark-micro"
+        class="hidden size-4 shrink-0 text-error group-data-[copy-failed]:inline-block"
       />
       <span :if={@inner_block != []}>{render_slot(@inner_block)}</span>
       <span class="sr-only" aria-live="polite" data-copy-status></span>
@@ -132,20 +141,42 @@ defmodule GoodBaseWeb.Components.Actions do
     <script :type={Phoenix.LiveView.ColocatedHook} name=".CopyButton">
       export default {
         mounted() {
+          this.label = this.el.title;
           this.el.addEventListener("click", () => {
             const status = this.el.querySelector("[data-copy-status]");
-            const show = (copied, text) => {
-              if (copied) this.el.dataset.copied = "true";
+            const value = this.el.dataset.copyValue;
+            const show = (copied) => {
+              const text = copied ? "Copied" : "Copy failed: select the text and copy it";
+              this.el.dataset[copied ? "copied" : "copyFailed"] = "true";
+              this.el.title = copied ? this.label : text;
               status.textContent = text;
               clearTimeout(this.timer);
               this.timer = setTimeout(() => {
                 delete this.el.dataset.copied;
+                delete this.el.dataset.copyFailed;
+                this.el.title = this.label;
                 status.textContent = "";
-              }, 2000);
+              }, copied ? 2000 : 5000);
             };
-            navigator.clipboard.writeText(this.el.dataset.copyValue)
-              .then(() => show(true, "Copied"))
-              .catch(() => show(false, "Copy failed"));
+            // A text area next to the button, so it stays inside an open
+            // modal dialog, where the rest of the page is inert.
+            const fallback = () => {
+              const area = document.createElement("textarea");
+              area.value = value;
+              area.setAttribute("readonly", "");
+              area.style.cssText = "position:fixed;top:0;left:0;opacity:0;";
+              this.el.parentNode.insertBefore(area, this.el);
+              area.select();
+              let copied = false;
+              try { copied = document.execCommand("copy"); } catch (_error) {}
+              area.remove();
+              this.el.focus();
+              return copied;
+            };
+            const write = navigator.clipboard && navigator.clipboard.writeText
+              ? navigator.clipboard.writeText(value)
+              : Promise.reject(new Error("no clipboard"));
+            write.then(() => show(true)).catch(() => show(fallback()));
           });
         },
         destroyed() { clearTimeout(this.timer); }
