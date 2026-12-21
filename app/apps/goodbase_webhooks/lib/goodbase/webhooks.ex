@@ -43,7 +43,10 @@ defmodule GoodBase.Webhooks do
   `data` is a string-keyed map. Returns `{:ok, nil}` when no endpoint
   subscribes, and `{:error, :payload_too_large}` when the encoded body is
   over 256 KB. Raises `ArgumentError` for a type outside the catalog or
-  `data` with non-string keys. Options: `occurred_at` (default now).
+  `data` with non-string keys. Options: `occurred_at` (default now), and
+  `skip_endpoints`, a list of endpoint ids that do not get this event even
+  when they subscribe to it, for a source that routes an event to some of
+  its subscribers.
   """
   @spec emit(Ecto.UUID.t(), String.t(), map(), keyword()) ::
           {:ok, Event.t() | nil} | {:error, :payload_too_large}
@@ -51,9 +54,10 @@ defmodule GoodBase.Webhooks do
     Catalog.fetch!(type)
     check_data!(data)
     occurred_at = Keyword.get(opts, :occurred_at, DateTime.utc_now())
+    skip = Keyword.get(opts, :skip_endpoints, [])
 
     Repo.transaction(fn ->
-      case subscribed_endpoint_ids(account_id, type) do
+      case subscribed_endpoint_ids(account_id, type) -- skip do
         [] -> nil
         endpoint_ids -> record_event(account_id, type, data, occurred_at, endpoint_ids)
       end
