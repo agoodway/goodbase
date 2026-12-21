@@ -271,7 +271,7 @@ defmodule GoodBase.UmbrellaAppsTest do
     end
   end
 
-  describe "config evaluation with excluded optional apps" do
+  describe "config evaluation with optional apps" do
     setup do
       original = %{
         "GOODBASE_APPS" => System.get_env("GOODBASE_APPS"),
@@ -288,6 +288,23 @@ defmodule GoodBase.UmbrellaAppsTest do
       System.delete_env("GOODBASE_APPS")
       System.delete_env("GOODBASE_EXCLUDE_APPS")
       :ok
+    end
+
+    test "selecting CDC adds its migrations without enabling capture" do
+      root = create_fake_umbrella!([:goodbase, :goodbase_web, :goodbase_cdc])
+      File.mkdir_p!(Path.join(root, "config"))
+      path = Path.join(root, "config/config.exs")
+      File.cp!(@config_path, path)
+      File.cp!(@test_config_path, Path.join(root, "config/test.exs"))
+
+      refute Keyword.has_key?(Config.Reader.read!(path, env: :test), :goodbase_cdc)
+
+      File.write!(Path.join(root, "user_apps.exs"), "[include: [:goodbase_cdc]]")
+      config = Config.Reader.read!(path, env: :test)
+
+      assert config[:goodbase_cdc][:ecto_repos] == [GoodBase.Repo]
+      assert config[:goodbase_cdc][GoodBase.CDC][:enabled] == false
+      refute get_in(config, [:goodbase, :extra_plugins, :cdc])
     end
 
     test "omits optional app config and cross-app hooks when those apps are excluded" do

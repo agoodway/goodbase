@@ -63,10 +63,10 @@ Run these from the repository root with a private Mix build and a disposable tes
 bun test packages/api-client/src packages/react/src
 ```
 
-The [combined exercise](../app/apps/goodbase_realtime/e2e/run.exs) runs separately. It needs both optional apps, the test OAuth client, Bun workspace dependencies, Node with playwright-core resolvable, and Chromium. Use a disposable local PostgreSQL cluster with logical WAL, finite positive slot retention and TLS for localhost. Configure the test Repo port explicitly (Ecto can override PGPORT), with a pool of 40 for Sandbox auto mode. Use a migration login able to create publications and slots, and a dedicated non-superuser replication login named cdc_reader with execute on pg_control_system() and local test authentication. The test uses the fixture password `unused`. Use a private BEAM distribution environment. Set RT_TEST_DB to the actual isolated Repo database, RT_HTTP_PORT to an unused port, CDC_TEST_CA to the absolute CA path and CHROMIUM to the executable. The test commits users, grants and CDC history. Destroy the cluster after the run.
+The [combined exercise](../app/apps/goodbase_realtime/e2e/run.exs) runs separately. It needs Realtime and the [opt-in CDC app](../app/apps/goodbase_cdc/README.md), the test OAuth client, Bun workspace dependencies, Node with playwright-core resolvable, and Chromium. Use a disposable local PostgreSQL cluster with logical WAL, finite positive slot retention and TLS for localhost. Configure the test Repo port explicitly (Ecto can override PGPORT), with a pool of 40 for Sandbox auto mode. Use a migration login able to create publications and slots, and a dedicated non-superuser replication login named cdc_reader with execute on pg_control_system() and local test authentication. The test uses the fixture password `unused`. Use a private BEAM distribution environment. Set RT_TEST_DB to the actual isolated Repo database, RT_HTTP_PORT to an unused port, CDC_TEST_CA to the absolute CA path and CHROMIUM to the executable. The test commits users, grants and CDC history. Destroy the cluster after the run.
 
 ```sh
-export MIX_ENV=test
+export MIX_ENV=test GOODBASE_APPS=all
 export RT_BUNDLE="$(mktemp -d)/browser.js"
 bun build packages/react/e2e/oauth.jsx --outfile="$RT_BUNDLE"
 (cd app && mix ecto.create && mix ecto.migrate && elixir --sname "rt_test_$$" -S mix run apps/goodbase_realtime/e2e/run.exs)

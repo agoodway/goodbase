@@ -64,8 +64,11 @@ upstream never ships, like `config/user_app.exs`):
 # [include: [:goodbase_cdc]]
 ```
 
-Opt-in apps (`goodbase_cdc`) stay inactive unless `:include` or `:only`
-selects them.
+Use one selection key per file. To enable CDC while keeping some apps
+excluded, use `:only` with both core apps, your product apps, the optional
+apps you want and `:goodbase_cdc`. Selecting CDC includes its migrations.
+[Registering the CDC runtime and enabling capture](apps/goodbase_cdc/README.md#host-configuration)
+are separate steps.
 
 Excluded apps are omitted from Mix's umbrella `:apps` list, so `mix compile`,
 `mix test`, `mix ecto.migrate`, `mix format`, `mix credo`, `mix doctor`, and

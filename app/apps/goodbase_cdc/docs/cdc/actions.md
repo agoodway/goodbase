@@ -1,14 +1,12 @@
 # Wave 3 CDC actions
 
-Start with the [trigger setup](../../TRIGGERS.md), including the marker publication, same-Repo PgFlow configuration and explicit account grant. Keep observation mode until a deterministic action passes. Register the generic worker explicitly alongside existing jobs. Remove the entry after draining action rules. CDC and Routines can be excluded independently. Neither a Jido dependency nor a provider client is added to core.
+Start with the [trigger setup](../../TRIGGERS.md), including the marker publication, same-Repo PgFlow configuration and explicit account grant. Keep observation mode until a deterministic action passes. The [CDC runtime registration](../../README.md#host-configuration) supplies the action job. Select `goodbase:pgflow` on worker nodes. CDC and Routines can be excluded independently. Neither a Jido dependency nor a provider client is added to core.
 
 ## Product boundary
 
 The product owns the Jido dependency, target and [adapter](../../lib/goodbase/cdc/triggers/action_adapter.ex). An example trigger configuration is
 
 ```elixir
-config :goodbase, :extra_pgflow_jobs, cdc_actions: GoodBase.CDC.Triggers.ActionJob
-
 config :goodbase_cdc, GoodBase.CDC.Triggers,
   enabled: true,
   mode: :observe,
@@ -53,4 +51,4 @@ Apply core migration `20261218020000` before deploying the spending code. It pre
 * The action sees `ctx.payment` as `:unpaid`, `{:confirmed, call_id, outcome}` or `{:existing, call_id}`. On retry recover a durable product result by call ID or return `:investigate`. Spending retains no raw response. A changed request or a new service execution binding that conflicts with a previous root ends in `investigate`. Review the original call before resolving the local effect. Never create another origin to bypass a conflict.
 * Budget denial ends as `budget_exhausted`. Ambiguity ends as `investigate` and retains exposure. Use `Spending.pause/5` on installation for a coordinated stop. For planned maintenance, first set trigger `paused: true` to drain existing runs while stopping admission. A spending stop before opening the root causes a retry. Exhausted retries become dead work eligible for manual replay within the 24-hour window. A stop during reservation or claim requires investigation. Already claimed sends may finish. If authority disappears during a confirmed or ambiguous send, the worker records `investigate` without running the local action. Keep lookup configured while stopped and schedule `sweep/0`, `reconcile/0` and `deliver_alert/0` separately. Review uncertain calls and held CDC slots together. Settlement does not replay the action. Drain and retain evidence before removing workers or credentials.
 
-Run the action file with `mix test test/action_job_test.exs --include logical` from the umbrella on a private logical PostgreSQL instance. For the independent-connection race use a fresh, disposable `MIX_TEST_PARTITION=_action_race_<digits>` and run the same file with `--only committed` instead. The race commits fixtures.
+Run the action file with `mix test apps/goodbase_cdc/test/action_job_test.exs --include logical` from the umbrella on a private logical PostgreSQL instance. For the independent-connection race use a fresh, disposable `MIX_TEST_PARTITION=_action_race_<digits>` and run the same file with `--only committed` instead. The race commits fixtures.

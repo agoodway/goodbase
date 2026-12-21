@@ -253,7 +253,8 @@ compile yours.
 | Notifications and email templates | `app/README.md`, "Adding notifications in your app" and "Adding email templates in your app" |
 | Pluggable login methods (SSO / OAuth / passkeys) | `app/README.md`, "Authentication and login methods" |
 | JavaScript hooks and CSS | `apps/goodbase_web/assets/js/user_app.js` and `assets/css/user_app.css`, which upstream ships empty and never edits |
-| Exclude optional apps | `app/user_apps.exs` (`app/README.md`, "Scoping optional apps") |
+| Change data capture (CDC) | [Select the opt-in umbrella app and configure capture](app/apps/goodbase_cdc/README.md) |
+| Scope optional apps | `app/user_apps.exs` (`app/README.md`, "Scoping optional apps") |
 
 Keep Goodbase's module names (`GoodBase`, `GoodBaseWeb`). Your product's name
 comes from `:brand`, so renaming the modules would only make every upstream

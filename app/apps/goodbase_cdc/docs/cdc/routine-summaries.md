@@ -1,6 +1,6 @@
 # Read CDC execution summaries through Routines
 
-Install both optional apps and run the umbrella migrations. Keep the ordinary CDC
+Select and register [CDC](../../README.md), install the [Routines plugin](https://github.com/agoodway/goodbase-plugin-routines) and run the umbrella migrations. Keep the ordinary CDC
 trigger and worker setup from [phase 2](phase-2.md). Neither app registers the
 other. The default Routines MCP server has no summary tools.
 

@@ -7,18 +7,17 @@ For example, moving a widget out of a filtered list can change two pages, a deta
 ## Ownership and delivery boundary
 
 - Phase 1 owns optional `goodbase_cdc`, WalEx, source selection, normalization, durable destination handoff, retry infrastructure and webhooks. Use the [phase 1 change contract](phase-1.md#destination-fields). Realtime needs only routing metadata. Exclude handoff tables from capture.
-- Ship a default-off `goodbase_realtime` umbrella app depending on core and web. It owns the resource registry, Phoenix channel, authorization and private PubSub delivery. Neither core app references it. Keep the internal publisher independent of CDC so product code can invalidate registered resources without replication. Phase 3 ships database subscriptions only. Presence, streaming and general broadcast APIs are outside scope.
+- The optional `goodbase_realtime` umbrella app depends on core and web. It owns the resource registry, Phoenix channel, authorization and private PubSub delivery. Neither core app references it. Keep the internal publisher independent of CDC so product code can invalidate registered resources without replication. Phase 3 ships database subscriptions only. Presence, streaming and general broadcast APIs are outside scope.
 - Register a map-based destination from realtime through phase 1 configuration only when both apps are enabled. Neither optional app imports the other. Validate resources, operations and destination callbacks before starting capture. Use a stable destination ID per resource. No extra replication connection, workflow or webhook is required.
 - [WalEx](https://github.com/agoodway/walex) defaults to acknowledging receipt before handlers necessarily finish. Its [delivery guide](https://github.com/agoodway/walex/blob/v4.10.0/docs/guides/delivery-guarantees.md) describes synchronous dispatch with `durable_slot: true` and `ack_after_processing: true` on PostgreSQL 13+. Use the [phase 1 WalEx pin and slot policy](phase-1.md#walex-dependency-decision). Phase 1 must commit durable work for every selected destination before reporting handler success. A spawned task or PubSub send alone cannot satisfy this requirement. A failed handoff can delay WAL acknowledgement. A slow browser or failing broadcast after handoff cannot.
 - Use the phase 1 identity `(stream, lsn, change_index)` plus destination, account ID and resource for each durable delivery, assuming stable identities on replay. A transaction can contain multiple changes. Never deduplicate on LSN alone. Resolve matching routes at handoff and recheck that they remain enabled at dispatch. Require an explicit `fields: []` on each realtime route. Persist only routing metadata for the hint. A crash after publication can repeat it. Success means PubSub accepted publication, even with zero listeners. There is no browser acknowledgement, replay endpoint or globally ordered sequence.
 
 ## Opt-in configuration
 
-Illustrative product configuration in `app/config/user_app.exs`. Only `:api_channels` is an existing registration contract. The CDC keys, modules and product permission below are proposals. Enable both optional apps for database subscriptions. Merge the destination into the phase 1 configuration and add `routes: [widgets_live: [resource: :widgets, fields: []]]` to each selected operation.
+Illustrative product configuration in `app/config/user_app.exs`. For database subscriptions, select [CDC](../../README.md) and keep [Realtime](../../../goodbase_realtime/README.md) active. Merge the destination into the phase 1 configuration and add `routes: [widgets_live: [resource: :widgets, fields: []]]` to each selected operation.
 
 ```elixir
-config :goodbase_cdc, GoodBase.CDC,
-  destinations: [widgets_live: GoodBase.Realtime.CDCDestination]
+config :goodbase_cdc, :extra_destinations, widgets_live: GoodBase.Realtime.CDCDestination
 
 config :goodbase_realtime,
   resources: [

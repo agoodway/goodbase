@@ -1,32 +1,16 @@
 # Phase 1 — CDC foundation and configurable outbound webhooks
 
-**Status** — Proposed design against Goodbase `a13519c`. All CDC modules, settings and tables below are proposed. The existing outbound webhook API stays intact.
+**Design background.** Follow the [CDC runbook](../../README.md) for current installation and runtime settings. The examples below describe the original design and may differ from the implementation.
 
 Capture committed row changes from one PostgreSQL database into the same database through `GoodBase.Repo`. Acknowledge replication only after every selected change has durable work for every configured destination. Deliver asynchronously, at least once. The first destination creates ordinary account webhooks. Product code should continue to emit business events inside the originating transaction when intent matters. A row update cannot distinguish a refund from a correction. Avoid emitting both paths under the same type.
 
 ## Ownership and installation
 
-- Add a default-off `goodbase_cdc` umbrella app depending on core and WalEx. Follow [umbrella app selection and migration discovery](https://github.com/agoodway/goodbase/blob/main/app/mix.exs) and [conditional repo config](https://github.com/agoodway/goodbase/blob/main/app/config/config.exs). Keep CDC migrations in its own `priv/repo/migrations`. Include it in optional app selection, release assembly and exclusion tests. Disabled means no replication connection, worker or source DDL. Exclude or delete the app to omit its migrations and dependencies.
+- The opt-in `goodbase_cdc` umbrella app depends on core and WalEx. Follow [umbrella app selection and migration discovery](https://github.com/agoodway/goodbase/blob/main/app/mix.exs) and [conditional repo config](https://github.com/agoodway/goodbase/blob/main/app/config/config.exs). Keep CDC migrations in its own `priv/repo/migrations`. Disabled means no replication connection, worker or source DDL. Exclude or delete the app to omit its migrations and dependencies.
 - Core and web core know nothing about CDC. Neither optional app depends on the other. Put the source and adapter in `goodbase_webhooks`, accepting plain configuration and string-keyed maps via a runtime callback contract. No CDC struct patterns or compile-time behaviour reference there. CDC owns the struct and invokes configured modules dynamically. A product can also supply its own adapter.
 - Configure both ends explicitly in product-owned `app/config/user_app.exs`. Preserve existing webhook sources in the list. No registration by application startup side effect. Validate enabled routes before opening replication, including module availability, exported callbacks, catalog and database prerequisites. An explicitly requested missing adapter is a configuration error. With the bridge omitted, either app works alone. Keep existing outbound permission, navigation and worker setup. Inbound webhooks are unrelated.
 
-## Goodbase user skill
-
-Ship `.agents/skills/gb-cdc/SKILL.md` with phase 1 so an assistant can help downstream users configure, verify and operate CDC in their own Goodbase checkout. Use this frontmatter to allow automatic selection for relevant requests.
-
-```yaml
----
-name: gb-cdc
-description: Configure and troubleshoot Goodbase change data capture (CDC), account-scoped table routes, outbound CDC webhooks, replication lag and replay.
-disable-model-invocation: false
----
-```
-
-Start from the installed version, active umbrella apps, product migrations and existing configuration. Adapt examples to the user's schema and preserve unrelated settings. Keep product changes in user-owned files and distinguish database operator steps from application configuration.
-
-- For setup, check publication membership, slot ownership, replica identity and account routing for each operation. Recommend the smallest field allowlist and explain which changes can reach existing wildcard subscribers.
-- For destinations, walk through configuring a route and verifying durable handoff. When webhooks are enabled, cover source registration, catalog validation and a local test with two accounts. Support CDC without webhooks and ordinary webhooks without CDC.
-- For troubleshooting, trace a change from slot progress through pending work to webhook delivery using sanitized identifiers. Start with read-only checks. Explain replay and gap risks before suggesting recovery. Never automatically drop, advance or recreate a slot.
+For help selecting tables, checking replica identity and diagnosing lag, see the [gb-cdc skill](../../../../../.agents/skills/gb-cdc/SKILL.md).
 
 ## Example contract
 
@@ -189,7 +173,7 @@ Use real logical PostgreSQL with isolated slot names and cleanup, plus unit test
 
 ## WalEx dependency decision
 
-Pin `{:walex, "== 4.10.0"}` in the optional CDC app when implemented. The [Hex release](https://hex.pm/packages/walex/4.10.0) includes both required safeguards. Verify them again through the Goodbase reader before rollout and on dependency upgrades.
+The [CDC Mix project](../../mix.exs) pins `{:walex, "== 4.10.0"}`. The [Hex release](https://hex.pm/packages/walex/4.10.0) includes both required safeguards. Verify them again through the Goodbase reader before rollout and on dependency upgrades.
 
 1. With `slot_policy: :existing_only`, require a compatible permanent slot on startup and reconnect. Never create a replacement. Test a missing slot after preflight and reject temporary, incompatible or lost slots.
 2. Keep raw row data out of internal replication errors and OTP crash reports. Decode and dispatch failures must disconnect with backoff without advancing acknowledgement past failed work. Inject a sentinel value, exercise both failure paths, inspect logs and telemetry, and prove replay on reconnect.

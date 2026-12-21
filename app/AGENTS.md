@@ -158,6 +158,10 @@ An MCP endpoint serves each account at `/accounts/:account_slug/mcp` (and an opt
 - Test tools by POSTing `tools/call` to `/accounts/<slug>/mcp` with an OAuth bearer token or a service account API key (`mcp:read`/`mcp:write`); see the README's "Testing your server".
 - In production, narrow `config :goodbase_web, GoodBaseWeb.ClientIP` (`headers:`, `trusted_proxies:`) to your deployment's proxy so DCR rate limiting keys on the real client IP.
 
+## Change data capture
+
+[CDC](apps/goodbase_cdc/README.md) ships in the umbrella. Select it in `user_apps.exs`, migrate, and register `GoodBase.CDC.Plugin` through `:extra_plugins` in `config/user_app.exs`. Keep capture disabled until the source, routes and reader are provisioned. Use the [gb-cdc skill](../.agents/skills/gb-cdc/SKILL.md) for setup and troubleshooting.
+
 ## Routines (Plugin: `agoodway/goodbase-plugin-routines`)
 
 If `goodbase-plugin-routines` (`:goodbase_routines`) is installed and admitted via `:extra_plugins`:

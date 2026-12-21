@@ -7,7 +7,7 @@ membership grants keep their original API and live membership checks.
 
 ## Enable one account-wide target
 
-Apply CDC migration `20261218010001` after the core identity migrations and
+Apply the [CDC installation migration](../../priv/repo/migrations/20261227000200_install_cdc.exs) after the core identity migrations and
 deploy compatible workers before enabling service grants. Register a reviewed
 product module and its catalogued permission. Merge with any existing resolver,
 loader and permission lists. Only configure this resolver when CDC is installed.
