@@ -49,6 +49,34 @@ defmodule GoodBaseWeb.Webhooks.Components do
         allow_empty={index == 0}
         errors={if index == 0, do: @type_errors, else: []}
       />
+      <fieldset id={"#{@id}-auth"} class="space-y-2">
+        <legend class="ui-field-label">Auth header (optional)</legend>
+        <p class="text-sm text-muted">
+          Sent with every delivery, for a receiver that checks a fixed credential instead of
+          the signature.
+        </p>
+        <.input
+          field={@form[:auth_header]}
+          type="text"
+          label="Header name"
+          placeholder="Authorization"
+          autocomplete="off"
+          hint="Leave empty to send no extra header."
+        />
+        <.input
+          field={@form[:auth_value]}
+          value={@form.params["auth_value"] || ""}
+          type="password"
+          label="Value"
+          placeholder={if Endpoint.auth?(@form.data), do: "Saved, hidden", else: "Bearer <token>"}
+          autocomplete="new-password"
+          hint={
+            if Endpoint.auth?(@form.data),
+              do: "Leave empty to keep the saved value. It is never shown again.",
+              else: "Never shown again after you save."
+          }
+        />
+      </fieldset>
       <.dialog_actions>
         <.button patch={@cancel} variant="ghost">Cancel</.button>
         <.button variant="primary" phx-disable-with="Saving...">{@submit_label}</.button>

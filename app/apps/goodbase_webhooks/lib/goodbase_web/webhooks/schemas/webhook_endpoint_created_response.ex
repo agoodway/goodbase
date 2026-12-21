@@ -33,6 +33,15 @@ defmodule GoodBaseWeb.Webhooks.Schemas.WebhookEndpointCreatedResponse do
           },
           disabled_at: %Schema{type: :string, format: :"date-time", nullable: true},
           failing_since: %Schema{type: :string, format: :"date-time", nullable: true},
+          auth_header: %Schema{
+            type: :string,
+            nullable: true,
+            description: "The extra header sent with every delivery, if any"
+          },
+          auth_value_set: %Schema{
+            type: :boolean,
+            description: "Whether that header has a value; the value itself is never returned"
+          },
           inserted_at: %Schema{type: :string, format: :"date-time"},
           updated_at: %Schema{type: :string, format: :"date-time"},
           secret: %Schema{type: :string, description: "The `whsec_` signing secret"}

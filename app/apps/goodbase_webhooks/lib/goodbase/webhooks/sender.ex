@@ -53,6 +53,12 @@ defmodule GoodBase.Webhooks.Sender do
     [endpoint.secret | previous]
   end
 
+  defp auth_header(endpoint) do
+    if Endpoint.auth?(endpoint),
+      do: [{String.downcase(endpoint.auth_header), endpoint.auth_value}],
+      else: []
+  end
+
   defp post(%{uri: uri, address: address}, endpoint, event, now) do
     timestamp = DateTime.to_unix(now)
 
@@ -63,6 +69,7 @@ defmodule GoodBase.Webhooks.Sender do
       {"webhook-timestamp", Integer.to_string(timestamp)},
       {"webhook-signature",
        Signature.header(secrets(endpoint, now), event.id, timestamp, event.body)}
+      | auth_header(endpoint)
     ]
 
     request =

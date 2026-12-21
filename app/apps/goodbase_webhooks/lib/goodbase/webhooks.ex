@@ -220,7 +220,8 @@ defmodule GoodBase.Webhooks do
   end
 
   @doc """
-  Changes `url`, `description` and `event_types`, and turns the endpoint on
+  Changes `url`, `description`, `event_types` and the auth header
+  (`auth_header`, `auth_value`; see `GoodBase.Webhooks.Endpoint`), and turns the endpoint on
   or off with `enabled` (see `enable_endpoint/2` and `disable_endpoint/2`).
   """
   @spec update_endpoint(Scope.t(), term(), map()) ::
@@ -248,8 +249,11 @@ defmodule GoodBase.Webhooks do
     })
   end
 
+  # The URL and the auth header decide where events and a credential go.
   defp refuse_url_change(scope, changeset) do
-    if Map.has_key?(changeset.changes, :url), do: refuse_impersonation(scope), else: :ok
+    if Enum.any?([:url, :auth_header, :auth_value], &Map.has_key?(changeset.changes, &1)),
+      do: refuse_impersonation(scope),
+      else: :ok
   end
 
   defp toggle(scope, %Endpoint{enabled: false} = endpoint, enabled)

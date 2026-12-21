@@ -2,7 +2,8 @@ defmodule GoodBaseWeb.Webhooks.Api.JSON do
   @moduledoc """
   The JSON shapes of the webhooks API, shared with the MCP tools so both
   describe endpoints and deliveries the same way. No function here includes
-  a signing secret except `secrets/1` and `created_endpoint/1`.
+  a signing secret except `secrets/1` and `created_endpoint/1`, and none
+  includes an endpoint's auth header value.
   """
 
   alias GoodBase.Webhooks.{Attempt, Catalog, Delivery, Endpoint}
@@ -19,6 +20,8 @@ defmodule GoodBaseWeb.Webhooks.Api.JSON do
       disabled_reason: e.disabled_reason && Atom.to_string(e.disabled_reason),
       disabled_at: e.disabled_at,
       failing_since: e.failing_since,
+      auth_header: e.auth_header,
+      auth_value_set: Endpoint.auth?(e),
       inserted_at: e.inserted_at,
       updated_at: e.updated_at
     }

@@ -62,8 +62,18 @@ defmodule GoodBase.Webhooks.MCP.EndpointTools do
 
     param(:description, :string, description: "What the endpoint is for")
 
+    param(:auth_header, :string,
+      description:
+        "A header sent with every delivery, such as Authorization, for a receiver that checks a fixed credential. Empty removes it"
+    )
+
+    param(:auth_value, :string,
+      description:
+        "That header's value, such as \"Bearer <token>\". Write-only: never shown again; omit to keep the stored one"
+    )
+
     run(fn args, state ->
-      attrs = Map.take(args, [:url, :event_types, :description])
+      attrs = Map.take(args, [:url, :event_types, :description, :auth_header, :auth_value])
 
       reply(Webhooks.create_endpoint(scope(), attrs), state, fn endpoint ->
         endpoint
@@ -88,8 +98,20 @@ defmodule GoodBase.Webhooks.MCP.EndpointTools do
     param(:description, :string, description: "What the endpoint is for")
     param(:enabled, :boolean, description: "Turn the endpoint on or off")
 
+    param(:auth_header, :string,
+      description:
+        "A header sent with every delivery, such as Authorization, for a receiver that checks a fixed credential. Empty removes it"
+    )
+
+    param(:auth_value, :string,
+      description:
+        "That header's value, such as \"Bearer <token>\". Write-only: never shown again; omit to keep the stored one"
+    )
+
     run(fn args, state ->
-      attrs = Map.take(args, [:url, :event_types, :description, :enabled])
+      attrs =
+        Map.take(args, [:url, :event_types, :description, :enabled, :auth_header, :auth_value])
+
       reply(Webhooks.update_endpoint(scope(), args.id, attrs), state, &JSON.endpoint/1)
     end)
   end

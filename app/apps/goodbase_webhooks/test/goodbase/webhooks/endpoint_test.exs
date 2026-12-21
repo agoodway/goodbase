@@ -32,6 +32,71 @@ defmodule GoodBase.Webhooks.EndpointTest do
     refute Endpoint.new_secret() == Endpoint.new_secret()
   end
 
+  describe "auth header" do
+    @base %{"url" => "https://93.184.215.14/hook", "event_types" => ["example:*"]}
+
+    defp auth_changeset(endpoint \\ %Endpoint{}, attrs),
+      do: Endpoint.changeset(endpoint, Map.merge(@base, attrs))
+
+    defp errors(changeset),
+      do: Map.new(changeset.errors, fn {field, {message, _}} -> {field, message} end)
+
+    test "is stored encrypted and hidden from inspect" do
+      account = account_fixture()
+
+      {:ok, endpoint} =
+        %Endpoint{account_id: account.id, secret: Endpoint.new_secret()}
+        |> auth_changeset(%{"auth_header" => "Authorization", "auth_value" => "Bearer tok-123"})
+        |> Repo.insert()
+
+      assert Endpoint.auth?(Repo.get!(Endpoint, endpoint.id))
+      assert Repo.get!(Endpoint, endpoint.id).auth_value == "Bearer tok-123"
+      refute inspect(endpoint) =~ "tok-123"
+
+      %{rows: [[raw]]} =
+        Repo.query!("SELECT auth_value FROM webhook_endpoints WHERE id = $1", [
+          Ecto.UUID.dump!(endpoint.id)
+        ])
+
+      refute raw =~ "tok-123"
+    end
+
+    test "refuses headers the sender sets, bad names, and values that could add headers" do
+      for name <- ["Content-Type", "webhook-signature", "Webhook-Id", "Host", "Connection"] do
+        changeset = auth_changeset(%{"auth_header" => name, "auth_value" => "x"})
+        assert errors(changeset)[:auth_header] =~ "set by the sender", name
+      end
+
+      assert errors(auth_changeset(%{"auth_header" => "X Token", "auth_value" => "x"}))[
+               :auth_header
+             ] =~ "not a valid header name"
+
+      for value <- ["a\r\nx-evil: 1", "a\nb", "tab\there", "caf\u00e9"] do
+        changeset = auth_changeset(%{"auth_header" => "X-Token", "auth_value" => value})
+        assert errors(changeset)[:auth_value] =~ "printable ASCII", inspect(value)
+      end
+    end
+
+    test "a header needs a value, and a value needs a header" do
+      assert errors(auth_changeset(%{"auth_header" => "X-Token"}))[:auth_value]
+      assert errors(auth_changeset(%{"auth_value" => "secret"}))[:auth_header]
+    end
+
+    test "a blank value keeps the saved one, and a blank header removes both" do
+      saved = %Endpoint{auth_header: "X-Token", auth_value: "old"}
+
+      kept = auth_changeset(saved, %{"auth_header" => "X-Api-Key", "auth_value" => ""})
+      assert kept.valid?
+      assert Ecto.Changeset.get_field(kept, :auth_value) == "old"
+      assert Ecto.Changeset.get_field(kept, :auth_header) == "X-Api-Key"
+
+      cleared = auth_changeset(saved, %{"auth_header" => "", "auth_value" => ""})
+      assert cleared.valid?
+      assert Ecto.Changeset.get_field(cleared, :auth_header) == nil
+      assert Ecto.Changeset.get_field(cleared, :auth_value) == nil
+    end
+  end
+
   describe "changeset/2" do
     test "accepts a public https URL and known types or whole sources" do
       changeset =

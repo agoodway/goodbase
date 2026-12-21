@@ -43,6 +43,22 @@ defmodule GoodBase.Webhooks.SenderTest do
     assert request =~ "webhook-id: evt_1"
   end
 
+  test "sends the endpoint's auth header alongside the signature" do
+    {_listener, port} = listen(:inet, {127, 0, 0, 1})
+
+    endpoint = %{
+      endpoint("http://127.0.0.1:#{port}/hook")
+      | auth_header: "Authorization",
+        auth_value: "Bearer tok-123"
+    }
+
+    assert %{status_code: 200} = Sender.send(endpoint, event())
+    assert_receive {:request, _listener, request}
+    lines = String.split(request, "\r\n")
+    assert "authorization: Bearer tok-123" in lines
+    assert Enum.any?(lines, &String.starts_with?(&1, "webhook-signature: v1,"))
+  end
+
   defp endpoint(url), do: %Endpoint{url: url, secret: "whsec_" <> Base.encode64("secret")}
   defp event, do: %Event{id: "evt_1", body: "{}"}
 
