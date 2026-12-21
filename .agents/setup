@@ -84,8 +84,8 @@ CONF
 }
 
 mix_tools() {
-  ls "$HOME"/.mix/archives/hex-* > /dev/null 2>&1 || mix local.hex --force
-  [ -x "$HOME/.mix/elixir/1-19/rebar3" ] || mix local.rebar --force
+  mix local.hex --force --if-missing
+  mix local.rebar --force --if-missing
 }
 
 mix_setup() {
@@ -94,9 +94,9 @@ mix_setup() {
   # added an implementation (Solid's String.Chars), which Mix does not redo.
   # Rebuilding them is cheap; a stale copy stops the app at start.
   rm -rf _build/*/consolidated _build/*/lib/*/consolidated
-  # deps, compile, database (create, migrate, idempotent seeds) and assets
+  # Build dev, seed the database and build assets. Let mix test compile its
+  # separate _build/test tree only in orbs that run tests.
   mix setup
-  MIX_ENV=test mix compile
 }
 
 # verify-goodbase drives Chromium through the playwright npm module. Its
@@ -111,7 +111,7 @@ install_playwright() {
 # ~/.local/bin, which is on the orb's PATH, so no shell profile is needed.
 install_rust() {
   if [ ! -x "$HOME/.cargo/bin/rustup" ]; then
-    curl -fsSL --proto '=https' --tlsv1.2 https://sh.rustup.rs |
+    curl -fsSL --compressed --proto '=https' --tlsv1.2 https://sh.rustup.rs |
       sh -s -- -y --no-modify-path --profile minimal --default-toolchain stable \
         --component rustfmt,clippy
   fi
@@ -121,8 +121,8 @@ install_rust() {
   done
   rustc --version
   if [ -d "$repo_root/clients/cli" ]; then
-    # Dependencies and test binaries, so the first `just cli check` is quick.
-    (cd "$repo_root/clients/cli" && cargo test --locked --no-run --quiet)
+    # Cache host dependencies without building the CLI test binaries.
+    (cd "$repo_root/clients/cli" && cargo fetch --locked --target "$(rustc --print host-tuple)")
   fi
 }
 
