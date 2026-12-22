@@ -795,7 +795,8 @@ config :goodbase, GoodBase.Plugins,
     runtime: GoodBase.Plugins.Runtime,
     workload: GoodBase.PgFlow,
     workload_source: GoodBase.Workloads.Source,
-    pgflow_group: GoodBase.PgFlow.PluginGroup
+    pgflow_group: GoodBase.PgFlow.PluginGroup,
+    vault_namespace: GoodBase.Vault.Registry
   ]
 
 config :goodbase, :extra_workloads, goodbase: GoodBase.PgFlow
@@ -808,6 +809,10 @@ config :goodbase, :extra_data_migrations,
   spending_categories: {"goodbase.spending", GoodBase.DataMigration.Consumers.SpendingCategories}
 
 config :goodbase, :extra_seeds, []
+
+# Optional upstream apps declare vault namespaces here (GoodBase.Vault.Registry)
+# so keyword merge composes with a user app's `GoodBase.Vault, sources: [...]`.
+config :goodbase, :extra_vault_sources, []
 
 config :goodbase_web, :extra_live_reload_patterns, []
 

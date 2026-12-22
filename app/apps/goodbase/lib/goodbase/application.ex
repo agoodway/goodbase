@@ -33,6 +33,7 @@ defmodule GoodBase.Application do
         {Phoenix.PubSub, name: GoodBase.PubSub},
         GoodBase.Workloads.Supervisor,
         {GoodBase.Plugins.Supervisor, :infrastructure},
+        GoodBase.Vault.Server,
         GoodBase.Settings.Cache,
         GoodBase.Storage.MemoryStore,
         GoodBase.Cache,

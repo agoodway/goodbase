@@ -24,6 +24,13 @@ defmodule GoodBase.VaultCase do
     end
   end
 
+  # Registered first so it runs last, after the config and env restores,
+  # and publishes the keyrings the next test starts from.
+  setup do
+    Callbacks.on_exit(fn -> GoodBase.Vault.reload() end)
+    :ok
+  end
+
   defmodule Source do
     @moduledoc "A `GoodBase.Vault.Source` whose declarations a test sets with `GoodBase.VaultCase.declare/1`."
     @behaviour GoodBase.Vault.Source
@@ -77,6 +84,13 @@ defmodule GoodBase.VaultCase do
     config = Application.get_env(:goodbase, GoodBase.Vault, [])
     TestEnv.put_env_on_exit(:goodbase, GoodBase.Vault, Keyword.merge(config, opts))
   end
+
+  @doc """
+  Resolves and publishes every keyring, so this test's `declare/1`, config
+  and env vars take effect. Raises `GoodBase.Vault.BootError` like boot.
+  """
+  @spec load_vault!() :: :ok
+  def load_vault!, do: GoodBase.Vault.reload()
 
   @doc "Sets an OS env var, or deletes it for `nil`, for this test."
   @spec put_os_env(String.t(), String.t() | nil) :: :ok

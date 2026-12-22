@@ -58,7 +58,12 @@ defmodule GoodBase.Vault do
   `key_id` and `active?`, so reads through an old key are visible.
   """
 
-  alias GoodBase.Vault.{DecryptError, NoKeyError}
+  alias Cloak.Tags.Decoder
+  alias GoodBase.Vault.{DecryptError, HKDF, Key, NoKeyError, Server}
+
+  # Ciphers whose ciphertexts always start with their key's encoded tag, so
+  # the tag alone picks the key.
+  @tag_addressable [GoodBase.Vault.Ciphers.AESGCM, Cloak.Ciphers.AES.GCM]
 
   @typedoc "A namespace ID, such as `\"webhooks.signing_secrets\"`."
   @type namespace :: String.t()
@@ -77,43 +82,155 @@ defmodule GoodBase.Vault do
 
   @doc "Encrypts `plaintext` with the namespace's active key."
   @spec encrypt(namespace(), binary()) :: {:ok, binary()} | {:error, error()}
-  def encrypt(namespace, plaintext) when is_binary(namespace) and is_binary(plaintext),
-    do: pending!()
+  def encrypt(namespace, plaintext) when is_binary(namespace) and is_binary(plaintext) do
+    with {:ok, ring} <- ring(namespace),
+         {:ok, key} <- encrypting_key(ring, namespace) do
+      {module, opts} = key.cipher
+
+      case module.encrypt(plaintext, opts) do
+        {:ok, ciphertext} when is_binary(ciphertext) ->
+          emit(:encrypt, namespace, key)
+          {:ok, ciphertext}
+
+        _other ->
+          raise "vault namespace #{inspect(namespace)}: key #{key.id} could not encrypt"
+      end
+    end
+  end
 
   @doc "Like `encrypt/2`, but raises the error."
   @spec encrypt!(namespace(), binary()) :: binary()
   def encrypt!(namespace, plaintext) when is_binary(namespace) and is_binary(plaintext),
-    do: pending!()
+    do: namespace |> encrypt(plaintext) |> unwrap!()
 
   @doc "Decrypts `ciphertext` with the keyring key whose tag it carries."
   @spec decrypt(namespace(), binary()) :: {:ok, binary()} | {:error, error()}
-  def decrypt(namespace, ciphertext) when is_binary(namespace) and is_binary(ciphertext),
-    do: pending!()
+  def decrypt(namespace, ciphertext) when is_binary(namespace) and is_binary(ciphertext) do
+    with {:ok, ring} <- ring(namespace),
+         {:ok, key} <- decrypting_key(ring, namespace, ciphertext) do
+      case open(key, ciphertext) do
+        {:ok, plaintext} ->
+          emit(:decrypt, namespace, key)
+          {:ok, plaintext}
+
+        :error ->
+          {:error, %DecryptError{namespace: namespace, reason: :invalid}}
+      end
+    end
+  end
 
   @doc "Like `decrypt/2`, but raises the error."
   @spec decrypt!(namespace(), binary()) :: binary()
   def decrypt!(namespace, ciphertext) when is_binary(namespace) and is_binary(ciphertext),
-    do: pending!()
+    do: namespace |> decrypt(ciphertext) |> unwrap!()
 
   @doc """
   A deterministic HMAC-SHA256 of `data` under a key derived for lookups
   (info `"<namespace>|hmac"`), for columns found by their secret value.
   """
   @spec hmac(namespace(), iodata()) :: binary()
-  def hmac(namespace, data) when is_binary(namespace), do: pending!(data)
+  def hmac(namespace, data) when is_binary(namespace) do
+    ring = namespace |> ring() |> unwrap!()
+    {_module, opts} = ring |> encrypting_key(namespace) |> unwrap!() |> Map.fetch!(:cipher)
+
+    case Keyword.get(opts, :key) do
+      raw when is_binary(raw) and byte_size(raw) > 0 ->
+        subkey = HKDF.derive(raw, "goodbase.vault.v1", namespace <> "|hmac", 32)
+        :crypto.mac(:hmac, :sha256, subkey, data)
+
+      _none ->
+        raise NoKeyError, namespace: namespace, reason: :no_key
+    end
+  end
 
   @doc "The namespace's active key, every key in its keyring, and whether it is required."
   @spec status(namespace()) :: status()
-  def status(namespace) when is_binary(namespace), do: pending!()
+  def status(namespace) when is_binary(namespace) do
+    ring = namespace |> ring() |> unwrap!()
+
+    %{
+      namespace: namespace,
+      active: ring.active && ring.active.id,
+      keys: Enum.map(ring.keys, & &1.id),
+      required: Server.required?(namespace) == true
+    }
+  end
 
   @doc "Every declared namespace ID, sorted."
   @spec namespaces() :: [namespace()]
-  def namespaces, do: pending!()
+  def namespaces, do: :persistent_term.get({__MODULE__, :namespaces}, [])
 
   @doc "Resolves every keyring again with the same checks as boot, then publishes them."
   @spec reload() :: :ok
-  def reload, do: pending!()
+  def reload, do: Server.reload()
 
-  # Wave 0 freezes the signatures above; Wave 1 replaces these bodies.
-  defp pending!(_ \\ nil), do: raise("GoodBase.Vault is not implemented yet")
+  defp ring(namespace) do
+    case Server.fetch(namespace) do
+      {:ok, ring} -> {:ok, ring}
+      :error -> {:error, %NoKeyError{namespace: namespace, reason: :undeclared}}
+    end
+  end
+
+  defp encrypting_key(%{namespace: %{check_only: true}}, namespace),
+    do: {:error, %NoKeyError{namespace: namespace, reason: :no_key}}
+
+  defp encrypting_key(%{active: %Key{} = key}, _namespace), do: {:ok, key}
+
+  defp encrypting_key(_ring, namespace),
+    do: {:error, %NoKeyError{namespace: namespace, reason: :no_key}}
+
+  defp decrypting_key(%{keys: []}, namespace, _ciphertext),
+    do: {:error, %NoKeyError{namespace: namespace, reason: :no_key}}
+
+  defp decrypting_key(ring, namespace, ciphertext) do
+    with {:ok, tag} <- decode_tag(ciphertext),
+         {:ok, key} <- Map.fetch(ring.by_tag, tag) do
+      {:ok, key}
+    else
+      _unknown ->
+        case Enum.find(ring.keys, &untagged_match?(&1, ciphertext)) do
+          nil -> {:error, %DecryptError{namespace: namespace, reason: :unknown_tag}}
+          key -> {:ok, key}
+        end
+    end
+  end
+
+  # Cloak's decoder raises on binaries shorter than its two header bytes.
+  defp decode_tag(<<_type, _length, _rest::binary>> = ciphertext) do
+    case Decoder.decode(ciphertext) do
+      %{tag: tag} -> {:ok, tag}
+      _other -> :error
+    end
+  rescue
+    _error -> :error
+  end
+
+  defp decode_tag(_ciphertext), do: :error
+
+  defp untagged_match?(%Key{cipher: {module, opts}}, ciphertext) do
+    module not in @tag_addressable and module.can_decrypt?(ciphertext, opts) == true
+  rescue
+    _error -> false
+  end
+
+  # Cloak's own AES.GCM returns `{:ok, :error}` when authentication fails.
+  defp open(%Key{cipher: {module, opts}}, ciphertext) do
+    case module.decrypt(ciphertext, opts) do
+      {:ok, plaintext} when is_binary(plaintext) -> {:ok, plaintext}
+      _other -> :error
+    end
+  rescue
+    _error -> :error
+  end
+
+  defp emit(event, namespace, key) do
+    :telemetry.execute([:goodbase, :vault, event], %{count: 1}, %{
+      namespace: namespace,
+      key_id: key.id,
+      active?: key.state == :active
+    })
+  end
+
+  defp unwrap!({:ok, value}), do: value
+  defp unwrap!({:error, error}), do: raise(error)
 end

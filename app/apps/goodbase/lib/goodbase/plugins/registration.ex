@@ -6,7 +6,7 @@ defmodule GoodBase.Plugins.Registration do
                   ~w(public_router admin_router admin_navigation pre_parser_plug socket root_head root_body browser_plug account_on_mount user_menu command_palette_provider)a
   @new @installation ++ [:workload_source, :pgflow_group]
   @kinds @new ++
-           ~w(permission_feature mcp_component browser_router post_session_plug navigation assets api_router channel settings secret_slots services runtime workload data_migration)a
+           ~w(permission_feature mcp_component browser_router post_session_plug navigation assets api_router channel settings secret_slots services runtime workload data_migration vault_namespace)a
   @doc "All known kinds, including those without an installed consumer."
   def kinds, do: @kinds
 
@@ -118,7 +118,8 @@ defmodule GoodBase.Plugins.Registration do
           :secret_slots,
           :services,
           :workload,
-          :data_migration
+          :data_migration,
+          :vault_namespace
         ] or
         (kind == :runtime and r.options[:scope] != :account)
 
@@ -196,6 +197,7 @@ defmodule GoodBase.Plugins.Registration do
               k in [
                 :permission_feature,
                 :data_migration,
+                :vault_namespace,
                 :workload_source,
                 :browser_plug,
                 :account_on_mount
@@ -393,7 +395,8 @@ defmodule GoodBase.Plugins.Registration do
     services: [:ids],
     workload: [:id],
     runtime: [:scope, :startup, :shutdown_ms],
-    command_palette_provider: [:hook]
+    command_palette_provider: [:hook],
+    vault_namespace: []
   }
 
   defp public_value(v) when is_boolean(v) or is_nil(v), do: v

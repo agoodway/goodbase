@@ -15,6 +15,8 @@ defmodule AcmeNative.Plugin do
 
   def handle(_, _, _, _), do: {:error, :unavailable}
 
+  def namespaces, do: Process.get(:native_vault_namespaces, [[id: "acme.native.tokens"]])
+
   def registrations do
     send(self(), :registrations)
     Process.get(__MODULE__, [])
@@ -34,7 +36,8 @@ defmodule AcmeNative.Plugin do
       {:secret_slots, nil, %{slots: %{"token" => ["read"]}}},
       {:services, nil, %{ids: ["native.notify"]}},
       {:runtime, nil, %{supervisor: __MODULE__, scope: :node}},
-      {:workload, nil, %{id: :imports, consumer: __MODULE__}}
+      {:workload, nil, %{id: :imports, consumer: __MODULE__}},
+      {:vault_namespace, nil, %{module: __MODULE__}}
     ]
     |> Map.new(fn {kind, cap, opts} ->
       {kind,

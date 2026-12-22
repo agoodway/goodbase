@@ -30,6 +30,8 @@ defmodule GoodBase.Release do
   alias GoodBase.Plugins.{Deployment, Runtime}
   alias GoodBase.Release.{Ledger, Protocol}
   alias GoodBase.Repo
+  alias GoodBase.Vault
+  alias GoodBase.Vault.{Reencrypt, Server}
 
   @app :goodbase
 
@@ -437,6 +439,87 @@ defmodule GoodBase.Release do
       {:error, reason} -> raise "OAuth provisioning failed: #{reason}"
     end
   end
+
+  @doc """
+  Re-encrypts the stored values of `namespace` (default `:all`) with each
+  namespace's active key, after a key rotation. Starts the repo and the
+  vault, prints and returns the number of values rewritten per namespace.
+
+      bin/goodbase eval "GoodBase.Release.vault_reencrypt()"
+      bin/goodbase eval 'GoodBase.Release.vault_reencrypt("webhooks.signing_secrets")'
+
+  Run it until it rewrites nothing, check `vault_status/0`, then remove the
+  old key.
+  """
+  @spec vault_reencrypt(Vault.namespace() | :all) :: %{
+          Vault.namespace() => non_neg_integer()
+        }
+  def vault_reencrypt(namespace \\ :all) do
+    load_app()
+
+    {:ok, result, _} =
+      Ecto.Migrator.with_repo(Repo, fn _repo ->
+        start_vault()
+        Reencrypt.run(namespace)
+      end)
+
+    case result do
+      {:ok, counts} ->
+        for {ns, count} <- Enum.sort(counts),
+            do: IO.puts("Re-encrypted #{count} values in vault namespace #{ns}")
+
+        counts
+
+      {:error, reason} ->
+        raise "Vault re-encryption failed: #{format_vault_error(reason)}"
+    end
+  end
+
+  @doc """
+  Prints and returns how many stored values each key ID wrote, per vault
+  namespace. `:unknown` counts values whose key is not in the keyring.
+
+      bin/goodbase eval "GoodBase.Release.vault_status()"
+  """
+  @spec vault_status() :: %{Vault.namespace() => Reencrypt.counts()}
+  def vault_status do
+    load_app()
+
+    {:ok, {status, active}, _} =
+      Ecto.Migrator.with_repo(Repo, fn _repo ->
+        start_vault()
+        status = Reencrypt.status(:all)
+        {status, Map.new(status, fn {ns, _} -> {ns, Vault.status(ns).active} end)}
+      end)
+
+    for {ns, counts} <- Enum.sort(status) do
+      key = active[ns] || "none"
+      IO.puts("Vault namespace #{ns} (active key #{key}): #{inspect(counts)}")
+    end
+
+    status
+  end
+
+  # Outside a booted app the vault's registry still needs the hooks snapshot
+  # that `GoodBase.Application` publishes before it starts the vault.
+  defp start_vault do
+    if :persistent_term.get(GoodBase.Hooks, nil) == nil, do: GoodBase.Hooks.validate!()
+
+    case Server.start_link([]) do
+      {:ok, _pid} -> :ok
+      {:error, {:already_started, _pid}} -> :ok
+    end
+  end
+
+  defp format_vault_error({namespace, %{__exception__: true} = error}),
+    do: "#{namespace}: #{Exception.message(error)}"
+
+  defp format_vault_error({namespace, reason}) when is_binary(namespace),
+    do: "#{namespace}: #{inspect(reason)}"
+
+  defp format_vault_error(%{__exception__: true} = error), do: Exception.message(error)
+  defp format_vault_error(problems) when is_list(problems), do: Enum.join(problems, "; ")
+  defp format_vault_error(reason), do: inspect(reason)
 
   @doc """
   Returns the ordered, deduplicated list of `{module, function, args}` tuples
