@@ -147,6 +147,7 @@ else
         do: record(:before_set_account_status, [scope, account.status, status])
 
       for callback <- [
+            :before_unlock_member,
             :before_delete_member,
             :after_delete_member,
             :before_delete_account,
@@ -349,6 +350,69 @@ else
       assert ctx.scope == Map.merge(stale, resolved)
       refute_received {:legacy, :after_delete_member, _, _}
       assert Repo.reload!(member)
+    end
+
+    test "member unlock check sees locked grants, rolls back on veto, and skips unchanged state",
+         %{
+           scope: scope,
+           account: account
+         } do
+      {:ok, member} = Accounts.invite_user_to_account(scope, unique_user_email(), [])
+      {:ok, locked} = Accounts.lock_account_member(scope, member.id)
+      id = member.id
+      stale = %{scope | owner?: false, permissions: MapSet.new()}
+      install()
+
+      RecordingCallback.script("accounts.member.unlock", {:error, :seat_limit_reached})
+      assert {:error, :seat_limit_reached} = Accounts.unlock_account_member(stale, id)
+      assert_received {:legacy, :before_unlock_member, [^stale, ^id, true], true}
+
+      assert_received {:called, _, %{key: "accounts.member.unlock", context: ctx}, data, true}
+      assert data == %{"account_user_id" => member.id, "user_id" => member.user_id}
+      assert {:ok, resolved} = Authorization.resolve(scope.user, account)
+      assert ctx.scope == Map.merge(stale, resolved)
+      assert Repo.reload!(locked).locked_at != nil
+
+      RecordingCallback.script("accounts.member.unlock", :ok)
+      assert {:ok, unlocked} = Accounts.unlock_account_member(stale, id)
+      assert is_nil(unlocked.locked_at)
+      assert_received {:legacy, :before_unlock_member, [^stale, ^id, true], true}
+      assert_received {:called, _, %{key: "accounts.member.unlock"}, _, true}
+
+      assert {:ok, _} = Accounts.unlock_account_member(stale, id)
+      refute_received {:legacy, :before_unlock_member, _, _}
+      refute_received {:called, _, %{key: "accounts.member.unlock"}, _, _}
+    end
+
+    test "member unlock accepts plugin check handlers when active", %{scope: scope} do
+      {:ok, member} = Accounts.invite_user_to_account(scope, unique_user_email(), [])
+      {:ok, _} = Accounts.lock_account_member(scope, member.id)
+      plugin = "test.seats"
+
+      handler = %Handler{
+        key: "accounts.member.unlock",
+        id: "seats",
+        kind: :check,
+        version: 1,
+        owner: {:plugin, plugin},
+        callback: RecordingCallback
+      }
+
+      install(admission: {FakeAdmission, [handler]}, activation: {FakeActivation, self()})
+      binding = FakeActivation.enable(member.account_id, plugin, ["seats"])
+
+      RecordingCallback.script("seats", fn inv, data ->
+        assert inv.binding == binding
+        assert data == %{"account_user_id" => member.id, "user_id" => member.user_id}
+        {:error, :seat_limit_reached}
+      end)
+
+      assert {:error, :seat_limit_reached} = Accounts.unlock_account_member(scope, member.id)
+      assert Repo.reload!(member).locked_at != nil
+
+      FakeActivation.disable(member.account_id, plugin)
+      assert {:ok, unlocked} = Accounts.unlock_account_member(scope, member.id)
+      assert is_nil(unlocked.locked_at)
     end
 
     test "legacy validation rejects malformed entries before dispatch" do

@@ -160,11 +160,17 @@ defmodule GoodBase.Webhooks.Inbound.CatalogTest do
 
   setup do
     previous = Application.get_env(:goodbase_webhooks, GoodBase.Webhooks.Inbound)
+    previous_extra = Application.get_env(:goodbase_webhooks, :extra_inbound_handlers)
 
     on_exit(fn ->
       case previous do
         nil -> Application.delete_env(:goodbase_webhooks, GoodBase.Webhooks.Inbound)
         val -> Application.put_env(:goodbase_webhooks, GoodBase.Webhooks.Inbound, val)
+      end
+
+      case previous_extra do
+        nil -> Application.delete_env(:goodbase_webhooks, :extra_inbound_handlers)
+        val -> Application.put_env(:goodbase_webhooks, :extra_inbound_handlers, val)
       end
     end)
 
@@ -173,6 +179,10 @@ defmodule GoodBase.Webhooks.Inbound.CatalogTest do
 
   defp put_handlers(handlers) do
     Application.put_env(:goodbase_webhooks, GoodBase.Webhooks.Inbound, handlers: handlers)
+  end
+
+  defp put_extra_handlers(extra) do
+    Application.put_env(:goodbase_webhooks, :extra_inbound_handlers, extra)
   end
 
   test "the example handler is configured in test and provides sensible defaults" do
@@ -253,5 +263,40 @@ defmodule GoodBase.Webhooks.Inbound.CatalogTest do
     assert "inbound_webhooks:manage" in AuthCatalog.template(:admin)
     refute "inbound_webhooks:view" in AuthCatalog.template(:member)
     refute "inbound_webhooks:manage" in AuthCatalog.template(:member)
+  end
+
+  test "merges :extra_inbound_handlers before configured handlers as host owners" do
+    put_extra_handlers(
+      payments: CustomHandler,
+      suite: [BearerHandler, AccountOnlyHandler],
+      disabled: false,
+      omitted: nil
+    )
+
+    put_handlers([Example])
+
+    assert Catalog.validate!() == :ok
+    assert Catalog.handlers() == [CustomHandler, BearerHandler, AccountOnlyHandler, Example]
+    assert Catalog.fetch_for_scope("custom_test", :installation) == {:ok, CustomHandler}
+    assert Catalog.fetch_for_scope("account_only", :account) == {:ok, AccountOnlyHandler}
+    assert Catalog.fetch_for_scope("account_only", :installation) == {:error, :ineligible}
+
+    assert {:ok, %{owner: :host, module: CustomHandler}} = Catalog.descriptor("custom_test")
+  end
+
+  test "validate!/0 rejects malformed, duplicate, or invalid :extra_inbound_handlers" do
+    put_handlers([Example])
+
+    put_extra_handlers([CustomHandler])
+    assert_raise ArgumentError, ~r/keyword list/, fn -> Catalog.validate!() end
+
+    put_extra_handlers(payments: Example)
+    assert_raise ArgumentError, ~r/duplicate/, fn -> Catalog.validate!() end
+
+    put_extra_handlers(payments: DupKeyHandler)
+    assert_raise ArgumentError, ~r/duplicate/, fn -> Catalog.validate!() end
+
+    put_extra_handlers(payments: CustomMissingVerifyHandler)
+    assert_raise ArgumentError, ~r/verify\/3/, fn -> Catalog.validate!() end
   end
 end

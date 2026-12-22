@@ -131,6 +131,7 @@ if app_enabled?.(:goodbase_webhooks) do
     inbound_webhooks: GoodBase.Webhooks.Inbound.PluginExtension
 
   config :goodbase, :plugin_impact_providers, inbound_webhooks: GoodBase.Webhooks.Inbound
+  config :goodbase_webhooks, :extra_inbound_handlers, []
   config :goodbase_webhooks, ecto_repos: [GoodBase.Repo]
   config :goodbase, :extra_workloads, goodbase_webhooks: GoodBase.Webhooks.Supervisor
   config :goodbase, :extra_pgflow_consumers, webhooks: :goodbase_webhooks

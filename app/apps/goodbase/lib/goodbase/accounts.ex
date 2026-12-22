@@ -1355,7 +1355,7 @@ defmodule GoodBase.Accounts do
            :ok <- guard_not_self(scope, target),
            :ok <- Authorization.guard_member_change(resolved, target),
            false <- Enum.any?(target.roles, &Role.owner?/1) do
-        update_member_lock(Map.merge(scope, resolved), target, lock?)
+        update_member_lock(scope, Map.merge(scope, resolved), target, lock?)
       else
         true -> {:error, :unauthorized}
         error -> error
@@ -1365,11 +1365,22 @@ defmodule GoodBase.Accounts do
 
   defp set_member_lock(_scope, _id, _lock?), do: {:error, :unauthorized}
 
-  defp update_member_lock(_scope, %AccountUser{locked_at: locked_at} = target, lock?)
+  defp update_member_lock(
+         _scope,
+         _locked_scope,
+         %AccountUser{locked_at: locked_at} = target,
+         lock?
+       )
        when lock? == not is_nil(locked_at),
        do: {:ok, target}
 
-  defp update_member_lock(scope, target, lock?) do
+  defp update_member_lock(scope, locked_scope, target, lock?) do
+    if not lock? do
+      guard_lifecycle!(
+        Lifecycle.run_member_hooks(:before_unlock_member, scope, locked_scope, target)
+      )
+    end
+
     locked_at = if lock?, do: DateTime.utc_now()
 
     with {:ok, member} <- target |> Ecto.Changeset.change(locked_at: locked_at) |> Repo.update() do
@@ -1380,7 +1391,7 @@ defmodule GoodBase.Accounts do
           revoked =
             TokenResource.delete_for_subject(
               member.user_id,
-              Oauth.account_mcp_url(scope.account.slug)
+              Oauth.account_mcp_url(locked_scope.account.slug)
             )
 
           {"member.locked", %{"oauth_credentials_revoked" => revoked}}
@@ -1389,12 +1400,12 @@ defmodule GoodBase.Accounts do
         end
 
       :ok =
-        Audit.log(scope, action, {"account_user", member.id},
+        Audit.log(locked_scope, action, {"account_user", member.id},
           metadata: Map.put(metadata, "user_id", member.user_id)
         )
 
       guard_lifecycle!(
-        Lifecycle.MemberEvents.emit(scope, member, if(lock?, do: :locked, else: :unlocked))
+        Lifecycle.MemberEvents.emit(locked_scope, member, if(lock?, do: :locked, else: :unlocked))
       )
 
       emit(if(lock?, do: :member_locked, else: :member_unlocked), member_metadata(member))

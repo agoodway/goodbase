@@ -72,6 +72,7 @@ accept product permissions only from there. Hook contributions do not count.
 | `after_create_account` | `accounts.provision` action | Empty map, seeded account |
 | `before_set_account_status` | `accounts.status.change` check | `status` |
 | `before_invite_member` | `accounts.member.invite` check | Empty map after locked permission and role checks |
+| `before_unlock_member` | `accounts.member.unlock` check | `account_user_id`, `user_id` before clearing `locked_at` |
 | `before_delete_member`, `after_delete_member` | `accounts.member.delete` check, `accounts.member.cleanup` action | `account_user_id`, `user_id` before row deletion |
 | `before_delete_account`, `after_delete_account` | `accounts.delete`, `accounts.cleanup` actions | Empty map, target account |
 | `before_delete_user`, `after_delete_user` | `accounts.user.delete`, `accounts.user.cleanup` actions | `user_id`, installation |
@@ -84,7 +85,7 @@ A later veto rolls back retirement along with the deletion.
 
 The fields above have string keys and values. Keep the legacy callback if
 you need private arguments such as the invitation email or owner. Only
-member invitation and removal accept plugin handlers here. Provisioning,
+member invitation, unlock and removal accept plugin handlers here. Provisioning,
 status and account deletion identify the target without granting actor rights.
 Use the domain write to run the full sequence. Direct calls outside a managed
 transaction skip native actions.

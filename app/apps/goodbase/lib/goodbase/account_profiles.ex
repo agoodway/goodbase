@@ -14,6 +14,12 @@ defmodule GoodBase.AccountProfiles do
   @doc "Recheck the operator and preview, then commit and audit the change atomically."
   defdelegate apply_change(scope, command, token), to: Commands
 
+  @doc "Assign an active profile by key for a system or service actor, preserving overrides."
+  defdelegate assign_system(account_id, profile_key, opts), to: Commands
+
+  @doc "Clear an account's explicit profile assignment for a system or service actor."
+  defdelegate clear_system_assignment(account_id, opts), to: Commands
+
   @doc "Read a page of authorized operator data or account-safe values."
   defdelegate query(scope, query), to: Queries
 end

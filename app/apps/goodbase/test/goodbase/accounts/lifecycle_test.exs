@@ -18,6 +18,7 @@ defmodule GoodBase.Accounts.LifecycleTest do
   defmodule Hooks do
     use GoodBase.Accounts.Lifecycle
     def before_set_account_status(_, _, _), do: {:error, :blocked}
+    def before_unlock_member(_, _), do: {:error, :seat_limit_reached}
     def after_delete_account(_, _), do: {:error, :blocked}
     def after_delete_user(_, _), do: raise("cleanup failed")
     def before_invite_member(_, _, _), do: {:error, :seat_limit_reached}
@@ -681,5 +682,24 @@ defmodule GoodBase.Accounts.LifecycleTest do
     refute Accounts.get_user_by_email(email)
     refute_received {:user_registered, _, _}
     refute_received {:member_invited, _, _}
+  end
+
+  test "unlock veto keeps member locked while locking and no-op unlocks still succeed", %{
+    scope: scope
+  } do
+    assert {:ok, member} = Accounts.invite_user_to_account(scope, unique_user_email(), [])
+    TestEnv.put_env_on_exit(:goodbase, Accounts, lifecycle_hooks: [Hooks])
+
+    assert {:ok, unchanged} = Accounts.unlock_account_member(scope, member.id)
+    assert is_nil(unchanged.locked_at)
+    refute_received {:member_unlocked, _, _}
+
+    assert {:ok, locked} = Accounts.lock_account_member(scope, member.id)
+    assert not is_nil(locked.locked_at)
+    assert_received {:member_locked, _, false}
+
+    assert {:error, :seat_limit_reached} = Accounts.unlock_account_member(scope, member.id)
+    assert not is_nil(Repo.reload!(member).locked_at)
+    refute_received {:member_unlocked, _, _}
   end
 end

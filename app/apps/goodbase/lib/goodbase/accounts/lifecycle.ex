@@ -16,6 +16,8 @@ defmodule GoodBase.Accounts.Lifecycle do
   @doc "Vetoes suspension or reactivation. The scope is nil for direct administrative calls."
   @callback before_set_account_status(Scope.t() | nil, Account.t(), atom()) ::
               :ok | {:error, term()}
+  @doc "Checks a locked membership before unlocking under the account lock."
+  @callback before_unlock_member(Scope.t(), AccountUser.t()) :: :ok | {:error, term()}
   @doc "Checks a membership before cleanup begins."
   @callback before_delete_member(Scope.t(), AccountUser.t()) :: :ok | {:error, term()}
   @doc "Cleans up product records before the membership row is removed."
@@ -36,6 +38,7 @@ defmodule GoodBase.Accounts.Lifecycle do
       def after_create_account(_, _, _), do: :ok
       def before_invite_member(_, _, _), do: :ok
       def before_set_account_status(_, _, _), do: :ok
+      def before_unlock_member(_, _), do: :ok
       def before_delete_member(_, _), do: :ok
       def after_delete_member(_, _), do: :ok
       def before_delete_account(_, _), do: :ok
@@ -177,6 +180,7 @@ defmodule GoodBase.Accounts.Lifecycle do
       after_create_account: {"accounts.provision", :action, :account, %{}},
       before_set_account_status:
         {"accounts.status.change", :check, :account, %{"status" => :string}},
+      before_unlock_member: {"accounts.member.unlock", :check, :account, @member},
       before_delete_member: {"accounts.member.delete", :check, :account, @member},
       after_delete_member: {"accounts.member.cleanup", :action, :account, @member},
       before_delete_account: {"accounts.delete", :action, :account, %{}},
@@ -189,9 +193,13 @@ defmodule GoodBase.Accounts.Lifecycle do
     def hooks do
       for {_callback, {key, kind, scope, input}} <- @sites ++ @retirements do
         consumers =
-          if key in ["accounts.member.delete", "accounts.member.cleanup"],
-            do: [:host, :plugin],
-            else: [:host]
+          if key in [
+               "accounts.member.unlock",
+               "accounts.member.delete",
+               "accounts.member.cleanup"
+             ],
+             do: [:host, :plugin],
+             else: [:host]
 
         %Definition{
           key: key,
@@ -308,7 +316,7 @@ defmodule GoodBase.Accounts.Lifecycle do
   end
 
   def run_hooks(callback, [%Scope{account: nil}, _] = args)
-      when callback in [:before_delete_member, :after_delete_member],
+      when callback in [:before_unlock_member, :before_delete_member, :after_delete_member],
       do: run_legacy(hooks(), callback, args)
 
   def run_hooks(callback, args), do: run_operation(callback, args, args)

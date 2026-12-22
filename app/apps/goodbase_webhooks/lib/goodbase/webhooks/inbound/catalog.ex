@@ -2,6 +2,11 @@ defmodule GoodBase.Webhooks.Inbound.Catalog do
   @moduledoc """
   Configured inbound webhook handlers followed by capabilities from the immutable plugin catalog.
 
+  Optional apps register named entries under
+  `config :goodbase_webhooks, :extra_inbound_handlers` (a keyword list where
+  `key: false` removes an entry), which precede user-configured
+  `config :goodbase_webhooks, GoodBase.Webhooks.Inbound, handlers: [...]`.
+
   Config is read on every call so the catalog works where the app is not
   started (migrations, release tasks, tests).
 
@@ -9,6 +14,7 @@ defmodule GoodBase.Webhooks.Inbound.Catalog do
   """
 
   alias GoodBase.Authorization.Catalog, as: PermissionCatalog
+  alias GoodBase.Extensions
   alias GoodBase.ServiceAccounts
   alias GoodBase.Webhooks.Inbound.{Action, ExecutionResolver, Handler}
 
@@ -24,6 +30,14 @@ defmodule GoodBase.Webhooks.Inbound.Catalog do
   def handlers, do: Enum.map(descriptors(), & &1.module)
 
   defp configured do
+    extra_handlers() ++ configured_handlers()
+  end
+
+  defp extra_handlers do
+    Extensions.entries(:extra_inbound_handlers, :goodbase_webhooks)
+  end
+
+  defp configured_handlers do
     :goodbase_webhooks
     |> Application.get_env(GoodBase.Webhooks.Inbound, [])
     |> Keyword.get(:handlers, [])
@@ -99,7 +113,9 @@ defmodule GoodBase.Webhooks.Inbound.Catalog do
   """
   @spec validate!() :: :ok
   def validate! do
-    Enum.each(configured(), &validate_handler!/1)
+    handlers = configured()
+    Extensions.unique!(handlers, :inbound_handlers)
+    Enum.each(handlers, &validate_handler!/1)
     validate_owners!(published())
   end
 

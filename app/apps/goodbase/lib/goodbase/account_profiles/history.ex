@@ -52,6 +52,52 @@ defmodule GoodBase.AccountProfiles.History do
     {:ok, result}
   end
 
+  @doc "Write the history, assignment outbox, and audit entries for a system assignment."
+  def record_system({kind, name}, action, account_id, attrs)
+      when kind in [:system, :service] and action in ~w(assign clear_assignment) do
+    event =
+      %{
+        "action" => action,
+        "actor_type" => to_string(kind),
+        "actor_id" => "#{kind}:#{name}",
+        "command" => %{
+          "action" => action,
+          "account_id" => account_id,
+          "profile_id" => attrs.profile_id,
+          "profile_key" => attrs.profile_key,
+          "reason" => attrs.reason,
+          "metadata" => attrs.metadata
+        },
+        "previous" => %{
+          "profile_id" => attrs.previous_profile_id,
+          "profile_key" => attrs.previous_profile_key
+        },
+        "result" => %{"count" => 1}
+      }
+      |> Jason.encode!()
+      |> Jason.decode!()
+
+    id = Ecto.UUID.generate()
+
+    Repo.insert_all("account_profile_events", [
+      %{
+        id: Ecto.UUID.dump!(id),
+        kind: "change",
+        account_id: Ecto.UUID.dump!(account_id),
+        payload: event
+      }
+    ])
+
+    assignment_events([account_id], attrs.profile_id)
+
+    Audit.log(
+      {kind, name, account_id},
+      "account_profile." <> action,
+      {"account_profile", attrs.profile_id || account_id},
+      metadata: event
+    )
+  end
+
   defp assignment_events(ids, profile_id) do
     ids
     |> Enum.chunk_every(500)

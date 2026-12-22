@@ -9,6 +9,7 @@ Core apps must stay independent of optional apps and standalone plugins. Keep op
 Optional apps plug into core exclusively through keyword-merged `:extra_*` keys and generic hooks so a user app's own `features:` or `sources:` in `config/user_app.exs` never clobbers them and any optional entry can be disabled with `key: false`:
 
 - Core registries (`:goodbase`): `:extra_permission_features`, `:extra_notification_sources`, `:extra_template_kinds`, `:extra_template_sources`, `:extra_email_template_sources`, `:extra_settings_sources`, `:extra_feature_flag_sources`, `:extra_mcp_components`, `:extra_app_generators`, `:extra_vault_sources`, `:extra_vault_ciphers`.
+- Webhooks registries (`:goodbase_webhooks`): `:extra_inbound_handlers` (keyword list of optional-app inbound handlers preceding `GoodBase.Webhooks.Inbound` `handlers:`, `key: false` removes one).
 - `:extra_mcp_components` is also the documented registry for product MCP tools. `mix goodbase.gen.mcp_tool` prints one `"app.tool": Module` entry per tool, so keep `GoodBase.MCP.components/0` merging both it and the legacy `GoodBase.MCP` `components:` list.
 - Web hooks (`:goodbase_web`): `:extra_browser_routers`, `:pre_parser_plugs`, `:browser_plugs`, `:root_head`, `:root_body`, `:dashboard_nav`, `:admin_nav`, `:webhook_receiver_plug`.
 

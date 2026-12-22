@@ -8,7 +8,10 @@ handler modules or Jido actions.
 Turning either half on, declaring sources or inbound handlers, using Jido
 actions as handlers with service account grants, verifying signatures, and
 removing the app are covered in "Webhooks" in the
-[umbrella README](../../README.md#webhooks).
+[umbrella README](../../README.md#webhooks). Optional upstream apps register
+inbound handlers under `config :goodbase_webhooks, :extra_inbound_handlers`
+(a keyword list merged before `handlers:`, where `key: false` suppresses an
+entry).
 
 After a leaked `webhooks:manage` key, rotate the endpoint secrets too: revoking
 the key does not change secrets it could reveal.

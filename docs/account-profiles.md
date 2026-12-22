@@ -54,6 +54,20 @@ Only operators can edit these profile settings. Ordinary profile and expiration 
 
 For an existing ledger, complete the [spending migration and verification](spending.md#upgrade-an-active-ledger) before activating limits. Preview reductions against existing exposure. A lower limit preserves prior liabilities and can block subsequent dispatch.
 
+## System profile assignments
+
+Trusted internal apps (such as billing) can move an account between active profiles without a superadmin preview by calling `GoodBase.AccountProfiles.assign_system/3` or `GoodBase.AccountProfiles.clear_system_assignment/2`:
+
+```elixir
+GoodBase.AccountProfiles.assign_system(account.id, "team",
+  actor: {:system, "payments"},
+  reason: "stripe subscription sub_123 active",
+  metadata: %{"subscription_id" => "sub_123"}
+)
+```
+
+Both functions require a `{:system, name}` or `{:service, name}` actor (never a user scope) and a non-empty `reason`, compose inside an enclosing `GoodBase.Repo.transaction/2` under the policy writer lock, no-op silently when the account is already in the requested state, and never remove or modify operator locks or account overrides. Every actual change records a history entry visible in `/admin/account-profiles`, emits the assignment outbox event, writes an audit entry, and invalidates any in-flight operator preview for that account. These functions are Elixir-only and are not exposed over REST or MCP.
+
 ## Deploy and recover
 
 1. Back up the database and save the previous release configuration. Run `bin/goodbase eval "GoodBase.Release.migrate()"`. Deploy readers that enforce policy on **every** node before activating restrictions. Node restarts and shutdown never reconcile files.
