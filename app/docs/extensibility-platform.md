@@ -104,6 +104,187 @@ Liquid filters may also register under `:extra_template_filters`. Export only sa
 
 Before rolling migrations back, export and remove new account overrides, system notifications and custom channel data that the old schema cannot represent.
 
+## Encryption at rest
+
+`GoodBase.Vault` encrypts stored secrets per namespace. Operators set the keys
+and rotate them as the README's "Encryption at rest (vault)" section
+describes. A user app declares its namespaces in a `GoodBase.Vault.Source`.
+
+```elixir
+defmodule MyApp.VaultNamespaces do
+  @behaviour GoodBase.Vault.Source
+
+  @impl true
+  def namespaces do
+    [
+      [
+        id: "my_app.api_tokens",
+        required: :always,
+        reencrypt: [{MyApp.Integrations.Connection, [:api_token]}]
+      ]
+    ]
+  end
+end
+
+# config/user_app.exs
+config :goodbase, GoodBase.Vault, sources: [MyApp.VaultNamespaces]
+```
+
+Name namespaces `<your_app>.<name>`. The first segment must not be a Goodbase
+app name, an `:extra_vault_sources` key or the first segment of a plugin ID
+that declares namespaces. Never rename an ID once data is stored under it. The
+ID is bound into every ciphertext. The declaration keys are:
+
+* `:required`: `:always`, `:never` (the default), or `{module, function}`
+  naming a zero-arity function called once at boot. A required namespace
+  without a key stops boot.
+* `:key`: `:derived` (the default) or `:dedicated`.
+* `:key_source`: `{module, opts}` for a custom `GoodBase.Vault.KeySource`.
+* `:reencrypt`: the `{schema, [field]}` pairs that rotation rewrites, or a
+  `GoodBase.Vault.Reencryptor` module for values outside those schemas.
+  Rotation and `vault_status` skip a namespace without it.
+* `:check_only`: `true` for a key the vault checks at boot but never encrypts
+  with.
+
+Store the value in a `:binary` column with an encrypted Ecto type.
+`GoodBase.Vault.Encrypted.Map` stores a map as encrypted JSON the same way.
+
+```elixir
+# migration
+add :api_token, :binary
+add :api_token_hmac, :binary
+
+# schema
+field :api_token, GoodBase.Vault.Encrypted.Binary,
+  namespace: "my_app.api_tokens",
+  redact: true
+
+field :api_token_hmac, :binary
+```
+
+Writing raises when the namespace has no active key, so a value is never
+stored in plain text. Reading raises when no key in the keyring matches the
+value. Use `GoodBase.Vault.encrypt/2` and `decrypt/2` for values outside Ecto.
+
+Production needs no `config/user_app.runtime.exs` entry, because the namespace
+gets a key derived from `GOODBASE_VAULT_KEY`. Dev and test need a fixed key in
+`config/user_app.dev.exs` and `config/user_app.test.exs`. `namespaces:` is a
+map, and a later config file replaces a map instead of merging it, so repeat
+every upstream entry from `dev.exs` or `test.exs`, such as
+`"webhooks.signing_secrets"`, in your map.
+
+```elixir
+# config/user_app.dev.exs; do the same in user_app.test.exs from test.exs
+config :goodbase, GoodBase.Vault,
+  namespaces: %{
+    "my_app.api_tokens" => [
+      ciphers: [
+        default: {GoodBase.Vault.Ciphers.AESGCM, key: :crypto.hash(:sha256, "my_app dev api tokens")}
+      ]
+    ],
+    # copied from config/dev.exs
+    "webhooks.signing_secrets" => [ciphers: [default: {GoodBase.Vault.Ciphers.AESGCM, key: ...}]]
+  }
+```
+
+The first cipher is active. To try a rotation locally, add the new key first
+and keep the old one after it.
+
+Ciphertexts are random, so a column found by its secret value needs a lookup
+column. `GoodBase.Vault.hmac("my_app.api_tokens", token)` returns a
+deterministic HMAC-SHA256 under a key derived from the namespace's active key.
+It changes when the active key changes, and the generic re-encryption does not
+recompute it. A namespace with a lookup column should use a
+`GoodBase.Vault.Reencryptor` module that rewrites the ciphertext and the HMAC
+together.
+
+Test with `use GoodBase.VaultCase, async: false`. `declare/1` registers
+namespaces, `put_vault_config/1` and `put_os_env/2` set keys, `key/1` and
+`encoded_key/1` give fixed keys, and `load_vault!/0` applies the changes.
+
+### Custom key sources
+
+A namespace's keys come from, in order, `config :goodbase, GoodBase.Vault,
+namespaces:`, `GOODBASE_VAULT_KEY_<NS>`, the key derived from
+`GOODBASE_VAULT_KEY`, then its `:key_source`. The first with a key supplies the
+active key, and the rest only decrypt. Declare `key: :dedicated` with a
+`:key_source`, or the derived key stays active whenever `GOODBASE_VAULT_KEY` is
+set.
+
+A `GoodBase.Vault.KeySource` returns the namespace's keys. The vault calls
+`fetch/2` once per boot or `GoodBase.Vault.reload/0`, never per value. Return
+`:unset` when nothing is configured and `{:error, message}` when the source is
+configured but broken. Boot stops on an error. The message must not contain key
+material.
+
+```elixir
+defmodule MyApp.Vault.FileKey do
+  @behaviour GoodBase.Vault.KeySource
+
+  alias GoodBase.Vault.Keyring
+
+  @impl true
+  def fetch(namespace, opts) do
+    path = Keyword.fetch!(opts, :path)
+
+    case File.read(path) do
+      {:ok, <<_::256>> = key} -> {:ok, [Keyring.aes_key(namespace.id, key, :active, __MODULE__)]}
+      {:ok, _other} -> {:error, "#{path} must hold exactly 32 bytes"}
+      {:error, :enoent} -> :unset
+      {:error, reason} -> {:error, "#{path} could not be read (#{reason})"}
+    end
+  end
+end
+
+# in the declaration
+key: :dedicated,
+key_source: {MyApp.Vault.FileKey, path: "/run/secrets/my_app_api_tokens"}
+```
+
+For a data key wrapped by a KMS, use the envelope source with a
+`GoodBase.Vault.KMS` adapter. Core ships only the behaviour, so the adapter
+lives in your app or a plugin. The variable named by `env:` holds the
+base64-encoded wrapped key, and `env <> "_PREVIOUS"` holds a decrypt-only one
+during a rotation. `context:` is passed to `unwrap/2` with `namespace` added.
+
+```elixir
+key: :dedicated,
+key_source:
+  {GoodBase.Vault.KeySources.Envelope,
+   env: "MY_APP_API_TOKENS_WRAPPED_KEY", kms: MyApp.KMS, context: %{key_id: "alias/my-app"}}
+```
+
+```elixir
+defmodule MyApp.KMS do
+  @behaviour GoodBase.Vault.KMS
+
+  @impl true
+  def unwrap(wrapped, %{namespace: namespace, key_id: key_id}) do
+    # MyApp.KMSClient stands for your provider's client.
+    case MyApp.KMSClient.decrypt(key_id, wrapped, encryption_context: %{"namespace" => namespace}) do
+      {:ok, <<_::256>> = key} -> {:ok, key}
+      _other -> {:error, :unwrap_failed}
+    end
+  end
+end
+```
+
+Return an atom as the error reason. The vault shows an atom in the boot error
+and hides any other term. Bind the namespace as the KMS encryption context
+where the provider supports it, so a wrapped key unwraps only for its own
+namespace.
+
+AES-256-GCM and HKDF/HMAC-SHA256, which the vault uses, are already
+quantum-safe at these key sizes. The TLS session to the KMS may not be. Anyone
+who records a classical TLS session today could recover the unwrapped data key
+later. A KMS adapter should require hybrid post-quantum key
+exchange (ML-KEM, such as `X25519MLKEM768`) to the KMS where the provider
+offers it.
+
+AES-GCM uses a random 96-bit nonce, so one key should encrypt well under about
+2^32 values. Each namespace has its own key, and a rotation starts a new key,
+which resets the count. Rotate a namespace before it nears that count.
+
 ## Package workload selection
 
 A library dependency has no umbrella startup callback. Let the host start

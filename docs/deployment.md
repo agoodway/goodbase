@@ -17,6 +17,16 @@ encryption and endpoint secrets on the target. The build embeds
 `GOODBASE_BUILD_ID` before compilation. Inspect the pinned artifact with
 `bin/data-migrations plan`.
 
+Set `GOODBASE_VAULT_KEY` on the target before the first deploy. Generate it
+once with `openssl rand -base64 32`. Every node must have the same value.
+It encrypts stored secrets, such as webhook signing secrets, and the app
+refuses to start without it when a required namespace, like webhooks, is on.
+Back it up separately from database backups. Without the key, the secrets in a
+backup cannot be read, and anyone holding both can read every secret. Never
+generate a new key as a recovery step. The vault detects a key that did not
+write the existing data and stops boot, so restore the old key instead. To
+rotate it, follow the README's [rotation steps](../app/README.md#rotating-a-key).
+
 For a dedicated development host, set the signing secret privately and run
 from the repository root with a single shared private state directory.
 

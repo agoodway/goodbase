@@ -396,6 +396,16 @@ Installation-wide runtime settings live in `GoodBase.Settings`, editable by supe
 - Keep secrets and boot-time values (database, ports, hosts) in environment variables, not `GoodBase.Settings`.
 - Mutate settings only via `Settings.put/3` and `reset/2` (audited and broadcast across nodes). Use `on_change` for settings that must take effect immediately on every node.
 
+## Encryption at rest
+
+`GoodBase.Vault` encrypts secrets stored in the database. See the README's "Encryption at rest (vault)" section for keys and rotation, and [extensibility-platform.md](docs/extensibility-platform.md#encryption-at-rest) for a worked example.
+
+- Declare your namespaces in a `GoodBase.Vault.Source` module listed under `config :goodbase, GoodBase.Vault, sources: [...]` in `config/user_app.exs`. Name them `<your_app>.<name>`, such as `"my_app.api_tokens"`. The first segment must not be a Goodbase app name (`core`, `webhooks`, `goodbase` and so on), an `:extra_vault_sources` key, or the first segment of a plugin ID that declares namespaces, and an ID must never change once data is stored under it.
+- Store secrets in `GoodBase.Vault.Encrypted.Binary` or `GoodBase.Vault.Encrypted.Map` fields (`:binary` columns) with `namespace:` and `redact: true`, and list them under the namespace's `reencrypt:` so rotation rewrites them. Call `GoodBase.Vault.encrypt/2` and `decrypt/2` directly only for values outside Ecto.
+- Never log, render, or return plaintext secrets, and never put them in error messages or telemetry.
+- Do not build your own Cloak vault or encryption helper; declare a namespace instead.
+- Test with `use GoodBase.VaultCase, async: false`: `declare/1` registers namespaces, `put_vault_config/1` and `put_os_env/2` set keys, and `load_vault!/0` applies them.
+
 ## File storage
 
 `GoodBase.Storage` provides managed local and S3-compatible cloud file storage (`local`, `s3`, `r2`, `tigris`, `custom`, `memory` in test) tracked in `stored_files`.

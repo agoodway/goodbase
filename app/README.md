@@ -1010,6 +1010,126 @@ access to the API: see [JSON API](#json-api).
 
 [Routines](https://github.com/agoodway/goodbase-plugin-routines) is a standalone Mix dependency in development. See the plugin README for configuration and the [host guide](docs/plugins.md) for admission.
 
+## Encryption at rest (vault)
+
+`GoodBase.Vault` encrypts secrets that core, the optional apps, plugins and
+your app store in the database, such as webhook signing secrets. Every value
+belongs to a namespace, such as `"webhooks.signing_secrets"`, and each
+namespace has its own keyring: one active key that encrypts, plus any
+decrypt-only keys kept during a rotation. Values use AES-256-GCM, and each
+stored value names the key that wrote it. The vault never stores or reads
+plain text in place of a ciphertext.
+
+Namespaces are declared in code. Webhooks declares
+`"webhooks.signing_secrets"` and requires it when webhooks is on. To declare
+your own, see "Encryption at rest" in [extensibility-platform.md](docs/extensibility-platform.md#encryption-at-rest).
+
+### Environment variables
+
+Each variable holds a base64-encoded 32-byte key. Generate one with
+`openssl rand -base64 32`. The vault reads them when the app starts.
+
+* `GOODBASE_VAULT_KEY`: the root key. Each namespace gets its own key derived
+  from it with HKDF-SHA256, so one variable covers every namespace.
+* `GOODBASE_VAULT_KEY_PREVIOUS`: the previous root key, set only during a
+  rotation. Its derived keys decrypt but never encrypt. It is ignored while
+  `GOODBASE_VAULT_KEY` is unset.
+* `GOODBASE_VAULT_KEY_<NS>` and `GOODBASE_VAULT_KEY_<NS>_PREVIOUS`: a key for
+  one namespace. `<NS>` is the namespace ID in upper case with `.` written as
+  `__` and `-` as `_`, so `webhooks.signing_secrets` reads
+  `GOODBASE_VAULT_KEY_WEBHOOKS__SIGNING_SECRETS`.
+
+A namespace takes its active key from the first of these that has one:
+`config :goodbase, GoodBase.Vault, namespaces:` (dev and test only), the
+namespace's own `GOODBASE_VAULT_KEY_<NS>`, the key derived from
+`GOODBASE_VAULT_KEY`, then a custom key source the namespace declares. Keys
+from the later ones still decrypt. Setting `GOODBASE_VAULT_KEY_<NS>` on a
+namespace that already has data under the derived key therefore makes the new
+key active and keeps the derived key for reads, until you re-encrypt.
+
+`dev.exs` and `test.exs` set fixed keys for the upstream namespaces, so you set
+no variables locally. Your own namespaces need keys in
+`config/user_app.dev.exs` and `config/user_app.test.exs`.
+
+### Derived or dedicated keys
+
+Namespaces use a key derived from `GOODBASE_VAULT_KEY` by default. A namespace
+declared with `key: :dedicated` ignores the derived key and needs its own
+`GOODBASE_VAULT_KEY_<NS>` (or a custom key source). Choose `:dedicated` when
+the namespace must be rotated or revoked on its own schedule, or when the
+people or systems that hold `GOODBASE_VAULT_KEY` must not be able to read it.
+Rotating `GOODBASE_VAULT_KEY` rotates every derived namespace at once.
+
+### Boot
+
+The vault resolves every keyring when the app starts and refuses to start,
+listing every problem at once, when:
+
+* a required namespace has no active key;
+* a key variable is set but is not a base64-encoded 32-byte value;
+* a valid key is not the key that wrote the namespace's data.
+
+Errors and logs name namespaces and variables, never key values or plain text.
+A namespace that is not required may have no key. Reading or writing its
+values then raises `GoodBase.Vault.NoKeyError`.
+
+### Wrong-key check
+
+The `vault_key_checks` table holds, per namespace, a known value encrypted
+with each key that has been active. At boot, every configured key must
+decrypt its own row, and a namespace with rows must have a row for at least
+one configured key. So a typo in `GOODBASE_VAULT_KEY`, or a freshly generated
+key on a database that already holds data, stops boot instead of writing new
+values under a key nothing else can read. The check is skipped when the table
+does not exist yet, before `mix ecto.migrate`.
+
+When the old key is truly gone and you accept that its data is unreadable, for
+example after restoring a database whose key was lost, record the current key
+as the namespace's key:
+
+    mix goodbase.vault.accept_key webhooks.signing_secrets
+
+Values written by the old key stay unreadable. Never generate a new key to make
+boot pass. Restore the old key instead.
+
+### Rotating a key
+
+1. Move the current key to the `_PREVIOUS` variable: `GOODBASE_VAULT_KEY` to
+   `GOODBASE_VAULT_KEY_PREVIOUS`, or `GOODBASE_VAULT_KEY_<NS>` to
+   `GOODBASE_VAULT_KEY_<NS>_PREVIOUS`.
+2. Set the new key (`openssl rand -base64 32`) on every node.
+3. Deploy. New values use the new key; old values still decrypt.
+4. Re-encrypt the stored values onto the new key. Run it until it rewrites
+   nothing:
+
+        bin/goodbase eval "GoodBase.Release.vault_reencrypt()"
+        bin/goodbase eval 'GoodBase.Release.vault_reencrypt("webhooks.signing_secrets")'
+
+   With Mix, run `mix goodbase.vault.reencrypt` (add
+   `--namespace webhooks.signing_secrets` for one namespace).
+5. Check the counts per key ID:
+
+        bin/goodbase eval "GoodBase.Release.vault_status()"
+
+   or `mix goodbase.vault.status`. Each namespace must show only its active
+   key and no `:unknown` values.
+6. Unset the `_PREVIOUS` variable and deploy again.
+
+If you set a new key without moving the old one to `_PREVIOUS`, the wrong-key
+check stops boot. Re-encryption and status cover the namespaces that declare
+what to re-encrypt. Re-encryption walks rows in batches of 500 and only
+overwrites a value that has not changed since it was read, so it is safe while
+the app runs. It leaves values whose key is not in the keyring alone and logs
+how many there were.
+
+### Trust model
+
+Namespaces give each owner its own key and keep one owner's values from
+decrypting as another's. They are not a security boundary inside the BEAM:
+any code running in the release, including every plugin, can call
+`GoodBase.Vault.decrypt/2` on any namespace. Admit only plugins you trust
+with every secret the app stores.
+
 ## Webhooks
 
 `apps/goodbase_webhooks` is optional. It delivers your app's events to each
@@ -1030,9 +1150,11 @@ commented out):
 
 plus the `dashboard_nav` item under them. A later `features:` or `sources:`
 line replaces an earlier one, so add these modules to the lists you already
-have. In production, set `WEBHOOKS_CLOAK_KEY` to the key that encrypts signing
-secrets (`openssl rand -base64 32`); with webhooks on, a release without it
-refuses to start. Dev and test use fixed keys from `dev.exs` and `test.exs`.
+have. Webhooks stores signing secrets in the vault namespace
+`"webhooks.signing_secrets"`. In production, set `GOODBASE_VAULT_KEY`
+(`openssl rand -base64 32`); with webhooks on, a release without a key for
+that namespace refuses to start. Dev and test use fixed keys from `dev.exs`
+and `test.exs`. See [Encryption at rest (vault)](#encryption-at-rest-vault).
 
 Then mount the routes in your routers:
 
@@ -1187,11 +1309,12 @@ An endpoint's signing secret rotates from its page, the API or MCP. The old
 secret keeps signing next to the new one for 24 hours, so receivers can switch
 without missing events.
 
-To rotate the key that encrypts secrets at rest, move the current value to
-`WEBHOOKS_CLOAK_KEY_PREVIOUS`, set a new `WEBHOOKS_CLOAK_KEY`, deploy, then run
-`GoodBase.Webhooks.Release.reencrypt/0` in the release and unset
-`WEBHOOKS_CLOAK_KEY_PREVIOUS`. In dev, list both keys under `ciphers:` in
-`dev.exs` and run `mix goodbase_webhooks.reencrypt`.
+The key that encrypts secrets at rest is a vault key. Rotate it with the
+vault's [rotation steps](#rotating-a-key), using
+`GoodBase.Release.vault_reencrypt("webhooks.signing_secrets")` or
+`mix goodbase.vault.reencrypt --namespace webhooks.signing_secrets`. To try
+it in dev, set the namespace's `ciphers:` in `config/user_app.dev.exs` with
+the new key first and the key from `dev.exs` after it, then run the Mix task.
 
 ### Inbound webhooks
 
@@ -1399,9 +1522,11 @@ it (in `config.exs`, `user_app.exs`, `dev.exs` and `test.exs`, and your
 routers),
 delete `clients/cli/src/commands/webhooks.rs`, its `help/webhook-*.txt`,
 `help/inbound-webhook-*.txt`, and `help/account-inbound-webhook-*.txt` files
-and its two lines in `commands.rs`, then run `mix deps.unlock --unused` to drop
-Cloak. The other apps do not name it. An existing database keeps the webhook
-tables, which does no harm.
+and its two lines in `commands.rs`, then run `mix deps.unlock --unused`. The
+other apps do not name it. Without the app, `config.exs` no longer registers
+the `"webhooks.signing_secrets"` vault namespace, so no key is needed for it.
+An existing database keeps the webhook tables and their `vault_key_checks`
+rows, which does no harm.
 
 ## Analytics
 

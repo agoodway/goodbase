@@ -181,6 +181,44 @@ running consumers. Use `perform do &__MODULE__.execute_authorized/2 end` and
 resolve the original account and actor at execution. Recheck the current grant
 and the captured generation for account-mode work.
 
+## Vault namespaces
+
+A plugin that stores secrets declares its vault namespaces with a
+`:vault_namespace` registration. It is infrastructure, so `capability` is
+`nil` and `owns` is false. `options` holds only `module`, which implements
+`GoodBase.Vault.Source`. Add `:vault_namespace` to the admission record's
+`allowed_kinds`.
+
+```elixir
+def registrations do
+  [%{kind: :vault_namespace, key: "secrets", capability: nil,
+     options: %{module: Acme.Events.VaultNamespaces}}]
+end
+```
+
+```elixir
+defmodule Acme.Events.VaultNamespaces do
+  @behaviour GoodBase.Vault.Source
+
+  @impl true
+  def namespaces do
+    [[id: "acme.events.credentials",
+      reencrypt: [{Acme.Events.Connection, [:credentials]}]]]
+  end
+end
+```
+
+Every namespace ID must start with the plugin ID and a dot, here
+`"acme.events."`. The vault reads these registrations at boot and stops boot on
+an invalid declaration. Store values with `GoodBase.Vault.Encrypted.Binary` or
+`GoodBase.Vault.Encrypted.Map`. The namespace uses
+`GOODBASE_VAULT_KEY_ACME__EVENTS__CREDENTIALS` when it is set, and otherwise a
+key derived from `GOODBASE_VAULT_KEY`. With `key: :dedicated` it needs its own
+variable. See [Platform extensions](../app/docs/extensibility-platform.md#encryption-at-rest)
+for the other declaration keys and custom key sources. Namespaces do not
+isolate plugins from each other, because any code in the release can decrypt
+any namespace.
+
 ## Consumers and recovery
 
 Authorize the domain operation first. For a local write, hold the shared installation lock before account access, then validate the account binding before locking domain rows. Use `Activation.resolve(target, plugin_id, capability_id)` for a new receiver and `Activation.check(ref, capability_id)` to revalidate a captured reference in the write transaction. The target is `:installation` or `{:account, account_id}`. Handle errors by rolling back. Rule writers call `Activation.reservations(account_id)` under the account lock before editing reservations. The configured rules module implements `conflict?(account_id, keys)` in that same transaction.
