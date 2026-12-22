@@ -55,6 +55,7 @@ defmodule GoodBase.MixProject do
       {:durex, github: "agoodway/durex", branch: "main"},
       {:ecto_evolver, "~> 0.1.0"},
       {:bcrypt_elixir, "~> 3.0"},
+      {:cloak, "~> 1.1"},
       {:dotenvy, "~> 1.1"},
       {:boruta, "~> 2.3.8"},
       {:arbor_mcp, "~> 2.0.0-rc.7"},
