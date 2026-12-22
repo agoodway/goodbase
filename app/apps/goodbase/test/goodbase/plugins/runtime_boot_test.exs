@@ -42,7 +42,9 @@ defmodule GoodBase.Plugins.RuntimeBootTest do
 
     TestEnv.put_env_on_exit(:goodbase, Runtime, startup_timeout_ms: 200)
 
-    :ok
+    on_exit(fn ->
+      if pid = Process.whereis(__MODULE__), do: Supervisor.stop(pid)
+    end)
   end
 
   defp catalog(ms \\ 100) do
@@ -165,7 +167,7 @@ defmodule GoodBase.Plugins.RuntimeBootTest do
     stop = Task.async(fn -> Runtime.reconcile(sup, %Catalog{}, :web) end)
     assert_receive {:drain, ^old}
     refute ready?(catalog())
-    restart = Task.async(fn -> Runtime.reconcile(sup, catalog(), :web) end)
+    restart = Task.async(fn -> Runtime.reconcile(__MODULE__, catalog(), :web) end)
     refute_receive {:attempt, _}, 30
     send(old, :finish)
     assert :ok = Task.await(stop)
@@ -173,7 +175,7 @@ defmodule GoodBase.Plugins.RuntimeBootTest do
     refute Process.alive?(old)
     send(next, :ok)
     assert :ok = Task.await(restart)
-    assert_receive {:running, new, _}
+    assert_receive {:running, new, %{shutdown_ms: 100}}
     assert ready?(catalog())
     stop = Task.async(fn -> Supervisor.stop(sup) end)
     assert_receive {:drain, ^new}

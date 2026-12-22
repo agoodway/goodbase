@@ -220,8 +220,18 @@ defmodule GoodBase.Plugins.Runtime do
 
   @doc "Replaces changed contracts and repairs missing children in dependency order."
   def reconcile(supervisor, catalog, placement \\ :core) do
-    table = if is_atom(supervisor), do: supervisor, else: registered_name(supervisor)
-    desired = specs(catalog, placement, table)
+    pid = GenServer.whereis(supervisor) || exit(:noproc)
+
+    # A concurrent reselect must not restart a terminated spec before deletion.
+    :global.trans(
+      {{__MODULE__, pid}, self()},
+      fn -> reconcile_tree(pid, catalog, placement) end,
+      [node()]
+    )
+  end
+
+  defp reconcile_tree(supervisor, catalog, placement) do
+    desired = specs(catalog, placement, registered_name(supervisor))
     existing = Supervisor.which_children(supervisor)
     wanted = MapSet.new(desired, & &1.id)
 

@@ -75,6 +75,8 @@ defmodule GoodBase.ActivationPeer do
   end
 
   def assert_live(ref) do
+    # The sweep subscribes before starting children. Wait for its reply before reading the registry.
+    %{children: 1, degraded: false} = Reconciler.status()
     [{pid, _}] = Registry.lookup(GoodBase.Plugins.Registry, {ref, :live, "updated"})
     {^ref, "updated"} = Agent.get(pid, & &1)
     [] = Registry.lookup(GoodBase.Plugins.Registry, {ref, :worker, "sweep"})
