@@ -98,7 +98,7 @@ defmodule GoodBase.Webhooks.Endpoint do
   defp drop_blank_auth_value(attrs) when is_map(attrs) do
     Map.reject(attrs, fn {key, value} ->
       key in [:auth_value, "auth_value"] and
-        (is_nil(value) or String.trim(to_string(value)) == "")
+        (is_nil(value) or (is_binary(value) and String.trim(value) == ""))
     end)
   end
 

@@ -75,6 +75,11 @@ defmodule GoodBase.Webhooks.EndpointTest do
         changeset = auth_changeset(%{"auth_header" => "X-Token", "auth_value" => value})
         assert errors(changeset)[:auth_value] =~ "printable ASCII", inspect(value)
       end
+
+      for value <- [%{}, [], 42] do
+        changeset = auth_changeset(%{"auth_header" => "X-Token", "auth_value" => value})
+        assert errors(changeset)[:auth_value], inspect(value)
+      end
     end
 
     test "a header needs a value, and a value needs a header" do
