@@ -127,7 +127,7 @@ defmodule GoodBaseWeb.Webhooks.Api.EndpointController do
 
   @doc "Creates an endpoint."
   def create(conn, params) do
-    attrs = Map.take(params, ["url", "description", "event_types"])
+    attrs = Map.take(params, ["url", "description", "event_types", "auth_header", "auth_value"])
 
     with {:ok, endpoint} <- Webhooks.create_endpoint(conn.assigns.current_scope, attrs) do
       conn |> put_status(:created) |> json(%{data: JSON.created_endpoint(endpoint)})
@@ -136,7 +136,15 @@ defmodule GoodBaseWeb.Webhooks.Api.EndpointController do
 
   @doc "Changes an endpoint."
   def update(conn, %{"id" => id} = params) do
-    attrs = Map.take(params, ["url", "description", "event_types", "enabled"])
+    attrs =
+      Map.take(params, [
+        "url",
+        "description",
+        "event_types",
+        "enabled",
+        "auth_header",
+        "auth_value"
+      ])
 
     with :ok <- check_enabled(attrs),
          {:ok, endpoint} <- Webhooks.update_endpoint(conn.assigns.current_scope, id, attrs) do

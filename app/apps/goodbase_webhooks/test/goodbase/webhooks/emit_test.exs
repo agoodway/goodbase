@@ -33,6 +33,22 @@ defmodule GoodBase.Webhooks.EmitTest do
     assert runs() == []
   end
 
+  test "skip_endpoints leaves those subscribers out of one event", %{account: account} do
+    kept = endpoint_fixture(account, event_types: ["example:ping"])
+    skipped = endpoint_fixture(account, event_types: ["example:ping"])
+
+    {:ok, %Event{}} =
+      Webhooks.emit(account.id, "example:ping", %{}, skip_endpoints: [skipped.id])
+
+    assert Repo.all(from d in Delivery, select: d.endpoint_id) == [kept.id]
+
+    # Skipping every subscriber records no event.
+    assert {:ok, nil} =
+             Webhooks.emit(account.id, "example:ping", %{}, skip_endpoints: [kept.id, skipped.id])
+
+    assert Repo.aggregate(Event, :count) == 1
+  end
+
   test "a core-only producer queues delivery for a Webhooks-only worker", %{account: account} do
     TestEnv.put_env_on_exit(:goodbase, PgFlow, repo: Repo, signal_strategy: :polling)
     TestEnv.put_env_on_exit(:goodbase, :workload_selector, "goodbase:pgflow")

@@ -456,8 +456,9 @@ config :phoenix, :json_library, Jason
 
 # Request params kept out of logs and error reports. A key is filtered when it
 # contains one of these strings, so "token" covers access_token and
-# refresh_token, "code" covers code_verifier, and "secret" covers client_secret.
-config :phoenix, :filter_parameters, ["password", "secret", "token", "code"]
+# refresh_token, "code" covers code_verifier, "secret" covers client_secret, and
+# "auth_value" covers a webhook endpoint's auth header value.
+config :phoenix, :filter_parameters, ["password", "secret", "token", "code", "auth_value"]
 
 # Repo PgFlow enqueues through when its supervisor is not running (tests).
 config :pgflow, repo: GoodBase.Repo

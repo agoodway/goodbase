@@ -43,7 +43,10 @@ defmodule GoodBase.Webhooks do
   `data` is a string-keyed map. Returns `{:ok, nil}` when no endpoint
   subscribes, and `{:error, :payload_too_large}` when the encoded body is
   over 256 KB. Raises `ArgumentError` for a type outside the catalog or
-  `data` with non-string keys. Options: `occurred_at` (default now).
+  `data` with non-string keys. Options: `occurred_at` (default now), and
+  `skip_endpoints`, a list of endpoint ids that do not get this event even
+  when they subscribe to it, for a source that routes an event to some of
+  its subscribers.
   """
   @spec emit(Ecto.UUID.t(), String.t(), map(), keyword()) ::
           {:ok, Event.t() | nil} | {:error, :payload_too_large}
@@ -51,9 +54,10 @@ defmodule GoodBase.Webhooks do
     Catalog.fetch!(type)
     check_data!(data)
     occurred_at = Keyword.get(opts, :occurred_at, DateTime.utc_now())
+    skip = Keyword.get(opts, :skip_endpoints, [])
 
     Repo.transaction(fn ->
-      case subscribed_endpoint_ids(account_id, type) do
+      case subscribed_endpoint_ids(account_id, type) -- skip do
         [] -> nil
         endpoint_ids -> record_event(account_id, type, data, occurred_at, endpoint_ids)
       end
@@ -220,7 +224,8 @@ defmodule GoodBase.Webhooks do
   end
 
   @doc """
-  Changes `url`, `description` and `event_types`, and turns the endpoint on
+  Changes `url`, `description`, `event_types` and the auth header
+  (`auth_header`, `auth_value`; see `GoodBase.Webhooks.Endpoint`), and turns the endpoint on
   or off with `enabled` (see `enable_endpoint/2` and `disable_endpoint/2`).
   """
   @spec update_endpoint(Scope.t(), term(), map()) ::
@@ -248,8 +253,11 @@ defmodule GoodBase.Webhooks do
     })
   end
 
+  # The URL and the auth header decide where events and a credential go.
   defp refuse_url_change(scope, changeset) do
-    if Map.has_key?(changeset.changes, :url), do: refuse_impersonation(scope), else: :ok
+    if Enum.any?([:url, :auth_header, :auth_value], &Map.has_key?(changeset.changes, &1)),
+      do: refuse_impersonation(scope),
+      else: :ok
   end
 
   defp toggle(scope, %Endpoint{enabled: false} = endpoint, enabled)

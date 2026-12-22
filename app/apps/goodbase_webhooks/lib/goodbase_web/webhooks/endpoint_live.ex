@@ -16,7 +16,7 @@ defmodule GoodBaseWeb.Webhooks.EndpointLive do
   alias GoodBase.Accounts.Scope
   alias GoodBase.Authorization
   alias GoodBase.Webhooks
-  alias GoodBase.Webhooks.Catalog
+  alias GoodBase.Webhooks.{Catalog, Endpoint}
   alias GoodBaseWeb.{Format, LiveFilterParams}
 
   on_mount {GoodBaseWeb.UserAuth, {:require_permission, "webhooks:view"}}
@@ -125,7 +125,11 @@ defmodule GoodBaseWeb.Webhooks.EndpointLive do
 
   def handle_event("save", %{"endpoint" => params}, socket) when is_map(params) do
     types = checked_types(params)
-    attrs = params |> Map.take(["url", "description"]) |> Map.put("event_types", types)
+
+    attrs =
+      params
+      |> Map.take(["url", "description", "auth_header", "auth_value"])
+      |> Map.put("event_types", types)
 
     case Webhooks.update_endpoint(socket.assigns.current_scope, socket.assigns.endpoint.id, attrs) do
       {:ok, _endpoint} ->
@@ -426,6 +430,11 @@ defmodule GoodBaseWeb.Webhooks.EndpointLive do
           </:item>
           <:item :if={@endpoint.failing_since} title="Failing since">
             <span class="font-mono text-xs">{Format.timestamp(@endpoint.failing_since)}</span>
+          </:item>
+          <:item title="Auth header">
+            <span id="webhook-auth-header" class="font-mono text-xs">
+              {if Endpoint.auth?(@endpoint), do: "#{@endpoint.auth_header}: ••••••", else: "None"}
+            </span>
           </:item>
           <:item title="Added">
             <span class="font-mono text-xs">{Format.timestamp(@endpoint.inserted_at)}</span>

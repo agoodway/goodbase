@@ -99,6 +99,41 @@ defmodule GoodBaseWeb.Webhooks.ApiTest do
     refute Repo.get(Endpoint, id)
   end
 
+  test "an auth header value is accepted and never returned", ctx do
+    created =
+      create(ctx, %{auth_header: "Authorization", auth_value: "Bearer tok-123"})
+
+    assert_schema(%{"data" => created}, "WebhookEndpointCreatedResponse")
+    assert %{"auth_header" => "Authorization", "auth_value_set" => true} = created
+    refute Map.has_key?(created, "auth_value")
+    id = created["id"]
+
+    for body <- [
+          ctx.conn
+          |> api(ctx.token)
+          |> get("/api/v1/webhook-endpoints/#{id}")
+          |> json_response(200),
+          ctx.conn |> api(ctx.token) |> get("/api/v1/webhook-endpoints") |> json_response(200),
+          ctx.conn
+          |> api(ctx.token)
+          |> patch("/api/v1/webhook-endpoints/#{id}", %{description: "Grok"})
+          |> json_response(200)
+        ] do
+      refute Jason.encode!(body) =~ "tok-123"
+    end
+
+    assert Repo.get!(Endpoint, id).auth_value == "Bearer tok-123"
+
+    cleared =
+      ctx.conn
+      |> api(ctx.token)
+      |> patch("/api/v1/webhook-endpoints/#{id}", %{auth_header: ""})
+      |> json_response(200)
+
+    assert %{"auth_header" => nil, "auth_value_set" => false} = cleared["data"]
+    assert Repo.get!(Endpoint, id).auth_value == nil
+  end
+
   test "a read-only credential cannot reveal a secret", ctx do
     id = create(ctx)["id"]
     read_only = member_token(ctx.account, @manage, ["api:read"])
