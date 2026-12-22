@@ -30,6 +30,15 @@ defmodule GoodBase.PaymentsWeb do
     end
   end
 
+  @doc "Quoted setup for `use GoodBase.PaymentsWeb, :live_component`."
+  def live_component do
+    quote do
+      use Phoenix.LiveComponent
+
+      unquote(html_helpers())
+    end
+  end
+
   @doc "Quoted setup for `use GoodBase.PaymentsWeb, :html`."
   def html do
     quote do

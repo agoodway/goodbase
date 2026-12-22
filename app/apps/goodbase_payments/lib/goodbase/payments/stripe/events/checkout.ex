@@ -1,0 +1,89 @@
+defmodule GoodBase.Payments.Stripe.Events.Checkout do
+  @moduledoc """
+  Handles Stripe v2 thin events for Checkout Sessions (`v1.checkout.session.*`).
+
+  Refetches the Checkout Session with `customer` and `subscription` expanded
+  under an advisory lock, then mirrors the customer and subscription state.
+  """
+
+  alias GoodBase.Payments
+  alias GoodBase.Payments.Sync
+
+  @handled_types [
+    "v1.checkout.session.completed",
+    "v1.checkout.session.async_payment_succeeded",
+    "v1.checkout.session.async_payment_failed"
+  ]
+
+  @doc "Returns the Stripe thin event types handled by this module."
+  @spec event_types() :: [String.t()]
+  def event_types, do: @handled_types
+
+  @doc "Processes a thin `v1.checkout.session.*` event."
+  @spec handle(map(), keyword()) ::
+          :ok | :ignore | {:error, :permanent, term()} | {:error, term()}
+  def handle(payload, opts \\ [])
+
+  def handle(
+        %{"type" => type, "related_object" => %{"id" => session_id, "url" => url}} = payload,
+        opts
+      )
+      when type in @handled_types and is_binary(session_id) and is_binary(url) do
+    provider = Keyword.get_lazy(opts, :provider, &Payments.provider/0)
+    req_opts = request_opts(payload, opts)
+
+    Sync.with_sync_lock("checkout:" <> session_id, opts, fn ->
+      fetch_url = append_expansions(url, ["customer", "subscription"])
+
+      with {:ok, session} <- provider.fetch_resource(fetch_url, req_opts),
+           :ok <- sync_session(session, payload, opts) do
+        :ok
+      end
+    end)
+  end
+
+  def handle(_payload, _opts), do: :ignore
+
+  defp sync_session(session, payload, opts) do
+    account_id = session["client_reference_id"] || get_in(session, ["metadata", "account_id"])
+    sync_opts = Keyword.merge(opts, account_id: account_id, event_id: payload["id"], lock: false)
+
+    with :ok <- maybe_sync_customer(session["customer"], sync_opts),
+         :ok <- maybe_sync_subscription(session["subscription"], sync_opts) do
+      :ok
+    end
+  end
+
+  defp maybe_sync_customer(customer, sync_opts) when is_map(customer) do
+    case Sync.sync_customer(customer, sync_opts) do
+      {:ok, _} -> :ok
+      error -> error
+    end
+  end
+
+  defp maybe_sync_customer(_other, _sync_opts), do: :ok
+
+  defp maybe_sync_subscription(subscription, sync_opts) when is_map(subscription) do
+    case Sync.sync_subscription(subscription, sync_opts) do
+      {:ok, _} -> :ok
+      error -> error
+    end
+  end
+
+  defp maybe_sync_subscription(_other, _sync_opts), do: :ok
+
+  defp append_expansions(url, expansions) do
+    sep = if String.contains?(url, "?"), do: "&", else: "?"
+    query = Enum.map_join(expansions, "&", &"expand[]=#{URI.encode_www_form(&1)}")
+    url <> sep <> query
+  end
+
+  defp request_opts(payload, opts) do
+    base = Keyword.take(opts, [:secret_key, :api_version, :base_url, :req_options])
+
+    case payload["context"] do
+      ctx when is_binary(ctx) and ctx != "" -> Keyword.put(base, :context, ctx)
+      _ -> base
+    end
+  end
+end

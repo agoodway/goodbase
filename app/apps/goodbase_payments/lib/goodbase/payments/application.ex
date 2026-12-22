@@ -4,15 +4,9 @@ defmodule GoodBase.Payments.Application do
   use Application
   @behaviour GoodBase.Workloads.Source
 
-  alias GoodBase.Payments.{Catalog, Supervisor}
+  alias GoodBase.Payments.{Catalog, Supervisor, Telemetry}
 
   @workload {:goodbase_payments, :workers}
-
-  @telemetry_events [
-    [:goodbase_payments, :stripe, :request, :stop],
-    [:goodbase_payments, :stripe, :request, :exception],
-    [:goodbase_payments, :event, :stop]
-  ]
 
   @impl true
   def workloads, do: [@workload]
@@ -27,7 +21,8 @@ defmodule GoodBase.Payments.Application do
   @spec prepare!() :: :ok
   def prepare! do
     Catalog.validate!()
-    GoodBase.DebugLog.register(capture: @telemetry_events)
+    GoodBase.DebugLog.register(capture: Telemetry.debug_log_events())
+    GoodBaseWeb.Telemetry.register_metrics(Telemetry)
     :ok
   end
 end

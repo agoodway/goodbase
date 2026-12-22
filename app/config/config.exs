@@ -740,7 +740,21 @@ if app_enabled?.(:goodbase_support) and config_env() != :test do
 end
 
 if app_enabled?.(:goodbase_payments) and config_env() != :test do
+  config :goodbase, :extra_permission_features, payments: GoodBase.Payments.Permissions
+  config :goodbase, :extra_notification_sources, payments: GoodBase.Payments.Notifications
+  config :goodbase, :extra_email_template_sources, payments: GoodBase.Payments.EmailTemplates
+  config :goodbase, :extra_hook_providers, payments: GoodBase.Payments.Lifecycle
+  config :goodbase, :extra_pgflow_jobs, payments: [GoodBase.Payments.ReconcileJob]
+
+  if app_enabled?.(:goodbase_webhooks) do
+    config :goodbase_webhooks, :extra_inbound_handlers,
+      stripe: GoodBase.Payments.Stripe.WebhookHandler
+  end
+
   config :goodbase_web, :extra_browser_routers, payments: GoodBase.PaymentsWeb.Router
+
+  config :goodbase_web, :admin_account_sections,
+    billing: [label: "Billing", component: GoodBase.PaymentsWeb.Admin.AccountBillingComponent]
 
   config :goodbase_web, :user_menu,
     billing: [
