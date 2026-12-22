@@ -1040,7 +1040,8 @@ Each variable holds a base64-encoded 32-byte key. Generate one with
   `GOODBASE_VAULT_KEY_WEBHOOKS__SIGNING_SECRETS`.
 
 A namespace takes its active key from the first of these that has one:
-`config :goodbase, GoodBase.Vault, namespaces:` (dev and test only), the
+dev and test config (`config :goodbase, GoodBase.Vault, namespaces:`, or an
+optional app's entry under `config :goodbase, :extra_vault_ciphers`), the
 namespace's own `GOODBASE_VAULT_KEY_<NS>`, the key derived from
 `GOODBASE_VAULT_KEY`, then a custom key source the namespace declares. Keys
 from the later ones still decrypt. Setting `GOODBASE_VAULT_KEY_<NS>` on a
@@ -1049,7 +1050,8 @@ key active and keeps the derived key for reads, until you re-encrypt.
 
 `dev.exs` and `test.exs` set fixed keys for the upstream namespaces, so you set
 no variables locally. Your own namespaces need keys in
-`config/user_app.dev.exs` and `config/user_app.test.exs`.
+`config/user_app.dev.exs` and `config/user_app.test.exs`, and those files list
+only your namespaces; the upstream keys stay in place.
 
 ### Derived or dedicated keys
 

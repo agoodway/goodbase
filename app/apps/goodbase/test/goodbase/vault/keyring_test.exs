@@ -168,6 +168,25 @@ defmodule GoodBase.Vault.KeyringTest do
     assert Enum.at(keys, 1).id == kid(key(11))
   end
 
+  test "an optional app's ciphers survive a user namespaces map, and the user's entry wins" do
+    GoodBase.TestEnv.put_env_on_exit(:goodbase, :extra_vault_ciphers,
+      webhooks: %{
+        @id => [ciphers: [default: {AESGCM, key: key(40)}]],
+        "test.other" => [ciphers: [default: {AESGCM, key: key(41)}]]
+      }
+    )
+
+    put_vault_config(namespaces: %{"test.mine" => [ciphers: [default: {AESGCM, key: key(42)}]]})
+
+    assert {:ok, [%Key{id: id, source: :config}]} = Keyring.resolve(ns())
+    assert id == kid(key(40))
+
+    put_vault_config(namespaces: %{@id => [ciphers: [default: {AESGCM, key: key(42)}]]})
+
+    assert {:ok, [%Key{id: id}]} = Keyring.resolve(ns())
+    assert id == kid(key(42))
+  end
+
   test "the envelope source unwraps its current and previous keys" do
     put_os_env(@envelope, Base.encode64(FakeKMS.wrap(key(20))))
     put_os_env(@envelope <> "_PREVIOUS", Base.encode64(FakeKMS.wrap(key(21))))

@@ -47,7 +47,7 @@ defmodule GoodBase.Webhooks.VaultTest do
   end
 
   test "with webhooks on and no key, the vault refuses to boot and names GOODBASE_VAULT_KEY" do
-    put_vault_config(namespaces: %{})
+    GoodBase.TestEnv.put_env_on_exit(:goodbase, :extra_vault_ciphers, [])
 
     error = assert_raise BootError, &load_vault!/0
 
@@ -58,7 +58,7 @@ defmodule GoodBase.Webhooks.VaultTest do
 
   test "with webhooks off, the vault boots without a key and the namespace is not required" do
     webhooks_off()
-    put_vault_config(namespaces: %{})
+    GoodBase.TestEnv.put_env_on_exit(:goodbase, :extra_vault_ciphers, [])
 
     assert :ok = load_vault!()
     assert %{active: nil, keys: [], required: false} = Vault.status(@ns)
@@ -94,7 +94,7 @@ defmodule GoodBase.Webhooks.VaultTest do
     inbound = inbound_endpoint_fixture(previous_secret: "whin_previous")
 
     [default: old_cipher] =
-      Application.get_env(:goodbase, GoodBase.Vault)[:namespaces][@ns][:ciphers]
+      Application.get_env(:goodbase, :extra_vault_ciphers)[:webhooks][@ns][:ciphers]
 
     put_vault_config(
       namespaces: %{

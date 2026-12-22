@@ -30,8 +30,8 @@ if System.fetch_env!("PACKAGE_SCENARIO") != "excluded" do
 
   config :goodbase, :extra_vault_sources, webhooks: GoodBase.Webhooks.VaultNamespaces
 
-  config :goodbase, GoodBase.Vault,
-    namespaces: %{
+  config :goodbase, :extra_vault_ciphers,
+    webhooks: %{
       "webhooks.signing_secrets" => [
         ciphers: [
           default:

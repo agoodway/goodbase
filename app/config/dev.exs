@@ -97,8 +97,8 @@ if app_enabled?.(:goodbase_webhooks) do
 
   # Webhooks: a fixed key for signing secrets, for this environment only.
   # Production derives it from GOODBASE_VAULT_KEY.
-  config :goodbase, GoodBase.Vault,
-    namespaces: %{
+  config :goodbase, :extra_vault_ciphers,
+    webhooks: %{
       "webhooks.signing_secrets" => [
         ciphers: [
           default:

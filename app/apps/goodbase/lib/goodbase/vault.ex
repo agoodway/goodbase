@@ -28,7 +28,10 @@ defmodule GoodBase.Vault do
   that is present are decrypt-only.
 
     1. `config :goodbase, GoodBase.Vault, namespaces: %{"ns" => [ciphers: [...]]}`,
-       for dev and test only.
+       for dev and test only. Optional apps set theirs under the
+       keyword-merged `config :goodbase, :extra_vault_ciphers, app: %{"ns" => [...]}`,
+       so a user app's `namespaces:` map never drops them; the user's entry
+       wins for the same namespace.
     2. The namespace's dedicated env var, `GOODBASE_VAULT_KEY_<NS>`, and its
        `_PREVIOUS` (see `GoodBase.Vault.Namespace.dedicated_env/1`).
     3. A key derived from `GOODBASE_VAULT_KEY` (and

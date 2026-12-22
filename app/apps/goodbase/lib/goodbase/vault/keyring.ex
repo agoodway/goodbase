@@ -3,7 +3,8 @@ defmodule GoodBase.Vault.Keyring do
   Resolves a namespace's keyring from its key sources, in the order
   `GoodBase.Vault` documents:
 
-    1. `config :goodbase, GoodBase.Vault, namespaces: %{"ns" => [ciphers: [...]]}`;
+    1. `config :goodbase, GoodBase.Vault, namespaces: %{"ns" => [ciphers: [...]]}`,
+       or an optional app's entry under `config :goodbase, :extra_vault_ciphers`;
     2. the dedicated `GOODBASE_VAULT_KEY_<NS>` and its `_PREVIOUS`;
     3. a key derived from `GOODBASE_VAULT_KEY` and
        `GOODBASE_VAULT_KEY_PREVIOUS`, unless the namespace has `key: :dedicated`;
@@ -71,16 +72,34 @@ defmodule GoodBase.Vault.Keyring do
   end
 
   defp config(ns) do
-    ciphers =
-      :goodbase
-      |> Application.get_env(GoodBase.Vault, [])
-      |> Keyword.get(:namespaces, %{})
-      |> Map.get(ns.id, [])
-      |> Keyword.get(:ciphers)
+    {ciphers, where} = configured_ciphers(ns.id)
 
     ns
-    |> Config.fetch(ciphers: ciphers, source: :config, where: "config :goodbase, GoodBase.Vault")
+    |> Config.fetch(ciphers: ciphers, source: :config, where: where)
     |> slot(ns)
+  end
+
+  # Optional apps set dev and test ciphers under the keyword-merged
+  # `:extra_vault_ciphers`, so a user app's `namespaces:` map cannot drop
+  # them. The user's entry wins for the same namespace.
+  defp configured_ciphers(id) do
+    user = :goodbase |> Application.get_env(GoodBase.Vault, []) |> Keyword.get(:namespaces, %{})
+
+    extra =
+      for {app, %{} = namespaces} <- Application.get_env(:goodbase, :extra_vault_ciphers, []),
+          Map.has_key?(namespaces, id),
+          do: {namespaces[id], "config :goodbase, :extra_vault_ciphers, #{app}:"}
+
+    case {user, extra} do
+      {%{^id => entry}, _extra} ->
+        {Keyword.get(entry, :ciphers), "config :goodbase, GoodBase.Vault"}
+
+      {_user, [{entry, where} | _rest]} ->
+        {Keyword.get(entry, :ciphers), where}
+
+      _none ->
+        {nil, "config :goodbase, GoodBase.Vault"}
+    end
   end
 
   defp dedicated_env(ns) do

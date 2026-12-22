@@ -8,7 +8,7 @@ Core apps must stay independent of optional apps and standalone plugins. Keep op
 
 Optional apps plug into core exclusively through keyword-merged `:extra_*` keys and generic hooks so a user app's own `features:` or `sources:` in `config/user_app.exs` never clobbers them and any optional entry can be disabled with `key: false`:
 
-- Core registries (`:goodbase`): `:extra_permission_features`, `:extra_notification_sources`, `:extra_template_kinds`, `:extra_template_sources`, `:extra_email_template_sources`, `:extra_settings_sources`, `:extra_feature_flag_sources`, `:extra_mcp_components`, `:extra_app_generators`, `:extra_vault_sources`.
+- Core registries (`:goodbase`): `:extra_permission_features`, `:extra_notification_sources`, `:extra_template_kinds`, `:extra_template_sources`, `:extra_email_template_sources`, `:extra_settings_sources`, `:extra_feature_flag_sources`, `:extra_mcp_components`, `:extra_app_generators`, `:extra_vault_sources`, `:extra_vault_ciphers`.
 - `:extra_mcp_components` is also the documented registry for product MCP tools. `mix goodbase.gen.mcp_tool` prints one `"app.tool": Module` entry per tool, so keep `GoodBase.MCP.components/0` merging both it and the legacy `GoodBase.MCP` `components:` list.
 - Web hooks (`:goodbase_web`): `:extra_browser_routers`, `:pre_parser_plugs`, `:browser_plugs`, `:root_head`, `:root_body`, `:dashboard_nav`, `:admin_nav`, `:webhook_receiver_plug`.
 
@@ -111,8 +111,8 @@ Use these instead of writing another copy in an optional app. When a move leaves
 - Never fall back to plain text. Writing without an active key raises, and reading a value whose tag matches no key raises.
 - Errors, logs, telemetry and `inspect/1` name namespaces, env vars and key IDs, never key material or plain text. `GoodBase.Vault.Key`'s `Inspect` hides the cipher options; keep it that way.
 - The stored formats are frozen: the `GoodBase.Vault.Tag` frame (version byte `1`, tag length, tag), the `GBV1.<kid>` tag with `kid` as the first 8 hex characters of the key's SHA-256, the AAD `"goodbase.vault.v1|<namespace>|<tag>"`, and the HKDF salt `"goodbase.vault.v1"` with info `"<namespace>|enc"` and `"<namespace>|hmac"`, plus the key-check constant `"goodbase.vault.check.v1"` and the `GoodBase.Vault.Namespace.dedicated_env/1` naming. Changing any of them makes stored data unreadable.
-- Keep the keyring order: config `namespaces:`, `GOODBASE_VAULT_KEY_<NS>`, the derived key (skipped for `key: :dedicated`), then `:key_source`. Boot collects every problem into one `GoodBase.Vault.BootError`.
-- Optional apps register their `GoodBase.Vault.Source` under `:extra_vault_sources` with IDs starting `"<app key>."`; plugins use the `:vault_namespace` registration with IDs starting `"<plugin_id>."`. Core never names an optional app's namespace.
+- Keep the keyring order: dev and test config (the user's `namespaces:` map, which wins, then the keyword-merged `:extra_vault_ciphers` entries of optional apps), `GOODBASE_VAULT_KEY_<NS>`, the derived key (skipped for `key: :dedicated`), then `:key_source`. Boot collects every problem into one `GoodBase.Vault.BootError`.
+- Optional apps register their `GoodBase.Vault.Source` under `:extra_vault_sources` with IDs starting `"<app key>."`, and set dev and test keys under `:extra_vault_ciphers`, never in `GoodBase.Vault, namespaces:`; plugins use the `:vault_namespace` registration with IDs starting `"<plugin_id>."`. Core never names an optional app's namespace.
 - Core ships the `GoodBase.Vault.KMS` behaviour only. KMS adapters live in plugins or user apps.
 
 ### Webhooks (`apps/goodbase_webhooks`)

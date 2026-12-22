@@ -168,10 +168,10 @@ value. Use `GoodBase.Vault.encrypt/2` and `decrypt/2` for values outside Ecto.
 
 Production needs no `config/user_app.runtime.exs` entry, because the namespace
 gets a key derived from `GOODBASE_VAULT_KEY`. Dev and test need a fixed key in
-`config/user_app.dev.exs` and `config/user_app.test.exs`. `namespaces:` is a
-map, and a later config file replaces a map instead of merging it, so repeat
-every upstream entry from `dev.exs` or `test.exs`, such as
-`"webhooks.signing_secrets"`, in your map.
+`config/user_app.dev.exs` and `config/user_app.test.exs`. List only your own
+namespaces: upstream apps set theirs under `config :goodbase,
+:extra_vault_ciphers`, which your map does not replace. An entry in your map
+wins over an upstream entry for the same namespace.
 
 ```elixir
 # config/user_app.dev.exs; do the same in user_app.test.exs from test.exs
@@ -181,9 +181,7 @@ config :goodbase, GoodBase.Vault,
       ciphers: [
         default: {GoodBase.Vault.Ciphers.AESGCM, key: :crypto.hash(:sha256, "my_app dev api tokens")}
       ]
-    ],
-    # copied from config/dev.exs
-    "webhooks.signing_secrets" => [ciphers: [default: {GoodBase.Vault.Ciphers.AESGCM, key: ...}]]
+    ]
   }
 ```
 
@@ -204,8 +202,9 @@ namespaces, `put_vault_config/1` and `put_os_env/2` set keys, `key/1` and
 
 ### Custom key sources
 
-A namespace's keys come from, in order, `config :goodbase, GoodBase.Vault,
-namespaces:`, `GOODBASE_VAULT_KEY_<NS>`, the key derived from
+A namespace's keys come from, in order, dev and test config (`config :goodbase,
+GoodBase.Vault, namespaces:` or an upstream `:extra_vault_ciphers` entry),
+`GOODBASE_VAULT_KEY_<NS>`, the key derived from
 `GOODBASE_VAULT_KEY`, then its `:key_source`. The first with a key supplies the
 active key, and the rest only decrypt. Declare `key: :dedicated` with a
 `:key_source`, or the derived key stays active whenever `GOODBASE_VAULT_KEY` is
