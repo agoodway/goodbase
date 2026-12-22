@@ -3,10 +3,8 @@ defmodule GoodBase.Payments.GovernanceTest do
 
   import GoodBase.AccountsFixtures
 
-  alias GoodBase.{Accounts, Authorization, EmailTemplates}
-  alias GoodBase.Accounts.Lifecycle, as: AccountLifecycle
+  alias GoodBase.{Accounts, Authorization, EmailTemplates, TestEnv}
   alias GoodBase.Accounts.Scope
-  alias GoodBase.Hooks.Runtime
 
   alias GoodBase.Payments.{
     Customer,
@@ -96,7 +94,7 @@ defmodule GoodBase.Payments.GovernanceTest do
       assert sanitized.hosted_invoice_url == "[REDACTED]"
       assert sanitized.nested.token == "[REDACTED]"
       assert sanitized.nested.url == "[REDACTED]"
-      assert length(Telemetry.metrics()) == 3
+      assert length(Telemetry.metrics()) == 4
     end
   end
 
@@ -105,17 +103,13 @@ defmodule GoodBase.Payments.GovernanceTest do
       previous = GoodBase.Hooks.runtime()
       on_exit(fn -> :persistent_term.put(GoodBase.Hooks, previous) end)
 
-      rt =
-        Runtime.build!(
-          sources: [
-            AccountLifecycle.Invitation,
-            AccountLifecycle.MemberEvents,
-            AccountLifecycle.Operations
-          ],
-          providers: [Lifecycle]
-        )
+      TestEnv.put_env_on_exit(:goodbase, :extra_hook_providers, payments: Lifecycle)
 
-      :persistent_term.put(GoodBase.Hooks, rt)
+      TestEnv.put_env_on_exit(:goodbase, GoodBase.Hooks,
+        delivery: {GoodBase.Hooks.DeliveryAdapter, []}
+      )
+
+      GoodBase.Hooks.validate!()
 
       owner = user_fixture()
       {:ok, account} = Accounts.create_account_with_owner(%{name: "Paying Org"}, owner)

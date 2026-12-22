@@ -744,7 +744,14 @@ if app_enabled?.(:goodbase_payments) and config_env() != :test do
   config :goodbase, :extra_notification_sources, payments: GoodBase.Payments.Notifications
   config :goodbase, :extra_email_template_sources, payments: GoodBase.Payments.EmailTemplates
   config :goodbase, :extra_hook_providers, payments: GoodBase.Payments.Lifecycle
-  config :goodbase, :extra_pgflow_jobs, payments: [GoodBase.Payments.ReconcileJob]
+  config :goodbase, GoodBase.Hooks, delivery: {GoodBase.Hooks.DeliveryAdapter, []}
+
+  config :goodbase, :extra_pgflow_jobs,
+    payments: [
+      GoodBase.Payments.ReconcileJob,
+      GoodBase.Payments.SeatSyncJob,
+      GoodBase.Payments.UsageReportJob
+    ]
 
   if app_enabled?.(:goodbase_webhooks) do
     config :goodbase_webhooks, :extra_inbound_handlers,
@@ -752,6 +759,9 @@ if app_enabled?.(:goodbase_payments) and config_env() != :test do
   end
 
   config :goodbase_web, :extra_browser_routers, payments: GoodBase.PaymentsWeb.Router
+
+  config :goodbase_web, :dashboard_top_bar,
+    payments: {GoodBase.PaymentsWeb.TopBar, :billing_banner}
 
   config :goodbase_web, :admin_account_sections,
     billing: [label: "Billing", component: GoodBase.PaymentsWeb.Admin.AccountBillingComponent]

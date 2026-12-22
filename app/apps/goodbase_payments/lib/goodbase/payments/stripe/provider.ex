@@ -41,4 +41,19 @@ defmodule GoodBase.Payments.Stripe.Provider do
   def fetch_prices_by_lookup_keys(lookup_keys, opts \\ []) do
     Client.fetch_prices_by_lookup_keys(lookup_keys, opts)
   end
+
+  @impl true
+  def update_subscription_item(item_id, params, opts \\ []) when is_binary(item_id) do
+    Client.post("/v1/subscription_items/" <> URI.encode_www_form(item_id), params, opts)
+  end
+
+  @impl true
+  def pay_invoice(invoice_id, params \\ %{}, opts \\ []) when is_binary(invoice_id) do
+    Client.post("/v1/invoices/" <> URI.encode_www_form(invoice_id) <> "/pay", params, opts)
+  end
+
+  @impl true
+  def record_meter_event(params, opts \\ []) when is_map(params) do
+    Client.post("/v2/billing/meter_events", params, opts)
+  end
 end

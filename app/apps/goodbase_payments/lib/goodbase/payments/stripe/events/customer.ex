@@ -8,7 +8,7 @@ defmodule GoodBase.Payments.Stripe.Events.Customer do
   """
 
   alias GoodBase.Payments
-  alias GoodBase.Payments.Sync
+  alias GoodBase.Payments.{Dunning, Sync}
 
   @handled_types [
     "v1.customer.updated",
@@ -39,7 +39,15 @@ defmodule GoodBase.Payments.Stripe.Events.Customer do
 
     with {:ok, pm} <- provider.fetch_resource(url, req_opts),
          cus_id when is_binary(cus_id) <- pm["customer"] do
-      sync_customer_under_lock(provider, cus_id, "/v1/customers/#{cus_id}", nil, req_opts, opts)
+      sync_customer_under_lock(
+        provider,
+        cus_id,
+        "/v1/customers/#{cus_id}",
+        "v1.payment_method.attached",
+        pm_id,
+        req_opts,
+        opts
+      )
     else
       nil -> :ok
       {:error, _} = err -> err
@@ -54,29 +62,57 @@ defmodule GoodBase.Payments.Stripe.Events.Customer do
       when type in @handled_types and is_binary(cus_id) and is_binary(url) do
     provider = Keyword.get_lazy(opts, :provider, &Payments.provider/0)
     req_opts = request_opts(payload, opts)
-    sync_customer_under_lock(provider, cus_id, url, type, req_opts, opts)
+    sync_customer_under_lock(provider, cus_id, url, type, nil, req_opts, opts)
   end
 
   def handle(_payload, _opts), do: :ignore
 
-  defp sync_customer_under_lock(provider, cus_id, url, type, req_opts, opts) do
+  defp sync_customer_under_lock(provider, cus_id, url, type, pm_id, req_opts, opts) do
     Sync.with_sync_lock("customer:" <> cus_id, opts, fn ->
-      fetch_and_sync_customer(provider, cus_id, url, type, req_opts, opts)
+      fetch_and_sync_customer(provider, cus_id, url, type, pm_id, req_opts, opts)
     end)
   end
 
-  defp fetch_and_sync_customer(provider, cus_id, url, type, req_opts, opts) do
+  defp fetch_and_sync_customer(provider, cus_id, url, type, pm_id, req_opts, opts) do
     sync_opts = Keyword.merge(opts, lock: false)
 
     case provider.fetch_resource(url, req_opts) do
       {:ok, raw_customer} ->
-        normalize_sync_result(Sync.sync_customer(raw_customer, sync_opts))
+        with {:ok, customer} <- Sync.sync_customer(raw_customer, sync_opts) do
+          maybe_retry_open_invoices(type, customer, raw_customer, pm_id, req_opts, opts)
+        end
 
       {:error, %{status: 404}} when type == "v1.customer.deleted" ->
         normalize_sync_result(Sync.sync_customer(%{"id" => cus_id, "deleted" => true}, sync_opts))
 
       error ->
         error
+    end
+  end
+
+  defp maybe_retry_open_invoices(type, customer, raw_customer, attached_pm_id, req_opts, opts)
+       when type in ["v1.customer.invoice_settings_changed", "v1.payment_method.attached"] do
+    pm_id = attached_pm_id || default_payment_method_id(raw_customer)
+
+    if is_binary(pm_id) and pm_id != "" do
+      retry_opts = Keyword.merge(opts, req_opts)
+
+      case Dunning.retry_open_invoices(customer.account_id, pm_id, retry_opts) do
+        {:ok, _counts} -> :ok
+        {:error, reason} -> {:error, reason}
+      end
+    else
+      :ok
+    end
+  end
+
+  defp maybe_retry_open_invoices(_type, _customer, _raw, _pm_id, _req_opts, _opts), do: :ok
+
+  defp default_payment_method_id(raw_customer) do
+    case get_in(raw_customer, ["invoice_settings", "default_payment_method"]) do
+      %{"id" => id} when is_binary(id) -> id
+      id when is_binary(id) -> id
+      _ -> nil
     end
   end
 

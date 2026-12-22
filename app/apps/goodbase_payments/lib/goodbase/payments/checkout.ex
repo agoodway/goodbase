@@ -12,7 +12,7 @@ defmodule GoodBase.Payments.Checkout do
   alias GoodBase.Accounts.{Account, Scope}
   alias GoodBase.Authorization
   alias GoodBase.Payments
-  alias GoodBase.Payments.{Audit, Catalog, Customers, Money, PriceCache, Sync}
+  alias GoodBase.Payments.{Audit, Catalog, Customers, Money, PriceCache, Sync, Tax}
 
   @idempotency_bucket_seconds 60
 
@@ -143,10 +143,10 @@ defmodule GoodBase.Payments.Checkout do
           plan_key: plan.key,
           interval: Atom.to_string(interval)
         },
-        subscription_data: build_subscription_data(account, plan, interval)
+        subscription_data: build_subscription_data(account, plan, interval, opts)
       }
       |> maybe_put(:currency, effective_currency)
-      |> maybe_put_tax(checkout_cfg)
+      |> Tax.apply_checkout_params(checkout_cfg)
 
     req_opts =
       opts
@@ -268,7 +268,7 @@ defmodule GoodBase.Payments.Checkout do
     end
   end
 
-  defp build_subscription_data(account, plan, interval) do
+  defp build_subscription_data(account, plan, interval, opts) do
     base = %{
       metadata: %{
         account_id: account.id,
@@ -277,32 +277,34 @@ defmodule GoodBase.Payments.Checkout do
       }
     }
 
-    if is_integer(plan.trial_days) and plan.trial_days > 0 do
-      Map.put(base, :trial_period_days, plan.trial_days)
-    else
-      base
+    cond do
+      is_integer(plan.trial_days) and plan.trial_days > 0 ->
+        Map.put(base, :trial_period_days, plan.trial_days)
+
+      metered_plan?(plan, interval) ->
+        now = Keyword.get_lazy(opts, :now, &DateTime.utc_now/0)
+        Map.put(base, :billing_cycle_anchor, next_utc_month_unix(now))
+
+      true ->
+        base
     end
+  end
+
+  defp metered_plan?(plan, interval) do
+    case plan_price_set(plan, interval) do
+      %{metered: metered} when map_size(metered) > 0 -> true
+      _ -> false
+    end
+  end
+
+  defp next_utc_month_unix(%DateTime{} = now) do
+    utc = DateTime.shift_zone!(now, "Etc/UTC")
+    first_next = Date.add(Date.end_of_month(DateTime.to_date(utc)), 1)
+    first_next |> DateTime.new!(~T[00:00:00]) |> DateTime.to_unix()
   end
 
   defp maybe_put(map, _key, nil), do: map
   defp maybe_put(map, key, value), do: Map.put(map, key, value)
-
-  defp maybe_put_tax(params, checkout_cfg) do
-    params =
-      if Keyword.get(checkout_cfg, :automatic_tax, false) do
-        params
-        |> Map.put(:automatic_tax, %{enabled: true})
-        |> Map.put(:customer_update, %{address: "auto", name: "auto"})
-      else
-        params
-      end
-
-    if Keyword.get(checkout_cfg, :tax_id_collection, false) do
-      Map.put(params, :tax_id_collection, %{enabled: true})
-    else
-      params
-    end
-  end
 
   defp billing_base_url(account, opts) do
     Keyword.get_lazy(opts, :billing_url, fn ->

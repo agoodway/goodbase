@@ -9,7 +9,7 @@ defmodule GoodBase.Payments do
 
   import Ecto.Query
 
-  alias GoodBase.Payments.{Customer, Status, Subscription}
+  alias GoodBase.Payments.{Customer, Entitlements, Status, Subscription}
   alias GoodBase.Repo
 
   @doc "Returns the `config :goodbase_payments, GoodBase.Payments` keyword list."
@@ -64,4 +64,13 @@ defmodule GoodBase.Payments do
     |> live_subscription()
     |> Status.access?(now)
   end
+
+  @doc "Returns the account's effective plan key (paid plan when active, else free plan or `nil`)."
+  @spec plan_key(String.t(), keyword()) :: String.t() | nil
+  defdelegate plan_key(account_id, opts \\ []), to: Entitlements
+
+  @doc "Checks whether `account_id` satisfies `:active`, `{:plan, key}`, or `[plans: keys]`."
+  @spec entitled?(String.t(), :active | {:plan, String.t() | atom()} | keyword(), keyword()) ::
+          boolean()
+  defdelegate entitled?(account_id, requirement, opts \\ []), to: Entitlements
 end

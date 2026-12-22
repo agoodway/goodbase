@@ -55,6 +55,24 @@ defmodule GoodBase.Payments.Audit do
     log(actor, "payments.invoice.payment_failed", {"payments_invoice", invoice_id}, metadata)
   end
 
+  @doc "Logs an automatic seat quantity sync to Stripe."
+  @spec seats_synced(actor(), String.t(), map()) :: :ok
+  def seats_synced(actor, subscription_id, metadata \\ %{}) do
+    log(actor, "payments.seats.synced", {"payments_subscription", subscription_id}, metadata)
+  end
+
+  @doc "Logs an open-invoice retry attempt triggered after payment method updates."
+  @spec invoice_retried(actor(), String.t(), map()) :: :ok
+  def invoice_retried(actor, invoice_id, metadata \\ %{}) do
+    log(actor, "payments.invoice.retried", {"payments_invoice", invoice_id}, metadata)
+  end
+
+  @doc "Logs metered usage units reported to Stripe Billing Meters."
+  @spec usage_reported(actor(), String.t(), map()) :: :ok
+  def usage_reported(actor, report_id, metadata \\ %{}) do
+    log(actor, "payments.usage.reported", {"payments_usage_report", report_id}, metadata)
+  end
+
   @doc "Builds a Stripe system actor tuple for `account_id`."
   @spec stripe_actor(String.t()) :: {:system, String.t(), String.t()}
   def stripe_actor(account_id) when is_binary(account_id), do: {:system, "stripe", account_id}

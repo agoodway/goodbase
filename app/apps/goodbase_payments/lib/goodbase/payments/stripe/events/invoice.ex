@@ -7,9 +7,10 @@ defmodule GoodBase.Payments.Stripe.Events.Invoice do
   """
 
   alias GoodBase.Payments
-  alias GoodBase.Payments.Sync
+  alias GoodBase.Payments.{Sync, UsageReporter}
 
   @handled_types [
+    "v1.invoice.created",
     "v1.invoice.paid",
     "v1.invoice.payment_failed",
     "v1.invoice.payment_action_required",
@@ -35,17 +36,35 @@ defmodule GoodBase.Payments.Stripe.Events.Invoice do
 
     Sync.with_sync_lock("invoice:" <> inv_id, opts, fn ->
       with {:ok, raw_invoice} <- provider.fetch_resource(url, req_opts),
-           {:ok, _invoice} <-
+           {:ok, invoice} <-
              Sync.sync_invoice(
                raw_invoice,
                Keyword.merge(opts, event_type: type, event_id: payload["id"], lock: false)
-             ) do
+             ),
+           :ok <- maybe_flush_draft_usage(type, raw_invoice, invoice.account_id, req_opts, opts) do
         :ok
       end
     end)
   end
 
   def handle(_payload, _opts), do: :ignore
+
+  defp maybe_flush_draft_usage(
+         "v1.invoice.created",
+         %{"status" => "draft"},
+         account_id,
+         req_opts,
+         opts
+       ) do
+    flush_opts = Keyword.merge(opts, req_opts)
+
+    case UsageReporter.flush_account(account_id, flush_opts) do
+      {:ok, _result} -> :ok
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  defp maybe_flush_draft_usage(_type, _raw, _account_id, _req_opts, _opts), do: :ok
 
   defp request_opts(payload, opts) do
     base = Keyword.take(opts, [:secret_key, :api_version, :base_url, :req_options])

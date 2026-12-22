@@ -10,7 +10,7 @@ defmodule GoodBase.Payments.PriceCache do
 
   require Logger
 
-  alias GoodBase.Payments.{Catalog, Money}
+  alias GoodBase.Payments.{Catalog, Money, Tax}
 
   @table :goodbase_payments_price_cache
 
@@ -68,16 +68,17 @@ defmodule GoodBase.Payments.PriceCache do
         {:ok, %{loaded: 0, missing: []}}
 
       lookup_keys ->
-        fetch_and_cache(provider, lookup_keys, Keyword.drop(opts, [:config, :provider]))
+        fetch_and_cache(provider, lookup_keys, config, Keyword.drop(opts, [:config, :provider]))
     end
   end
 
-  defp fetch_and_cache(provider, lookup_keys, provider_opts) do
+  defp fetch_and_cache(provider, lookup_keys, config, provider_opts) do
     case provider.fetch_prices_by_lookup_keys(lookup_keys, provider_opts) do
       {:ok, raw_prices} ->
         prices = Enum.flat_map(raw_prices, &parse_price/1)
         put_prices(prices)
         missing = log_missing_keys(lookup_keys, prices)
+        _ = Tax.validate_cached_prices(config: config)
         {:ok, %{loaded: length(prices), missing: missing}}
 
       {:error, reason} ->

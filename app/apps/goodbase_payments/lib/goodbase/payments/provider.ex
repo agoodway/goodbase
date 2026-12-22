@@ -37,4 +37,16 @@ defmodule GoodBase.Payments.Provider do
   @doc "Fetches active prices (with expanded `currency_options`) for the given lookup keys."
   @callback fetch_prices_by_lookup_keys(lookup_keys :: [String.t()], opts :: keyword()) ::
               {:ok, [map()]} | {:error, error()}
+
+  @doc "Updates a subscription item (for example, syncing seat quantity)."
+  @callback update_subscription_item(item_id :: String.t(), params :: map(), opts :: keyword()) ::
+              {:ok, map()} | {:error, error()}
+
+  @doc "Attempts to pay an open invoice immediately."
+  @callback pay_invoice(invoice_id :: String.t(), params :: map(), opts :: keyword()) ::
+              {:ok, map()} | {:error, error()}
+
+  @doc "Records a billing meter event for metered usage."
+  @callback record_meter_event(params :: map(), opts :: keyword()) ::
+              {:ok, map()} | {:error, error()}
 end

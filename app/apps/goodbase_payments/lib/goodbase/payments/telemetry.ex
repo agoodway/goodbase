@@ -13,7 +13,8 @@ defmodule GoodBase.Payments.Telemetry do
   @telemetry_events [
     [:goodbase_payments, :stripe, :request, :stop],
     [:goodbase_payments, :stripe, :request, :exception],
-    [:goodbase_payments, :event, :stop]
+    [:goodbase_payments, :event, :stop],
+    [:goodbase_payments, :meter, :error]
   ]
 
   @doc "Returns the telemetry events registered with `GoodBase.DebugLog`."
@@ -57,6 +58,10 @@ defmodule GoodBase.Payments.Telemetry do
       summary("goodbase_payments.event.stop.duration",
         unit: {:native, :millisecond},
         tags: [:event_type, :result]
+      ),
+      counter("goodbase_payments.meter.error.count",
+        event_name: [:goodbase_payments, :meter, :error],
+        tags: [:event_type]
       )
     ]
   end
