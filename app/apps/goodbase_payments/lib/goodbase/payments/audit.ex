@@ -73,6 +73,52 @@ defmodule GoodBase.Payments.Audit do
     log(actor, "payments.usage.reported", {"payments_usage_report", report_id}, metadata)
   end
 
+  @doc "Logs that a member initiated a one-time product or credit pack Checkout session."
+  @spec order_checkout_started(Scope.t(), String.t(), map()) :: :ok
+  def order_checkout_started(%Scope{} = scope, session_id, metadata \\ %{}) do
+    log(scope, "payments.order.checkout_started", {"checkout_session", session_id}, metadata)
+  end
+
+  @doc "Logs a mirrored one-time order status synchronization."
+  @spec order_synced(actor(), String.t(), map()) :: :ok
+  def order_synced(actor, order_id, metadata \\ %{}) do
+    log(actor, "payments.order.synced", {"payments_order", order_id}, metadata)
+  end
+
+  @doc "Logs a full or partial refund applied to a mirrored one-time order."
+  @spec order_refunded(actor(), String.t(), map()) :: :ok
+  def order_refunded(actor, order_id, metadata \\ %{}) do
+    log(actor, "payments.order.refunded", {"payments_order", order_id}, metadata)
+  end
+
+  @doc "Logs a dispute opened or closed against a mirrored one-time order."
+  @spec order_disputed(actor(), String.t(), map()) :: :ok
+  def order_disputed(actor, order_id, metadata \\ %{}) do
+    log(actor, "payments.order.disputed", {"payments_order", order_id}, metadata)
+  end
+
+  @doc "Logs prepaid credits granted to an account."
+  @spec credits_granted(actor(), String.t(), map()) :: :ok
+  def credits_granted(actor, transaction_id, metadata \\ %{}) do
+    log(
+      actor,
+      "payments.credits.granted",
+      {"payments_credit_transaction", transaction_id},
+      metadata
+    )
+  end
+
+  @doc "Logs a manual, refund, or expiry credit ledger adjustment."
+  @spec credits_adjusted(actor(), String.t(), map()) :: :ok
+  def credits_adjusted(actor, transaction_id, metadata \\ %{}) do
+    log(
+      actor,
+      "payments.credits.adjusted",
+      {"payments_credit_transaction", transaction_id},
+      metadata
+    )
+  end
+
   @doc "Builds a Stripe system actor tuple for `account_id`."
   @spec stripe_actor(String.t()) :: {:system, String.t(), String.t()}
   def stripe_actor(account_id) when is_binary(account_id), do: {:system, "stripe", account_id}

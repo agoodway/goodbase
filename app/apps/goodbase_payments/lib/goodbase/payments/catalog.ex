@@ -51,12 +51,47 @@ defmodule GoodBase.Payments.Catalog do
     ]
   end
 
-  @type lookup_entry :: %{
-          plan_key: String.t(),
-          interval: :monthly | :annual,
-          role: :base | :seat | :metered | :addon,
-          usage_key: String.t() | nil
-        }
+  defmodule Product do
+    @moduledoc "Normalized one-time product or credit pack entry from `GoodBase.Payments.Catalog`."
+
+    @type t :: %__MODULE__{
+            key: String.t(),
+            name: String.t(),
+            price: String.t(),
+            credits: pos_integer() | nil,
+            bonus_credits: non_neg_integer(),
+            hidden: boolean()
+          }
+
+    @enforce_keys [:key, :name, :price]
+    defstruct [
+      :key,
+      :name,
+      :price,
+      credits: nil,
+      bonus_credits: 0,
+      hidden: false
+    ]
+
+    @doc "Returns the total credits granted per unit (base + bonus), or `0` for non-credit products."
+    @spec total_credits(t()) :: non_neg_integer()
+    def total_credits(%__MODULE__{credits: nil}), do: 0
+
+    def total_credits(%__MODULE__{credits: credits, bonus_credits: bonus}),
+      do: credits + (bonus || 0)
+  end
+
+  @type lookup_entry ::
+          %{
+            plan_key: String.t(),
+            interval: :monthly | :annual,
+            role: :base | :seat | :metered | :addon,
+            usage_key: String.t() | nil
+          }
+          | %{
+              product_key: String.t(),
+              role: :one_time
+            }
 
   @doc "Validates the active `:goodbase_payments` catalog configuration."
   @spec validate!() :: :ok
@@ -74,9 +109,11 @@ defmodule GoodBase.Payments.Catalog do
     _ = currencies
 
     plans = build_plans!(Keyword.get(config, :plans, []))
+    products = build_products!(Keyword.get(config, :products, []))
     validate_free_plan!(Keyword.get(config, :free_plan), plans)
-    _ = build_lookup_index!(plans)
+    _ = build_lookup_index!(plans, products)
     validate_grace_days!(Keyword.get(config, :past_due_grace_days, 7))
+    validate_credits_config!(Keyword.get(config, :credits, []))
     :ok
   end
 
@@ -131,7 +168,44 @@ defmodule GoodBase.Payments.Catalog do
     end
   end
 
-  @doc "Returns every Stripe price lookup key referenced across all configured plans."
+  @doc "Returns all configured one-time products, including `hidden: true` entries."
+  @spec products(keyword()) :: [Product.t()]
+  def products(config \\ GoodBase.Payments.config()) do
+    build_products!(Keyword.get(config, :products, []))
+  end
+
+  @doc "Returns all visible one-time products (excludes `hidden: true`)."
+  @spec visible_products(keyword()) :: [Product.t()]
+  def visible_products(config \\ GoodBase.Payments.config()) do
+    config |> products() |> Enum.reject(& &1.hidden)
+  end
+
+  @doc "Returns visible one-time products that grant prepaid credits."
+  @spec credit_packs(keyword()) :: [Product.t()]
+  def credit_packs(config \\ GoodBase.Payments.config()) do
+    config |> visible_products() |> Enum.filter(&(not is_nil(&1.credits)))
+  end
+
+  @doc "Fetches a one-time product by key (string or atom)."
+  @spec fetch_product(String.t() | atom(), keyword()) :: {:ok, Product.t()} | :error
+  def fetch_product(key, config \\ GoodBase.Payments.config()) do
+    normalized = to_key(key)
+
+    case Enum.find(products(config), &(&1.key == normalized)) do
+      %Product{} = product -> {:ok, product}
+      nil -> :error
+    end
+  end
+
+  @doc "Returns the configured low-credit notification threshold, or `nil` when disabled."
+  @spec low_credit_threshold(keyword()) :: non_neg_integer() | nil
+  def low_credit_threshold(config \\ GoodBase.Payments.config()) do
+    credits_cfg = Keyword.get(config, :credits, [])
+    validate_credits_config!(credits_cfg)
+    Keyword.get(credits_cfg, :low_balance_threshold)
+  end
+
+  @doc "Returns every Stripe price lookup key referenced across all configured plans and products."
   @spec lookup_keys(keyword()) :: [String.t()]
   def lookup_keys(config \\ GoodBase.Payments.config()) do
     config
@@ -140,10 +214,10 @@ defmodule GoodBase.Payments.Catalog do
     |> Enum.sort()
   end
 
-  @doc "Returns a map from Stripe lookup key to its plan, interval, and role metadata."
+  @doc "Returns a map from Stripe lookup key to its plan or one-time product metadata."
   @spec lookup_key_index(keyword()) :: %{optional(String.t()) => lookup_entry()}
   def lookup_key_index(config \\ GoodBase.Payments.config()) do
-    config |> plans() |> build_lookup_index!()
+    build_lookup_index!(plans(config), products(config))
   end
 
   @doc "Returns the lookup keys required to start checkout for `plan` at `interval` (`:monthly` or `:annual`)."
@@ -271,11 +345,80 @@ defmodule GoodBase.Payments.Catalog do
           "plan #{inspect(plan_key)} #{field}.addons must be a list of strings, got: #{inspect(other)}"
   end
 
-  defp build_lookup_index!(plans) do
-    Enum.reduce(plans, %{}, fn plan, acc ->
-      acc
-      |> add_price_set!(plan.key, :monthly, plan.prices)
-      |> add_price_set!(plan.key, :annual, plan.annual)
+  defp build_products!(products) when is_list(products) do
+    products
+    |> Enum.map(&build_product!/1)
+    |> ensure_unique_product_keys!()
+  end
+
+  defp build_products!(other) do
+    raise ArgumentError, "expected :products to be a keyword list, got: #{inspect(other)}"
+  end
+
+  defp build_product!({raw_key, opts})
+       when (is_atom(raw_key) or is_binary(raw_key)) and is_list(opts) do
+    key = to_key(raw_key)
+
+    if key == "" do
+      raise ArgumentError, "product key must be a non-empty string or atom"
+    end
+
+    name = opts[:name] || Phoenix.Naming.humanize(key)
+    price = validate_required_string!(opts[:price], "product #{inspect(key)} :price")
+    credits = validate_optional_pos_int!(opts[:credits], "product #{inspect(key)} :credits")
+
+    bonus_credits =
+      validate_bonus_credits!(Keyword.get(opts, :bonus_credits, 0), credits, key)
+
+    hidden =
+      validate_boolean!(Keyword.get(opts, :hidden, false), "product #{inspect(key)} :hidden")
+
+    %Product{
+      key: key,
+      name: validate_required_string!(name, "product #{inspect(key)} :name"),
+      price: price,
+      credits: credits,
+      bonus_credits: bonus_credits,
+      hidden: hidden
+    }
+  end
+
+  defp build_product!(other) do
+    raise ArgumentError, "invalid product entry: #{inspect(other)}"
+  end
+
+  defp ensure_unique_product_keys!(products) do
+    dups =
+      products
+      |> Enum.map(& &1.key)
+      |> Enum.frequencies()
+      |> Enum.filter(fn {_k, count} -> count > 1 end)
+      |> Enum.map(&elem(&1, 0))
+
+    if dups != [] do
+      raise ArgumentError, "duplicate product keys in payments catalog: #{inspect(dups)}"
+    end
+
+    products
+  end
+
+  defp build_lookup_index!(plans, products) do
+    plan_index =
+      Enum.reduce(plans, %{}, fn plan, acc ->
+        acc
+        |> add_price_set!(plan.key, :monthly, plan.prices)
+        |> add_price_set!(plan.key, :annual, plan.annual)
+      end)
+
+    Enum.reduce(products, plan_index, fn product, map ->
+      case Map.fetch(map, product.price) do
+        {:ok, _existing} ->
+          raise ArgumentError,
+                "duplicate Stripe lookup key #{inspect(product.price)} in product #{inspect(product.key)}"
+
+        :error ->
+          Map.put(map, product.price, %{product_key: product.key, role: :one_time})
+      end
     end)
   end
 
@@ -390,6 +533,48 @@ defmodule GoodBase.Payments.Catalog do
   defp validate_grace_days!(days) do
     raise ArgumentError,
           ":past_due_grace_days must be a non-negative integer, got: #{inspect(days)}"
+  end
+
+  defp validate_credits_config!(cfg) when is_list(cfg) do
+    case Keyword.get(cfg, :low_balance_threshold) do
+      nil ->
+        :ok
+
+      n when is_integer(n) and n >= 0 ->
+        :ok
+
+      other ->
+        raise ArgumentError,
+              ":credits :low_balance_threshold must be nil or a non-negative integer, got: #{inspect(other)}"
+    end
+  end
+
+  defp validate_credits_config!(other) do
+    raise ArgumentError, ":credits must be a keyword list, got: #{inspect(other)}"
+  end
+
+  defp validate_optional_pos_int!(nil, _label), do: nil
+  defp validate_optional_pos_int!(n, _label) when is_integer(n) and n > 0, do: n
+
+  defp validate_optional_pos_int!(other, label) do
+    raise ArgumentError, "#{label} must be nil or a positive integer, got: #{inspect(other)}"
+  end
+
+  defp validate_bonus_credits!(0, _credits, _key), do: 0
+
+  defp validate_bonus_credits!(bonus, credits, _key)
+       when is_integer(bonus) and bonus > 0 and is_integer(credits) and credits > 0 do
+    bonus
+  end
+
+  defp validate_bonus_credits!(bonus, nil, key) when is_integer(bonus) and bonus > 0 do
+    raise ArgumentError,
+          "product #{inspect(key)} :bonus_credits requires :credits to be set"
+  end
+
+  defp validate_bonus_credits!(bonus, _credits, key) do
+    raise ArgumentError,
+          "product #{inspect(key)} :bonus_credits must be a non-negative integer, got: #{inspect(bonus)}"
   end
 
   defp validate_required_string!(value, label) when is_binary(value) do

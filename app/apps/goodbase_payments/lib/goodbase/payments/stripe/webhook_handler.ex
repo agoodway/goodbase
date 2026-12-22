@@ -20,7 +20,8 @@ defmodule GoodBase.Payments.Stripe.WebhookHandler do
     Events.Subscription,
     Events.Invoice,
     Events.Customer,
-    Events.Meter
+    Events.Meter,
+    Events.Charge
   ]
 
   @doc "Returns every Stripe thin event type subscribed by this handler."

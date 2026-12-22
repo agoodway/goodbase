@@ -48,6 +48,13 @@ defmodule GoodBase.Payments.Notifications do
         description: "The account's paid subscription ended and reverted to the free plan.",
         permission: "billing:view",
         defaults: %{in_app: :immediate, email: :immediate}
+      },
+      %Kind{
+        name: "payments:low_credits",
+        label: "Low credit balance",
+        description: "The account's prepaid credit balance dropped below its warning threshold.",
+        permission: "billing:view",
+        defaults: %{in_app: :immediate, email: :immediate}
       }
     ]
   end
@@ -125,6 +132,24 @@ defmodule GoodBase.Payments.Notifications do
     %{
       title: "Subscription ended",
       body: "Your #{plan} subscription ended. Visit billing to choose a new plan.",
+      path: billing_path(scope)
+    }
+  end
+
+  def render(%{kind: "payments:low_credits", params: params}, scope) do
+    balance = params["balance"]
+    threshold = params["threshold"]
+
+    body =
+      if not is_nil(balance) and not is_nil(threshold) do
+        "Your credit balance dropped to #{balance} credits (below the #{threshold} credit threshold). Visit billing to top up."
+      else
+        "Your prepaid credit balance is running low. Visit billing to top up."
+      end
+
+    %{
+      title: "Low credit balance",
+      body: body,
       path: billing_path(scope)
     }
   end

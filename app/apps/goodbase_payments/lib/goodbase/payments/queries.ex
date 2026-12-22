@@ -9,7 +9,19 @@ defmodule GoodBase.Payments.Queries do
   alias GoodBase.AccountProfiles.Store, as: ProfileStore
   alias GoodBase.Accounts.AccountUser
   alias GoodBase.Payments
-  alias GoodBase.Payments.{Catalog, Invoice, Money, PriceCache, Status, Subscription}
+
+  alias GoodBase.Payments.{
+    Catalog,
+    Credits,
+    Invoice,
+    Money,
+    Order,
+    Orders,
+    PriceCache,
+    Status,
+    Subscription
+  }
+
   alias GoodBase.Repo
 
   @default_invoice_limit 25
@@ -47,6 +59,14 @@ defmodule GoodBase.Payments.Queries do
     open_invoice =
       Enum.find(invoices, &(&1.status == "open" and is_binary(&1.hosted_invoice_url)))
 
+    orders = Orders.list_orders(account_id, limit: Keyword.get(opts, :order_limit, 25))
+
+    credits =
+      Credits.summary(account_id,
+        config: config,
+        limit: Keyword.get(opts, :credit_limit, 25)
+      )
+
     %{
       customer: customer,
       subscription: subscription,
@@ -58,6 +78,8 @@ defmodule GoodBase.Payments.Queries do
       assigned_profile: assigned_profile_key(account_id),
       invoices: invoices,
       open_invoice: open_invoice,
+      orders: orders,
+      credits: credits,
       currencies: Catalog.currencies(config),
       default_currency: Catalog.default_currency(config)
     }
@@ -122,6 +144,45 @@ defmodule GoodBase.Payments.Queries do
         seat_price: seat_amount
       }
     end)
+  end
+
+  @doc """
+  Formats visible one-time products and credit packs from `Catalog` for display
+  in `currency`, reading localized minor-unit amounts from `PriceCache`.
+  """
+  @spec products_for_currency(String.t(), keyword()) :: [map()]
+  def products_for_currency(currency, config \\ Payments.config()) do
+    code = Money.normalize_currency(currency)
+
+    config
+    |> Catalog.visible_products()
+    |> Enum.map(fn product ->
+      %{
+        key: product.key,
+        name: product.name,
+        credits: product.credits,
+        bonus_credits: product.bonus_credits,
+        total_credits: Catalog.Product.total_credits(product),
+        credit_pack?: not is_nil(product.credits),
+        price: resolve_formatted_price(product.price, code),
+        checkout_ready?: PriceCache.product_checkout_ready?(product.key, config)
+      }
+    end)
+  end
+
+  @doc "Formats an order's display amount, preferring presentment currency when present."
+  @spec format_order_amount(Order.t()) :: String.t()
+  def format_order_amount(%Order{
+        presentment_currency: currency,
+        presentment_amount: amount
+      })
+      when is_binary(currency) and is_integer(amount) do
+    Money.format(amount, currency)
+  end
+
+  def format_order_amount(%Order{amount_total: amount, currency: currency})
+      when is_integer(amount) and is_binary(currency) do
+    Money.format(amount, currency)
   end
 
   @doc "Formats an invoice's display amount, preferring presentment currency when present."

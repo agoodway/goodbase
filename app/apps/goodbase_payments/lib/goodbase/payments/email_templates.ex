@@ -11,7 +11,7 @@ defmodule GoodBase.Payments.EmailTemplates do
   alias GoodBase.EmailTemplates.Template
 
   @dir Path.expand("../../../priv/email_templates/payments", __DIR__)
-  @names ~w(payment_failed trial_ending subscription_ended)
+  @names ~w(payment_failed trial_ending subscription_ended low_credits)
 
   for name <- @names, ext <- ~w(subject text html) do
     @external_resource Path.join(@dir, "#{name}.#{ext}.liquid")
@@ -66,6 +66,19 @@ defmodule GoodBase.Payments.EmailTemplates do
         sample: %{
           "account_name" => "Acme Corp",
           "plan_name" => "Team",
+          "billing_url" => "https://example.com/dashboard/accounts/acme/billing"
+        }
+      },
+      %Template{
+        key: "payments:low_credits",
+        label: "Low credit balance",
+        description:
+          "Sent to billing viewers when an account's prepaid credit balance falls below its threshold.",
+        defaults: @defaults["low_credits"],
+        sample: %{
+          "account_name" => "Acme Corp",
+          "balance" => 45,
+          "threshold" => 100,
           "billing_url" => "https://example.com/dashboard/accounts/acme/billing"
         }
       }

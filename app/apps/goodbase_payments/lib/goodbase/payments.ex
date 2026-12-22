@@ -9,7 +9,7 @@ defmodule GoodBase.Payments do
 
   import Ecto.Query
 
-  alias GoodBase.Payments.{Customer, Entitlements, Status, Subscription}
+  alias GoodBase.Payments.{Credits, Customer, Entitlements, Status, Subscription}
   alias GoodBase.Repo
 
   @doc "Returns the `config :goodbase_payments, GoodBase.Payments` keyword list."
@@ -73,4 +73,15 @@ defmodule GoodBase.Payments do
   @spec entitled?(String.t(), :active | {:plan, String.t() | atom()} | keyword(), keyword()) ::
           boolean()
   defdelegate entitled?(account_id, requirement, opts \\ []), to: Entitlements
+
+  @doc "Returns the current prepaid credit balance for `account_id` (`0` if never funded)."
+  @spec credit_balance(String.t()) :: integer()
+  defdelegate credit_balance(account_id), to: Credits, as: :balance
+
+  @doc "Consumes prepaid credits for `account_id`, idempotently keyed by `idempotency_key`."
+  @spec consume_credits(String.t(), pos_integer(), String.t(), keyword()) ::
+          {:ok, Credits.ledger_result()} | {:error, term()}
+  defdelegate consume_credits(account_id, amount, idempotency_key, opts \\ []),
+    to: Credits,
+    as: :consume
 end

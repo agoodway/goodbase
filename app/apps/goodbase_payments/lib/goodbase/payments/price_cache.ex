@@ -185,6 +185,20 @@ defmodule GoodBase.Payments.PriceCache do
     end
   end
 
+  @doc """
+  Returns `true` when the lookup key for one-time `product_key` is cached and
+  ready for checkout.
+  """
+  @spec product_checkout_ready?(String.t() | atom(), keyword()) :: boolean()
+  def product_checkout_ready?(product_key, config \\ GoodBase.Payments.config()) do
+    with {:ok, product} <- Catalog.fetch_product(product_key, config),
+         {:ok, _price} <- fetch(product.price) do
+      true
+    else
+      _ -> false
+    end
+  end
+
   @doc "Stores parsed `%Price{}` structs (or raw Stripe price maps) directly in the cache."
   @spec put_prices([Price.t() | map()]) :: :ok
   def put_prices(prices) when is_list(prices) do

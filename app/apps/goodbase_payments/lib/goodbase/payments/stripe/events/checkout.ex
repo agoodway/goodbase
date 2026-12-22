@@ -7,7 +7,7 @@ defmodule GoodBase.Payments.Stripe.Events.Checkout do
   """
 
   alias GoodBase.Payments
-  alias GoodBase.Payments.Sync
+  alias GoodBase.Payments.{Orders, Sync}
 
   @handled_types [
     "v1.checkout.session.completed",
@@ -33,7 +33,8 @@ defmodule GoodBase.Payments.Stripe.Events.Checkout do
     req_opts = request_opts(payload, opts)
 
     Sync.with_sync_lock("checkout:" <> session_id, opts, fn ->
-      fetch_url = append_expansions(url, ["customer", "subscription"])
+      fetch_url =
+        append_expansions(url, ["customer", "subscription", "payment_intent.latest_charge"])
 
       with {:ok, session} <- provider.fetch_resource(fetch_url, req_opts),
            :ok <- sync_session(session, payload, opts) do
@@ -46,10 +47,18 @@ defmodule GoodBase.Payments.Stripe.Events.Checkout do
 
   defp sync_session(session, payload, opts) do
     account_id = session["client_reference_id"] || get_in(session, ["metadata", "account_id"])
-    sync_opts = Keyword.merge(opts, account_id: account_id, event_id: payload["id"], lock: false)
+
+    sync_opts =
+      Keyword.merge(opts,
+        account_id: account_id,
+        event_id: payload["id"],
+        event_type: payload["type"],
+        lock: false
+      )
 
     with :ok <- maybe_sync_customer(session["customer"], sync_opts),
-         :ok <- maybe_sync_subscription(session["subscription"], sync_opts) do
+         :ok <- maybe_sync_subscription(session["subscription"], sync_opts),
+         :ok <- maybe_sync_order(session, sync_opts) do
       :ok
     end
   end
@@ -71,6 +80,15 @@ defmodule GoodBase.Payments.Stripe.Events.Checkout do
   end
 
   defp maybe_sync_subscription(_other, _sync_opts), do: :ok
+
+  defp maybe_sync_order(%{"mode" => "payment"} = session, sync_opts) do
+    case Orders.sync_checkout_session(session, sync_opts) do
+      {:ok, _order} -> :ok
+      error -> error
+    end
+  end
+
+  defp maybe_sync_order(_session, _sync_opts), do: :ok
 
   defp append_expansions(url, expansions) do
     sep = if String.contains?(url, "?"), do: "&", else: "?"

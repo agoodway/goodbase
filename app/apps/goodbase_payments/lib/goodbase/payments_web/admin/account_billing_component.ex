@@ -9,16 +9,24 @@ defmodule GoodBase.PaymentsWeb.Admin.AccountBillingComponent do
   """
   use GoodBase.PaymentsWeb, :live_component
 
-  alias GoodBase.Payments.{Queries, Sync}
+  alias GoodBase.Accounts.Scope
+  alias GoodBase.Payments.{Credits, Queries, Sync}
 
   @impl true
   def update(assigns, socket) do
     summary = Queries.account_billing_summary(assigns.account.id)
+    scope = assigns[:current_scope]
+    can_adjust_credits? = can_adjust_credits?(scope)
 
     {:ok,
      socket
      |> assign(assigns)
-     |> assign(summary: summary, syncing: false)}
+     |> assign(
+       summary: summary,
+       syncing: false,
+       can_adjust_credits?: can_adjust_credits?,
+       credit_form: to_form(%{"delta" => "", "reason" => ""}, as: :credit_adjustment)
+     )}
   end
 
   @impl true
@@ -46,6 +54,18 @@ defmodule GoodBase.PaymentsWeb.Admin.AccountBillingComponent do
         )
 
         {:noreply, assign(socket, syncing: false)}
+    end
+  end
+
+  def handle_event("adjust_credits", %{"credit_adjustment" => params}, socket) do
+    scope = socket.assigns[:current_scope]
+    account = socket.assigns.account
+
+    if can_adjust_credits?(scope) do
+      apply_admin_credit_adjustment(socket, scope, account, params)
+    else
+      send(self(), {:account_section_flash, :error, "Superadmin access required."})
+      {:noreply, socket}
     end
   end
 
@@ -95,14 +115,116 @@ defmodule GoodBase.PaymentsWeb.Admin.AccountBillingComponent do
           <:item title="Active seats">
             {@summary.seat_count}
           </:item>
+          <:item title="Credit balance">
+            <span id="admin-billing-credit-balance" class="font-mono">
+              {@summary.credits.balance}
+            </span>
+          </:item>
+          <:item title="One-time orders">
+            <span class="font-mono">{length(@summary.orders)}</span>
+          </:item>
           <:item title="Last synced">
             {format_timestamp(@summary.subscription && @summary.subscription.synced_at)}
           </:item>
         </.list>
       </.panel>
+
+      <.panel :if={@can_adjust_credits?} title="Adjust credits" icon="hero-bolt">
+        <.form
+          for={@credit_form}
+          id="admin-credit-adjust-form"
+          phx-submit="adjust_credits"
+          phx-target={@myself}
+          class="grid gap-3 sm:grid-cols-[10rem_minmax(0,1fr)_auto] sm:items-end"
+        >
+          <.input
+            field={@credit_form[:delta]}
+            type="number"
+            label="Delta (+/-)"
+            placeholder="500"
+            required
+          />
+          <.input
+            field={@credit_form[:reason]}
+            type="text"
+            label="Reason"
+            placeholder="Support credit grant"
+            required
+          />
+          <div class="mb-4">
+            <.button id="admin-credit-adjust-btn" type="submit" variant="primary">
+              Apply adjustment
+            </.button>
+          </div>
+        </.form>
+      </.panel>
     </div>
     """
   end
+
+  defp apply_admin_credit_adjustment(socket, scope, account, params) do
+    reason = params |> Map.get("reason", "") |> String.trim()
+
+    with {:ok, delta} <- parse_non_zero_int(Map.get(params, "delta", "")),
+         true <- reason != "" || {:error, :missing_reason},
+         key <- "admin:#{Ecto.UUID.generate()}",
+         {:ok, %{balance: new_balance}} <-
+           Credits.adjust(account.id, delta, key,
+             kind: :adjustment,
+             actor: scope,
+             description: reason
+           ) do
+      send(
+        self(),
+        {:account_section_flash, :info,
+         "Adjusted credits by #{delta}. New balance: #{new_balance}."}
+      )
+
+      {:noreply,
+       assign(socket,
+         summary: Queries.account_billing_summary(account.id),
+         credit_form: to_form(%{"delta" => "", "reason" => ""}, as: :credit_adjustment)
+       )}
+    else
+      {:error, :missing_reason} ->
+        send(
+          self(),
+          {:account_section_flash, :error, "Enter a reason for the credit adjustment."}
+        )
+
+        {:noreply, socket}
+
+      {:error, :invalid_delta} ->
+        send(
+          self(),
+          {:account_section_flash, :error, "Enter a non-zero whole number of credits."}
+        )
+
+        {:noreply, socket}
+
+      {:error, reason} ->
+        send(
+          self(),
+          {:account_section_flash, :error, "Credit adjustment failed: #{inspect(reason)}"}
+        )
+
+        {:noreply, socket}
+    end
+  end
+
+  defp parse_non_zero_int(raw) when is_binary(raw) do
+    case Integer.parse(String.trim(raw)) do
+      {n, ""} when n != 0 -> {:ok, n}
+      _ -> {:error, :invalid_delta}
+    end
+  end
+
+  defp parse_non_zero_int(_), do: {:error, :invalid_delta}
+
+  defp can_adjust_credits?(%Scope{user: %{superadmin: true}} = scope),
+    do: not Scope.impersonating?(scope)
+
+  defp can_adjust_credits?(_scope), do: false
 
   defp status_kind(status) when status in [:active, :trialing], do: "primary"
   defp status_kind(status) when status in [:past_due, :unpaid], do: "error"

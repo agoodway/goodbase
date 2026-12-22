@@ -10,7 +10,7 @@ defmodule GoodBase.PaymentsWeb.BillingLive do
 
   alias GoodBase.Accounts.Scope
   alias GoodBase.Authorization
-  alias GoodBase.Payments.{Checkout, Portal, Queries}
+  alias GoodBase.Payments.{Checkout, Orders, Portal, Queries}
 
   on_mount {GoodBaseWeb.UserAuth, {:require_permission, "billing:view"}}
 
@@ -27,7 +27,15 @@ defmodule GoodBase.PaymentsWeb.BillingLive do
   def handle_event("select_currency", %{"currency" => currency}, socket) do
     if currency in socket.assigns.summary.currencies do
       plans = Queries.catalog_for_currency(currency, socket.assigns.interval)
-      {:noreply, assign(socket, selected_currency: currency, plans: plans)}
+      products = Queries.products_for_currency(currency)
+
+      {:noreply,
+       assign(socket,
+         selected_currency: currency,
+         plans: plans,
+         credit_packs: Enum.filter(products, & &1.credit_pack?),
+         one_time_products: Enum.reject(products, & &1.credit_pack?)
+       )}
     else
       {:noreply, socket}
     end
@@ -71,6 +79,27 @@ defmodule GoodBase.PaymentsWeb.BillingLive do
 
       {:error, reason} ->
         {:noreply, put_flash(socket, :error, "Unable to start checkout: #{format_error(reason)}")}
+    end
+  end
+
+  def handle_event("buy_product", %{"product" => product_key}, socket) do
+    scope = socket.assigns.current_scope
+    currency = socket.assigns.selected_currency
+
+    case Orders.create_checkout_session(scope, product_key, currency: currency) do
+      {:ok, %{url: url}} ->
+        {:noreply, redirect(socket, external: url)}
+
+      {:error, :unauthorized} ->
+        {:noreply,
+         put_flash(
+           socket,
+           :error,
+           "You do not have permission to purchase products for this account."
+         )}
+
+      {:error, reason} ->
+        {:noreply, put_flash(socket, :error, "Unable to start purchase: #{format_error(reason)}")}
     end
   end
 
@@ -345,6 +374,200 @@ defmodule GoodBase.PaymentsWeb.BillingLive do
         </div>
       </.panel>
 
+      <.panel
+        :if={@show_credits?}
+        id="billing-credits"
+        title="Prepaid credits"
+        icon="hero-bolt"
+      >
+        <:actions :if={length(@summary.currencies) > 1 and @credit_packs != []}>
+          <div id="billing-credits-currency-select" class="flex items-center gap-1">
+            <.button
+              :for={code <- @summary.currencies}
+              id={"billing-credits-currency-#{code}-btn"}
+              variant={if(@selected_currency == code, do: "primary", else: "outline")}
+              size="sm"
+              phx-click="select_currency"
+              phx-value-currency={code}
+            >
+              {String.upcase(code)}
+            </.button>
+          </div>
+        </:actions>
+
+        <div :if={@summary.credits.low_balance?} class="mb-4">
+          <.notice id="billing-low-credits-notice" kind="warning">
+            <:title>Low credit balance</:title>
+            Your balance ({@summary.credits.balance} credits) is below the {@summary.credits.low_balance_threshold}-credit threshold.
+          </.notice>
+        </div>
+
+        <.list>
+          <:item title="Available credits">
+            <span id="billing-credit-balance" class="font-mono font-semibold">
+              {@summary.credits.balance}
+            </span>
+          </:item>
+          <:item title="Lifetime granted">
+            <span class="font-mono">{@summary.credits.lifetime_granted}</span>
+          </:item>
+          <:item title="Lifetime consumed">
+            <span class="font-mono">{@summary.credits.lifetime_consumed}</span>
+          </:item>
+        </.list>
+
+        <div
+          :if={@credit_packs != []}
+          id="billing-credit-packs"
+          class="mt-4 grid gap-4 border-t border-base-300 pt-4 md:grid-cols-3"
+        >
+          <div
+            :for={pack <- @credit_packs}
+            id={"billing-product-#{pack.key}"}
+            class="flex flex-col justify-between gap-3 rounded-sm border border-base-300 p-4"
+          >
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="text-sm font-semibold">{pack.name}</h3>
+                <.status_badge :if={pack.bonus_credits > 0} kind="primary">
+                  +{pack.bonus_credits} bonus
+                </.status_badge>
+              </div>
+              <p class="font-mono text-lg font-semibold" id={"billing-product-price-#{pack.key}"}>
+                {pack.price || "Unavailable"}
+              </p>
+              <p class="font-mono text-xs text-muted">
+                {pack.total_credits} credits total
+              </p>
+            </div>
+
+            <div>
+              <%= cond do %>
+                <% @can_manage? and pack.checkout_ready? -> %>
+                  <.button
+                    id={"billing-buy-#{pack.key}"}
+                    variant="primary"
+                    size="sm"
+                    phx-click="buy_product"
+                    phx-value-product={pack.key}
+                  >
+                    Buy {pack.name}
+                  </.button>
+                <% not @can_manage? -> %>
+                  <span class="text-xs text-muted">Owner permission required</span>
+                <% true -> %>
+                  <span class="text-xs text-muted">Checkout unavailable</span>
+              <% end %>
+            </div>
+          </div>
+        </div>
+
+        <div :if={@summary.credits.transactions != []} class="mt-4 border-t border-base-300 pt-4">
+          <.table
+            id="billing-credit-transactions-table"
+            rows={@summary.credits.transactions}
+            empty={@summary.credits.transactions == []}
+          >
+            <:col :let={tx} label="Date">
+              {format_date(tx.inserted_at)}
+            </:col>
+            <:col :let={tx} label="Type">
+              <.status_badge kind={credit_kind_badge(tx.kind)}>
+                {tx.kind |> Atom.to_string() |> String.capitalize()}
+              </.status_badge>
+            </:col>
+            <:col :let={tx} label="Description">
+              {tx.description || "—"}
+            </:col>
+            <:col :let={tx} label="Credits">
+              <span class="font-mono">{format_signed_credits(tx.amount)}</span>
+            </:col>
+            <:col :let={tx} label="Balance">
+              <span class="font-mono">{tx.balance_after}</span>
+            </:col>
+          </.table>
+        </div>
+      </.panel>
+
+      <.panel
+        :if={@show_orders?}
+        id="billing-orders"
+        title="One-time purchases"
+        icon="hero-shopping-bag"
+      >
+        <div
+          :if={@one_time_products != []}
+          id="billing-one-time-products"
+          class="mb-4 grid gap-4 md:grid-cols-3"
+        >
+          <div
+            :for={product <- @one_time_products}
+            id={"billing-product-#{product.key}"}
+            class="flex flex-col justify-between gap-3 rounded-sm border border-base-300 p-4"
+          >
+            <div class="space-y-1.5">
+              <h3 class="text-sm font-semibold">{product.name}</h3>
+              <p
+                class="font-mono text-lg font-semibold"
+                id={"billing-product-price-#{product.key}"}
+              >
+                {product.price || "Unavailable"}
+              </p>
+            </div>
+
+            <div>
+              <%= cond do %>
+                <% @can_manage? and product.checkout_ready? -> %>
+                  <.button
+                    id={"billing-buy-#{product.key}"}
+                    variant="primary"
+                    size="sm"
+                    phx-click="buy_product"
+                    phx-value-product={product.key}
+                  >
+                    Buy {product.name}
+                  </.button>
+                <% not @can_manage? -> %>
+                  <span class="text-xs text-muted">Owner permission required</span>
+                <% true -> %>
+                  <span class="text-xs text-muted">Checkout unavailable</span>
+              <% end %>
+            </div>
+          </div>
+        </div>
+
+        <.table
+          id="billing-orders-table"
+          rows={@summary.orders}
+          empty={@summary.orders == []}
+        >
+          <:col :let={order} label="Date">
+            {format_date(order.paid_at || order.inserted_at)}
+          </:col>
+          <:col :let={order} label="Product">
+            {order.product_key}
+          </:col>
+          <:col :let={order} label="Status">
+            <.status_badge kind={order_status_kind(order.status)}>
+              {order_status_label(order.status)}
+            </.status_badge>
+          </:col>
+          <:col :let={order} label="Amount">
+            <span class="font-mono">{Queries.format_order_amount(order)}</span>
+          </:col>
+          <:action :let={order}>
+            <.text_link :if={order.receipt_url} href={order.receipt_url}>
+              Receipt
+            </.text_link>
+          </:action>
+          <:empty_state>
+            <.empty_state icon="hero-shopping-bag" title="No one-time orders yet">
+              Completed credit pack and add-on orders appear here.
+            </.empty_state>
+          </:empty_state>
+        </.table>
+      </.panel>
+
       <.panel id="billing-invoices" title="Invoices" icon="hero-document-text">
         <.table
           id="billing-invoices-table"
@@ -389,19 +612,12 @@ defmodule GoodBase.PaymentsWeb.BillingLive do
     summary = Queries.account_billing_summary(account.id)
     impersonating? = Scope.impersonating?(scope)
     can_manage? = Authorization.can?(scope, "billing:manage") and not impersonating?
-
-    selected_currency =
-      socket.assigns[:selected_currency] ||
-        (summary.customer && summary.customer.currency) ||
-        summary.default_currency
-
-    selected_currency =
-      if selected_currency in summary.currencies,
-        do: selected_currency,
-        else: summary.default_currency
-
+    selected_currency = resolve_selected_currency(socket.assigns[:selected_currency], summary)
     interval = socket.assigns[:interval] || :monthly
     plans = Queries.catalog_for_currency(selected_currency, interval)
+    products = Queries.products_for_currency(selected_currency)
+    credit_packs = Enum.filter(products, & &1.credit_pack?)
+    one_time_products = Enum.reject(products, & &1.credit_pack?)
 
     assign(socket,
       page_title: "Billing",
@@ -416,8 +632,23 @@ defmodule GoodBase.PaymentsWeb.BillingLive do
       selected_currency: selected_currency,
       interval: interval,
       has_annual?: Enum.any?(plans, & &1.has_annual?),
-      plans: plans
+      plans: plans,
+      credit_packs: credit_packs,
+      one_time_products: one_time_products,
+      show_credits?: show_credits?(credit_packs, summary.credits),
+      show_orders?: one_time_products != [] or summary.orders != []
     )
+  end
+
+  defp resolve_selected_currency(current, summary) do
+    candidate =
+      current || (summary.customer && summary.customer.currency) || summary.default_currency
+
+    if candidate in summary.currencies, do: candidate, else: summary.default_currency
+  end
+
+  defp show_credits?(credit_packs, credits) do
+    credit_packs != [] or credits.balance != 0 or credits.transactions != []
   end
 
   defp parse_portal_flow("home"), do: {:ok, :home}
@@ -447,6 +678,21 @@ defmodule GoodBase.PaymentsWeb.BillingLive do
   defp invoice_status_kind("open"), do: "error"
   defp invoice_status_kind("uncollectible"), do: "error"
   defp invoice_status_kind(_), do: "neutral"
+
+  defp order_status_kind(:paid), do: "primary"
+  defp order_status_kind(status) when status in [:disputed, :failed], do: "error"
+  defp order_status_kind(status) when status in [:refunded, :partially_refunded], do: "warning"
+  defp order_status_kind(_), do: "neutral"
+
+  defp order_status_label(:partially_refunded), do: "Partially refunded"
+  defp order_status_label(status), do: status |> Atom.to_string() |> String.capitalize()
+
+  defp credit_kind_badge(kind) when kind in [:purchase, :bonus, :grant], do: "primary"
+  defp credit_kind_badge(kind) when kind in [:refund, :expire], do: "error"
+  defp credit_kind_badge(_), do: "neutral"
+
+  defp format_signed_credits(amount) when amount > 0, do: "+#{amount}"
+  defp format_signed_credits(amount), do: Integer.to_string(amount)
 
   defp interval_unit(:annual), do: "yr"
   defp interval_unit(:monthly), do: "mo"

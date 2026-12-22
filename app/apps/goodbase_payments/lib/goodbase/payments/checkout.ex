@@ -12,7 +12,7 @@ defmodule GoodBase.Payments.Checkout do
   alias GoodBase.Accounts.{Account, Scope}
   alias GoodBase.Authorization
   alias GoodBase.Payments
-  alias GoodBase.Payments.{Audit, Catalog, Customers, Money, PriceCache, Sync, Tax}
+  alias GoodBase.Payments.{Audit, Catalog, Customers, Money, Orders, PriceCache, Sync, Tax}
 
   @idempotency_bucket_seconds 60
 
@@ -77,7 +77,7 @@ defmodule GoodBase.Payments.Checkout do
 
     if Authorization.can?(scope, "billing:manage") do
       path =
-        "/v1/checkout/sessions/#{URI.encode_www_form(session_id)}?expand[]=customer&expand[]=subscription"
+        "/v1/checkout/sessions/#{URI.encode_www_form(session_id)}?expand[]=customer&expand[]=subscription&expand[]=payment_intent.latest_charge"
 
       req_opts = Keyword.take(opts, [:secret_key, :api_version, :base_url, :req_options])
 
@@ -172,8 +172,9 @@ defmodule GoodBase.Payments.Checkout do
     sync_opts = Keyword.merge(opts, account_id: account.id, actor: scope, lock: false)
 
     with {:ok, customer} <- maybe_sync_customer(session["customer"], sync_opts),
-         {:ok, subscription} <- maybe_sync_subscription(session["subscription"], sync_opts) do
-      {:ok, %{session: session, customer: customer, subscription: subscription}}
+         {:ok, subscription} <- maybe_sync_subscription(session["subscription"], sync_opts),
+         {:ok, order} <- maybe_sync_order(session, sync_opts) do
+      {:ok, %{session: session, customer: customer, subscription: subscription, order: order}}
     end
   end
 
@@ -186,6 +187,11 @@ defmodule GoodBase.Payments.Checkout do
     do: Sync.sync_subscription(sub, sync_opts)
 
   defp maybe_sync_subscription(_other, _sync_opts), do: {:ok, nil}
+
+  defp maybe_sync_order(%{"mode" => "payment"} = session, sync_opts),
+    do: Orders.sync_checkout_session(session, sync_opts)
+
+  defp maybe_sync_order(_session, _sync_opts), do: {:ok, nil}
 
   defp verify_session_account(session, account_id) do
     session_account_id =
