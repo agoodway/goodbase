@@ -16,14 +16,14 @@ defmodule GoodBase.Vault.ServerTest do
   test "a required namespace without a key fails boot, listing every problem and naming the env vars" do
     declare([
       [id: "acme.tokens", required: :always],
-      [id: "acme.secrets", required: {__MODULE__, :yes}, legacy_env: {"ACME_KEY", "ACME_KEY_OLD"}]
+      [id: "acme.secrets", required: {__MODULE__, :yes}]
     ])
 
     error = assert_raise BootError, &load_vault!/0
 
     assert [secrets, tokens] = error.problems
     assert secrets =~ ~s("acme.secrets" is required but has no key)
-    assert secrets =~ "GOODBASE_VAULT_KEY or ACME_KEY"
+    assert secrets =~ "set GOODBASE_VAULT_KEY"
     assert tokens =~ ~s("acme.tokens" is required but has no key; set GOODBASE_VAULT_KEY)
     assert Exception.message(error) =~ "acme.secrets"
     assert Exception.message(error) =~ "acme.tokens"

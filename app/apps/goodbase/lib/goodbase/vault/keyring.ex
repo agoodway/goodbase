@@ -5,11 +5,9 @@ defmodule GoodBase.Vault.Keyring do
 
     1. `config :goodbase, GoodBase.Vault, namespaces: %{"ns" => [ciphers: [...]]}`;
     2. the dedicated `GOODBASE_VAULT_KEY_<NS>` and its `_PREVIOUS`;
-    3. the namespace's `:legacy_config` ciphers, then its `:legacy_env`
-       variables through `GoodBase.EnvCiphers`, with their original tags;
-    4. a key derived from `GOODBASE_VAULT_KEY` and
+    3. a key derived from `GOODBASE_VAULT_KEY` and
        `GOODBASE_VAULT_KEY_PREVIOUS`, unless the namespace has `key: :dedicated`;
-    5. the namespace's `:key_source`.
+    4. the namespace's `:key_source`.
 
   The first source with a key supplies the active key; its other keys and
   every key from later sources are decrypt-only. Problems from every source
@@ -17,7 +15,6 @@ defmodule GoodBase.Vault.Keyring do
   tags, never key material.
   """
 
-  alias GoodBase.EnvCiphers
   alias GoodBase.Vault.Ciphers.AESGCM
   alias GoodBase.Vault.{Key, Namespace}
   alias GoodBase.Vault.KeySources.{Config, Derived, Env}
@@ -32,8 +29,6 @@ defmodule GoodBase.Vault.Keyring do
       [
         &config/1,
         &dedicated_env/1,
-        &legacy_config/1,
-        &legacy_env/1,
         &derived/1,
         &key_source/1
       ]
@@ -68,11 +63,11 @@ defmodule GoodBase.Vault.Keyring do
     }
   end
 
-  @doc "Whether `module` exports the `Cloak.Cipher` callbacks."
+  @doc "Whether `module` exports the `GoodBase.Vault.Cipher` callbacks."
   @spec cipher?(module()) :: boolean()
   def cipher?(module) when is_atom(module) do
     Code.ensure_loaded?(module) and function_exported?(module, :encrypt, 2) and
-      function_exported?(module, :decrypt, 2) and function_exported?(module, :can_decrypt?, 2)
+      function_exported?(module, :decrypt, 2)
   end
 
   defp config(ns) do
@@ -97,45 +92,6 @@ defmodule GoodBase.Vault.Keyring do
       {Env, env: previous, source: :dedicated_env}
     )
   end
-
-  defp legacy_config(%Namespace{legacy_config: {app, module}} = ns) do
-    ciphers = app |> Application.get_env(module, []) |> Keyword.get(:ciphers)
-
-    ns
-    |> Config.fetch(
-      ciphers: ciphers,
-      source: :legacy_config,
-      where: "config #{inspect(app)}, #{inspect(module)}"
-    )
-    |> slot(ns)
-  end
-
-  defp legacy_config(_ns), do: {[], []}
-
-  defp legacy_env(%Namespace{legacy_env: {env, previous}} = ns) do
-    case EnvCiphers.fetch(env, previous) do
-      {:ok, ciphers} ->
-        keys =
-          for {label, {module, opts}} <- ciphers do
-            %Key{
-              id: key_id(opts[:key]),
-              tag: opts[:tag],
-              cipher: {module, opts},
-              state: if(label == :default, do: :active, else: :decrypt_only),
-              source: :legacy_env
-            }
-          end
-
-        {keys, []}
-
-      :error ->
-        {[], []}
-    end
-  rescue
-    error in RuntimeError -> {[], [problem(ns, error.message)]}
-  end
-
-  defp legacy_env(_ns), do: {[], []}
 
   defp derived(%Namespace{key: :dedicated}), do: {[], []}
 
@@ -168,7 +124,7 @@ defmodule GoodBase.Vault.Keyring do
          problem(
            ns,
            "key source #{inspect(module)} returned a key that is not a GoodBase.Vault.Key " <>
-             "whose cipher exports encrypt/2, decrypt/2 and can_decrypt?/2"
+             "whose cipher exports encrypt/2 and decrypt/2"
          )
        ]}
     end
@@ -183,7 +139,7 @@ defmodule GoodBase.Vault.Keyring do
     do: {[], [problem(ns, "key source #{inspect(module)} returned an invalid result")]}
 
   defp valid_key?(%Key{tag: tag, cipher: {module, opts}})
-       when is_binary(tag) and is_atom(module) and is_list(opts),
+       when is_binary(tag) and byte_size(tag) in 1..255 and is_atom(module) and is_list(opts),
        do: cipher?(module)
 
   defp valid_key?(_key), do: false

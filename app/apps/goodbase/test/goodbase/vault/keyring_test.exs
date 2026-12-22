@@ -1,7 +1,6 @@
 defmodule GoodBase.Vault.KeyringTest do
   use GoodBase.VaultCase, async: false
 
-  alias GoodBase.EnvCiphers
   alias GoodBase.Vault.Ciphers.AESGCM
   alias GoodBase.Vault.Keyring
   alias GoodBase.Vault.KeySources.Envelope
@@ -9,12 +8,22 @@ defmodule GoodBase.Vault.KeyringTest do
 
   @id "test.secrets"
   @dedicated "GOODBASE_VAULT_KEY_TEST__SECRETS"
-  @legacy {"TEST_LEGACY_KEY", "TEST_LEGACY_KEY_PREVIOUS"}
   @envelope "TEST_WRAPPED_KEY"
 
   defmodule NotACipher do
     @moduledoc false
     def encrypt(plaintext, _opts), do: {:ok, plaintext}
+  end
+
+  defmodule StubCipher do
+    @moduledoc false
+    @behaviour GoodBase.Vault.Cipher
+
+    @impl true
+    def encrypt(plaintext, _opts), do: {:ok, plaintext}
+
+    @impl true
+    def decrypt(body, _opts), do: {:ok, body}
   end
 
   defmodule FailingSource do
@@ -31,8 +40,6 @@ defmodule GoodBase.Vault.KeyringTest do
           "GOODBASE_VAULT_KEY_PREVIOUS",
           @dedicated,
           @dedicated <> "_PREVIOUS",
-          elem(@legacy, 0),
-          elem(@legacy, 1),
           @envelope,
           @envelope <> "_PREVIOUS"
         ] do
@@ -126,68 +133,23 @@ defmodule GoodBase.Vault.KeyringTest do
     assert Keyring.resolve(ns()) == {:ok, []}
   end
 
-  test "legacy env keys keep exactly the ciphers and tags GoodBase.EnvCiphers builds" do
-    {env, previous} = @legacy
-    put_os_env(env, Base.encode64(<<0::256>>))
-    put_os_env(previous, encoded_key(2))
-
-    {:ok, [default: default, previous: old]} = EnvCiphers.fetch(env, previous)
-
-    assert {:ok, [active, decrypt_only]} = Keyring.resolve(ns(legacy_env: @legacy))
-
-    assert active.cipher == default
-    assert active.tag == "AES.GCM.66687aad"
-    assert active.id == "66687aad"
-    assert active.state == :active
-    assert active.source == :legacy_env
-
-    assert decrypt_only.cipher == old
-    assert decrypt_only.tag == "AES.GCM." <> kid(key(2))
-    assert decrypt_only.state == :decrypt_only
-  end
-
-  test "legacy config ciphers come before legacy env" do
-    legacy_config = [
-      ciphers: [
-        default: {Cloak.Ciphers.AES.GCM, tag: "AES.GCM.V1", key: key(5), iv_length: 12}
-      ]
-    ]
-
-    GoodBase.TestEnv.put_env_on_exit(:goodbase, __MODULE__.Legacy, legacy_config)
-    put_os_env(elem(@legacy, 0), encoded_key(6))
-
-    assert {:ok, keys} =
-             Keyring.resolve(
-               ns(legacy_config: {:goodbase, __MODULE__.Legacy}, legacy_env: @legacy)
-             )
-
-    assert summary(keys) == [
-             {"AES.GCM.V1", :active, :legacy_config},
-             {"AES.GCM." <> kid(key(6)), :decrypt_only, :legacy_env}
-           ]
-
-    assert hd(keys).id == kid(key(5))
-  end
-
   test "with every source present, the earliest supplies the active key" do
     put_vault_config(
       namespaces: %{
         @id => [
           ciphers: [
             default: {AESGCM, key: key(10)},
-            previous: {Cloak.Ciphers.AES.GCM, tag: "AES.GCM.OLD", key: key(11), iv_length: 12}
+            previous: {StubCipher, tag: "STUB.OLD", key: key(11)}
           ]
         ]
       }
     )
 
     put_os_env(@dedicated, encoded_key(12))
-    put_os_env(elem(@legacy, 0), encoded_key(13))
     put_os_env("GOODBASE_VAULT_KEY", encoded_key(14))
     put_os_env(@envelope, Base.encode64(FakeKMS.wrap(key(15))))
 
-    namespace =
-      ns(legacy_env: @legacy, key_source: {Envelope, env: @envelope, kms: FakeKMS})
+    namespace = ns(key_source: {Envelope, env: @envelope, kms: FakeKMS})
 
     assert {:ok, keys} = Keyring.resolve(namespace)
 
@@ -195,9 +157,8 @@ defmodule GoodBase.Vault.KeyringTest do
 
     assert summary(keys) == [
              {"GBV1." <> kid(key(10)), :active, :config},
-             {"AES.GCM.OLD", :decrypt_only, :config},
+             {"STUB.OLD", :decrypt_only, :config},
              {"GBV1." <> kid(key(12)), :decrypt_only, :dedicated_env},
-             {"AES.GCM." <> kid(key(13)), :decrypt_only, :legacy_env},
              {"GBV1." <> kid(derived), :decrypt_only, :derived},
              {"GBV1." <> kid(key(15)), :decrypt_only, Envelope}
            ]
@@ -239,56 +200,42 @@ defmodule GoodBase.Vault.KeyringTest do
   test "malformed keys are collected together and never shown" do
     bad = Base.encode64("too short but secret")
     put_os_env(@dedicated, bad)
-    put_os_env(elem(@legacy, 0), "not base64 secret!")
-    put_os_env("GOODBASE_VAULT_KEY", "secret-root-key")
+    put_os_env("GOODBASE_VAULT_KEY", "not base64 secret-root-key!")
 
-    assert {:error, problems} = Keyring.resolve(ns(legacy_env: @legacy))
-    assert length(problems) == 3
+    assert {:error, problems} = Keyring.resolve(ns())
+    assert length(problems) == 2
 
-    for {problem, env} <- Enum.zip(problems, [@dedicated, elem(@legacy, 0), "GOODBASE_VAULT_KEY"]) do
+    for {problem, env} <- Enum.zip(problems, [@dedicated, "GOODBASE_VAULT_KEY"]) do
       assert problem =~ inspect(@id)
       assert problem =~ env
       refute problem =~ bad
       refute problem =~ "not base64"
-      refute problem =~ "secret-root-key"
     end
   end
 
   test "two different keys with one tag are a problem; identical ones collapse" do
-    cipher = {Cloak.Ciphers.AES.GCM, tag: "AES.GCM.V1", key: key(1), iv_length: 12}
-    GoodBase.TestEnv.put_env_on_exit(:goodbase, __MODULE__.Legacy, ciphers: [default: cipher])
-    put_vault_config(namespaces: %{@id => [ciphers: [default: cipher]]})
+    cipher = {StubCipher, tag: "STUB.V1", key: key(1)}
+    put_vault_config(namespaces: %{@id => [ciphers: [default: cipher, previous: cipher]]})
+    assert {:ok, [%Key{tag: "STUB.V1", source: :config}]} = Keyring.resolve(ns())
 
-    namespace = ns(legacy_config: {:goodbase, __MODULE__.Legacy})
-    assert {:ok, [%Key{tag: "AES.GCM.V1", source: :config}]} = Keyring.resolve(namespace)
+    other = {StubCipher, tag: "STUB.V1", key: key(2)}
+    put_vault_config(namespaces: %{@id => [ciphers: [default: cipher, previous: other]]})
 
-    put_vault_config(
-      namespaces: %{
-        @id => [
-          ciphers: [
-            default: {Cloak.Ciphers.AES.GCM, tag: "AES.GCM.V1", key: key(2), iv_length: 12}
-          ]
-        ]
-      }
-    )
-
-    assert {:error, [problem]} = Keyring.resolve(namespace)
-    assert problem =~ ~s("AES.GCM.V1")
+    assert {:error, [problem]} = Keyring.resolve(ns())
+    assert problem =~ ~s("STUB.V1")
     assert problem =~ inspect(@id)
   end
 
-  test "a cipher module without the Cloak.Cipher callbacks is a problem" do
+  test "a cipher module without the GoodBase.Vault.Cipher callbacks is a problem" do
     put_vault_config(namespaces: %{@id => [ciphers: [default: {NotACipher, tag: "NOPE"}]]})
 
     assert {:error, [problem]} = Keyring.resolve(ns())
     assert problem =~ "NotACipher"
-    assert problem =~ "can_decrypt?/2"
+    assert problem =~ "decrypt/2"
   end
 
   test "a config cipher without a key uses its tag as its id" do
-    put_vault_config(
-      namespaces: %{@id => [ciphers: [default: {Cloak.Ciphers.AES.GCM, tag: "STUB.1"}]]}
-    )
+    put_vault_config(namespaces: %{@id => [ciphers: [default: {StubCipher, tag: "STUB.1"}]]})
 
     assert {:ok, [%Key{id: "STUB.1", tag: "STUB.1"}]} = Keyring.resolve(ns())
   end

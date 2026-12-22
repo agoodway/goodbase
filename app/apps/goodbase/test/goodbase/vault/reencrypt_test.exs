@@ -4,11 +4,10 @@ defmodule GoodBase.Vault.ReencryptTest do
   import Ecto.Query
   import ExUnit.CaptureLog
 
-  alias Cloak.Ciphers.AES.GCM
-  alias Cloak.Tags.Decoder
   alias Ecto.Adapters.SQL
   alias GoodBase.{Repo, TestEnv}
-  alias GoodBase.Vault.{NoKeyError, Reencrypt}
+  alias GoodBase.Vault.Ciphers.AESGCM
+  alias GoodBase.Vault.{NoKeyError, Reencrypt, Tag}
 
   defmodule Row do
     use Ecto.Schema
@@ -33,7 +32,6 @@ defmodule GoodBase.Vault.ReencryptTest do
   @custom "testapp.custom"
   @table "vault_reencrypt_test_rows"
   @env "GOODBASE_VAULT_KEY_TESTAPP__REENCRYPT"
-  @legacy_env "TESTAPP_REENCRYPT_CLOAK_KEY"
 
   setup do
     GoodBase.DataCase.setup_sandbox(%{async: false})
@@ -46,7 +44,6 @@ defmodule GoodBase.Vault.ReencryptTest do
     declare([
       [
         id: @ns,
-        legacy_env: {@legacy_env, @legacy_env <> "_PREVIOUS"},
         reencrypt: [{Row, [:secret, :previous_secret]}]
       ],
       [id: @custom, reencrypt: Custom]
@@ -54,8 +51,6 @@ defmodule GoodBase.Vault.ReencryptTest do
 
     put_os_env(@env, encoded_key(1))
     put_os_env(@env <> "_PREVIOUS", nil)
-    put_os_env(@legacy_env, encoded_key(3))
-    put_os_env(@legacy_env <> "_PREVIOUS", nil)
     put_os_env("GOODBASE_VAULT_KEY_TESTAPP__CUSTOM", encoded_key(5))
     load_vault!()
     :ok
@@ -117,20 +112,8 @@ defmodule GoodBase.Vault.ReencryptTest do
     assert Reencrypt.status(@ns) == %{@ns => %{key_id(2) => 2}}
   end
 
-  test "legacy AES.GCM rows and GBV1 rows all end on the active key" do
-    legacy = legacy_encrypt("legacy", key(3))
-    a = insert(legacy, Vault.encrypt!(@ns, "current"))
-
-    assert Reencrypt.status(@ns) == %{@ns => %{key_id(3) => 1, key_id(1) => 1}}
-
-    rotate()
-    assert Reencrypt.run(@ns) == {:ok, %{@ns => 2}}
-    assert Reencrypt.status(@ns) == %{@ns => %{key_id(2) => 2}}
-    assert plain(a) == {"legacy", "current"}
-  end
-
   test "values whose key is not in the keyring are counted and left untouched" do
-    stranger = legacy_encrypt("stranger", key(9))
+    stranger = foreign_encrypt("stranger", key(9))
     a = insert(stranger, Vault.encrypt!(@ns, "known"))
     rotate()
 
@@ -167,19 +150,19 @@ defmodule GoodBase.Vault.ReencryptTest do
 
   defp key_id(n), do: key_id_of(key(n))
 
-  defp legacy_encrypt(plaintext, key) do
-    tag = "AES.GCM." <> key_id_of(key)
-
-    {:ok, ciphertext} =
-      GCM.encrypt(plaintext, tag: tag, key: key, iv_length: 12)
-
-    ciphertext
+  defp foreign_encrypt(plaintext, key) do
+    tag = "GBV1." <> key_id_of(key)
+    {:ok, body} = AESGCM.encrypt(plaintext, key: key, tag: tag, namespace: @ns)
+    Tag.wrap(tag, body)
   end
 
   defp key_id_of(key),
     do: :crypto.hash(:sha256, key) |> Base.encode16(case: :lower) |> binary_part(0, 8)
 
-  defp tag(value), do: Decoder.decode(value).tag
+  defp tag(value) do
+    {:ok, tag, _body} = Tag.unwrap(value)
+    tag
+  end
 
   defp insert(secret, previous) do
     {1, [%{id: id}]} =

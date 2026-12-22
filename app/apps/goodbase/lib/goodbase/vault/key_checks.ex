@@ -57,7 +57,7 @@ defmodule GoodBase.Vault.KeyChecks do
 
     table?() || raise "the vault_key_checks table does not exist; run mix ecto.migrate first"
 
-    case seal(active) do
+    case seal(active, namespace) do
       {:ok, check} -> insert!(namespace, active.id, check, :replace)
       :error -> raise "vault namespace #{inspect(namespace)}: key #{active.id} could not encrypt"
     end
@@ -116,7 +116,7 @@ defmodule GoodBase.Vault.KeyChecks do
     known = for [key_id, check] <- rows, key = by_id[key_id], do: {key, check}
 
     problems =
-      for {key, check} <- known, not opens?(key, check) do
+      for {key, check} <- known, not opens?(key, ns.id, check) do
         "vault namespace #{inspect(ns.id)}: the configured key #{key.id} is not the key " <>
           "that wrote this namespace's data; restore that key, or run " <>
           "mix goodbase.vault.accept_key #{ns.id}"
@@ -138,7 +138,7 @@ defmodule GoodBase.Vault.KeyChecks do
   defp record_active(ns, keys, rows) do
     with %Key{} = active <- Enum.find(keys, &(&1.state == :active)),
          false <- Enum.any?(rows, fn [key_id, _check] -> key_id == active.id end) do
-      case seal(active) do
+      case seal(active, ns.id) do
         {:ok, check} ->
           insert!(ns.id, active.id, check, :nothing)
           []
@@ -151,20 +151,10 @@ defmodule GoodBase.Vault.KeyChecks do
     end
   end
 
-  defp seal(%Key{cipher: {module, opts}}) do
-    case module.encrypt(@constant, opts) do
-      {:ok, check} when is_binary(check) -> {:ok, check}
-      _other -> :error
-    end
-  rescue
-    _error -> :error
-  end
+  defp seal(key, namespace), do: Key.run(key, namespace, :encrypt, @constant)
 
-  defp opens?(%Key{cipher: {module, opts}}, check) do
-    module.decrypt(check, opts) == {:ok, @constant}
-  rescue
-    _error -> false
-  end
+  defp opens?(key, namespace, check),
+    do: Key.run(key, namespace, :decrypt, check) == {:ok, @constant}
 
   defp insert!(namespace, key_id, check, conflict) do
     on_conflict =

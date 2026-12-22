@@ -10,6 +10,19 @@ defmodule GoodBase.Vault.Source do
   @callback namespaces() :: [GoodBase.Vault.Namespace.spec()]
 end
 
+defmodule GoodBase.Vault.Cipher do
+  @moduledoc """
+  Encrypts and decrypts with one key. The vault frames the result with the
+  key's tag (`GoodBase.Vault.Tag`), so a cipher sees only its own bytes.
+  `opts` always hold `:tag` and `:namespace`, which a cipher should bind as
+  additional authenticated data when it supports it. Return `:error` on any
+  failure, with no detail that could leak key material or plain text.
+  """
+
+  @callback encrypt(plaintext :: binary(), opts :: keyword()) :: {:ok, binary()} | :error
+  @callback decrypt(body :: binary(), opts :: keyword()) :: {:ok, binary()} | :error
+end
+
 defmodule GoodBase.Vault.KeySource do
   @moduledoc """
   Supplies a namespace's keys from somewhere other than env vars and config,

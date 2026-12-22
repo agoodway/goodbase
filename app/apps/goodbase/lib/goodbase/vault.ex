@@ -31,17 +31,17 @@ defmodule GoodBase.Vault do
        for dev and test only.
     2. The namespace's dedicated env var, `GOODBASE_VAULT_KEY_<NS>`, and its
        `_PREVIOUS` (see `GoodBase.Vault.Namespace.dedicated_env/1`).
-    3. The namespace's legacy env vars, read through `GoodBase.EnvCiphers`.
-    4. A key derived from `GOODBASE_VAULT_KEY` (and
+    3. A key derived from `GOODBASE_VAULT_KEY` (and
        `GOODBASE_VAULT_KEY_PREVIOUS`) with HKDF-SHA256, salt
        `"goodbase.vault.v1"` and info `"<namespace>|enc"`. A namespace with
        `key: :dedicated` skips this source.
-    5. The namespace's custom `GoodBase.Vault.KeySource`.
+    4. The namespace's custom `GoodBase.Vault.KeySource`.
 
-  New keys use the `GBV1.<kid>` tag, where `kid` is the first 8 hex
-  characters of the key's SHA-256, and bind
-  `"goodbase.vault.v1|<namespace>|<tag>"` as additional authenticated data.
-  These strings are stored with every value and must never change.
+  Keys use the `GBV1.<kid>` tag, where `kid` is the first 8 hex characters
+  of the key's SHA-256, and bind `"goodbase.vault.v1|<namespace>|<tag>"` as
+  additional authenticated data. Every stored value starts with its key's
+  tag in the `GoodBase.Vault.Tag` frame. These formats are stored with every
+  value and must never change.
 
   ## Boot
 
@@ -58,12 +58,7 @@ defmodule GoodBase.Vault do
   `key_id` and `active?`, so reads through an old key are visible.
   """
 
-  alias Cloak.Tags.Decoder
-  alias GoodBase.Vault.{DecryptError, HKDF, Key, NoKeyError, Server}
-
-  # Ciphers whose ciphertexts always start with their key's encoded tag, so
-  # the tag alone picks the key.
-  @tag_addressable [GoodBase.Vault.Ciphers.AESGCM, Cloak.Ciphers.AES.GCM]
+  alias GoodBase.Vault.{DecryptError, HKDF, Key, NoKeyError, Server, Tag}
 
   @typedoc "A namespace ID, such as `\"webhooks.signing_secrets\"`."
   @type namespace :: String.t()
@@ -85,14 +80,12 @@ defmodule GoodBase.Vault do
   def encrypt(namespace, plaintext) when is_binary(namespace) and is_binary(plaintext) do
     with {:ok, ring} <- ring(namespace),
          {:ok, key} <- encrypting_key(ring, namespace) do
-      {module, opts} = key.cipher
-
-      case module.encrypt(plaintext, opts) do
-        {:ok, ciphertext} when is_binary(ciphertext) ->
+      case Key.run(key, namespace, :encrypt, plaintext) do
+        {:ok, body} ->
           emit(:encrypt, namespace, key)
-          {:ok, ciphertext}
+          {:ok, Tag.wrap(key.tag, body)}
 
-        _other ->
+        :error ->
           raise "vault namespace #{inspect(namespace)}: key #{key.id} could not encrypt"
       end
     end
@@ -107,8 +100,8 @@ defmodule GoodBase.Vault do
   @spec decrypt(namespace(), binary()) :: {:ok, binary()} | {:error, error()}
   def decrypt(namespace, ciphertext) when is_binary(namespace) and is_binary(ciphertext) do
     with {:ok, ring} <- ring(namespace),
-         {:ok, key} <- decrypting_key(ring, namespace, ciphertext) do
-      case open(key, ciphertext) do
+         {:ok, key, body} <- decrypting_key(ring, namespace, ciphertext) do
+      case Key.run(key, namespace, :decrypt, body) do
         {:ok, plaintext} ->
           emit(:decrypt, namespace, key)
           {:ok, plaintext}
@@ -183,44 +176,12 @@ defmodule GoodBase.Vault do
     do: {:error, %NoKeyError{namespace: namespace, reason: :no_key}}
 
   defp decrypting_key(ring, namespace, ciphertext) do
-    with {:ok, tag} <- decode_tag(ciphertext),
+    with {:ok, tag, body} <- Tag.unwrap(ciphertext),
          {:ok, key} <- Map.fetch(ring.by_tag, tag) do
-      {:ok, key}
+      {:ok, key, body}
     else
-      _unknown ->
-        case Enum.find(ring.keys, &untagged_match?(&1, ciphertext)) do
-          nil -> {:error, %DecryptError{namespace: namespace, reason: :unknown_tag}}
-          key -> {:ok, key}
-        end
+      _unknown -> {:error, %DecryptError{namespace: namespace, reason: :unknown_tag}}
     end
-  end
-
-  # Cloak's decoder raises on binaries shorter than its two header bytes.
-  defp decode_tag(<<_type, _length, _rest::binary>> = ciphertext) do
-    case Decoder.decode(ciphertext) do
-      %{tag: tag} -> {:ok, tag}
-      _other -> :error
-    end
-  rescue
-    _error -> :error
-  end
-
-  defp decode_tag(_ciphertext), do: :error
-
-  defp untagged_match?(%Key{cipher: {module, opts}}, ciphertext) do
-    module not in @tag_addressable and module.can_decrypt?(ciphertext, opts) == true
-  rescue
-    _error -> false
-  end
-
-  # Cloak's own AES.GCM returns `{:ok, :error}` when authentication fails.
-  defp open(%Key{cipher: {module, opts}}, ciphertext) do
-    case module.decrypt(ciphertext, opts) do
-      {:ok, plaintext} when is_binary(plaintext) -> {:ok, plaintext}
-      _other -> :error
-    end
-  rescue
-    _error -> :error
   end
 
   defp emit(event, namespace, key) do

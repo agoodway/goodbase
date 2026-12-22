@@ -1,8 +1,7 @@
 defmodule GoodBase.VaultTest do
   use GoodBase.VaultCase, async: false
 
-  alias Cloak.Tags.Encoder
-  alias GoodBase.Vault.{DecryptError, NoKeyError}
+  alias GoodBase.Vault.{DecryptError, NoKeyError, Tag}
 
   setup tags do
     GoodBase.DataCase.setup_sandbox(tags)
@@ -19,7 +18,7 @@ defmodule GoodBase.VaultTest do
 
     assert String.starts_with?(
              ciphertext,
-             Encoder.encode("GBV1." <> active("acme.secrets"))
+             Tag.wrap("GBV1." <> active("acme.secrets"), "")
            )
 
     assert Vault.encrypt!("acme.secrets", "hello") != ciphertext
@@ -81,7 +80,7 @@ defmodule GoodBase.VaultTest do
     other = Vault.encrypt!("acme.other", "hello")
     assert {:error, %DecryptError{reason: :unknown_tag}} = Vault.decrypt("acme.secrets", other)
 
-    unknown = Encoder.encode("GBV1.00000000") <> :crypto.strong_rand_bytes(40)
+    unknown = Tag.wrap("GBV1.00000000", :crypto.strong_rand_bytes(40))
     assert {:error, %DecryptError{reason: :unknown_tag}} = Vault.decrypt("acme.secrets", unknown)
 
     assert_raise DecryptError, ~r/no key for this value's tag/, fn ->
@@ -91,7 +90,7 @@ defmodule GoodBase.VaultTest do
 
   test "truncated, tampered and malformed ciphertexts are errors, never crashes" do
     ciphertext = Vault.encrypt!("acme.secrets", "hello")
-    header = byte_size(Encoder.encode("GBV1." <> active("acme.secrets")))
+    header = byte_size(Tag.wrap("GBV1." <> active("acme.secrets"), ""))
 
     for size <- [header, header + 5, header + 27, byte_size(ciphertext) - 1] do
       truncated = binary_part(ciphertext, 0, size)

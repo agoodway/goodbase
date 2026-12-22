@@ -7,8 +7,6 @@ defmodule GoodBase.Vault.Namespace do
       [
         id: "webhooks.signing_secrets",
         required: {GoodBase.Webhooks.VaultNamespaces, :enabled?},
-        legacy_env: {"WEBHOOKS_CLOAK_KEY", "WEBHOOKS_CLOAK_KEY_PREVIOUS"},
-        legacy_config: {:goodbase_webhooks, GoodBase.Webhooks.Vault},
         reencrypt: [{GoodBase.Webhooks.Endpoint, [:secret, :previous_secret]}]
       ]
 
@@ -24,11 +22,6 @@ defmodule GoodBase.Vault.Namespace do
     * `:key` - `:derived` (default) accepts a key derived from
       `GOODBASE_VAULT_KEY`; `:dedicated` demands the namespace's own
       `GOODBASE_VAULT_KEY_<NS>` (or config or a custom key source).
-    * `:legacy_env` - `{env, previous_env}` read through
-      `GoodBase.EnvCiphers`, so values written by an app's own vault keep
-      their tags.
-    * `:legacy_config` - `{otp_app, module}` whose `ciphers:` config an app's
-      own vault used; read in dev and test, after namespace config.
     * `:key_source` - `{module, opts}` implementing `GoodBase.Vault.KeySource`.
     * `:reencrypt` - `[{schema, [field]}]` for the generic re-encryption
       engine, or a module implementing `GoodBase.Vault.Reencryptor`.
@@ -40,8 +33,6 @@ defmodule GoodBase.Vault.Namespace do
   defstruct [
     :id,
     :owner,
-    :legacy_env,
-    :legacy_config,
     :key_source,
     required: :never,
     key: :derived,
@@ -57,8 +48,6 @@ defmodule GoodBase.Vault.Namespace do
           owner: owner(),
           required: required(),
           key: :derived | :dedicated,
-          legacy_env: {String.t(), String.t()} | nil,
-          legacy_config: {atom(), module()} | nil,
           key_source: {module(), keyword()} | nil,
           reencrypt: [{module(), [atom()]}] | module(),
           check_only: boolean()
@@ -69,8 +58,6 @@ defmodule GoodBase.Vault.Namespace do
           id: GoodBase.Vault.namespace(),
           required: required(),
           key: :derived | :dedicated,
-          legacy_env: {String.t(), String.t()},
-          legacy_config: {atom(), module()},
           key_source: {module(), keyword()},
           reencrypt: [{module(), [atom()]}] | module(),
           check_only: boolean()

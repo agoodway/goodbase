@@ -1,13 +1,12 @@
 defmodule GoodBase.Vault.KeySources.Config do
   @moduledoc """
-  Keys from a Cloak-style `ciphers:` keyword list, such as
+  Keys from a `ciphers:` keyword list, such as
   `[default: {GoodBase.Vault.Ciphers.AESGCM, key: key}, previous: {...}]`.
-  The first cipher is `:active` and the rest are `:decrypt_only`, as in a
-  Cloak vault.
+  The first cipher is `:active` and the rest are `:decrypt_only`.
 
-  A `GoodBase.Vault.Ciphers.AESGCM` cipher gets the namespace and, without
-  a `:tag`, the `GBV1.<kid>` tag. Any other cipher module must export the
-  `Cloak.Cipher` callbacks and set a `:tag`.
+  A `GoodBase.Vault.Ciphers.AESGCM` cipher gets the `GBV1.<kid>` tag when it
+  sets none. Any other cipher module must implement `GoodBase.Vault.Cipher`
+  and set a `:tag`.
 
   Options: `ciphers:`, `source:` (`:config` by default) and `where:`, which
   names the config in problems.
@@ -73,10 +72,10 @@ defmodule GoodBase.Vault.KeySources.Config do
     cond do
       not Keyring.cipher?(module) ->
         {:error,
-         "cipher #{inspect(label)}: #{inspect(module)} must export encrypt/2, decrypt/2 and can_decrypt?/2"}
+         "cipher #{inspect(label)}: #{inspect(module)} must export encrypt/2 and decrypt/2"}
 
-      not is_binary(opts[:tag]) or opts[:tag] == "" ->
-        {:error, "cipher #{inspect(label)} has no :tag"}
+      not is_binary(opts[:tag]) or byte_size(opts[:tag]) not in 1..255 ->
+        {:error, "cipher #{inspect(label)} needs a :tag of 1 to 255 bytes"}
 
       true ->
         id = if is_binary(opts[:key]), do: Keyring.key_id(opts[:key]), else: opts[:tag]

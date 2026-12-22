@@ -1,9 +1,8 @@
 defmodule GoodBase.Vault.EncryptedTest do
   use GoodBase.VaultCase, async: false
 
-  alias Cloak.Tags.Encoder
   alias GoodBase.Repo
-  alias GoodBase.Vault.{DecryptError, NoKeyError}
+  alias GoodBase.Vault.{DecryptError, NoKeyError, Tag}
   alias GoodBase.Vault.Encrypted.Binary, as: EncryptedBinary
   alias GoodBase.Vault.Encrypted.Map, as: EncryptedMap
 
@@ -53,7 +52,7 @@ defmodule GoodBase.Vault.EncryptedTest do
     {token, settings}
   end
 
-  defp active_tag, do: Encoder.encode("GBV1." <> Vault.status(@namespace).active)
+  defp active_tag, do: Tag.wrap("GBV1." <> Vault.status(@namespace).active, "")
 
   test "stores ciphertext under the active key's tag and reads back the plain values" do
     settings = %{"region" => "eu", "retries" => 3}
@@ -94,7 +93,7 @@ defmodule GoodBase.Vault.EncryptedTest do
     %{rows: [[id]]} =
       Repo.query!(
         "INSERT INTO vault_encrypted_secrets (token) VALUES ($1) RETURNING id",
-        [Encoder.encode("GBV1.ffffffff") <> :crypto.strong_rand_bytes(40)]
+        [Tag.wrap("GBV1.ffffffff", :crypto.strong_rand_bytes(40))]
       )
 
     assert_raise DecryptError, fn -> Repo.get!(Secret, id) end

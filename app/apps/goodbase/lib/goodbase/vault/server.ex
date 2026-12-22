@@ -133,15 +133,10 @@ defmodule GoodBase.Vault.Server do
 
   defp env_hint(%Namespace{key: :dedicated} = ns) do
     {env, _previous} = Namespace.dedicated_env(ns.id)
-
-    Enum.join([env | legacy_env(ns)], " or ") <>
-      " (this namespace does not use a key derived from GOODBASE_VAULT_KEY)"
+    env <> " (this namespace does not use a key derived from GOODBASE_VAULT_KEY)"
   end
 
-  defp env_hint(ns), do: Enum.join(["GOODBASE_VAULT_KEY" | legacy_env(ns)], " or ")
-
-  defp legacy_env(%Namespace{legacy_env: {env, _previous}}), do: [env]
-  defp legacy_env(_ns), do: []
+  defp env_hint(_ns), do: "GOODBASE_VAULT_KEY"
 
   defp entry({ns, keys, required?}) do
     %{

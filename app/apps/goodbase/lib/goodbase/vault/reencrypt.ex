@@ -29,10 +29,9 @@ defmodule GoodBase.Vault.Reencrypt do
 
   require Logger
 
-  alias Cloak.Tags.Decoder
   alias GoodBase.Repo
   alias GoodBase.Vault
-  alias GoodBase.Vault.{Namespace, NoKeyError, Registry, Server}
+  alias GoodBase.Vault.{Namespace, NoKeyError, Registry, Server, Tag}
 
   @default_batch_size 500
 
@@ -205,14 +204,12 @@ defmodule GoodBase.Vault.Reencrypt do
 
   # Tags
 
-  defp key_for(value, ring) when byte_size(value) >= 2 do
-    case Decoder.decode(value) do
-      %{tag: tag} -> Map.get(ring.by_tag, tag)
+  defp key_for(value, ring) do
+    case Tag.unwrap(value) do
+      {:ok, tag, _body} -> Map.get(ring.by_tag, tag)
       :error -> nil
     end
   end
-
-  defp key_for(_value, _ring), do: nil
 
   # Raw table access
 

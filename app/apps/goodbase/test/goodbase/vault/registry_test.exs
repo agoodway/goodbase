@@ -82,8 +82,6 @@ defmodule GoodBase.Vault.RegistryTest do
         id: "myapp.tokens",
         required: {__MODULE__, :enabled?},
         key: :dedicated,
-        legacy_env: {"MYAPP_KEY", "MYAPP_KEY_PREVIOUS"},
-        legacy_config: {:myapp, MyApp.Vault},
         key_source: {GoodBase.VaultCase.FakeKMS, region: "x"},
         reencrypt: [{MyApp.Token, [:secret]}],
         check_only: false

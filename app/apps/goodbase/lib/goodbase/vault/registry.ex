@@ -27,8 +27,6 @@ defmodule GoodBase.Vault.Registry do
     :id,
     :required,
     :key,
-    :legacy_env,
-    :legacy_config,
     :key_source,
     :reencrypt,
     :check_only
@@ -204,11 +202,6 @@ defmodule GoodBase.Vault.Registry do
 
   defp valid?(:key, value), do: value in [:derived, :dedicated]
 
-  defp valid?(:legacy_env, {env, previous}),
-    do: text?(env) and text?(previous)
-
-  defp valid?(:legacy_config, {app, module}), do: name?(app) and name?(module)
-
   defp valid?(:key_source, {module, opts}), do: name?(module) and Keyword.keyword?(opts)
 
   defp valid?(:reencrypt, fields) when is_list(fields), do: Enum.all?(fields, &schema_fields?/1)
@@ -222,7 +215,6 @@ defmodule GoodBase.Vault.Registry do
 
   defp schema_fields?(_), do: false
 
-  defp text?(value), do: is_binary(value) and value != ""
   defp name?(value), do: is_atom(value) and value not in [nil, true, false]
 
   defp conflicts(namespaces) do
