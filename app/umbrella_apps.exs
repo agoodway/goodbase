@@ -38,8 +38,9 @@ defmodule GoodBase.UmbrellaApps do
     goodbase_realtime
     goodbase_search
     goodbase_cdc
+    goodbase_payments
   )a
-  @opt_in [:goodbase_cdc]
+  @opt_in [:goodbase_cdc, :goodbase_payments]
   @allowed_keys [:only, :exclude, :include]
 
   @doc "Returns the upstream Goodbase umbrella app atoms."

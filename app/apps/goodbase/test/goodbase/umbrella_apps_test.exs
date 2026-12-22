@@ -307,9 +307,30 @@ defmodule GoodBase.UmbrellaAppsTest do
       refute get_in(config, [:goodbase, :extra_plugins, :cdc])
     end
 
+    test "selecting Payments adds its migrations and config without affecting excluded setups" do
+      root =
+        create_fake_umbrella!([:goodbase, :goodbase_web, :goodbase_webhooks, :goodbase_payments])
+
+      File.mkdir_p!(Path.join(root, "config"))
+      path = Path.join(root, "config/config.exs")
+      File.cp!(@config_path, path)
+      File.cp!(@test_config_path, Path.join(root, "config/test.exs"))
+
+      refute Keyword.has_key?(Config.Reader.read!(path, env: :test), :goodbase_payments)
+
+      File.write!(Path.join(root, "user_apps.exs"), "[include: [:goodbase_payments]]")
+      config = Config.Reader.read!(path, env: :test)
+
+      assert config[:goodbase_payments][:ecto_repos] == [GoodBase.Repo]
+      assert config[:goodbase_payments][GoodBase.Payments][:default_currency] == "usd"
+
+      assert get_in(config, [:goodbase, :extra_workloads, :goodbase_payments]) ==
+               GoodBase.Payments.Application
+    end
+
     test "omits optional app config and cross-app hooks when those apps are excluded" do
       optional =
-        ~w(goodbase_analytics goodbase_issues goodbase_support goodbase_webhooks goodbase_realtime goodbase_runtime goodbase_search goodbase_cdc)a
+        ~w(goodbase_analytics goodbase_issues goodbase_support goodbase_webhooks goodbase_realtime goodbase_runtime goodbase_search goodbase_cdc goodbase_payments)a
 
       excluded =
         @umbrella_root
@@ -328,6 +349,7 @@ defmodule GoodBase.UmbrellaAppsTest do
       refute Keyword.has_key?(dev_config, :goodbase_webhooks)
       refute Keyword.has_key?(dev_config, :goodbase_runtime)
       refute Keyword.has_key?(dev_config, :goodbase_cdc)
+      refute Keyword.has_key?(dev_config, :goodbase_payments)
 
       refute get_in(dev_config, [:goodbase, :extra_settings_sources, :issues])
       refute get_in(dev_config, [:goodbase, :extra_permission_features, :analytics])

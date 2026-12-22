@@ -466,6 +466,18 @@ if xai_api_key do
   config :goodbase_support, responder: [api_key: xai_api_key]
 end
 
+# Payments (apps/goodbase_payments). Only sets keys when the app is active and
+# their env vars are present so compile-time defaults stand.
+if runtime_app?.(:goodbase_payments) do
+  if stripe_secret_key = env_value.("STRIPE_SECRET_KEY") do
+    config :goodbase_payments, GoodBase.Payments.Stripe.Client, secret_key: stripe_secret_key
+  end
+
+  if stripe_api_version = env_value.("STRIPE_API_VERSION") do
+    config :goodbase_payments, GoodBase.Payments.Stripe.Client, api_version: stripe_api_version
+  end
+end
+
 # Single source for non-test boots (dev, prod, releases). Omitted in test so
 # GoodBase.Application does not start PgFlow workers.
 if config_env() != :test do

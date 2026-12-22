@@ -158,3 +158,11 @@ if app_enabled?.(:goodbase_analytics) do
   # commits a user outside the sandbox would leave analytics rows behind.
   config :goodbase_analytics, GoodBase.Analytics.Identity, enabled: false
 end
+
+if app_enabled?.(:goodbase_payments) do
+  config :goodbase_payments, GoodBase.Payments, warm_price_cache: false
+
+  config :goodbase_payments, GoodBase.Payments.Stripe.Client,
+    secret_key: "rk_test_goodbase_payments",
+    req_options: [plug: {Req.Test, GoodBase.Payments.Stripe}, retry: false]
+end

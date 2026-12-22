@@ -146,6 +146,31 @@ if app_enabled?.(:goodbase_cdc) do
   config :goodbase_cdc, GoodBase.CDC, enabled: false
 end
 
+# Payments (opt-in app): add `[include: [:goodbase_payments]]` to `app/user_apps.exs`.
+# Configure plans in `config/user_app.exs` and `STRIPE_SECRET_KEY` in the environment
+# (see apps/goodbase_payments/README.md).
+if app_enabled?.(:goodbase_payments) do
+  config :goodbase_payments, ecto_repos: [GoodBase.Repo]
+
+  config :goodbase_payments, GoodBase.Payments,
+    provider: GoodBase.Payments.Stripe.Provider,
+    free_plan: nil,
+    default_currency: "usd",
+    currencies: ["usd"],
+    plans: [],
+    checkout: [
+      automatic_tax: false,
+      tax_id_collection: false,
+      allow_promotion_codes: true
+    ],
+    past_due_grace_days: 7
+
+  config :goodbase_payments, GoodBase.Payments.Stripe.Client, api_version: "2026-12-16.endive"
+
+  config :goodbase, :extra_workloads, goodbase_payments: GoodBase.Payments.Application
+  config :goodbase, :extra_pgflow_consumers, payments: {:goodbase_payments, :workers}
+end
+
 # Issues (optional app): local error tracking under /admin/errors and optional
 # GoodIssues Cloud forwarding. Exclude `:goodbase_issues` in `app/user_apps.exs`
 # (or delete `apps/goodbase_issues`) if you do not want it.
@@ -712,6 +737,18 @@ if app_enabled?.(:goodbase_support) and config_env() != :test do
     ]
 
   config :goodbase_web, :admin_nav, support: [label: "Support", path: "/admin/support"]
+end
+
+if app_enabled?.(:goodbase_payments) and config_env() != :test do
+  config :goodbase_web, :extra_browser_routers, payments: GoodBase.PaymentsWeb.Router
+
+  config :goodbase_web, :user_menu,
+    billing: [
+      label: "Billing",
+      icon: "hero-credit-card-mini",
+      path: "/dashboard/accounts/:account_slug/billing",
+      permission: "billing:view"
+    ]
 end
 
 # Optional AI responder: stays off until SUPPORT_BOT_ENABLED=true (and
