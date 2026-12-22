@@ -134,6 +134,7 @@ if app_enabled?.(:goodbase_webhooks) do
   config :goodbase_webhooks, ecto_repos: [GoodBase.Repo]
   config :goodbase, :extra_workloads, goodbase_webhooks: GoodBase.Webhooks.Supervisor
   config :goodbase, :extra_pgflow_consumers, webhooks: :goodbase_webhooks
+  config :goodbase, :extra_vault_sources, webhooks: GoodBase.Webhooks.VaultNamespaces
 end
 
 # CDC (opt-in app): add `[include: [:goodbase_cdc]]` to `app/user_apps.exs`.
@@ -617,7 +618,7 @@ config :goodbase, GoodBase.Durex,
 
 # Webhooks (apps/goodbase_webhooks): to turn it on, put these lines in
 # config/user_app.exs with your own sources, mount the routes in your routers,
-# and set WEBHOOKS_CLOAK_KEY in production. See the README's "Webhooks"
+# and set GOODBASE_VAULT_KEY in production. See the README's "Webhooks"
 # section.
 # config :goodbase, :extra_permission_features, webhooks: GoodBase.Webhooks.Permissions
 # config :goodbase, :extra_notification_sources, webhooks: GoodBase.Webhooks.NotificationSource
@@ -642,7 +643,7 @@ config :goodbase, GoodBase.Durex,
 # Inbound webhooks (apps/goodbase_webhooks): works independently of outbound
 # webhooks. Put these lines in config/user_app.exs with your handler modules,
 # mount inbound_webhook_admin_routes() in admin_scope and
-# inbound_webhook_api_routes() in your ApiRouter, and set WEBHOOKS_CLOAK_KEY
+# inbound_webhook_api_routes() in your ApiRouter, and set GOODBASE_VAULT_KEY
 # in production:
 # config :goodbase_webhooks, GoodBase.Webhooks.Inbound, handlers: [MyApp.Webhooks.Resend]
 # config :goodbase_web, :webhook_receiver_plug, GoodBaseWeb.Webhooks.Inbound.Plug

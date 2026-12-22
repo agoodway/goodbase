@@ -101,15 +101,17 @@ if app_enabled?.(:goodbase_webhooks) do
   config :goodbase_webhooks, GoodBase.Webhooks, allow_hosts: ["localhost", "127.0.0.1"]
 
   # Webhooks: a fixed key for signing secrets, for this environment only.
-  # Production reads WEBHOOKS_CLOAK_KEY in runtime.exs.
-  config :goodbase_webhooks, GoodBase.Webhooks.Vault,
-    ciphers: [
-      default:
-        {Cloak.Ciphers.AES.GCM,
-         tag: "AES.GCM.V1",
-         key: Base.decode64!("EtkvCoSLNom8Xk8J23RPEbdbctvwkMrLv44dkwXZLWM="),
-         iv_length: 12}
-    ]
+  # Production derives it from GOODBASE_VAULT_KEY.
+  config :goodbase, GoodBase.Vault,
+    namespaces: %{
+      "webhooks.signing_secrets" => [
+        ciphers: [
+          default:
+            {GoodBase.Vault.Ciphers.AESGCM,
+             key: Base.decode64!("GNsprO6rkMSz4yHUjfpOL3/Is3qD++1ZaGM+JPWs2jU=")}
+        ]
+      ]
+    }
 end
 
 if app_enabled?.(:goodbase_search) do

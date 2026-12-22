@@ -23,7 +23,8 @@ defmodule GoodBase.Webhooks.Endpoint do
   import Ecto.Changeset
 
   alias GoodBase.Accounts.Account
-  alias GoodBase.Webhooks.{Catalog, Encrypted, UrlGuard}
+  alias GoodBase.Vault.Encrypted
+  alias GoodBase.Webhooks.{Catalog, UrlGuard}
 
   @type t :: %__MODULE__{}
 
@@ -34,15 +35,19 @@ defmodule GoodBase.Webhooks.Endpoint do
     field :url, :string
     field :description, :string
     field :event_types, {:array, :string}, default: []
-    field :secret, Encrypted.Binary, redact: true
-    field :previous_secret, Encrypted.Binary, redact: true
+    field :secret, Encrypted.Binary, namespace: "webhooks.signing_secrets", redact: true
+
+    field :previous_secret, Encrypted.Binary,
+      namespace: "webhooks.signing_secrets",
+      redact: true
+
     field :previous_secret_expires_at, :utc_datetime_usec
     field :enabled, :boolean, default: true
     field :disabled_reason, Ecto.Enum, values: [:gone, :failing, :manual]
     field :disabled_at, :utc_datetime_usec
     field :failing_since, :utc_datetime_usec
     field :auth_header, :string
-    field :auth_value, Encrypted.Binary, redact: true
+    field :auth_value, Encrypted.Binary, namespace: "webhooks.signing_secrets", redact: true
 
     belongs_to :account, Account
 

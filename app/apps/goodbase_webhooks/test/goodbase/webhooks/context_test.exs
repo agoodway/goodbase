@@ -8,7 +8,7 @@ defmodule GoodBase.Webhooks.ContextTest do
   alias GoodBase.Accounts
   alias GoodBase.Accounts.{Impersonation, Scope}
   alias GoodBase.{Authorization, Credentials, ServiceAccounts, TestEnv, Webhooks}
-  alias GoodBase.Webhooks.{Delivery, Endpoint, Event, Release, Sender, Signature, Vault}
+  alias GoodBase.Webhooks.{Delivery, Endpoint, Event, Sender, Signature}
 
   @url "https://93.184.215.14/hook"
 
@@ -431,40 +431,5 @@ defmodule GoodBase.Webhooks.ContextTest do
       )
       |> Enum.map(& &1["entry"])
     end
-  end
-
-  test "reencrypt_all moves secrets to the new default cipher", ctx do
-    endpoint = create!(ctx.admin)
-    original = Application.get_env(:goodbase_webhooks, Vault)
-    [default: {cipher, old_opts}] = original[:ciphers]
-
-    new_key = :crypto.strong_rand_bytes(32)
-
-    restart_vault = fn ciphers ->
-      Application.put_env(:goodbase_webhooks, Vault, ciphers: ciphers)
-      :ok = Supervisor.terminate_child(GoodBase.Webhooks.Supervisor, Vault)
-      {:ok, _} = Supervisor.restart_child(GoodBase.Webhooks.Supervisor, Vault)
-    end
-
-    on_exit(fn -> restart_vault.(original[:ciphers]) end)
-
-    restart_vault.(
-      default: {cipher, tag: "AES.GCM.V2", key: new_key, iv_length: 12},
-      retired: {cipher, old_opts}
-    )
-
-    raw = fn ->
-      %{rows: [[raw]]} =
-        Repo.query!("SELECT secret FROM webhook_endpoints WHERE id = $1", [
-          Ecto.UUID.dump!(endpoint.id)
-        ])
-
-      raw
-    end
-
-    assert raw.() =~ "AES.GCM.V1"
-    assert Release.reencrypt_all() == 1
-    assert raw.() =~ "AES.GCM.V2"
-    assert Repo.get!(Endpoint, endpoint.id).secret == endpoint.secret
   end
 end

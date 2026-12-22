@@ -28,10 +28,16 @@ if System.fetch_env!("PACKAGE_SCENARIO") != "excluded" do
     provider_deadline_ms: 30_000,
     host_shutdown_ms: 5_000
 
-  config :goodbase_webhooks, GoodBase.Webhooks.Vault,
-    ciphers: [
-      default:
-        {Cloak.Ciphers.AES.GCM,
-         tag: "fixture", key: :crypto.hash(:sha256, "disposable-webhooks-fixture")}
-    ]
+  config :goodbase, :extra_vault_sources, webhooks: GoodBase.Webhooks.VaultNamespaces
+
+  config :goodbase, GoodBase.Vault,
+    namespaces: %{
+      "webhooks.signing_secrets" => [
+        ciphers: [
+          default:
+            {GoodBase.Vault.Ciphers.AESGCM,
+             key: :crypto.hash(:sha256, "disposable-webhooks-fixture")}
+        ]
+      ]
+    }
 end

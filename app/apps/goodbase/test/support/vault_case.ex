@@ -24,11 +24,26 @@ defmodule GoodBase.VaultCase do
     end
   end
 
-  # Registered first so it runs last, after the config and env restores,
-  # and publishes the keyrings the next test starts from.
+  # Registered first so it runs last, after the config and env restores. It
+  # puts back the keyrings published before the test rather than resolving
+  # them again, which would run key checks after the test's sandbox owner
+  # has stopped.
   setup do
-    Callbacks.on_exit(fn -> GoodBase.Vault.reload() end)
+    published = published_keyrings()
+    Callbacks.on_exit(fn -> restore_keyrings(published) end)
     :ok
+  end
+
+  defp published_keyrings do
+    ids = :persistent_term.get({GoodBase.Vault, :namespaces}, [])
+    {ids, Map.new(ids, &{&1, :persistent_term.get({GoodBase.Vault, &1})})}
+  end
+
+  defp restore_keyrings({ids, entries}) do
+    current = :persistent_term.get({GoodBase.Vault, :namespaces}, [])
+    Enum.each(entries, fn {id, entry} -> :persistent_term.put({GoodBase.Vault, id}, entry) end)
+    :persistent_term.put({GoodBase.Vault, :namespaces}, ids)
+    Enum.each(current -- ids, &:persistent_term.erase({GoodBase.Vault, &1}))
   end
 
   defmodule Source do

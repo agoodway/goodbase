@@ -5,7 +5,7 @@ defmodule GoodBase.Webhooks.EmitTest do
   import GoodBase.WebhooksFixtures
 
   alias GoodBase.{TestEnv, Webhooks, Workloads}
-  alias GoodBase.Webhooks.{DeliverJob, Delivery, Event, Receiver, Vault}
+  alias GoodBase.Webhooks.{DeliverJob, Delivery, Event, Receiver}
 
   setup do
     %{account: account_fixture()}
@@ -55,7 +55,7 @@ defmodule GoodBase.Webhooks.EmitTest do
     TestEnv.put_env_on_exit(:goodbase, :selected_workloads, MapSet.new())
     Workloads.configure!()
 
-    assert {:ok, {_, [%{id: Vault}]}} = Webhooks.Supervisor.init([])
+    assert {:ok, {_, []}} = Webhooks.Supervisor.init([])
     assert :disabled = Webhooks.Supervisor.start_worker(DeliverJob)
     %{url: url} = Receiver.start(&Plug.Conn.send_resp(&1, 204, ""))
     endpoint_fixture(account, url: url)
@@ -66,7 +66,7 @@ defmodule GoodBase.Webhooks.EmitTest do
 
     Application.put_env(:goodbase, :workload_selector, "goodbase_webhooks")
     Workloads.configure!()
-    assert {:ok, {_, [%{id: Vault}, %{id: :workers}]}} = Webhooks.Supervisor.init([])
+    assert {:ok, {_, [%{id: :workers}]}} = Webhooks.Supervisor.init([])
     assert [executor] = GoodBase.PgFlow.children()
     start_supervised!(executor)
     assert {:ok, _} = Webhooks.Supervisor.start_worker(DeliverJob)

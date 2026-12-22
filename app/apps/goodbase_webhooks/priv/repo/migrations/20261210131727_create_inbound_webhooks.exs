@@ -14,7 +14,7 @@ defmodule GoodBase.Repo.Migrations.CreateInboundWebhooks do
       add :handler, :text, null: false
       add :auth_type, :text, null: false
       add :auth_config, :map, null: false, default: %{}
-      # Cloak ciphertext.
+      # Vault ciphertext.
       add :secret, :binary, null: false
       add :previous_secret, :binary
       add :previous_secret_expires_at, :utc_datetime_usec

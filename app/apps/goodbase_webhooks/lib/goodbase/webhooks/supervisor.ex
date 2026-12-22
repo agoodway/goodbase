@@ -1,7 +1,7 @@
 defmodule GoodBase.Webhooks.Supervisor do
   @moduledoc """
-  Supervises the vault on every node and starts webhook jobs only on
-  nodes selected to consume the `goodbase_webhooks` workload.
+  Starts webhook jobs only on nodes selected to consume the
+  `goodbase_webhooks` workload.
   """
 
   use Supervisor
@@ -33,10 +33,10 @@ defmodule GoodBase.Webhooks.Supervisor do
 
   @impl true
   def init(context) when is_map(context),
-    do: Supervisor.init([GoodBase.Webhooks.Vault], strategy: :one_for_one)
+    do: Supervisor.init([], strategy: :one_for_one)
 
   def init(_opts) do
-    Supervisor.init([GoodBase.Webhooks.Vault | worker_children()], strategy: :one_for_one)
+    Supervisor.init(worker_children(), strategy: :one_for_one)
   end
 
   defp worker_children do

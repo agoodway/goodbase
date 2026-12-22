@@ -3,7 +3,6 @@ defmodule GoodBase.Webhooks.Inbound.EndpointTest do
 
   alias GoodBase.Repo
   alias GoodBase.Webhooks.Inbound.{Endpoint, Event}
-  alias GoodBase.Webhooks.Release
 
   defmodule ConfigurableHandler do
     use GoodBase.Webhooks.Inbound.Handler,
@@ -43,7 +42,7 @@ defmodule GoodBase.Webhooks.Inbound.EndpointTest do
     |> Repo.insert!()
   end
 
-  test "encrypts secrets at rest, redacts on inspect, and re-encrypts via Release" do
+  test "encrypts secrets at rest and redacts on inspect" do
     secret = Endpoint.new_secret(:standard_webhooks)
     endpoint = insert_endpoint(%{secret: secret})
 
@@ -58,8 +57,6 @@ defmodule GoodBase.Webhooks.Inbound.EndpointTest do
       )
 
     refute String.contains?(raw_bytes, secret)
-    assert Release.reencrypt_all() >= 1
-    assert Repo.get!(Endpoint, endpoint.id).secret == secret
   end
 
   test "generates whin_ tokens and enforces uniqueness" do

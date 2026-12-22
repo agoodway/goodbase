@@ -33,7 +33,6 @@ defmodule GoodBase.Webhooks.MixProject do
     [
       {:goodbase, in_umbrella: true},
       {:goodbase_web, in_umbrella: true},
-      {:cloak_ecto, "~> 1.3"},
       # Products that use GoodBase.Webhooks.Inbound.Action bring their own Jido.
       {:jido_action, "~> 2.4", only: :test}
     ]

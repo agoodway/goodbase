@@ -2,22 +2,23 @@ defmodule GoodBase.Webhooks.Inbound.Endpoint do
   @moduledoc """
   An inbound webhook receiver endpoint: its opaque public URL token
   (`whin_...`), handler module key, verification configuration, and
-  Cloak-encrypted signing secrets.
+  vault-encrypted signing secrets.
 
   `account_id` is `nil` for installation-wide endpoints managed by
   superadmins, and kept nullable so account-scoped endpoints can share the
   same table and URL space later.
 
-  `secret` and `previous_secret` are encrypted at rest through
-  `GoodBase.Webhooks.Vault` and redacted from `inspect`. During a rotation,
-  both secrets remain valid until `previous_secret_expires_at`.
+  `secret` and `previous_secret` are encrypted at rest in the
+  `"webhooks.signing_secrets"` vault namespace and redacted from `inspect`.
+  During a rotation, both secrets remain valid until
+  `previous_secret_expires_at`.
   """
   use Ecto.Schema
 
   import Ecto.Changeset
 
   alias GoodBase.Accounts.Account
-  alias GoodBase.Webhooks.Encrypted
+  alias GoodBase.Vault.Encrypted
   alias GoodBase.Webhooks.Inbound.{Catalog, Grant}
 
   @type auth_type :: :standard_webhooks | :hmac_sha256 | :bearer | :header_secret | :custom
@@ -43,8 +44,12 @@ defmodule GoodBase.Webhooks.Inbound.Endpoint do
     field :verification_started_at, :utc_datetime_usec, virtual: true
     field :auth_type, Ecto.Enum, values: @auth_types
     field :auth_config, :map, default: %{}
-    field :secret, Encrypted.Binary, redact: true
-    field :previous_secret, Encrypted.Binary, redact: true
+    field :secret, Encrypted.Binary, namespace: "webhooks.signing_secrets", redact: true
+
+    field :previous_secret, Encrypted.Binary,
+      namespace: "webhooks.signing_secrets",
+      redact: true
+
     field :previous_secret_expires_at, :utc_datetime_usec
     field :enabled, :boolean, default: true
     field :last_received_at, :utc_datetime_usec

@@ -11,7 +11,7 @@ defmodule GoodBase.Repo.Migrations.CreateWebhooks do
       add :url, :text, null: false
       add :description, :text
       add :event_types, {:array, :text}, null: false
-      # Cloak ciphertext.
+      # Vault ciphertext.
       add :secret, :binary, null: false
       add :previous_secret, :binary
       add :previous_secret_expires_at, :utc_datetime_usec

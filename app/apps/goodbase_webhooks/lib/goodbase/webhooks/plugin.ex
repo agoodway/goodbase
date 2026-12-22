@@ -40,7 +40,7 @@ defmodule GoodBase.Webhooks.Plugin do
   @doc "The package exposes no generic handler."
   def handle(_, _, _, _), do: {:error, :unavailable}
 
-  @doc "Validates explicit host wiring before admitting the vault and dynamic consumers."
+  @doc "Validates explicit host wiring before admitting the catalogs and dynamic consumers."
   def registrations do
     unless Application.spec(:goodbase_webhooks, :mod) in [nil, []] do
       raise ArgumentError, "webhooks already has an OTP application owner"
@@ -63,7 +63,7 @@ defmodule GoodBase.Webhooks.Plugin do
       },
       %{
         kind: :runtime,
-        key: "vault",
+        key: "catalogs",
         capability: nil,
         options: %{scope: :node, supervisor: Supervisor}
       },
