@@ -59,7 +59,10 @@ defmodule GoodBase.CDC.Test do
     end
   end
 
-  def observe(_, _, metadata, parent), do: send(parent, {:query, metadata})
+  # Ecto runs handlers in the querying process, so this skips background queries.
+  def observe(_, _, metadata, parent) do
+    if self() == parent, do: send(parent, {:query, metadata})
+  end
 
   test "internal SQL does not expose projections to Repo telemetry" do
     handler = make_ref()
