@@ -21,7 +21,7 @@ defmodule GoodBaseWeb.AccountUserFormComponent do
     {:ok,
      socket
      |> assign_new(:error, fn -> nil end)
-     |> assign_new(:selected, fn -> default_selected(assigns.scope, assigns.roles) end)
+     |> assign_new(:selected, fn -> default_selected(assigns.current_scope, assigns.roles) end)
      |> assign_new(:form, fn -> to_form(%{"email" => ""}) end)}
   end
 
@@ -44,7 +44,7 @@ defmodule GoodBaseWeb.AccountUserFormComponent do
   def handle_event("save", params, socket) do
     email = string(params["email"])
     role_ids = role_ids(params)
-    %{account: account, scope: scope} = socket.assigns
+    %{current_account: account, current_scope: scope} = socket.assigns
     socket = assign(socket, selected: role_ids, error: nil)
 
     case Accounts.invite_user_to_account(scope, email, role_ids) do
@@ -122,7 +122,7 @@ defmodule GoodBaseWeb.AccountUserFormComponent do
   def render(assigns) do
     ~H"""
     <div>
-      <p class="mb-4 text-sm text-muted">Add a user to {@account.name}.</p>
+      <p class="mb-4 text-sm text-muted">Add a user to {@current_account.name}.</p>
       <.form
         for={@form}
         id="account-user-form"
@@ -132,9 +132,9 @@ defmodule GoodBaseWeb.AccountUserFormComponent do
       >
         <.input field={@form[:email]} type="email" label="Email address" required />
         <.roles_checklist
-          :if={Authorization.can?(@scope, "members:assign_roles")}
+          :if={Authorization.can?(@current_scope, "members:assign_roles")}
           roles={@roles}
-          scope={@scope}
+          scope={@current_scope}
           selected={@selected}
         />
 

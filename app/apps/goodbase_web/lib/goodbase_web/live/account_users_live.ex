@@ -498,8 +498,8 @@ defmodule GoodBaseWeb.AccountUsersLive do
       <.live_component
         module={AccountUserFormComponent}
         id="account-user-form-component"
-        account={@current_account}
-        scope={@current_scope}
+        current_account={@current_account}
+        current_scope={@current_scope}
         roles={@roles}
         patch={@list_path}
       />

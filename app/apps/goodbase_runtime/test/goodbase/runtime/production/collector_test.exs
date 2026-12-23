@@ -1,9 +1,12 @@
 defmodule GoodBase.Runtime.Production.CollectorTest do
   use GoodBaseWeb.ConnCase, async: false
 
+  import Phoenix.LiveViewTest
+
   alias GoodBase.Accounts
-  alias GoodBase.Accounts.Scope
+  alias GoodBase.Accounts.{Impersonation, Scope}
   alias GoodBase.AccountsFixtures
+  alias GoodBase.AuthorizationFixtures
   alias GoodBase.Runtime.Production.Access.Lease
   alias GoodBase.Runtime.Production.{Collector, History, Policy, TenantGrant}
   alias GoodBase.Runtime.SettingsSave
@@ -21,13 +24,21 @@ defmodule GoodBase.Runtime.Production.CollectorTest do
     sessions =
       for _ <- 1..2 do
         login = register_and_log_in_user(%{conn: build_conn()})
-        Map.put(SettingsSave.connect(login), :user, login.user)
+        Map.merge(SettingsSave.connect(login), login)
       end
 
     accounts = Enum.zip_with(scenario.policy[:accounts], sessions, &%{&1 | id: &2.account.id})
     [a, b] = accounts
     failure = %{id: "failure", kind: :liveview_exception, link: :existing}
-    accounts = [%{a | rules: [failure]}, b]
+
+    accounts =
+      for {account, action} <- [{%{a | rules: [failure]}, "a.save"}, {b, "b.save"}] do
+        Map.put(account, :aliases, %{
+          {"GoodBaseWeb.AccountSettingsLive", "save"} => action,
+          {"GoodBaseWeb.AccountUserFormComponent", "save"} => "members.invite.save"
+        })
+      end
+
     {:ok, policy} = Policy.parse(Keyword.put(scenario.policy, :accounts, accounts))
     runtime = scenario.trigger.runtime_id
     opts = [policy: policy, runtime_id: runtime]
@@ -42,19 +53,14 @@ defmodule GoodBase.Runtime.Production.CollectorTest do
     sources = %{pin: fn -> Policy.pin(policy) end, ledger_ready: fn -> :ok end}
 
     tenants =
-      for {session, principal, action} <-
-            Enum.zip([sessions, scenario.principals, ["a.save", "b.save"]]) do
+      for {session, principal} <- Enum.zip(sessions, scenario.principals) do
         id = session.account.id
 
         lease =
           start_supervised!({Lease, policy: policy, account_id: id, sources: sources}, id: id)
 
-        aliases = %{
-          {"GoodBaseWeb.AccountSettingsLive", "save"} => action,
-          {"GoodBaseWeb.AccountUserFormComponent", "save"} => "member.save"
-        }
-
-        {:ok, binding} = History.bind(writer, id, lease, aliases)
+        {:ok, account} = Policy.account(policy, Policy.pin(policy), id)
+        {:ok, binding} = History.bind(writer, id, lease, account.aliases)
 
         grant = fn op ->
           grant(policy, %{principal | account_id: id}, runtime, op, scenario.now)
@@ -333,8 +339,70 @@ defmodule GoodBase.Runtime.Production.CollectorTest do
     emit([:phoenix, :live_component, :handle_event, :start], %{}, meta)
     query()
     emit([:phoenix, :live_component, :handle_event, :stop], %{duration: 1}, meta)
-    assert %{action: "member.save", kind: "lv.component_event", events: [_, _, _]} = detail(a)
+
+    assert %{action: "members.invite.save", kind: "lv.component_event", events: [_, _, _]} =
+             detail(a)
   end
+
+  describe "the connected invitation form" do
+    setup %{a: a} do
+      {:ok, view, _} = live(a.conn, "/dashboard/accounts/#{a.account.slug}/users/new")
+      handler = {__MODULE__, make_ref()}
+      events = for phase <- [:stop, :exception], do: [:goodbase, :operation, phase]
+      :ok = :telemetry.attach_many(handler, events, &__MODULE__.forward/4, self())
+      on_exit(fn -> :telemetry.detach(handler) end)
+      %{form: element(view, "#account-user-form")}
+    end
+
+    test "admits save as the operator action and leaves validate unnamed", %{a: a, b: b} = c do
+      render_change(c.form, %{"email" => "draft@example.com"})
+      assert %{action: nil, kind: "lv.component_event"} = detail(a)
+      refute_received {:operation, _, _}
+
+      render_submit(c.form, %{"email" => "invited@example.com"})
+      assert_received {:operation, :stop, %{name: "members.invite", outcome: :success}}
+      refute_received {:operation, _, _}
+
+      assert [row] = Enum.filter(list(a), &(&1.action == "members.invite.save"))
+      assert {:ok, cut} = History.get(a.writer, a.get, row.observation_id)
+      assert %{phase: "stop"} = cut.terminal
+      assert Enum.any?(cut.events, &(&1["kind"] == "db.query"))
+      refute Jason.encode!(cut.events) =~ "invited@example.com"
+      assert length(list(a)) == 2
+      assert list(b) == []
+    end
+
+    test "a rejected address is still one admitted save", %{a: a} = c do
+      assert render_submit(c.form, %{"email" => "invalid"}) =~ "must have the @ sign"
+      assert_received {:operation, :stop, %{name: "members.invite", outcome: :invalid}}
+      refute_received {:operation, _, _}
+      assert %{action: "members.invite.save", terminal: %{phase: "stop"}} = detail(a)
+    end
+
+    test "an impersonated save runs the operation but is not admitted", %{a: a} do
+      operator = AccountsFixtures.superadmin_fixture()
+      conn = log_in_user(build_conn(), operator)
+      session = conn |> Plug.Conn.get_session(:user_token) |> Accounts.session_token_id()
+      opts = [session_token_id: session]
+      {:ok, _} = Impersonation.start(Scope.for_user(operator), a.user.id, opts)
+      {:ok, view, _} = live(conn, "/dashboard/accounts/#{a.account.slug}/users/new")
+      form = element(view, "#account-user-form")
+
+      render_submit(form, %{"email" => "impersonated@example.com"})
+      assert_received {:operation, :stop, %{name: "members.invite", impersonating?: true}}
+      assert list(a) == []
+    end
+
+    test "a direct context call is one operation and no callback", %{a: a} do
+      scope = AuthorizationFixtures.account_scope_fixture(a.user, a.account)
+      assert {:ok, _} = Accounts.invite_user_to_account(scope, "direct@example.com", [])
+      assert_received {:operation, :stop, %{name: "members.invite", outcome: :success}}
+      refute_received {:operation, _, _}
+      assert list(a) == []
+    end
+  end
+
+  def forward([_, _, phase], _, metadata, pid), do: send(pid, {:operation, phase, metadata})
 
   @tag capacity: 1
   test "full ingress sheds the terminal and the dropped frame cannot leak into later queries", %{
