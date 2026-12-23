@@ -21,4 +21,11 @@ Application.put_env(
     GoodBase.Plugins.Host.sync()
   end)
 
+# The sync commits outside the sandbox, and core's plugin sync tests expect no other installation.
+ExUnit.after_suite(fn _ ->
+  Ecto.Adapters.SQL.Sandbox.unboxed_run(GoodBase.Repo, fn ->
+    GoodBase.Repo.query!("DELETE FROM plugin_installations WHERE plugin_id = 'goodbase.cdc'")
+  end)
+end)
+
 Ecto.Adapters.SQL.Sandbox.mode(GoodBase.Repo, :manual)
