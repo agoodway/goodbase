@@ -112,4 +112,17 @@ end
 if app_enabled?.(:goodbase_analytics) do
   # Analytics: GoodAnalytics' signing secret (GA_API_KEY_SECRET in production).
   config :good_analytics, api_key_secret: "dev-only-good-analytics-secret"
+
+  # Connector credentials: a fixed key for this environment only. Production
+  # derives it from GOODBASE_VAULT_KEY.
+  config :goodbase, :extra_vault_ciphers,
+    analytics: %{
+      "analytics.connector_credentials" => [
+        ciphers: [
+          default:
+            {GoodBase.Vault.Ciphers.AESGCM,
+             key: Base.decode64!("dGIGrEQwyF0Y/uVtxBuN1slIDrOEOD8Jh5tPloqfh0s=")}
+        ]
+      ]
+    }
 end

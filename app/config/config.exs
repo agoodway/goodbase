@@ -375,6 +375,9 @@ if app_enabled?.(:goodbase_analytics) do
   config :good_analytics, repo: GoodBase.Repo
   config :goodbase, :extra_workloads, goodbase_analytics: GoodBase.Analytics.Application
   config :goodbase, :extra_pgflow_consumers, analytics: :goodbase_analytics
+  # Connector credentials go through the core vault, not a Cloak vault.
+  config :goodbase, :extra_vault_sources, analytics: GoodBase.Analytics.CredentialVault
+  config :good_analytics, :cloak_vault, GoodBase.Analytics.CredentialVault
   config :ua_inspector, remote_release: "6.5.2"
 
   config :goodbase_web, :browser_plugs,

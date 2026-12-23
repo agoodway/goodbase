@@ -133,6 +133,19 @@ if app_enabled?.(:goodbase_analytics) do
   # on.
   config :good_analytics, api_key_secret: "test-only-good-analytics-secret"
   config :good_analytics, auto_create_partitions: false
+
+  # Connector credentials: a fixed key for this environment only.
+  config :goodbase, :extra_vault_ciphers,
+    analytics: %{
+      "analytics.connector_credentials" => [
+        ciphers: [
+          default:
+            {GoodBase.Vault.Ciphers.AESGCM,
+             key: Base.decode64!("B4VS1704EfqyMvgvY39JfUmtgpL8QzZ7SaDU6K/9mfs=")}
+        ]
+      ]
+    }
+
   config :goodbase_web, :browser_plugs, analytics: false
   config :goodbase_web, :pre_parser_plugs, analytics_beacon: false, analytics_js: false
   config :goodbase_web, :root_head, analytics: false

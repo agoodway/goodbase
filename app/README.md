@@ -1021,7 +1021,9 @@ stored value names the key that wrote it. The vault never stores or reads
 plain text in place of a ciphertext.
 
 Namespaces are declared in code. Webhooks declares
-`"webhooks.signing_secrets"` and requires it when webhooks is on. To declare
+`"webhooks.signing_secrets"` and requires it when webhooks is on. Analytics
+declares `"analytics.connector_credentials"` for GoodAnalytics connector
+credentials; saving one without a key raises and stores nothing. To declare
 your own, see "Encryption at rest" in [extensibility-platform.md](docs/extensibility-platform.md#encryption-at-rest).
 
 ### Environment variables
