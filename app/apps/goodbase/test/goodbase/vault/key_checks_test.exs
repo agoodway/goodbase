@@ -79,6 +79,22 @@ defmodule GoodBase.Vault.KeyChecksTest do
     assert problem =~ "the configured key #{id} is not the key that wrote"
   end
 
+  test "a database error retries, then fails boot instead of skipping the check" do
+    put_os_env("GOODBASE_VAULT_KEY", encoded_key(1))
+    put_vault_config(key_check_retry_ms: [0, 0])
+    Repo.query!(~s[ALTER TABLE vault_key_checks RENAME COLUMN "check" TO check_renamed])
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        error = assert_raise BootError, &load_vault!/0
+        assert [problem] = error.problems
+        assert problem =~ "vault key checks could not read the database (Postgrex.Error"
+        assert problem =~ "GOODBASE_OFFLINE_PLAN=1"
+      end)
+
+    assert length(Regex.scan(~r/retrying in 0 ms/, log)) == 2
+  end
+
   test "the offline plan skips key checks" do
     put_os_env("GOODBASE_VAULT_KEY", encoded_key(1))
     load_vault!()

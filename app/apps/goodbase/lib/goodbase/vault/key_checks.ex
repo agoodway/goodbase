@@ -11,13 +11,18 @@ defmodule GoodBase.Vault.KeyChecks do
   has decided that data written by the old key is gone.
 
   Checks are skipped when the repo is not running or the table does not
-  exist yet, as on a fresh install before `mix ecto.migrate`.
+  exist yet, as on a fresh install before `mix ecto.migrate`. When a query
+  fails, the check retries after 1, 3 and 6 seconds
+  (`config :goodbase, GoodBase.Vault, key_check_retry_ms: [...]`), then
+  reports a problem, so boot fails rather than run with an unchecked key.
   """
 
   require Logger
 
   alias GoodBase.Repo
   alias GoodBase.Vault.{BootError, Key, Keyring, Namespace, NoKeyError, Registry}
+
+  @retry_ms [1_000, 3_000, 6_000]
 
   @constant "goodbase.vault.check.v1"
 
@@ -77,14 +82,35 @@ defmodule GoodBase.Vault.KeyChecks do
   defp repo_running?, do: is_pid(Process.whereis(Repo))
 
   defp guarded(fun) do
+    retry_ms =
+      :goodbase
+      |> Application.get_env(GoodBase.Vault, [])
+      |> Keyword.get(:key_check_retry_ms, @retry_ms)
+
+    attempt(fun, retry_ms)
+  end
+
+  defp attempt(fun, retry_ms) do
     fun.()
   rescue
     error in [DBConnection.ConnectionError, DBConnection.OwnershipError, Postgrex.Error] ->
-      Logger.warning(
-        "Vault key checks were skipped: the database query failed (#{describe(error)})"
-      )
+      case retry_ms do
+        [delay | rest] ->
+          Logger.warning(
+            "Vault key checks could not read the database (#{describe(error)}); " <>
+              "retrying in #{delay} ms"
+          )
 
-      []
+          Process.sleep(delay)
+          attempt(fun, rest)
+
+        [] ->
+          [
+            "vault key checks could not read the database (#{describe(error)}); " <>
+              "the vault does not start without them. Fix the database, or set " <>
+              "GOODBASE_OFFLINE_PLAN=1 to skip them"
+          ]
+      end
   end
 
   defp describe(%Postgrex.Error{postgres: %{code: code}}), do: "Postgrex.Error #{code}"
