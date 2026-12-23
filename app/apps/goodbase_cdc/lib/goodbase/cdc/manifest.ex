@@ -52,7 +52,7 @@ defmodule GoodBase.CDC.Manifest do
         (table != Rules.marker() and
            String.starts_with?(
              name,
-             ~w(cdc_ webhook_ pgflow_ pgmq_ audit_ oban_ schema_migrations)
+             ~w(cdc_ webhook_ vault_ pgflow_ pgmq_ audit_ oban_ schema_migrations)
            ))
   end
 

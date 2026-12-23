@@ -92,6 +92,13 @@ defmodule GoodBase.CDC.Test do
       end
     end
 
+    {spec, rest} = Map.pop!(opts()[:tables], "public.orders")
+    assert :ok = Manifest.routes!(put_in(opts()[:tables], Map.put(rest, "public.vaults", spec)))
+
+    assert_raise ArgumentError, fn ->
+      Manifest.routes!(put_in(opts()[:tables], Map.put(rest, "public.vault_key_checks", spec)))
+    end
+
     assert %{"id" => nil} = Change.project(%{"id" => nil, "private" => 1}, ["id"])
     assert_raise RuntimeError, fn -> Change.project(%{"id" => :unchanged_toast}, ["id"]) end
     assert_raise MatchError, fn -> Change.account(%{"a" => "invalid"}, "a") end
