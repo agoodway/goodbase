@@ -223,16 +223,22 @@ defmodule GoodBase.Vault.Registry do
         "namespace #{inspect(id)} is declared more than once, by #{modules(found)}"
       end
 
+    # Both variables count: "a.b_previous" names the variable that holds
+    # "a.b"'s previous key. Each set of IDs is reported once.
     envs =
       for {env, [_, _ | _] = found} <-
             namespaces
             |> Enum.uniq_by(&elem(&1, 1).id)
-            |> Enum.group_by(&elem(Namespace.dedicated_env(elem(&1, 1).id), 0)) do
+            |> Enum.flat_map(fn {_, ns} = entry ->
+              ns.id |> Namespace.dedicated_env() |> Tuple.to_list() |> Enum.map(&{&1, entry})
+            end)
+            |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+            |> Enum.sort() do
         ids = found |> Enum.map(&inspect(elem(&1, 1).id)) |> Enum.sort() |> Enum.join(" and ")
-        "namespaces #{ids} share the key variable #{env}, by #{modules(found)}"
+        {ids, "namespaces #{ids} share the key variable #{env}, by #{modules(found)}"}
       end
 
-    Enum.sort(duplicates) ++ Enum.sort(envs)
+    Enum.sort(duplicates) ++ (envs |> Enum.uniq_by(&elem(&1, 0)) |> Enum.map(&elem(&1, 1)))
   end
 
   defp modules(found),

@@ -130,6 +130,13 @@ defmodule GoodBase.Vault.RegistryTest do
     assert problem =~ ~s("a-b.x" and "a_b.x")
   end
 
+  test "rejects an ID whose key variable is another namespace's previous-key variable" do
+    declare([[id: "a.b"], [id: "a.b_previous"]])
+    assert [problem] = problems()
+    assert problem =~ "GOODBASE_VAULT_KEY_A__B_PREVIOUS"
+    assert problem =~ ~s("a.b" and "a.b_previous")
+  end
+
   test "an optional app declares only under its own prefix" do
     TestEnv.put_env_on_exit(:goodbase, :extra_vault_sources, billing: Other)
     TestEnv.put_env_on_exit(:goodbase, Other, [[id: "other.x"], [id: "billingx.y"]])
