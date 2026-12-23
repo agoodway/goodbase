@@ -20,6 +20,9 @@ defmodule GoodBase.Repo.Migrations.AddPaymentsUsageReportsAndJobs do
       add :period, :utc_datetime_usec, null: false
       add :reported_units, :bigint, null: false, default: 0
       add :last_identifier, :string
+      add :pending_delta, :bigint
+      add :pending_identifier, :string
+      add :pending_timestamp, :utc_datetime_usec
 
       timestamps(type: :utc_datetime_usec)
     end

@@ -14,7 +14,8 @@ defmodule GoodBase.Payments.Stripe.Client do
 
   @default_base_url "https://api.stripe.com"
   @default_api_version "2026-12-16.endive"
-  @price_batch_size 100
+  @lookup_keys_batch_size 10
+  @price_page_limit 100
 
   @type method :: :get | :post | :delete
   @type api_error :: %{
@@ -98,7 +99,7 @@ defmodule GoodBase.Payments.Stripe.Client do
 
   @doc """
   Fetches active Stripe prices for `lookup_keys` with `currency_options`
-  expanded, batching requests by 100 keys.
+  expanded, batching requests by Stripe's 10-key `lookup_keys` limit.
   """
   @spec fetch_prices_by_lookup_keys([String.t()], keyword()) ::
           {:ok, [map()]} | {:error, api_error() | atom()}
@@ -108,11 +109,11 @@ defmodule GoodBase.Payments.Stripe.Client do
   def fetch_prices_by_lookup_keys(lookup_keys, opts) when is_list(lookup_keys) do
     lookup_keys
     |> Enum.uniq()
-    |> Enum.chunk_every(@price_batch_size)
+    |> Enum.chunk_every(@lookup_keys_batch_size)
     |> Enum.reduce_while({:ok, []}, fn batch, {:ok, acc} ->
       params = [
         active: true,
-        limit: @price_batch_size,
+        limit: @price_page_limit,
         lookup_keys: batch,
         expand: ["data.currency_options"]
       ]

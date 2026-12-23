@@ -9,14 +9,16 @@ defmodule GoodBase.PaymentsWeb.Admin.AccountBillingComponent do
   """
   use GoodBase.PaymentsWeb, :live_component
 
-  alias GoodBase.Accounts.Scope
+  alias GoodBase.FeatureFlags
   alias GoodBase.Payments.{Credits, Queries, Sync}
+
+  require Logger
 
   @impl true
   def update(assigns, socket) do
     summary = Queries.account_billing_summary(assigns.account.id)
     scope = assigns[:current_scope]
-    can_adjust_credits? = can_adjust_credits?(scope)
+    can_adjust_credits? = authorize_superadmin?(scope)
 
     {:ok,
      socket
@@ -31,8 +33,30 @@ defmodule GoodBase.PaymentsWeb.Admin.AccountBillingComponent do
 
   @impl true
   def handle_event("resync", _params, socket) do
+    scope = socket.assigns[:current_scope]
     account = socket.assigns.account
 
+    if authorize_superadmin?(scope) do
+      do_resync(socket, account)
+    else
+      send(self(), {:account_section_flash, :error, "Superadmin access required."})
+      {:noreply, assign(socket, syncing: false, can_adjust_credits?: false)}
+    end
+  end
+
+  def handle_event("adjust_credits", %{"credit_adjustment" => params}, socket) do
+    scope = socket.assigns[:current_scope]
+    account = socket.assigns.account
+
+    if authorize_superadmin?(scope) do
+      apply_admin_credit_adjustment(socket, scope, account, params)
+    else
+      send(self(), {:account_section_flash, :error, "Superadmin access required."})
+      {:noreply, assign(socket, can_adjust_credits?: false)}
+    end
+  end
+
+  defp do_resync(socket, account) do
     case Sync.resync_account(account.id) do
       {:ok, _result} ->
         send(self(), {:account_section_flash, :info, "Synced billing state from Stripe."})
@@ -47,25 +71,27 @@ defmodule GoodBase.PaymentsWeb.Admin.AccountBillingComponent do
 
         {:noreply, assign(socket, syncing: false)}
 
-      {:error, reason} ->
+      {:error, :permanent, reason} ->
+        Logger.error(
+          "Admin Stripe resync permanent error account_id=#{account.id} reason=#{inspect(reason)}"
+        )
+
         send(
           self(),
-          {:account_section_flash, :error, "Stripe resync failed: #{inspect(reason)}"}
+          {:account_section_flash, :error,
+           "Stripe resync failed with a configuration error: #{format_resync_reason(reason)}"}
         )
 
         {:noreply, assign(socket, syncing: false)}
-    end
-  end
 
-  def handle_event("adjust_credits", %{"credit_adjustment" => params}, socket) do
-    scope = socket.assigns[:current_scope]
-    account = socket.assigns.account
+      {:error, reason} ->
+        send(
+          self(),
+          {:account_section_flash, :error,
+           "Stripe resync failed: #{format_resync_reason(reason)}"}
+        )
 
-    if can_adjust_credits?(scope) do
-      apply_admin_credit_adjustment(socket, scope, account, params)
-    else
-      send(self(), {:account_section_flash, :error, "Superadmin access required."})
-      {:noreply, socket}
+        {:noreply, assign(socket, syncing: false)}
     end
   end
 
@@ -221,10 +247,12 @@ defmodule GoodBase.PaymentsWeb.Admin.AccountBillingComponent do
 
   defp parse_non_zero_int(_), do: {:error, :invalid_delta}
 
-  defp can_adjust_credits?(%Scope{user: %{superadmin: true}} = scope),
-    do: not Scope.impersonating?(scope)
+  defp authorize_superadmin?(scope), do: FeatureFlags.authorize_superadmin(scope) == :ok
 
-  defp can_adjust_credits?(_scope), do: false
+  defp format_resync_reason(%{message: msg}) when is_binary(msg) and msg != "", do: msg
+  defp format_resync_reason({tag, detail}) when is_atom(tag), do: "#{tag} (#{inspect(detail)})"
+  defp format_resync_reason(reason) when is_atom(reason), do: Atom.to_string(reason)
+  defp format_resync_reason(reason), do: inspect(reason)
 
   defp status_kind(status) when status in [:active, :trialing], do: "primary"
   defp status_kind(status) when status in [:past_due, :unpaid], do: "error"

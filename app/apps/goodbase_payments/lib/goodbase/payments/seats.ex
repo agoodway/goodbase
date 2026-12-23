@@ -112,12 +112,18 @@ defmodule GoodBase.Payments.Seats do
   end
 
   defp push_seat_quantity(provider, sub, seat_item, plan, desired, opts) do
+    transition_stamp =
+      case seat_item.updated_at do
+        %DateTime{} = dt -> DateTime.to_unix(dt, :microsecond)
+        _ -> 0
+      end
+
     req_opts =
       opts
       |> Keyword.take([:secret_key, :api_version, :base_url, :req_options])
       |> Keyword.put(
         :idempotency_key,
-        "seat:#{sub.account_id}:#{sub.provider_subscription_id}:#{desired}"
+        "seat:#{sub.account_id}:#{sub.provider_subscription_id}:#{seat_item.quantity}-to-#{desired}:#{transition_stamp}"
       )
 
     params = %{

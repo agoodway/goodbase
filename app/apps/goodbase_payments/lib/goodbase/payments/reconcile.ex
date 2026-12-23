@@ -11,21 +11,23 @@ defmodule GoodBase.Payments.Reconcile do
   require Logger
 
   alias GoodBase.Payments
-  alias GoodBase.Payments.Stripe.WebhookHandler
+  alias GoodBase.Payments.{Stripe.WebhookHandler, Sync}
   alias GoodBase.Repo
+  alias GoodBase.Webhooks.Inbound.Endpoint, as: InboundEndpoint
   alias GoodBase.Webhooks.Inbound.Event, as: InboundEvent
 
   @max_types_per_request 20
   @default_lookback_hours 48
 
   @doc """
-  Runs one reconciliation pass across all subscribed Stripe event types.
+  Runs one reconciliation pass across all subscribed Stripe event types and
+  sweeps any `:past_due` subscriptions whose grace window has expired.
 
   Options:
   - `:since` — `%DateTime{}` start of the lookback window (default 48h ago)
   - `:types` — list of Stripe thin event types to query (default subscribed types excluding ping)
   - `:provider` — `GoodBase.Payments.Provider` module override
-  - `:skip_seen` — whether to skip event IDs already present in `inbound_webhook_events` (default `true`)
+  - `:skip_seen` — whether to skip event IDs already processed or pending in `inbound_webhook_events` (default `true`)
   """
   @spec run(keyword()) ::
           {:ok,
@@ -45,33 +47,51 @@ defmodule GoodBase.Payments.Reconcile do
       end)
 
     skip_seen? = Keyword.get(opts, :skip_seen, true)
+    endpoint_ids = if skip_seen?, do: fetch_stripe_endpoint_ids(), else: []
 
-    types
-    |> Enum.chunk_every(@max_types_per_request)
-    |> Enum.reduce_while({:ok, %{processed: 0, skipped: 0, errors: 0}}, fn chunk, {:ok, acc} ->
-      case reconcile_chunk(provider, since, chunk, skip_seen?, opts, acc) do
-        {:ok, updated} -> {:cont, {:ok, updated}}
-        {:error, reason} -> {:halt, {:error, reason}}
-      end
-    end)
+    result =
+      types
+      |> Enum.chunk_every(@max_types_per_request)
+      |> Enum.reduce_while({:ok, %{processed: 0, skipped: 0, errors: 0}}, fn chunk, {:ok, acc} ->
+        case reconcile_chunk(provider, since, chunk, skip_seen?, endpoint_ids, opts, acc) do
+          {:ok, updated} -> {:cont, {:ok, updated}}
+          {:error, reason} -> {:halt, {:error, reason}}
+        end
+      end)
+
+    case result do
+      {:ok, counts} ->
+        _ = Sync.sweep_expired_past_due(opts)
+        {:ok, counts}
+
+      error ->
+        error
+    end
   end
 
-  defp reconcile_chunk(provider, since, types, skip_seen?, opts, acc) do
+  defp reconcile_chunk(provider, since, types, skip_seen?, endpoint_ids, opts, acc) do
     initial_params = [created_gte: since, types: types, limit: 100]
-    paginate(provider, initial_params, skip_seen?, opts, acc)
+    paginate(provider, initial_params, skip_seen?, endpoint_ids, opts, acc)
   end
 
-  defp paginate(provider, params, skip_seen?, opts, acc) do
+  defp paginate(provider, params, skip_seen?, endpoint_ids, opts, acc) do
     case provider.list_events(
            params,
            Keyword.take(opts, [:secret_key, :api_version, :base_url, :req_options])
          ) do
       {:ok, %{"data" => events} = page} when is_list(events) ->
-        updated = process_events(events, skip_seen?, opts, acc)
+        updated = process_events(events, skip_seen?, endpoint_ids, opts, acc)
 
         case page["next_page_url"] do
           next_url when is_binary(next_url) and next_url != "" ->
-            paginate(provider, [next_page_url: next_url], skip_seen?, opts, updated)
+            paginate(
+              provider,
+              [next_page_url: next_url],
+              skip_seen?,
+              endpoint_ids,
+              opts,
+              updated
+            )
 
           _ ->
             {:ok, updated}
@@ -86,8 +106,8 @@ defmodule GoodBase.Payments.Reconcile do
     end
   end
 
-  defp process_events(events, skip_seen?, opts, acc) do
-    seen_ids = if skip_seen?, do: fetch_seen_ids(events), else: MapSet.new()
+  defp process_events(events, skip_seen?, endpoint_ids, opts, acc) do
+    seen_ids = if skip_seen?, do: fetch_seen_ids(events, endpoint_ids), else: MapSet.new()
 
     Enum.reduce(events, acc, fn event, counts ->
       event_id = event["id"]
@@ -124,7 +144,17 @@ defmodule GoodBase.Payments.Reconcile do
     end
   end
 
-  defp fetch_seen_ids(events) do
+  defp fetch_stripe_endpoint_ids do
+    from(ep in InboundEndpoint,
+      where: ep.handler == "stripe",
+      select: ep.id
+    )
+    |> Repo.all()
+  end
+
+  defp fetch_seen_ids(_events, []), do: MapSet.new()
+
+  defp fetch_seen_ids(events, endpoint_ids) do
     ids =
       events
       |> Enum.map(& &1["id"])
@@ -136,7 +166,10 @@ defmodule GoodBase.Payments.Reconcile do
 
       list ->
         from(e in InboundEvent,
-          where: e.handler == "stripe" and e.external_id in ^list,
+          where:
+            e.endpoint_id in ^endpoint_ids and
+              e.external_id in ^list and
+              e.status != :failed,
           select: e.external_id
         )
         |> Repo.all()

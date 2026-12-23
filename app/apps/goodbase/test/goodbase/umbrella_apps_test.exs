@@ -326,6 +326,39 @@ defmodule GoodBase.UmbrellaAppsTest do
 
       assert get_in(config, [:goodbase, :extra_workloads, :goodbase_payments]) ==
                GoodBase.Payments.Application
+
+      # Non-test environment wires all payments hooks, webhooks, PgFlow jobs, and web surfaces.
+      File.cp!(Path.join(@umbrella_root, "config/prod.exs"), Path.join(root, "config/prod.exs"))
+      prod_config = Config.Reader.read!(path, env: :prod)
+
+      assert get_in(prod_config, [:goodbase_webhooks, :extra_inbound_handlers, :stripe]) ==
+               GoodBase.Payments.Stripe.WebhookHandler
+
+      assert get_in(prod_config, [:goodbase, :extra_permission_features, :payments]) ==
+               GoodBase.Payments.Permissions
+
+      assert get_in(prod_config, [:goodbase, :extra_notification_sources, :payments]) ==
+               GoodBase.Payments.Notifications
+
+      assert get_in(prod_config, [:goodbase, :extra_email_template_sources, :payments]) ==
+               GoodBase.Payments.EmailTemplates
+
+      assert get_in(prod_config, [:goodbase, :extra_hook_providers, :payments]) ==
+               GoodBase.Payments.Lifecycle
+
+      assert get_in(prod_config, [:goodbase_web, :extra_browser_routers, :payments]) ==
+               GoodBase.PaymentsWeb.Router
+
+      assert get_in(prod_config, [:goodbase_web, :dashboard_top_bar, :payments]) ==
+               {GoodBase.PaymentsWeb.TopBar, :billing_banner}
+
+      assert get_in(prod_config, [:goodbase_web, :admin_account_sections, :billing, :component]) ==
+               GoodBase.PaymentsWeb.Admin.AccountBillingComponent
+
+      pgflow_jobs = get_in(prod_config, [:goodbase, :extra_pgflow_jobs, :payments])
+      assert GoodBase.Payments.ReconcileJob in pgflow_jobs
+      assert GoodBase.Payments.SeatSyncJob in pgflow_jobs
+      assert GoodBase.Payments.UsageReportJob in pgflow_jobs
     end
 
     test "omits optional app config and cross-app hooks when those apps are excluded" do

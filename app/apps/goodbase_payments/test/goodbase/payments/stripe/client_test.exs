@@ -214,5 +214,31 @@ defmodule GoodBase.Payments.Stripe.ClientTest do
       assert meta.result == :ok
       refute inspect(meta) =~ "rk_test_"
     end
+
+    test "list_prices chunks lookup_keys in batches of 10" do
+      keys = Enum.map(1..12, &"key_#{&1}")
+      test_pid = self()
+
+      Req.Test.expect(GoodBase.Payments.Stripe, 2, fn conn ->
+        assert conn.method == "GET"
+        assert conn.request_path == "/v1/prices"
+        params = Query.decode(conn.query_string)
+        batch = Map.fetch!(params, "lookup_keys")
+        assert length(batch) <= 10
+        send(test_pid, {:price_batch, batch})
+
+        Req.Test.json(conn, %{
+          "data" => Enum.map(batch, &%{"id" => "price_#{&1}", "lookup_key" => &1}),
+          "has_more" => false
+        })
+      end)
+
+      assert {:ok, prices} = Client.fetch_prices_by_lookup_keys(keys)
+      assert length(prices) == 12
+      assert_received {:price_batch, batch_1}
+      assert_received {:price_batch, batch_2}
+      assert length(batch_1) == 10
+      assert length(batch_2) == 2
+    end
   end
 end

@@ -1,3 +1,2 @@
-The credit balance for {{ account_name }} has dropped to {{ balance }} credits (below your {{ threshold }} credit threshold).
-
-{% if billing_url %}Top up credits: {{ billing_url }}{% endif %}
+{{ notification.text }}
+{% if notification.url %}Top up credits: {{ notification.url }}{% endif %}

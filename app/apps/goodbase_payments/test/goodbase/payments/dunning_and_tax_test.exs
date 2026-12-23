@@ -13,12 +13,14 @@ defmodule GoodBase.Payments.DunningAndTaxTest do
     Entitlements,
     Invoice,
     PriceCache,
+    Queries,
     Subscription,
     Tax
   }
 
   alias GoodBase.Payments.Stripe.Events.Customer, as: CustomerEvent
   alias GoodBase.PaymentsWeb.{RequireSubscription, TopBar}
+  alias Plug.Conn.Query
 
   @catalog_config [
     free_plan: "free",
@@ -28,7 +30,7 @@ defmodule GoodBase.Payments.DunningAndTaxTest do
       free: [profile: "standard"],
       team: [
         profile: "pro",
-        prices: [base: "team_monthly"],
+        prices: [base: "team_monthly", seat: "team_seat_monthly"],
         seats: :auto
       ],
       scale: [
@@ -73,6 +75,8 @@ defmodule GoodBase.Payments.DunningAndTaxTest do
           currency: "usd",
           amount_due: 4900,
           amount_paid: 0,
+          collection_method: "charge_automatically",
+          attempt_count: 1,
           hosted_invoice_url: "https://invoice.stripe.com/i/dun_1"
         })
         |> Repo.insert!()
@@ -92,7 +96,8 @@ defmodule GoodBase.Payments.DunningAndTaxTest do
             })
 
           {"POST", "/v1/invoices/in_open_dun_1/pay"} ->
-            send(test_pid, {:paid_invoice_headers, conn.req_headers})
+            {:ok, body, conn} = Plug.Conn.read_body(conn)
+            send(test_pid, {:paid_invoice_req, conn.req_headers, Query.decode(body)})
 
             Req.Test.json(conn, %{
               "id" => "in_open_dun_1",
@@ -117,10 +122,121 @@ defmodule GoodBase.Payments.DunningAndTaxTest do
       assert Repo.reload!(invoice).status == "paid"
       assert Repo.reload!(invoice).amount_paid == 4900
 
-      assert_received {:paid_invoice_headers, headers}
+      assert_received {:paid_invoice_req, headers, body_params}
+      assert body_params["payment_method"] == "pm_new_1"
 
       assert List.keyfind(headers, "idempotency-key", 0) ==
                {"idempotency-key", "pay:in_open_dun_1:pm_new_1"}
+    end
+
+    test "skips send_invoice and never-failed open invoices and redacts 402 client_secret logs",
+         %{account: account} do
+      customer =
+        %Customer{}
+        |> Customer.changeset(%{
+          account_id: account.id,
+          provider_customer_id: "cus_dun_filter",
+          livemode: false
+        })
+        |> Repo.insert!()
+
+      # Manual send_invoice (must NOT be charged)
+      %Invoice{}
+      |> Invoice.changeset(%{
+        account_id: account.id,
+        customer_id: customer.id,
+        provider_invoice_id: "in_manual_1",
+        livemode: false,
+        status: "open",
+        currency: "usd",
+        amount_due: 5000,
+        amount_paid: 0,
+        collection_method: "send_invoice",
+        attempt_count: 1
+      })
+      |> Repo.insert!()
+
+      # Auto invoice with zero failed attempts (not overdue / never failed)
+      %Invoice{}
+      |> Invoice.changeset(%{
+        account_id: account.id,
+        customer_id: customer.id,
+        provider_invoice_id: "in_fresh_open_1",
+        livemode: false,
+        status: "open",
+        currency: "usd",
+        amount_due: 5000,
+        amount_paid: 0,
+        collection_method: "charge_automatically",
+        attempt_count: 0
+      })
+      |> Repo.insert!()
+
+      # Eligible failed auto invoice that returns 402 with sensitive client_secret
+      %Invoice{}
+      |> Invoice.changeset(%{
+        account_id: account.id,
+        customer_id: customer.id,
+        provider_invoice_id: "in_failed_auto_1",
+        livemode: false,
+        status: "open",
+        currency: "usd",
+        amount_due: 5000,
+        amount_paid: 0,
+        collection_method: "charge_automatically",
+        attempt_count: 1
+      })
+      |> Repo.insert!()
+
+      test_pid = self()
+
+      Req.Test.stub(GoodBase.Payments.Stripe, fn conn ->
+        case {conn.method, conn.request_path} do
+          {"GET", "/v1/customers/cus_dun_filter"} ->
+            Req.Test.json(conn, %{
+              "id" => "cus_dun_filter",
+              "livemode" => false,
+              "metadata" => %{"account_id" => account.id},
+              "invoice_settings" => %{"default_payment_method" => "pm_filter_1"}
+            })
+
+          {"POST", "/v1/invoices/" <> rest} ->
+            send(test_pid, {:attempted_pay, rest})
+
+            conn
+            |> Plug.Conn.put_status(402)
+            |> Req.Test.json(%{
+              "error" => %{
+                "type" => "card_error",
+                "code" => "authentication_required",
+                "message" => "Authentication required",
+                "payment_intent" => %{
+                  "client_secret" => "pi_secret_DO_NOT_LOG_12345"
+                }
+              }
+            })
+        end
+      end)
+
+      payload = %{
+        "id" => "evt_inv_filter_1",
+        "type" => "v1.customer.invoice_settings_changed",
+        "livemode" => false,
+        "related_object" => %{
+          "id" => "cus_dun_filter",
+          "url" => "/v1/customers/cus_dun_filter"
+        }
+      }
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          assert :ok = CustomerEvent.handle(payload, lock: false)
+        end)
+
+      assert_received {:attempted_pay, "in_failed_auto_1/pay"}
+      refute_received {:attempted_pay, "in_manual_1/pay"}
+      refute_received {:attempted_pay, "in_fresh_open_1/pay"}
+      refute log =~ "pi_secret_DO_NOT_LOG_12345"
     end
 
     test "skips card decline without failing customer sync and returns transient 500 for retry",
@@ -143,7 +259,9 @@ defmodule GoodBase.Payments.DunningAndTaxTest do
         status: "open",
         currency: "usd",
         amount_due: 4900,
-        amount_paid: 0
+        amount_paid: 0,
+        collection_method: "charge_automatically",
+        attempt_count: 1
       })
       |> Repo.insert!()
 
@@ -306,18 +424,76 @@ defmodule GoodBase.Payments.DunningAndTaxTest do
       refute Entitlements.entitled?(account.id, :active)
     end
 
-    test "RequireSubscription LiveView hook and Plug redirect unentitled accounts to billing", %{
-      account: account,
-      conn: conn
-    } do
-      socket = %Phoenix.LiveView.Socket{
-        assigns: %{__changed__: %{}, current_account: account, flash: %{}}
+    test "RequireSubscription LiveView hook and Plug enforce plans, fail closed, and route by billing:view",
+         %{
+           account: account,
+           owner_scope: owner_scope,
+           conn: conn
+         } do
+      # Fails closed when :current_account is missing.
+      empty_socket = %Phoenix.LiveView.Socket{assigns: %{__changed__: %{}, flash: %{}}}
+
+      assert_raise ArgumentError, ~r/needs an account/, fn ->
+        RequireSubscription.on_mount(:active, %{}, %{}, empty_socket)
+      end
+
+      assert_raise ArgumentError, ~r/needs an account/, fn ->
+        RequireSubscription.call(conn, RequireSubscription.init(requirement: :active))
+      end
+
+      # Plug option validation maps :plan / :plans and rejects unknown or conflicting keys.
+      assert Keyword.fetch!(RequireSubscription.init(plan: "scale"), :requirement) ==
+               {:plan, "scale"}
+
+      assert Keyword.fetch!(RequireSubscription.init(plans: ["team", "scale"]), :requirement) ==
+               [plans: ["team", "scale"]]
+
+      assert_raise ArgumentError, fn -> RequireSubscription.init(unknown: true) end
+
+      assert_raise ArgumentError, fn ->
+        RequireSubscription.init(plan: "scale", plans: ["team"])
+      end
+
+      # Owner with billing:view redirects to /billing.
+      owner_socket = %Phoenix.LiveView.Socket{
+        assigns: %{
+          __changed__: %{},
+          current_account: account,
+          current_scope: owner_scope,
+          flash: %{}
+        }
       }
 
-      assert {:halt, redirected_socket} = RequireSubscription.on_mount(:active, %{}, %{}, socket)
+      assert {:halt, redirected_socket} =
+               RequireSubscription.on_mount(:active, %{}, %{}, owner_socket)
 
       assert {:redirect, %{to: to}} = redirected_socket.redirected
       assert to == "/dashboard/accounts/#{account.slug}/billing"
+
+      # Regular member without billing:view redirects to account home with actionable message.
+      member = user_fixture()
+
+      member_role =
+        Enum.find(Authorization.list_roles(owner_scope), &(&1.template_key == "member"))
+
+      {:ok, _} = Accounts.invite_user_to_account(owner_scope, member.email, [member_role.id])
+      {:ok, member_scope} = Authorization.load_scope(Scope.for_user(member), account)
+
+      member_socket = %Phoenix.LiveView.Socket{
+        assigns: %{
+          __changed__: %{},
+          current_account: account,
+          current_scope: member_scope,
+          flash: %{}
+        }
+      }
+
+      assert {:halt, member_redirected} =
+               RequireSubscription.on_mount(:active, %{}, %{}, member_socket)
+
+      assert {:redirect, %{to: member_to}} = member_redirected.redirected
+      assert member_to == "/dashboard/accounts/#{account.slug}"
+      assert member_redirected.assigns.flash["error"] =~ "Contact an account owner or admin"
 
       plug_opts = RequireSubscription.init(requirement: :active)
 
@@ -326,12 +502,13 @@ defmodule GoodBase.Payments.DunningAndTaxTest do
         |> Phoenix.ConnTest.init_test_session(%{})
         |> Phoenix.Controller.fetch_flash()
         |> Plug.Conn.assign(:current_account, account)
+        |> Plug.Conn.assign(:current_scope, owner_scope)
         |> RequireSubscription.call(plug_opts)
 
       assert halted_conn.halted
       assert redirected_to(halted_conn) == "/dashboard/accounts/#{account.slug}/billing"
 
-      # Add active subscription -> both LiveView hook and Plug continue.
+      # Add active "team" subscription -> :active passes, plan: "scale" denies!
       customer =
         %Customer{}
         |> Customer.changeset(%{
@@ -353,16 +530,31 @@ defmodule GoodBase.Payments.DunningAndTaxTest do
       })
       |> Repo.insert!()
 
-      assert {:cont, ^socket} = RequireSubscription.on_mount(:active, %{}, %{}, socket)
+      assert {:cont, ^owner_socket} =
+               RequireSubscription.on_mount(:active, %{}, %{}, owner_socket)
 
       allowed_conn =
         conn
         |> Phoenix.ConnTest.init_test_session(%{})
         |> Phoenix.Controller.fetch_flash()
         |> Plug.Conn.assign(:current_account, account)
+        |> Plug.Conn.assign(:current_scope, owner_scope)
         |> RequireSubscription.call(plug_opts)
 
       refute allowed_conn.halted
+
+      scale_opts = RequireSubscription.init(plan: "scale")
+
+      denied_scale_conn =
+        conn
+        |> Phoenix.ConnTest.init_test_session(%{})
+        |> Phoenix.Controller.fetch_flash()
+        |> Plug.Conn.assign(:current_account, account)
+        |> Plug.Conn.assign(:current_scope, owner_scope)
+        |> RequireSubscription.call(scale_opts)
+
+      assert denied_scale_conn.halted
+      assert redirected_to(denied_scale_conn) == "/dashboard/accounts/#{account.slug}/billing"
     end
   end
 
@@ -452,6 +644,12 @@ defmodule GoodBase.Payments.DunningAndTaxTest do
 
       assert paused_html =~ "Plan paused"
       assert paused_html =~ "/dashboard/accounts/#{account.slug}/billing"
+      assert paused_html =~ ~s(aria-label="Plan paused")
+      assert paused_html =~ "hidden whitespace-nowrap sm:inline"
+      assert paused_html =~ "text-base-content"
+
+      assert %{status: :paused, hosted_invoice_url: nil} =
+               Queries.top_bar_banner_state(account.id)
     end
   end
 end

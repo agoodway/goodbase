@@ -329,6 +329,218 @@ defmodule GoodBase.Payments.CheckoutAndPortalTest do
 
       assert redirected_to(conn) == "/dashboard/accounts/#{ctx.account.slug}/billing"
       assert Payments.live_subscription(ctx.account.id).provider_subscription_id == "sub_ret_1"
+      assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "subscription has been updated"
+    end
+
+    test "rejects cross-account checkout return hijacking, impersonation, and non-manage members",
+         ctx do
+      other_owner = user_fixture()
+      {:ok, other_account} = Accounts.create_account_with_owner(%{name: "Other Co"}, other_owner)
+
+      Req.Test.stub(GoodBase.Payments.Stripe, fn conn ->
+        assert conn.request_path == "/v1/checkout/sessions/cs_other_acct"
+
+        Req.Test.json(conn, %{
+          "id" => "cs_other_acct",
+          "client_reference_id" => other_account.id,
+          "customer" => %{
+            "id" => "cus_other_1",
+            "livemode" => false,
+            "metadata" => %{"account_id" => other_account.id}
+          }
+        })
+      end)
+
+      # Direct call with another account's session fails with :unauthorized
+      assert {:error, :unauthorized} =
+               Checkout.complete_return(ctx.owner_scope, "cs_other_acct", lock: false)
+
+      # Impersonated owner is refused
+      impersonated = %{ctx.owner_scope | impersonator: %{user: user_fixture()}}
+
+      assert {:error, :unauthorized} =
+               Checkout.complete_return(impersonated, "cs_other_acct", lock: false)
+
+      # Admin (billing:view only, no billing:manage) is refused
+      assert {:error, :unauthorized} =
+               Checkout.complete_return(ctx.admin_scope, "cs_other_acct", lock: false)
+
+      # Controller rejects cross-account session cleanly
+      conn =
+        ctx.conn
+        |> log_in_user(ctx.owner)
+        |> get("/dashboard/accounts/#{ctx.account.slug}/billing/return?session_id=cs_other_acct")
+
+      assert redirected_to(conn) == "/dashboard/accounts/#{ctx.account.slug}/billing"
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) =~ "Unable to verify"
+
+      # Controller rejects admin without billing:manage
+      admin_conn =
+        ctx.conn
+        |> log_in_user(ctx.admin)
+        |> get("/dashboard/accounts/#{ctx.account.slug}/billing/return?session_id=cs_other_acct")
+
+      assert redirected_to(admin_conn) == "/dashboard/accounts/#{ctx.account.slug}"
+      assert Phoenix.Flash.get(admin_conn.assigns.flash, :error) =~ "permission"
+    end
+
+    test "handles permanent sync errors without 500 and formats one-time order return flashes",
+         ctx do
+      # Permanent error: subscription maps to a catalog plan whose AccountProfile does not exist
+      broken_cfg =
+        Keyword.update!(@catalog_config, :plans, fn plans ->
+          Keyword.put(plans, :broken, profile: "nonexistent_profile", prices: [base: "broken_m"])
+        end)
+
+      TestEnv.put_env_on_exit(:goodbase_payments, GoodBase.Payments, broken_cfg)
+
+      PriceCache.put_prices([
+        %{
+          "id" => "price_broken_m",
+          "lookup_key" => "broken_m",
+          "currency" => "usd",
+          "unit_amount" => 1000
+        }
+      ])
+
+      Req.Test.expect(GoodBase.Payments.Stripe, fn conn ->
+        Req.Test.json(conn, %{
+          "id" => "cs_perm_err",
+          "client_reference_id" => ctx.account.id,
+          "customer" => %{
+            "id" => "cus_perm_1",
+            "livemode" => false,
+            "metadata" => %{"account_id" => ctx.account.id}
+          },
+          "subscription" => %{
+            "id" => "sub_perm_1",
+            "customer" => "cus_perm_1",
+            "livemode" => false,
+            "status" => "active",
+            "currency" => "usd",
+            "items" => %{
+              "data" => [
+                %{
+                  "id" => "si_x",
+                  "price" => %{"id" => "price_broken_m", "lookup_key" => "broken_m"},
+                  "quantity" => 1
+                }
+              ]
+            }
+          }
+        })
+      end)
+
+      ExUnit.CaptureLog.capture_log(fn ->
+        perm_conn =
+          ctx.conn
+          |> log_in_user(ctx.owner)
+          |> get("/dashboard/accounts/#{ctx.account.slug}/billing/return?session_id=cs_perm_err")
+
+        assert redirected_to(perm_conn) == "/dashboard/accounts/#{ctx.account.slug}/billing"
+        assert Phoenix.Flash.get(perm_conn.assigns.flash, :error) =~ "contact support"
+      end)
+
+      # Pending one-time order shows pending confirmation flash (not "subscription updated")
+      Req.Test.expect(GoodBase.Payments.Stripe, fn conn ->
+        Req.Test.json(conn, %{
+          "id" => "cs_pending_order",
+          "mode" => "payment",
+          "payment_status" => "unpaid",
+          "status" => "complete",
+          "amount_total" => 1500,
+          "currency" => "usd",
+          "client_reference_id" => ctx.account.id,
+          "metadata" => %{"account_id" => ctx.account.id, "product_key" => "onboarding"},
+          "customer" => %{
+            "id" => "cus_perm_1",
+            "livemode" => false,
+            "metadata" => %{"account_id" => ctx.account.id}
+          }
+        })
+      end)
+
+      pending_conn =
+        ctx.conn
+        |> log_in_user(ctx.owner)
+        |> get(
+          "/dashboard/accounts/#{ctx.account.slug}/billing/return?session_id=cs_pending_order"
+        )
+
+      assert redirected_to(pending_conn) == "/dashboard/accounts/#{ctx.account.slug}/billing"
+      assert Phoenix.Flash.get(pending_conn.assigns.flash, :info) =~ "pending confirmation"
+    end
+
+    test "reuses identical open Checkout session, expires competing plan session, and rejects metered portal update",
+         ctx do
+      test_pid = self()
+      call_count = start_supervised!({Agent, fn -> 0 end})
+
+      Req.Test.stub(GoodBase.Payments.Stripe, fn conn ->
+        case conn.request_path do
+          "/v1/customers" ->
+            Req.Test.json(conn, %{"id" => "cus_reuse_1", "livemode" => false})
+
+          "/v1/checkout/sessions/cs_open_1/expire" ->
+            send(test_pid, :expired_cs_open_1)
+            Req.Test.json(conn, %{"id" => "cs_open_1", "status" => "expired"})
+
+          "/v1/checkout/sessions" ->
+            n = Agent.get_and_update(call_count, fn c -> {c + 1, c + 1} end)
+            send(test_pid, {:created_session, n})
+
+            Req.Test.json(conn, %{
+              "id" => "cs_open_#{n}",
+              "url" => "https://checkout.stripe.com/c/open_#{n}"
+            })
+        end
+      end)
+
+      # First checkout creates cs_open_1
+      assert {:ok, %{id: "cs_open_1"}} = Checkout.create_session(ctx.owner_scope, "team")
+      assert_received {:created_session, 1}
+
+      # Identical request reuses cs_open_1 without creating a duplicate Stripe session
+      assert {:ok, %{id: "cs_open_1", url: "https://checkout.stripe.com/c/open_1"}} =
+               Checkout.create_session(ctx.owner_scope, "team")
+
+      refute_received {:created_session, _}
+
+      # Switching currency expires cs_open_1 before creating cs_open_2
+      assert {:ok, %{id: "cs_open_2"}} =
+               Checkout.create_session(ctx.owner_scope, "team", currency: "eur")
+
+      assert_received :expired_cs_open_1
+      assert_received {:created_session, 2}
+
+      # Metered subscription cannot open Portal :subscription_update
+      customer = Payments.customer_for_account(ctx.account.id)
+
+      sub =
+        %Subscription{}
+        |> Subscription.changeset(%{
+          account_id: ctx.account.id,
+          customer_id: customer.id,
+          provider_subscription_id: "sub_metered_portal",
+          livemode: false,
+          plan_key: "team",
+          status: :active,
+          provider_status: "active"
+        })
+        |> Repo.insert!()
+
+      %SubscriptionItem{}
+      |> SubscriptionItem.changeset(%{
+        subscription_id: sub.id,
+        provider_item_id: "si_m_1",
+        provider_price_id: "price_m_1",
+        role: :metered,
+        quantity: 1
+      })
+      |> Repo.insert!()
+
+      assert {:error, :metered_subscription_not_supported} =
+               Portal.create_session(ctx.owner_scope, :subscription_update)
     end
   end
 end

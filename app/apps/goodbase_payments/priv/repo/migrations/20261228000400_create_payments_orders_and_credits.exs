@@ -20,12 +20,12 @@ defmodule GoodBase.Repo.Migrations.CreatePaymentsOrdersAndCredits do
       add :product_key, :string, null: false
       add :status, :string, null: false, default: "pending"
       add :currency, :string, null: false
-      add :amount_total, :integer, null: false, default: 0
-      add :amount_refunded, :integer, null: false, default: 0
+      add :amount_total, :bigint, null: false, default: 0
+      add :amount_refunded, :bigint, null: false, default: 0
       add :presentment_currency, :string
-      add :presentment_amount, :integer
+      add :presentment_amount, :bigint
       add :quantity, :integer, null: false, default: 1
-      add :credits_granted, :integer, null: false, default: 0
+      add :credits_granted, :bigint, null: false, default: 0
       add :receipt_url, :text
       add :paid_at, :utc_datetime_usec
       add :refunded_at, :utc_datetime_usec
@@ -37,6 +37,7 @@ defmodule GoodBase.Repo.Migrations.CreatePaymentsOrdersAndCredits do
     end
 
     create index(:payments_orders, [:account_id, :inserted_at])
+    create index(:payments_orders, [:customer_id])
 
     create unique_index(:payments_orders, [:provider, :provider_checkout_session_id],
              where: "provider_checkout_session_id IS NOT NULL",
@@ -59,9 +60,9 @@ defmodule GoodBase.Repo.Migrations.CreatePaymentsOrdersAndCredits do
       add :account_id, references(:accounts, type: :binary_id, on_delete: :delete_all),
         null: false
 
-      add :balance, :integer, null: false, default: 0
-      add :lifetime_granted, :integer, null: false, default: 0
-      add :lifetime_consumed, :integer, null: false, default: 0
+      add :balance, :bigint, null: false, default: 0
+      add :lifetime_granted, :bigint, null: false, default: 0
+      add :lifetime_consumed, :bigint, null: false, default: 0
 
       timestamps(type: :utc_datetime_usec)
     end
@@ -76,8 +77,8 @@ defmodule GoodBase.Repo.Migrations.CreatePaymentsOrdersAndCredits do
 
       add :order_id, references(:payments_orders, type: :binary_id, on_delete: :nilify_all)
       add :kind, :string, null: false
-      add :amount, :integer, null: false
-      add :balance_after, :integer, null: false
+      add :amount, :bigint, null: false
+      add :balance_after, :bigint, null: false
       add :idempotency_key, :string, null: false
       add :description, :string
       add :metadata, :map, null: false, default: %{}

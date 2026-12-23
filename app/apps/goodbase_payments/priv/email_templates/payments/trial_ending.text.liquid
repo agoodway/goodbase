@@ -1,3 +1,2 @@
-Your {{ plan_name }} trial for {{ account_name }} ends on {{ trial_end_date }}.
-
-{% if billing_url %}Review your subscription and payment method: {{ billing_url }}{% endif %}
+{{ notification.text }}
+{% if notification.url %}Review billing: {{ notification.url }}{% endif %}

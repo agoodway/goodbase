@@ -47,13 +47,9 @@ defmodule GoodBase.Payments.Stripe.Events.Charge do
     provider = Keyword.get_lazy(opts, :provider, &Payments.provider/0)
     req_opts = request_opts(payload, opts)
 
-    Sync.with_sync_lock("charge:" <> charge_id, opts, fn ->
-      with {:ok, charge} <- provider.fetch_resource(url, req_opts),
-           {:ok, result} <-
-             Orders.sync_charge_refund(charge, Keyword.put(opts, :event_id, payload["id"])) do
-        to_handler_result(result)
-      end
-    end)
+    with {:ok, charge} <- provider.fetch_resource(url, req_opts) do
+      sync_charge_refund_locked(charge, charge_id, payload, opts)
+    end
   end
 
   def handle(
@@ -66,14 +62,11 @@ defmodule GoodBase.Payments.Stripe.Events.Charge do
       when type in @refund_types and is_binary(refund_id) and is_binary(url) do
     provider = Keyword.get_lazy(opts, :provider, &Payments.provider/0)
     req_opts = request_opts(payload, opts)
+    fetch_url = append_expansion(url, "charge")
 
-    Sync.with_sync_lock("refund:" <> refund_id, opts, fn ->
-      fetch_url = append_expansion(url, "charge")
-
-      with {:ok, refund} <- provider.fetch_resource(fetch_url, req_opts) do
-        handle_refund(type, refund, provider, req_opts, payload, opts)
-      end
-    end)
+    with {:ok, refund} <- provider.fetch_resource(fetch_url, req_opts) do
+      handle_refund(type, refund, provider, req_opts, payload, opts)
+    end
   end
 
   def handle(
@@ -87,13 +80,9 @@ defmodule GoodBase.Payments.Stripe.Events.Charge do
     provider = Keyword.get_lazy(opts, :provider, &Payments.provider/0)
     req_opts = request_opts(payload, opts)
 
-    Sync.with_sync_lock("dispute:" <> dispute_id, opts, fn ->
-      with {:ok, dispute} <- provider.fetch_resource(url, req_opts),
-           {:ok, result} <-
-             Orders.sync_dispute(dispute, type, Keyword.put(opts, :event_id, payload["id"])) do
-        to_handler_result(result)
-      end
-    end)
+    with {:ok, dispute} <- provider.fetch_resource(url, req_opts) do
+      sync_dispute_locked(dispute, dispute_id, type, payload, opts)
+    end
   end
 
   def handle(_payload, _opts), do: :ignore
@@ -108,30 +97,47 @@ defmodule GoodBase.Payments.Stripe.Events.Charge do
 
   defp handle_refund(
          _type,
-         %{"charge" => %{"id" => _} = charge},
+         %{"charge" => %{"id" => charge_id} = charge},
          _provider,
          _req_opts,
          payload,
          opts
        ) do
-    case Orders.sync_charge_refund(charge, Keyword.put(opts, :event_id, payload["id"])) do
-      {:ok, result} -> to_handler_result(result)
-      error -> error
-    end
+    sync_charge_refund_locked(charge, charge_id, payload, opts)
   end
 
   defp handle_refund(_type, %{"charge" => charge_id}, provider, req_opts, payload, opts)
        when is_binary(charge_id) and charge_id != "" do
     path = "/v1/charges/#{URI.encode_www_form(charge_id)}"
 
-    with {:ok, charge} <- provider.fetch_resource(path, req_opts),
-         {:ok, result} <-
-           Orders.sync_charge_refund(charge, Keyword.put(opts, :event_id, payload["id"])) do
-      to_handler_result(result)
+    with {:ok, charge} <- provider.fetch_resource(path, req_opts) do
+      sync_charge_refund_locked(charge, charge_id, payload, opts)
     end
   end
 
   defp handle_refund(_type, _refund, _provider, _req_opts, _payload, _opts), do: :ignore
+
+  defp sync_charge_refund_locked(charge, charge_id, payload, opts) do
+    lock_key = Sync.lock_key_for_resource(charge, "charge:" <> charge_id)
+
+    Sync.with_sync_lock(lock_key, opts, fn ->
+      case Orders.sync_charge_refund(charge, Keyword.put(opts, :event_id, payload["id"])) do
+        {:ok, result} -> to_handler_result(result)
+        error -> error
+      end
+    end)
+  end
+
+  defp sync_dispute_locked(dispute, dispute_id, type, payload, opts) do
+    lock_key = Sync.lock_key_for_resource(dispute, "dispute:" <> dispute_id)
+
+    Sync.with_sync_lock(lock_key, opts, fn ->
+      case Orders.sync_dispute(dispute, type, Keyword.put(opts, :event_id, payload["id"])) do
+        {:ok, result} -> to_handler_result(result)
+        error -> error
+      end
+    end)
+  end
 
   defp to_handler_result(:ignored), do: :ignore
   defp to_handler_result(_order), do: :ok

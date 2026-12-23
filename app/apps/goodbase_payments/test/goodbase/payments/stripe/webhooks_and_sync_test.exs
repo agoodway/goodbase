@@ -7,9 +7,20 @@ defmodule GoodBase.Payments.Stripe.WebhooksAndSyncTest do
   alias GoodBase.AccountProfiles.{Assignment, Command, Store}
   alias GoodBase.Notifications.Notification
   alias GoodBase.Payments
-  alias GoodBase.Payments.{Customer, Invoice, Reconcile, Subscription}
+
+  alias GoodBase.Payments.{
+    Customer,
+    Invoice,
+    Notifications,
+    PriceCache,
+    Reconcile,
+    Subscription,
+    Sync
+  }
+
   alias GoodBase.Payments.Stripe.{Signature, WebhookHandler}
   alias GoodBase.Webhooks.Inbound.{Endpoint, Event}
+  alias Plug.Conn.Query
 
   @catalog_config [
     free_plan: "free",
@@ -483,6 +494,502 @@ defmodule GoodBase.Payments.Stripe.WebhooksAndSyncTest do
                Reconcile.run(types: ["v1.customer.updated"], lock: false)
 
       assert Payments.customer_for_account(account.id).provider_customer_id == "cus_rec_2"
+    end
+
+    test "Signature.verify rejects fresh mismatched v1 digest and tampered raw body" do
+      secret = "whsec_verify_regression_secret"
+      now = ~U[2026-12-28 12:00:00Z]
+      ts = DateTime.to_unix(now)
+      raw_body = ~s({"id":"evt_sig_1","type":"v1.customer.updated"})
+
+      valid_sig =
+        :crypto.mac(:hmac, :sha256, secret, "#{ts}.#{raw_body}")
+        |> Base.encode16(case: :lower)
+
+      bad_sig = String.duplicate("a", 64)
+
+      assert :ok =
+               Signature.verify(
+                 conn_with_sig("t=#{ts},v1=#{valid_sig}"),
+                 raw_body,
+                 [secret],
+                 now: ts
+               )
+
+      assert {:error, :invalid_signature} =
+               Signature.verify(
+                 conn_with_sig("t=#{ts},v1=#{bad_sig}"),
+                 raw_body,
+                 [secret],
+                 now: ts
+               )
+
+      assert {:error, :invalid_signature} =
+               Signature.verify(
+                 conn_with_sig("t=#{ts},v1=#{valid_sig}"),
+                 ~s({"id":"evt_sig_1","type":"v1.customer.deleted"}),
+                 [secret],
+                 now: ts
+               )
+    end
+
+    test "Sync handles canceled, paused, unpaid downgrades, past_due anchor preservation, and live-sub precedence",
+         %{account: account} do
+      PriceCache.put_prices([
+        %{
+          "id" => "price_pro_base",
+          "lookup_key" => "pro_monthly",
+          "currency" => "usd",
+          "unit_amount" => 4900
+        }
+      ])
+
+      customer =
+        %Customer{}
+        |> Customer.changeset(%{
+          account_id: account.id,
+          provider_customer_id: "cus_trans_1",
+          livemode: false
+        })
+        |> Repo.insert!()
+
+      sub_payload = fn id, status ->
+        %{
+          "id" => id,
+          "customer" => customer.provider_customer_id,
+          "livemode" => false,
+          "status" => status,
+          "currency" => "usd",
+          "items" => %{
+            "data" => [
+              %{"id" => "si_#{id}", "price" => %{"id" => "price_pro_base"}, "quantity" => 1}
+            ]
+          }
+        }
+      end
+
+      t1 = ~U[2026-12-01 10:00:00Z]
+      t2 = ~U[2026-12-02 10:00:00Z]
+      t3 = ~U[2026-12-03 10:00:00Z]
+      t_expired = ~U[2026-12-12 10:00:00Z]
+
+      assigned_key = fn -> AccountProfiles.Store.profile(account.id).key end
+
+      # Activate sub_1 -> profile "pro"
+      assert {:ok, sub_1} =
+               Sync.sync_subscription(sub_payload.("sub_t1", "active"), now: t1)
+
+      assert assigned_key.() == "pro"
+
+      # Syncing an older canceled sub_0 does NOT downgrade account or emit subscription_ended!
+      assert {:ok, _old} =
+               Sync.sync_subscription(sub_payload.("sub_old_0", "canceled"),
+                 now: t1
+               )
+
+      assert assigned_key.() == "pro"
+
+      assert Repo.all(
+               from n in Notification,
+                 where: n.account_id == ^account.id and n.kind == "payments:subscription_ended"
+             ) == []
+
+      # Transition sub_1 to past_due -> sets past_due_since once and preserves across repeated syncs
+      assert {:ok, pd_1} =
+               Sync.sync_subscription(sub_payload.("sub_t1", "past_due"),
+                 now: t1
+               )
+
+      assert DateTime.compare(pd_1.past_due_since, t1) == :eq
+
+      assert {:ok, pd_2} =
+               Sync.sync_subscription(sub_payload.("sub_t1", "past_due"),
+                 now: t2
+               )
+
+      assert DateTime.compare(pd_2.past_due_since, t1) == :eq
+
+      # Sweep past_due after grace expiry downgrades AccountProfiles to "standard"
+      assert {:ok, %{checked: 1, downgraded: 1}} =
+               Sync.sweep_expired_past_due(now: t_expired, lock: false)
+
+      assert assigned_key.() == "standard"
+
+      # Recovery to active clears past_due_since and restores "pro"
+      assert {:ok, rec} =
+               Sync.sync_subscription(sub_payload.("sub_t1", "active"), now: t3)
+
+      assert is_nil(rec.past_due_since)
+      assert assigned_key.() == "pro"
+
+      # Pause downgrades to "standard" without emitting ended notification
+      assert {:ok, _} =
+               Sync.sync_subscription(sub_payload.("sub_t1", "paused"), now: t3)
+
+      assert assigned_key.() == "standard"
+
+      # Cancel transitions to :ended, downgrades, and emits single payments:subscription_ended
+      assert {:ok, _} =
+               Sync.sync_subscription(sub_payload.("sub_t1", "active"), now: t3)
+
+      assert {:ok, _} =
+               Sync.sync_subscription(sub_payload.("sub_t1", "canceled"),
+                 now: t3
+               )
+
+      assert assigned_key.() == "standard"
+
+      ended_notifs =
+        Repo.all(
+          from n in Notification,
+            where: n.account_id == ^account.id and n.kind == "payments:subscription_ended"
+        )
+
+      assert length(ended_notifs) == 1
+
+      # Re-syncing already canceled subscription does NOT emit a duplicate notification
+      assert {:ok, _} =
+               Sync.sync_subscription(sub_payload.("sub_t1", "canceled"),
+                 now: t3
+               )
+
+      assert length(
+               Repo.all(
+                 from n in Notification,
+                   where: n.account_id == ^account.id and n.kind == "payments:subscription_ended"
+               )
+             ) == 1
+
+      # Unpaid also downgrades to "standard"
+      assert {:ok, _} =
+               Sync.sync_subscription(sub_payload.("sub_t2", "active"), now: t3)
+
+      assert {:ok, _} =
+               Sync.sync_subscription(sub_payload.("sub_t2", "unpaid"), now: t3)
+
+      assert assigned_key.() == "standard"
+      assert sub_1.id != nil
+    end
+
+    test "resync_account sorts non-live subscriptions first to heal partial unique index conflict",
+         %{account: account} do
+      PriceCache.put_prices([
+        %{
+          "id" => "price_pro_base",
+          "lookup_key" => "pro_monthly",
+          "currency" => "usd",
+          "unit_amount" => 4900
+        }
+      ])
+
+      customer =
+        %Customer{}
+        |> Customer.changeset(%{
+          account_id: account.id,
+          provider_customer_id: "cus_heal_1",
+          livemode: false
+        })
+        |> Repo.insert!()
+
+      # Local DB still thinks sub_old is active (missed webhook).
+      %Subscription{}
+      |> Subscription.changeset(%{
+        account_id: account.id,
+        customer_id: customer.id,
+        provider_subscription_id: "sub_old_stale",
+        livemode: false,
+        plan_key: "pro",
+        status: :active,
+        provider_status: "active"
+      })
+      |> Repo.insert!()
+
+      # Stripe returns newest-first: [sub_new (active), sub_old_stale (canceled)]!
+      Req.Test.stub(GoodBase.Payments.Stripe, fn conn ->
+        case conn.request_path do
+          "/v1/customers/cus_heal_1" ->
+            Req.Test.json(conn, %{
+              "id" => "cus_heal_1",
+              "livemode" => false,
+              "metadata" => %{"account_id" => account.id}
+            })
+
+          "/v1/subscriptions" ->
+            Req.Test.json(conn, %{
+              "data" => [
+                %{
+                  "id" => "sub_new_live",
+                  "customer" => "cus_heal_1",
+                  "livemode" => false,
+                  "status" => "active",
+                  "currency" => "usd",
+                  "items" => %{
+                    "data" => [
+                      %{"id" => "si_new", "price" => %{"id" => "price_pro_base"}, "quantity" => 1}
+                    ]
+                  }
+                },
+                %{
+                  "id" => "sub_old_stale",
+                  "customer" => "cus_heal_1",
+                  "livemode" => false,
+                  "status" => "canceled",
+                  "currency" => "usd",
+                  "items" => %{
+                    "data" => [
+                      %{"id" => "si_old", "price" => %{"id" => "price_pro_base"}, "quantity" => 1}
+                    ]
+                  }
+                }
+              ]
+            })
+
+          "/v1/invoices" ->
+            Req.Test.json(conn, %{"data" => []})
+        end
+      end)
+
+      assert {:ok, _} = Sync.resync_account(account.id, lock: false)
+      assert Payments.live_subscription(account.id).provider_subscription_id == "sub_new_live"
+
+      assert Repo.get_by!(Subscription, provider_subscription_id: "sub_old_stale").status ==
+               :ended
+    end
+
+    test "suppresses payments:payment_failed alert when refetched invoice is already paid", %{
+      account: account
+    } do
+      customer =
+        %Customer{}
+        |> Customer.changeset(%{
+          account_id: account.id,
+          provider_customer_id: "cus_paid_inv_1",
+          livemode: false
+        })
+        |> Repo.insert!()
+
+      raw_paid = %{
+        "id" => "in_already_paid_1",
+        "customer" => customer.provider_customer_id,
+        "livemode" => false,
+        "status" => "paid",
+        "paid" => true,
+        "currency" => "usd",
+        "amount_due" => 4900,
+        "amount_paid" => 4900
+      }
+
+      assert {:ok, inv} =
+               Sync.sync_invoice(raw_paid,
+                 event_type: "v1.invoice.payment_failed"
+               )
+
+      assert inv.status == "paid"
+
+      assert Repo.all(
+               from n in Notification,
+                 where: n.account_id == ^account.id and n.kind == "payments:payment_failed"
+             ) == []
+    end
+
+    test "WebhookHandler classifies 4xx vs 5xx errors and handles customer.deleted 404 fallback",
+         %{
+           account: account
+         } do
+      customer =
+        %Customer{}
+        |> Customer.changeset(%{
+          account_id: account.id,
+          provider_customer_id: "cus_del_404",
+          livemode: false
+        })
+        |> Repo.insert!()
+
+      # Non-transient 400 -> permanent error tuple
+      Req.Test.expect(GoodBase.Payments.Stripe, fn conn ->
+        conn
+        |> Plug.Conn.put_status(400)
+        |> Req.Test.json(%{"error" => %{"message" => "bad req"}})
+      end)
+
+      assert {:error, :permanent, %{status: 400}} =
+               WebhookHandler.handle_event(
+                 %{
+                   payload: %{
+                     "id" => "evt_err_400",
+                     "type" => "v1.customer.updated",
+                     "livemode" => false,
+                     "related_object" => %{"id" => "cus_err", "url" => "/v1/customers/cus_err"}
+                   }
+                 },
+                 livemode: false,
+                 lock: false
+               )
+
+      # Transient 503 -> retryable 2-tuple error
+      Req.Test.expect(GoodBase.Payments.Stripe, fn conn ->
+        conn |> Plug.Conn.put_status(503) |> Req.Test.json(%{"error" => %{"message" => "down"}})
+      end)
+
+      assert {:error, %{status: 503, transient?: true}} =
+               WebhookHandler.handle_event(
+                 %{
+                   payload: %{
+                     "id" => "evt_err_503",
+                     "type" => "v1.customer.updated",
+                     "livemode" => false,
+                     "related_object" => %{"id" => "cus_err", "url" => "/v1/customers/cus_err"}
+                   }
+                 },
+                 livemode: false,
+                 lock: false
+               )
+
+      # customer.deleted receiving 404 still marks local customer deleted
+      Req.Test.expect(GoodBase.Payments.Stripe, fn conn ->
+        conn
+        |> Plug.Conn.put_status(404)
+        |> Req.Test.json(%{"error" => %{"code" => "resource_missing"}})
+      end)
+
+      assert :ok =
+               WebhookHandler.handle_event(
+                 %{
+                   payload: %{
+                     "id" => "evt_del_404",
+                     "type" => "v1.customer.deleted",
+                     "livemode" => false,
+                     "related_object" => %{
+                       "id" => "cus_del_404",
+                       "url" => "/v1/customers/cus_del_404"
+                     }
+                   }
+                 },
+                 livemode: false,
+                 lock: false
+               )
+
+      assert not is_nil(Repo.reload!(customer).deleted_at)
+    end
+
+    test "Reconcile chunks default >20 event types, isolates event errors, and replays failed inbound rows",
+         %{account: account} do
+      endpoint =
+        %Endpoint{}
+        |> Ecto.Changeset.change(%{
+          id: Ecto.UUID.generate(),
+          name: "Stripe Reconcile Chunk",
+          handler: "stripe",
+          auth_type: :custom,
+          secret: "whsec_chunk_test",
+          token: "tok_rec_chunk_#{System.unique_integer([:positive])}",
+          enabled: true
+        })
+        |> Repo.insert!()
+
+      # A :failed inbound event MUST be replayed (not treated as seen).
+      %Event{}
+      |> Ecto.Changeset.change(%{
+        id: Ecto.UUID.generate(),
+        endpoint_id: endpoint.id,
+        handler: "stripe",
+        external_id: "evt_failed_retry_1",
+        event_type: "v1.customer.updated",
+        status: :failed,
+        raw_body: "{}",
+        received_at: DateTime.utc_now()
+      })
+      |> Repo.insert!()
+
+      test_pid = self()
+      chunk_counter = start_supervised!({Agent, fn -> 0 end})
+
+      Req.Test.stub(GoodBase.Payments.Stripe, fn conn ->
+        case conn.request_path do
+          "/v2/core/events" ->
+            idx = Agent.get_and_update(chunk_counter, fn n -> {n + 1, n + 1} end)
+            params = Query.decode(conn.query_string)
+            types = Map.fetch!(params, "types")
+            assert length(types) <= 20
+            send(test_pid, {:reconcile_chunk, idx, length(types)})
+
+            if idx == 1 do
+              Req.Test.json(conn, %{
+                "data" => [
+                  %{
+                    "id" => "evt_bad_1",
+                    "type" => "v1.customer.updated",
+                    "livemode" => false,
+                    "related_object" => %{"id" => "cus_500", "url" => "/v1/customers/cus_500"}
+                  },
+                  %{
+                    "id" => "evt_failed_retry_1",
+                    "type" => "v1.customer.updated",
+                    "livemode" => false,
+                    "related_object" => %{
+                      "id" => "cus_retry_ok",
+                      "url" => "/v1/customers/cus_retry_ok"
+                    }
+                  }
+                ],
+                "next_page_url" => nil
+              })
+            else
+              Req.Test.json(conn, %{"data" => [], "next_page_url" => nil})
+            end
+
+          "/v1/customers/cus_500" ->
+            conn
+            |> Plug.Conn.put_status(500)
+            |> Req.Test.json(%{"error" => %{"message" => "boom"}})
+
+          "/v1/customers/cus_retry_ok" ->
+            Req.Test.json(conn, %{
+              "id" => "cus_retry_ok",
+              "livemode" => false,
+              "metadata" => %{"account_id" => account.id}
+            })
+        end
+      end)
+
+      assert {:ok, %{processed: 1, skipped: 0, errors: 1}} = Reconcile.run(lock: false)
+      assert_received {:reconcile_chunk, 1, 20}
+      assert_received {:reconcile_chunk, 2, chunk_2_len}
+      assert chunk_2_len > 0
+      assert Payments.customer_for_account(account.id).provider_customer_id == "cus_retry_ok"
+    end
+
+    test "Notifications declares email_template on every kind and renders Liquid templates", %{
+      account: account
+    } do
+      kinds = Notifications.kinds()
+      assert length(kinds) == 4
+
+      for kind <- kinds do
+        assert kind.email_template == kind.name
+
+        notification = %Notification{
+          id: Ecto.UUID.generate(),
+          account_id: account.id,
+          kind: kind.name,
+          params: %{
+            "account_name" => account.name,
+            "amount_due" => "$49.00",
+            "plan_name" => "Pro",
+            "balance" => 50,
+            "threshold" => 100
+          }
+        }
+
+        rendered =
+          Notifications.render_email(notification, %{
+            account: account,
+            kind: kind
+          })
+
+        assert is_binary(rendered.subject) and rendered.subject != ""
+        assert is_binary(rendered.text) and rendered.text != ""
+      end
     end
   end
 

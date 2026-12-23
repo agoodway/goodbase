@@ -28,7 +28,11 @@ defmodule GoodBase.Payments.UsageReporterTest do
       free: [profile: "standard"],
       scale: [
         profile: "pro",
-        prices: [base: "scale_monthly", metered: [exports: "exports_overage"]],
+        prices: [
+          base: "scale_monthly",
+          seat: "scale_seat_monthly",
+          metered: [exports: "exports_overage"]
+        ],
         seats: :capped
       ],
       scale_trial: [
@@ -98,6 +102,12 @@ defmodule GoodBase.Payments.UsageReporterTest do
           "unit_amount" => 9900
         },
         %{
+          "id" => "price_scale_seat",
+          "lookup_key" => "scale_seat_monthly",
+          "currency" => "usd",
+          "unit_amount" => 1500
+        },
+        %{
           "id" => "price_exports_overage",
           "lookup_key" => "exports_overage",
           "currency" => "usd",
@@ -127,6 +137,9 @@ defmodule GoodBase.Payments.UsageReporterTest do
         case conn.request_path do
           "/v1/customers" ->
             Req.Test.json(conn, %{"id" => "cus_anchor_1", "livemode" => false})
+
+          "/v1/checkout/sessions/cs_anchor_1/expire" ->
+            Req.Test.json(conn, %{"id" => "cs_anchor_1", "status" => "expired"})
 
           "/v1/checkout/sessions" ->
             send(test_pid, {:checkout_params, Query.decode(body)})
@@ -165,9 +178,19 @@ defmodule GoodBase.Payments.UsageReporterTest do
         Req.Test.json(conn, %{"identifier" => "ok"})
       end)
 
-      usage_fun_1 = fn acct_id, "exports", ^now ->
-        assert acct_id == account.id
-        {:ok, %{current: 150, reserved: 40, period: period, reset: reset}}
+      usage_fun_1 = fn
+        acct_id, "exports", ^now ->
+          assert acct_id == account.id
+          {:ok, %{current: 150, reserved: 40, period: period, reset: reset}}
+
+        _acct_id, "exports", _prev ->
+          {:ok,
+           %{
+             current: 0,
+             reserved: 0,
+             period: ~U[2026-11-01 00:00:00.000000Z],
+             reset: period
+           }}
       end
 
       assert {:ok, %{accounts: 1, reported: 1, skipped: 0, errors: 0}} =
@@ -199,8 +222,18 @@ defmodule GoodBase.Payments.UsageReporterTest do
         Req.Test.json(conn, %{"identifier" => "ok"})
       end)
 
-      usage_fun_2 = fn _id, "exports", ^now ->
-        {:ok, %{current: 225, reserved: 10, period: period, reset: reset}}
+      usage_fun_2 = fn
+        _id, "exports", ^now ->
+          {:ok, %{current: 225, reserved: 10, period: period, reset: reset}}
+
+        _id, "exports", _prev ->
+          {:ok,
+           %{
+             current: 0,
+             reserved: 0,
+             period: ~U[2026-11-01 00:00:00.000000Z],
+             reset: period
+           }}
       end
 
       assert {:ok, %{reported: 1, skipped: 0, errors: 0}} =
@@ -223,11 +256,21 @@ defmodule GoodBase.Payments.UsageReporterTest do
       reset = ~U[2027-01-01 00:00:00.000000Z]
       now = ~U[2026-12-20 08:00:00Z]
 
-      usage_fun = fn _id, "exports", ^now ->
-        {:ok, %{current: 50, reserved: 0, period: period, reset: reset}}
+      usage_fun = fn
+        _id, "exports", ^now ->
+          {:ok, %{current: 50, reserved: 0, period: period, reset: reset}}
+
+        _id, "exports", _prev ->
+          {:ok,
+           %{
+             current: 0,
+             reserved: 0,
+             period: ~U[2026-11-01 00:00:00.000000Z],
+             reset: period
+           }}
       end
 
-      # 409 concurrent conflict halts with error and leaves watermark untouched.
+      # 409 concurrent conflict halts with error, preserves pending outbox, and leaves watermark at 0.
       Req.Test.expect(GoodBase.Payments.Stripe, fn conn ->
         conn
         |> Plug.Conn.put_status(409)
@@ -247,14 +290,18 @@ defmodule GoodBase.Payments.UsageReporterTest do
                  usage_status_fun: usage_fun
                )
 
-      assert Repo.get_by(UsageReport,
-               account_id: account.id,
-               usage_key: "exports",
-               period: period
-             ) ==
-               nil
+      pending_report =
+        Repo.get_by!(UsageReport,
+          account_id: account.id,
+          usage_key: "exports",
+          period: period
+        )
 
-      # 400 duplicate_meter_event succeeds idempotently and advances watermark.
+      assert pending_report.reported_units == 0
+      assert pending_report.pending_delta == 50
+      assert is_binary(pending_report.pending_identifier)
+
+      # 400 duplicate_meter_event succeeds idempotently, clears pending outbox, and advances watermark.
       Req.Test.expect(GoodBase.Payments.Stripe, fn conn ->
         conn
         |> Plug.Conn.put_status(400)
@@ -278,6 +325,8 @@ defmodule GoodBase.Payments.UsageReporterTest do
         Repo.get_by!(UsageReport, account_id: account.id, usage_key: "exports", period: period)
 
       assert report.reported_units == 50
+      assert is_nil(report.pending_delta)
+      assert is_nil(report.pending_identifier)
     end
 
     test "v1.invoice.created draft webhook triggers a final pre-finalization usage flush", %{
@@ -288,8 +337,18 @@ defmodule GoodBase.Payments.UsageReporterTest do
       reset = ~U[2027-01-01 00:00:00.000000Z]
       now = ~U[2026-12-31 23:30:00Z]
 
-      usage_fun = fn _id, "exports", ^now ->
-        {:ok, %{current: 90, reserved: 0, period: period, reset: reset}}
+      usage_fun = fn
+        _id, "exports", ^now ->
+          {:ok, %{current: 90, reserved: 0, period: period, reset: reset}}
+
+        _id, "exports", _prev ->
+          {:ok,
+           %{
+             current: 0,
+             reserved: 0,
+             period: ~U[2026-11-01 00:00:00.000000Z],
+             reset: period
+           }}
       end
 
       Req.Test.stub(GoodBase.Payments.Stripe, fn conn ->
@@ -377,6 +436,251 @@ defmodule GoodBase.Payments.UsageReporterTest do
       assert_received {:meter_telemetry, %{error_count: 2}, metadata}
       assert metadata.event_id == "evt_meter_err_1"
       assert metadata.error_codes == ["invalid_value"]
+    end
+  end
+
+  describe "UsageReporter closing-hour, outbox retry, and annual meter regressions" do
+    test "flushes closing-hour previous-window usage at UTC month rollover and on draft invoice",
+         %{account: account} do
+      {_customer, _sub} = insert_metered_subscription(account)
+      nov_period = ~U[2026-11-01 00:00:00.000000Z]
+      dec_period = ~U[2026-12-01 00:00:00.000000Z]
+      jan_reset = ~U[2027-01-01 00:00:00.000000Z]
+      rollover_now = ~U[2026-12-01 00:00:05Z]
+
+      # Pre-seed November watermark at 100; 25 units accrued in the final hour (23:00-23:59 UTC).
+      %UsageReport{}
+      |> UsageReport.changeset(%{
+        account_id: account.id,
+        usage_key: "exports",
+        period: nov_period,
+        reported_units: 100
+      })
+      |> Repo.insert!()
+
+      usage_fun = fn _id, "exports", moment ->
+        if DateTime.compare(moment, dec_period) == :lt do
+          {:ok, %{current: 125, reserved: 0, period: nov_period, reset: dec_period}}
+        else
+          {:ok, %{current: 0, reserved: 0, period: dec_period, reset: jan_reset}}
+        end
+      end
+
+      test_pid = self()
+
+      Req.Test.expect(GoodBase.Payments.Stripe, fn conn ->
+        {:ok, body, conn} = Plug.Conn.read_body(conn)
+        send(test_pid, {:closing_flush, Jason.decode!(body)})
+        Req.Test.json(conn, %{"identifier" => "ok"})
+      end)
+
+      assert {:ok, %{reported: 1, skipped: 0, errors: 0}} =
+               UsageReporter.flush_account(account.id,
+                 now: rollover_now,
+                 lock: false,
+                 usage_status_fun: usage_fun
+               )
+
+      assert_received {:closing_flush, payload}
+      assert payload["payload"]["value"] == "25"
+      assert payload["identifier"] == "#{account.id}:exports:2026-11-01T00:00:00.000000Z:125"
+
+      nov_report =
+        Repo.get_by!(UsageReport,
+          account_id: account.id,
+          usage_key: "exports",
+          period: nov_period
+        )
+
+      assert nov_report.reported_units == 125
+    end
+
+    test "retries exact pending outbox identifier after timeout without double-billing when usage grows",
+         %{account: account} do
+      {_customer, _sub} = insert_metered_subscription(account)
+      period = ~U[2026-12-01 00:00:00.000000Z]
+      reset = ~U[2027-01-01 00:00:00.000000Z]
+      now = ~U[2026-12-10 12:00:00Z]
+      test_pid = self()
+
+      usage_100 = fn
+        _id, "exports", ^now ->
+          {:ok, %{current: 100, reserved: 0, period: period, reset: reset}}
+
+        _id, "exports", _prev ->
+          {:ok,
+           %{current: 0, reserved: 0, period: ~U[2026-11-01 00:00:00.000000Z], reset: period}}
+      end
+
+      # First flush times out / returns 504 after persisting pending outbox for 100 units.
+      Req.Test.expect(GoodBase.Payments.Stripe, fn conn ->
+        {:ok, body, conn} = Plug.Conn.read_body(conn)
+        send(test_pid, {:attempt_1, Jason.decode!(body)})
+
+        conn
+        |> Plug.Conn.put_status(504)
+        |> Req.Test.json(%{"error" => %{"message" => "timeout"}})
+      end)
+
+      assert {:error, %{status: 504}} =
+               UsageReporter.flush_account(account.id,
+                 now: now,
+                 lock: false,
+                 usage_status_fun: usage_100
+               )
+
+      assert_received {:attempt_1, first_payload}
+      assert first_payload["payload"]["value"] == "100"
+
+      # Before next tick, usage grows to 120. Next flush MUST replay exact pending 100 identifier
+      # first, then flush the remaining 20 delta (never sending 120 under a new identifier!).
+      usage_120 = fn
+        _id, "exports", ^now ->
+          {:ok, %{current: 120, reserved: 0, period: period, reset: reset}}
+
+        _id, "exports", _prev ->
+          {:ok,
+           %{current: 0, reserved: 0, period: ~U[2026-11-01 00:00:00.000000Z], reset: period}}
+      end
+
+      Req.Test.expect(GoodBase.Payments.Stripe, 2, fn conn ->
+        {:ok, body, conn} = Plug.Conn.read_body(conn)
+        decoded = Jason.decode!(body)
+        send(test_pid, {:retry_req, decoded})
+
+        if decoded["identifier"] == first_payload["identifier"] do
+          conn
+          |> Plug.Conn.put_status(400)
+          |> Req.Test.json(%{
+            "error" => %{"code" => "duplicate_meter_event", "message" => "already received"}
+          })
+        else
+          Req.Test.json(conn, %{"identifier" => "ok"})
+        end
+      end)
+
+      assert {:ok, %{reported: 1, skipped: 0, errors: 0}} =
+               UsageReporter.flush_account(account.id,
+                 now: now,
+                 lock: false,
+                 usage_status_fun: usage_120
+               )
+
+      assert_received {:retry_req, replay_payload}
+      assert replay_payload["identifier"] == first_payload["identifier"]
+      assert replay_payload["payload"]["value"] == "100"
+
+      assert_received {:retry_req, remainder_payload}
+      assert remainder_payload["payload"]["value"] == "20"
+
+      assert remainder_payload["identifier"] ==
+               "#{account.id}:exports:2026-12-01T00:00:00.000000Z:120"
+
+      report =
+        Repo.get_by!(UsageReport, account_id: account.id, usage_key: "exports", period: period)
+
+      assert report.reported_units == 120
+      assert is_nil(report.pending_delta)
+    end
+
+    test "reports annual metered subscription usage to the annual meter event_name", %{
+      account: account
+    } do
+      annual_config = [
+        free_plan: "free",
+        default_currency: "usd",
+        currencies: ["usd"],
+        plans: [
+          free: [profile: "standard"],
+          scale: [
+            profile: "pro",
+            prices: [
+              base: "scale_monthly",
+              seat: "scale_seat_monthly",
+              metered: [exports: "exports_monthly_overage"]
+            ],
+            annual: [
+              base: "scale_yearly",
+              seat: "scale_seat_yearly",
+              metered: [exports: "exports_annual_overage"]
+            ],
+            seats: :capped
+          ]
+        ]
+      ]
+
+      TestEnv.put_env_on_exit(:goodbase_payments, GoodBase.Payments, annual_config)
+
+      PriceCache.put_prices([
+        %{
+          "id" => "price_exports_annual",
+          "lookup_key" => "exports_annual_overage",
+          "currency" => "usd",
+          "unit_amount" => 10
+        }
+      ])
+
+      customer =
+        %Customer{}
+        |> Customer.changeset(%{
+          account_id: account.id,
+          provider_customer_id: "cus_annual_meter_1",
+          livemode: false
+        })
+        |> Repo.insert!()
+
+      sub =
+        %Subscription{}
+        |> Subscription.changeset(%{
+          account_id: account.id,
+          customer_id: customer.id,
+          provider_subscription_id: "sub_annual_meter_1",
+          livemode: false,
+          plan_key: "scale",
+          status: :active,
+          provider_status: "active"
+        })
+        |> Repo.insert!()
+
+      %SubscriptionItem{}
+      |> SubscriptionItem.changeset(%{
+        subscription_id: sub.id,
+        provider_item_id: "si_annual_meter_1",
+        provider_price_id: "price_exports_annual",
+        role: :metered,
+        quantity: 1
+      })
+      |> Repo.insert!()
+
+      period = ~U[2026-12-01 00:00:00.000000Z]
+      reset = ~U[2027-01-01 00:00:00.000000Z]
+      now = ~U[2026-12-15 12:00:00Z]
+      test_pid = self()
+
+      usage_fun = fn
+        _id, "exports", ^now ->
+          {:ok, %{current: 40, reserved: 0, period: period, reset: reset}}
+
+        _id, "exports", _prev ->
+          {:ok,
+           %{current: 0, reserved: 0, period: ~U[2026-11-01 00:00:00.000000Z], reset: period}}
+      end
+
+      Req.Test.expect(GoodBase.Payments.Stripe, fn conn ->
+        {:ok, body, conn} = Plug.Conn.read_body(conn)
+        send(test_pid, {:annual_meter_req, Jason.decode!(body)})
+        Req.Test.json(conn, %{"identifier" => "ok"})
+      end)
+
+      assert {:ok, %{reported: 1, skipped: 0, errors: 0}} =
+               UsageReporter.flush_account(account.id,
+                 now: now,
+                 lock: false,
+                 usage_status_fun: usage_fun
+               )
+
+      assert_received {:annual_meter_req, payload}
+      assert payload["event_name"] == "exports_annual_overage"
     end
   end
 end

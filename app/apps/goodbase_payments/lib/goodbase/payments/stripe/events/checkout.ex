@@ -11,6 +11,7 @@ defmodule GoodBase.Payments.Stripe.Events.Checkout do
 
   @handled_types [
     "v1.checkout.session.completed",
+    "v1.checkout.session.expired",
     "v1.checkout.session.async_payment_succeeded",
     "v1.checkout.session.async_payment_failed"
   ]
@@ -32,20 +33,31 @@ defmodule GoodBase.Payments.Stripe.Events.Checkout do
     provider = Keyword.get_lazy(opts, :provider, &Payments.provider/0)
     req_opts = request_opts(payload, opts)
 
-    Sync.with_sync_lock("checkout:" <> session_id, opts, fn ->
-      fetch_url =
-        append_expansions(url, ["customer", "subscription", "payment_intent.latest_charge"])
+    fetch_url =
+      append_expansions(url, ["customer", "subscription", "payment_intent.latest_charge"])
 
-      with {:ok, session} <- provider.fetch_resource(fetch_url, req_opts),
-           :ok <- sync_session(session, payload, opts) do
-        :ok
-      end
-    end)
+    with {:ok, session} <- provider.fetch_resource(fetch_url, req_opts) do
+      lock_key = Sync.lock_key_for_resource(session, "checkout:" <> session_id)
+
+      Sync.with_sync_lock(lock_key, opts, fn ->
+        sync_session(type, session, payload, opts)
+      end)
+    end
   end
 
   def handle(_payload, _opts), do: :ignore
 
-  defp sync_session(session, payload, opts) do
+  defp sync_session("v1.checkout.session.expired", session, _payload, _opts) do
+    account_id = session["client_reference_id"] || get_in(session, ["metadata", "account_id"])
+
+    if is_binary(account_id) and match?({:ok, _}, Ecto.UUID.cast(account_id)) do
+      Sync.clear_open_checkout(account_id, session["id"])
+    end
+
+    :ok
+  end
+
+  defp sync_session(_type, session, payload, opts) do
     account_id = session["client_reference_id"] || get_in(session, ["metadata", "account_id"])
 
     sync_opts =
@@ -59,6 +71,11 @@ defmodule GoodBase.Payments.Stripe.Events.Checkout do
     with :ok <- maybe_sync_customer(session["customer"], sync_opts),
          :ok <- maybe_sync_subscription(session["subscription"], sync_opts),
          :ok <- maybe_sync_order(session, sync_opts) do
+      if is_binary(account_id) and match?({:ok, _}, Ecto.UUID.cast(account_id)) and
+           session["mode"] == "subscription" do
+        Sync.clear_open_checkout(account_id, session["id"])
+      end
+
       :ok
     end
   end

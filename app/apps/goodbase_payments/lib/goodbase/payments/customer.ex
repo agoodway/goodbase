@@ -26,7 +26,11 @@ defmodule GoodBase.Payments.Customer do
     :email,
     :name,
     :currency,
-    :deleted_at
+    :deleted_at,
+    :open_checkout_session_id,
+    :open_checkout_url,
+    :open_checkout_fingerprint,
+    :open_checkout_expires_at
   ]
 
   schema "payments_customers" do
@@ -37,6 +41,10 @@ defmodule GoodBase.Payments.Customer do
     field :name, :string
     field :currency, :string
     field :deleted_at, :utc_datetime_usec
+    field :open_checkout_session_id, :string
+    field :open_checkout_url, :string
+    field :open_checkout_fingerprint, :string
+    field :open_checkout_expires_at, :utc_datetime_usec
 
     belongs_to :account, Account
     has_many :subscriptions, Subscription, foreign_key: :customer_id

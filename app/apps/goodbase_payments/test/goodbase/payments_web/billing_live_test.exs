@@ -4,7 +4,7 @@ defmodule GoodBase.PaymentsWeb.BillingLiveTest do
   import GoodBase.AccountsFixtures
 
   alias GoodBase.{Accounts, Repo, TestEnv}
-  alias GoodBase.Payments.{Customer, Invoice, PriceCache, Subscription}
+  alias GoodBase.Payments.{Customer, Invoice, PriceCache, Subscription, SubscriptionItem}
 
   @catalog_config [
     free_plan: "free",
@@ -220,5 +220,129 @@ defmodule GoodBase.PaymentsWeb.BillingLiveTest do
 
     view |> element("#admin-billing-resync-btn") |> render_click()
     assert has_element?(view, "#admin-account-billing", "EUR")
+
+    # Handles permanent resync errors without crashing the LiveComponent.
+    Req.Test.stub(GoodBase.Payments.Stripe, fn conn ->
+      case conn.request_path do
+        "/v1/customers/cus_adm_1" ->
+          Req.Test.json(conn, %{
+            "id" => "cus_adm_1",
+            "livemode" => false,
+            "metadata" => %{"account_id" => ctx.account.id}
+          })
+
+        "/v1/subscriptions" ->
+          Req.Test.json(conn, %{
+            "data" => [
+              %{
+                "id" => "sub_missing_prof_adm",
+                "customer" => "cus_adm_1",
+                "livemode" => false,
+                "status" => "active",
+                "currency" => "usd",
+                "items" => %{
+                  "data" => [
+                    %{
+                      "id" => "si_bad",
+                      "price" => %{"id" => "price_team_m", "lookup_key" => "team_monthly"},
+                      "quantity" => 1
+                    }
+                  ]
+                }
+              }
+            ]
+          })
+
+        "/v1/invoices" ->
+          Req.Test.json(conn, %{"data" => []})
+      end
+    end)
+
+    ExUnit.CaptureLog.capture_log(fn ->
+      view |> element("#admin-billing-resync-btn") |> render_click()
+      assert render(view) =~ "configuration error"
+    end)
+
+    # Demoting the superadmin in Postgres blocks subsequent resync events on an open LiveView.
+    {:ok, _demoted} = Accounts.set_superadmin(superadmin, false)
+    view |> element("#admin-billing-resync-btn") |> render_click()
+    assert render(view) =~ "Superadmin access required"
+  end
+
+  test "hides Switch plan for metered subs and includes toggle/link/loading accessibility attributes",
+       ctx do
+    # Unsubscribed view checks role="group", aria-pressed, and phx-disable-with
+    {:ok, pick_view, pick_html} =
+      ctx.conn
+      |> log_in_user(ctx.owner)
+      |> live("/dashboard/accounts/#{ctx.account.slug}/billing")
+
+    assert pick_html =~ ~s(role="group")
+    assert pick_html =~ ~s(aria-label="Billing interval")
+    assert pick_html =~ ~s(aria-label="Currency")
+    assert pick_html =~ ~s(aria-pressed="true")
+    assert pick_html =~ ~s(phx-disable-with="Redirecting…")
+    assert has_element?(pick_view, "#billing-interval-monthly-btn[aria-pressed='true']")
+
+    # Active metered subscription hides Switch plan button and gives invoice links contextual aria-labels
+    customer =
+      %Customer{}
+      |> Customer.changeset(%{
+        account_id: ctx.account.id,
+        provider_customer_id: "cus_metered_ui",
+        livemode: false,
+        currency: "usd"
+      })
+      |> Repo.insert!()
+
+    sub =
+      %Subscription{}
+      |> Subscription.changeset(%{
+        account_id: ctx.account.id,
+        customer_id: customer.id,
+        provider_subscription_id: "sub_metered_ui",
+        livemode: false,
+        plan_key: "team",
+        status: :active,
+        provider_status: "active",
+        currency: "usd"
+      })
+      |> Repo.insert!()
+
+    %SubscriptionItem{}
+    |> SubscriptionItem.changeset(%{
+      subscription_id: sub.id,
+      provider_item_id: "si_metered_ui",
+      provider_price_id: "price_metered_ui",
+      role: :metered,
+      quantity: 1
+    })
+    |> Repo.insert!()
+
+    %Invoice{}
+    |> Invoice.changeset(%{
+      account_id: ctx.account.id,
+      customer_id: customer.id,
+      subscription_id: sub.id,
+      provider_invoice_id: "in_aria_1",
+      livemode: false,
+      status: "paid",
+      currency: "usd",
+      amount_due: 2900,
+      amount_paid: 2900,
+      hosted_invoice_url: "https://invoice.stripe.com/i/aria_1",
+      invoice_pdf: "https://invoice.stripe.com/i/aria_1/pdf"
+    })
+    |> Repo.insert!()
+
+    {:ok, sub_view, sub_html} =
+      ctx.conn
+      |> log_in_user(ctx.owner)
+      |> live("/dashboard/accounts/#{ctx.account.slug}/billing")
+
+    refute has_element?(sub_view, "#billing-portal-switch-plan-btn")
+    assert has_element?(sub_view, "#billing-portal-payment-method-btn")
+    assert sub_html =~ "View invoice for"
+    assert sub_html =~ "Download PDF invoice for"
   end
 end

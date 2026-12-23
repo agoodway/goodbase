@@ -43,35 +43,47 @@ defmodule GoodBase.Payments.Portal do
   def create_session(%Scope{account: %Account{} = account} = scope, flow, opts) do
     provider = Keyword.get_lazy(opts, :provider, &Payments.provider/0)
 
-    Authorization.permission_transaction(scope, "billing:manage", fn _resolved ->
-      do_create_session(scope, account, flow, provider, opts)
-    end)
-  end
-
-  def create_session(_scope, _flow, _opts), do: {:error, :unauthorized}
-
-  defp do_create_session(scope, account, flow, provider, opts) do
     return_url =
       Keyword.get_lazy(opts, :return_url, fn ->
         GoodBaseWeb.Endpoint.url() <> "/dashboard/accounts/#{account.slug}/billing"
       end)
 
-    with {:ok, customer} <- Customers.ensure_customer(scope, opts),
-         {:ok, flow_data} <- build_flow_data(flow, account.id, return_url, opts) do
-      params =
-        %{
-          customer: customer.provider_customer_id,
-          return_url: return_url
-        }
-        |> maybe_put(:flow_data, flow_data)
-        |> maybe_put(:configuration, Keyword.get(opts, :configuration))
+    with {:ok, flow_data} <-
+           Authorization.permission_transaction(scope, "billing:manage", fn _resolved ->
+             build_flow_data(flow, account.id, return_url, opts)
+           end),
+         {:ok, customer} <- Customers.ensure_customer(scope, opts) do
+      submit_portal_session(scope, customer, flow, flow_data, return_url, provider, opts)
+    end
+  end
 
-      req_opts = Keyword.take(opts, [:secret_key, :api_version, :base_url, :req_options])
+  def create_session(_scope, _flow, _opts), do: {:error, :unauthorized}
 
-      with {:ok, %{"id" => id, "url" => url}} <- provider.create_portal_session(params, req_opts) do
-        Audit.portal_opened(scope, id, %{flow: flow})
-        {:ok, %{id: id, url: url}}
-      end
+  @doc """
+  Returns `true` when `subscription` can be updated via Stripe's Customer Portal
+  `subscription_update` deep link (live subscriptions without metered items).
+  """
+  @spec can_update_subscription?(GoodBase.Payments.Subscription.t() | nil) :: boolean()
+  def can_update_subscription?(%{items: items}) when is_list(items) do
+    not Enum.any?(items, &(&1.role == :metered))
+  end
+
+  def can_update_subscription?(_), do: false
+
+  defp submit_portal_session(scope, customer, flow, flow_data, return_url, provider, opts) do
+    params =
+      %{
+        customer: customer.provider_customer_id,
+        return_url: return_url
+      }
+      |> maybe_put(:flow_data, flow_data)
+      |> maybe_put(:configuration, Keyword.get(opts, :configuration))
+
+    req_opts = Keyword.take(opts, [:secret_key, :api_version, :base_url, :req_options])
+
+    with {:ok, %{"id" => id, "url" => url}} <- provider.create_portal_session(params, req_opts) do
+      Audit.portal_opened(scope, id, %{flow: flow})
+      {:ok, %{id: id, url: url}}
     end
   end
 
@@ -86,7 +98,8 @@ defmodule GoodBase.Payments.Portal do
   end
 
   defp build_flow_data(:subscription_update, account_id, return_url, _opts) do
-    with {:ok, sub} <- require_live_subscription(account_id) do
+    with {:ok, sub} <- require_live_subscription(account_id),
+         :ok <- ensure_portal_updatable(sub) do
       {:ok,
        %{
          type: "subscription_update",
@@ -147,6 +160,10 @@ defmodule GoodBase.Payments.Portal do
       nil -> {:error, :no_active_subscription}
       sub -> {:ok, sub}
     end
+  end
+
+  defp ensure_portal_updatable(sub) do
+    if can_update_subscription?(sub), do: :ok, else: {:error, :metered_subscription_not_supported}
   end
 
   defp require_single_item(%{items: [item]}), do: {:ok, item}

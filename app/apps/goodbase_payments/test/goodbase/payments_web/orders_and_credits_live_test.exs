@@ -162,5 +162,59 @@ defmodule GoodBase.PaymentsWeb.OrdersAndCreditsLiveTest do
     assert Credits.balance(account.id) == 250
     assert render(lv) =~ "Adjusted credits by 250. New balance: 250."
     assert element(lv, "#admin-billing-credit-balance") |> render() =~ "250"
+
+    # Demoting superadmin in DB blocks subsequent adjust_credits on the open LiveView.
+    {:ok, _demoted} = Accounts.set_superadmin(superadmin, false)
+
+    lv
+    |> form("#admin-credit-adjust-form",
+      credit_adjustment: %{delta: "500", reason: "Unauthorized after demotion"}
+    )
+    |> render_submit()
+
+    assert Credits.balance(account.id) == 250
+    assert render(lv) =~ "Superadmin access required"
+  end
+
+  test "BillingLive buy_product redirects to Stripe Checkout and impersonation suppresses billing actions",
+       %{conn: conn} do
+    owner = user_fixture()
+    {:ok, account} = Accounts.create_account_with_owner(%{name: "Buy & Imp Co"}, owner)
+    other_owner = user_fixture()
+    account_user_fixture(other_owner, account, :owner)
+
+    # Owner clicking buy_product redirects to Stripe Checkout URL.
+    Req.Test.stub(GoodBase.Payments.Stripe, fn req_conn ->
+      case req_conn.request_path do
+        "/v1/customers" ->
+          Req.Test.json(req_conn, %{"id" => "cus_buy_lv_1", "livemode" => false})
+
+        "/v1/checkout/sessions" ->
+          Req.Test.json(req_conn, %{
+            "id" => "cs_buy_lv_1",
+            "url" => "https://checkout.stripe.com/c/buy_lv_1"
+          })
+      end
+    end)
+
+    {:ok, lv, _html} =
+      conn
+      |> log_in_user(owner)
+      |> live(~p"/dashboard/accounts/#{account.slug}/billing")
+
+    assert {:error, {:redirect, %{to: "https://checkout.stripe.com/c/buy_lv_1"}}} =
+             lv |> element("#billing-buy-credits_500") |> render_click()
+
+    # Impersonated owner sees #billing-impersonation-notice and no buy/manage buttons.
+    imp_conn =
+      build_conn()
+      |> log_in_user(other_owner)
+      |> post("/dashboard/accounts/#{account.slug}/impersonation", %{"user_id" => owner.id})
+      |> recycle()
+
+    {:ok, imp_lv, imp_html} = live(imp_conn, ~p"/dashboard/accounts/#{account.slug}/billing")
+    assert has_element?(imp_lv, "#billing-impersonation-notice")
+    refute has_element?(imp_lv, "#billing-buy-credits_500")
+    assert imp_html =~ "Billing actions are disabled while impersonating"
   end
 end

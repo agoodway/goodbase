@@ -37,16 +37,19 @@ defmodule GoodBase.Payments.Stripe.Events.Subscription do
     provider = Keyword.get_lazy(opts, :provider, &Payments.provider/0)
     req_opts = request_opts(payload, opts)
 
-    Sync.with_sync_lock("subscription:" <> sub_id, opts, fn ->
-      sync_and_notify(provider, url, req_opts, type, payload, opts)
-    end)
+    with {:ok, raw_sub} <- provider.fetch_resource(url, req_opts) do
+      lock_key = Sync.lock_key_for_resource(raw_sub, "subscription:" <> sub_id)
+
+      Sync.with_sync_lock(lock_key, opts, fn ->
+        sync_and_notify(raw_sub, type, payload, opts)
+      end)
+    end
   end
 
   def handle(_payload, _opts), do: :ignore
 
-  defp sync_and_notify(provider, url, req_opts, type, payload, opts) do
-    with {:ok, raw_sub} <- provider.fetch_resource(url, req_opts),
-         {:ok, sub} <-
+  defp sync_and_notify(raw_sub, type, payload, opts) do
+    with {:ok, sub} <-
            Sync.sync_subscription(
              raw_sub,
              Keyword.merge(opts, event_id: payload["id"], lock: false)

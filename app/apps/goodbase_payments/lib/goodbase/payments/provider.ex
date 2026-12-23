@@ -18,6 +18,10 @@ defmodule GoodBase.Payments.Provider do
   @callback create_checkout_session(params :: map(), opts :: keyword()) ::
               {:ok, map()} | {:error, error()}
 
+  @doc "Expires an open hosted checkout session."
+  @callback expire_checkout_session(session_id :: String.t(), opts :: keyword()) ::
+              {:ok, map()} | {:error, error()}
+
   @doc "Creates a customer portal session (optionally with `flow_data` deep-link parameters)."
   @callback create_portal_session(params :: map(), opts :: keyword()) ::
               {:ok, map()} | {:error, error()}

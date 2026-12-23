@@ -150,6 +150,7 @@ defmodule GoodBase.PaymentsWeb.BillingLive do
             size="sm"
             phx-click="open_portal"
             phx-value-flow="home"
+            phx-disable-with="Redirecting…"
           >
             Manage billing
           </.button>
@@ -180,6 +181,7 @@ defmodule GoodBase.PaymentsWeb.BillingLive do
             size="sm"
             phx-click="open_portal"
             phx-value-flow="payment_method_update"
+            phx-disable-with="Redirecting…"
           >
             Update payment method
           </.button>
@@ -221,11 +223,13 @@ defmodule GoodBase.PaymentsWeb.BillingLive do
           class="mt-4 flex flex-wrap gap-2 border-t border-base-300 pt-4"
         >
           <.button
+            :if={@can_switch_plan?}
             id="billing-portal-switch-plan-btn"
             variant="soft"
             size="sm"
             phx-click="open_portal"
             phx-value-flow="subscription_update"
+            phx-disable-with="Redirecting…"
           >
             Switch plan
           </.button>
@@ -235,6 +239,7 @@ defmodule GoodBase.PaymentsWeb.BillingLive do
             size="sm"
             phx-click="open_portal"
             phx-value-flow="payment_method_update"
+            phx-disable-with="Redirecting…"
           >
             Update payment method
           </.button>
@@ -244,6 +249,7 @@ defmodule GoodBase.PaymentsWeb.BillingLive do
             size="sm"
             phx-click="open_portal"
             phx-value-flow="customer_update"
+            phx-disable-with="Redirecting…"
           >
             Billing details &amp; tax ID
           </.button>
@@ -253,6 +259,7 @@ defmodule GoodBase.PaymentsWeb.BillingLive do
             size="sm"
             phx-click="open_portal"
             phx-value-flow="subscription_cancel"
+            phx-disable-with="Redirecting…"
           >
             Cancel subscription
           </.button>
@@ -267,13 +274,20 @@ defmodule GoodBase.PaymentsWeb.BillingLive do
       >
         <:actions>
           <div class="flex flex-wrap items-center gap-2">
-            <div :if={@has_annual?} id="billing-interval-toggle" class="flex items-center gap-1">
+            <div
+              :if={@has_annual?}
+              id="billing-interval-toggle"
+              role="group"
+              aria-label="Billing interval"
+              class="flex items-center gap-1"
+            >
               <.button
                 id="billing-interval-monthly-btn"
                 variant={if(@interval == :monthly, do: "primary", else: "outline")}
                 size="sm"
                 phx-click="select_interval"
                 phx-value-interval="monthly"
+                aria-pressed={to_string(@interval == :monthly)}
               >
                 Monthly
               </.button>
@@ -283,6 +297,7 @@ defmodule GoodBase.PaymentsWeb.BillingLive do
                 size="sm"
                 phx-click="select_interval"
                 phx-value-interval="annual"
+                aria-pressed={to_string(@interval == :annual)}
               >
                 Annual
               </.button>
@@ -291,6 +306,8 @@ defmodule GoodBase.PaymentsWeb.BillingLive do
             <div
               :if={length(@summary.currencies) > 1}
               id="billing-currency-select"
+              role="group"
+              aria-label="Currency"
               class="flex items-center gap-1"
             >
               <.button
@@ -300,6 +317,7 @@ defmodule GoodBase.PaymentsWeb.BillingLive do
                 size="sm"
                 phx-click="select_currency"
                 phx-value-currency={code}
+                aria-pressed={to_string(@selected_currency == code)}
               >
                 {String.upcase(code)}
               </.button>
@@ -361,6 +379,7 @@ defmodule GoodBase.PaymentsWeb.BillingLive do
                     size="sm"
                     phx-click="start_checkout"
                     phx-value-plan={plan.key}
+                    phx-disable-with="Redirecting…"
                   >
                     Choose {plan.name}
                   </.button>
@@ -381,7 +400,12 @@ defmodule GoodBase.PaymentsWeb.BillingLive do
         icon="hero-bolt"
       >
         <:actions :if={length(@summary.currencies) > 1 and @credit_packs != []}>
-          <div id="billing-credits-currency-select" class="flex items-center gap-1">
+          <div
+            id="billing-credits-currency-select"
+            role="group"
+            aria-label="Currency"
+            class="flex items-center gap-1"
+          >
             <.button
               :for={code <- @summary.currencies}
               id={"billing-credits-currency-#{code}-btn"}
@@ -389,6 +413,7 @@ defmodule GoodBase.PaymentsWeb.BillingLive do
               size="sm"
               phx-click="select_currency"
               phx-value-currency={code}
+              aria-pressed={to_string(@selected_currency == code)}
             >
               {String.upcase(code)}
             </.button>
@@ -450,6 +475,7 @@ defmodule GoodBase.PaymentsWeb.BillingLive do
                     size="sm"
                     phx-click="buy_product"
                     phx-value-product={pack.key}
+                    phx-disable-with="Redirecting…"
                   >
                     Buy {pack.name}
                   </.button>
@@ -524,6 +550,7 @@ defmodule GoodBase.PaymentsWeb.BillingLive do
                     size="sm"
                     phx-click="buy_product"
                     phx-value-product={product.key}
+                    phx-disable-with="Redirecting…"
                   >
                     Buy {product.name}
                   </.button>
@@ -556,7 +583,11 @@ defmodule GoodBase.PaymentsWeb.BillingLive do
             <span class="font-mono">{Queries.format_order_amount(order)}</span>
           </:col>
           <:action :let={order}>
-            <.text_link :if={order.receipt_url} href={order.receipt_url}>
+            <.text_link
+              :if={order.receipt_url}
+              href={order.receipt_url}
+              aria-label={"View receipt for #{order.product_key} on #{format_date(order.paid_at || order.inserted_at)} (#{Queries.format_order_amount(order)})"}
+            >
               Receipt
             </.text_link>
           </:action>
@@ -587,10 +618,18 @@ defmodule GoodBase.PaymentsWeb.BillingLive do
           </:col>
           <:action :let={inv}>
             <div class="inline-flex items-center gap-3">
-              <.text_link :if={inv.hosted_invoice_url} href={inv.hosted_invoice_url}>
+              <.text_link
+                :if={inv.hosted_invoice_url}
+                href={inv.hosted_invoice_url}
+                aria-label={"View invoice for #{format_date(inv.period_end || inv.inserted_at)} (#{Queries.format_invoice_amount(inv)})"}
+              >
                 View
               </.text_link>
-              <.text_link :if={inv.invoice_pdf} href={inv.invoice_pdf}>
+              <.text_link
+                :if={inv.invoice_pdf}
+                href={inv.invoice_pdf}
+                aria-label={"Download PDF invoice for #{format_date(inv.period_end || inv.inserted_at)} (#{Queries.format_invoice_amount(inv)})"}
+              >
                 PDF
               </.text_link>
             </div>
@@ -629,6 +668,7 @@ defmodule GoodBase.PaymentsWeb.BillingLive do
       summary: summary,
       impersonating?: impersonating?,
       can_manage?: can_manage?,
+      can_switch_plan?: Portal.can_update_subscription?(summary.live_subscription),
       selected_currency: selected_currency,
       interval: interval,
       has_annual?: Enum.any?(plans, & &1.has_annual?),

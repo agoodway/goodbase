@@ -1,3 +1,2 @@
-Your {{ plan_name }} subscription for {{ account_name }} has ended and reverted to the free plan.
-
-{% if billing_url %}Choose a plan in billing: {{ billing_url }}{% endif %}
+{{ notification.text }}
+{% if notification.url %}Choose a plan in billing: {{ notification.url }}{% endif %}

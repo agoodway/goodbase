@@ -19,6 +19,9 @@ defmodule GoodBase.Payments.EmailTemplates do
 
   @defaults Map.new(@names, &{&1, Template.read_defaults(@dir, &1)})
 
+  @account %{"name" => "Acme Corp"}
+  @billing_url "https://example.com/dashboard/accounts/acme/billing"
+
   @impl true
   @doc "Returns `\"payments\"`."
   @spec key() :: String.t()
@@ -40,10 +43,17 @@ defmodule GoodBase.Payments.EmailTemplates do
         description: "Sent to billing viewers when a subscription invoice payment fails.",
         defaults: @defaults["payment_failed"],
         sample: %{
-          "account_name" => "Acme Corp",
-          "amount_formatted" => "$49.00",
-          "invoice_url" => "https://invoice.stripe.com/i/acct_123/invst_example",
-          "billing_url" => "https://example.com/dashboard/accounts/acme/billing"
+          "account" => @account,
+          "kind" => %{"name" => "payments:payment_failed", "label" => "Invoice payment failed"},
+          "notification" => %{
+            "subject" => "Payment failed for Acme Corp",
+            "text" =>
+              "Payment of $49.00 failed. Update your payment method or pay the open invoice.",
+            "title" => "Invoice payment failed",
+            "body" =>
+              "Payment of $49.00 failed. Update your payment method or pay the open invoice.",
+            "url" => @billing_url
+          }
         }
       },
       %Template{
@@ -52,10 +62,18 @@ defmodule GoodBase.Payments.EmailTemplates do
         description: "Sent to billing viewers before an active trial converts to billing.",
         defaults: @defaults["trial_ending"],
         sample: %{
-          "account_name" => "Acme Corp",
-          "plan_name" => "Team",
-          "trial_end_date" => "2026-12-31",
-          "billing_url" => "https://example.com/dashboard/accounts/acme/billing"
+          "account" => @account,
+          "kind" => %{
+            "name" => "payments:trial_ending",
+            "label" => "Subscription trial ending soon"
+          },
+          "notification" => %{
+            "subject" => "Your trial for Acme Corp ends soon",
+            "text" => "Your trial for Team ends on 2026-12-31.",
+            "title" => "Subscription trial ending soon",
+            "body" => "Your trial for Team ends on 2026-12-31.",
+            "url" => @billing_url
+          }
         }
       },
       %Template{
@@ -64,9 +82,15 @@ defmodule GoodBase.Payments.EmailTemplates do
         description: "Sent to billing viewers when a paid subscription ends.",
         defaults: @defaults["subscription_ended"],
         sample: %{
-          "account_name" => "Acme Corp",
-          "plan_name" => "Team",
-          "billing_url" => "https://example.com/dashboard/accounts/acme/billing"
+          "account" => @account,
+          "kind" => %{"name" => "payments:subscription_ended", "label" => "Subscription ended"},
+          "notification" => %{
+            "subject" => "Subscription ended for Acme Corp",
+            "text" => "Your Team subscription ended. Visit billing to choose a new plan.",
+            "title" => "Subscription ended",
+            "body" => "Your Team subscription ended. Visit billing to choose a new plan.",
+            "url" => @billing_url
+          }
         }
       },
       %Template{
@@ -76,10 +100,17 @@ defmodule GoodBase.Payments.EmailTemplates do
           "Sent to billing viewers when an account's prepaid credit balance falls below its threshold.",
         defaults: @defaults["low_credits"],
         sample: %{
-          "account_name" => "Acme Corp",
-          "balance" => 45,
-          "threshold" => 100,
-          "billing_url" => "https://example.com/dashboard/accounts/acme/billing"
+          "account" => @account,
+          "kind" => %{"name" => "payments:low_credits", "label" => "Low credit balance"},
+          "notification" => %{
+            "subject" => "Low credit balance for Acme Corp",
+            "text" =>
+              "Your credit balance dropped to 45 credits (below the 100 credit threshold). Visit billing to top up.",
+            "title" => "Low credit balance",
+            "body" =>
+              "Your credit balance dropped to 45 credits (below the 100 credit threshold). Visit billing to top up.",
+            "url" => @billing_url
+          }
         }
       }
     ]

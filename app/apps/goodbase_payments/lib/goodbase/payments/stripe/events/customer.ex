@@ -68,7 +68,13 @@ defmodule GoodBase.Payments.Stripe.Events.Customer do
   def handle(_payload, _opts), do: :ignore
 
   defp sync_customer_under_lock(provider, cus_id, url, type, pm_id, req_opts, opts) do
-    Sync.with_sync_lock("customer:" <> cus_id, opts, fn ->
+    lock_key =
+      case Sync.account_id_for_customer(cus_id) do
+        account_id when is_binary(account_id) -> "account:" <> account_id
+        nil -> "customer:" <> cus_id
+      end
+
+    Sync.with_sync_lock(lock_key, opts, fn ->
       fetch_and_sync_customer(provider, cus_id, url, type, pm_id, req_opts, opts)
     end)
   end

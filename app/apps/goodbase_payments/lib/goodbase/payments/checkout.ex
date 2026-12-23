@@ -10,11 +10,23 @@ defmodule GoodBase.Payments.Checkout do
   """
 
   alias GoodBase.Accounts.{Account, Scope}
-  alias GoodBase.Authorization
+  alias GoodBase.{Authorization, Repo}
   alias GoodBase.Payments
-  alias GoodBase.Payments.{Audit, Catalog, Customers, Money, Orders, PriceCache, Sync, Tax}
+
+  alias GoodBase.Payments.{
+    Audit,
+    Catalog,
+    Customer,
+    Customers,
+    Money,
+    Orders,
+    PriceCache,
+    Sync,
+    Tax
+  }
 
   @idempotency_bucket_seconds 60
+  @default_checkout_ttl_seconds 86_400
 
   @doc """
   Creates a hosted Stripe Checkout Session for `plan_key`.
@@ -40,52 +52,51 @@ defmodule GoodBase.Payments.Checkout do
     with {:ok, plan} <- fetch_checkout_plan(plan_key, config),
          {:ok, line_items} <- resolve_line_items(plan, interval, opts),
          {:ok, currency} <- resolve_currency(Keyword.get(opts, :currency), config),
-         {:ok, result} <-
-           Authorization.permission_transaction(scope, "billing:manage", fn _resolved ->
-             ctx = %{
-               plan: plan,
-               interval: interval,
-               line_items: line_items,
-               currency: currency,
-               config: config,
-               provider: provider
-             }
+         {:ok, :authorized} <- authorize_checkout_creation(scope, account.id),
+         {:ok, customer} <- Customers.ensure_customer(scope, opts) do
+      ctx = %{
+        plan: plan,
+        interval: interval,
+        line_items: line_items,
+        currency: currency,
+        config: config,
+        provider: provider
+      }
 
-             do_create_session(scope, account, ctx, opts)
-           end) do
-      {:ok, result}
+      Sync.with_account_lock(account.id, opts, fn ->
+        do_create_session(scope, account, customer, ctx, opts)
+      end)
     end
   end
 
   def create_session(_scope, _plan_key, _opts), do: {:error, :unauthorized}
+
+  defp authorize_checkout_creation(scope, account_id) do
+    Authorization.permission_transaction(scope, "billing:manage", fn _resolved ->
+      with :ok <- ensure_no_live_subscription(account_id), do: {:ok, :authorized}
+    end)
+  end
 
   @doc """
   Synchronizes a completed Checkout Session immediately when the user returns
   to `/dashboard/accounts/:slug/billing/return?session_id=...`.
 
   Verifies `billing:manage`, refuses impersonation, confirms the fetched session
-  belongs to `scope.account`, and mirrors customer + subscription state.
+  belongs to `scope.account`, and mirrors customer + subscription state under
+  the account's sync advisory lock.
   """
-  @spec complete_return(Scope.t(), String.t(), keyword()) :: {:ok, map()} | {:error, term()}
+  @spec complete_return(Scope.t(), String.t(), keyword()) ::
+          {:ok, map()} | {:error, :permanent, term()} | {:error, term()}
   def complete_return(scope, session_id, opts \\ [])
 
   def complete_return(%Scope{impersonator: %{}}, _session_id, _opts), do: {:error, :unauthorized}
 
   def complete_return(%Scope{account: %Account{} = account} = scope, session_id, opts)
       when is_binary(session_id) and session_id != "" do
-    provider = Keyword.get_lazy(opts, :provider, &Payments.provider/0)
-
     if Authorization.can?(scope, "billing:manage") do
-      path =
-        "/v1/checkout/sessions/#{URI.encode_www_form(session_id)}?expand[]=customer&expand[]=subscription&expand[]=payment_intent.latest_charge"
-
-      req_opts = Keyword.take(opts, [:secret_key, :api_version, :base_url, :req_options])
-
-      with {:ok, session} <- provider.fetch_resource(path, req_opts),
-           :ok <- verify_session_account(session, account.id),
-           {:ok, synced} <- sync_returned_session(scope, account, session, opts) do
-        {:ok, synced}
-      end
+      Sync.with_account_lock(account.id, opts, fn ->
+        do_complete_return(scope, account, session_id, opts)
+      end)
     else
       {:error, :unauthorized}
     end
@@ -93,11 +104,99 @@ defmodule GoodBase.Payments.Checkout do
 
   def complete_return(_scope, _session_id, _opts), do: {:error, :invalid_session}
 
-  defp do_create_session(scope, account, ctx, opts) do
-    with :ok <- ensure_no_live_subscription(account.id),
-         {:ok, customer} <- Customers.ensure_customer(scope, opts) do
-      submit_checkout_session(scope, account, customer, ctx, opts)
+  defp do_complete_return(scope, account, session_id, opts) do
+    provider = Keyword.get_lazy(opts, :provider, &Payments.provider/0)
+
+    path =
+      "/v1/checkout/sessions/#{URI.encode_www_form(session_id)}?expand[]=customer&expand[]=subscription&expand[]=payment_intent.latest_charge"
+
+    req_opts = Keyword.take(opts, [:secret_key, :api_version, :base_url, :req_options])
+
+    with {:ok, session} <- provider.fetch_resource(path, req_opts),
+         :ok <- verify_session_account(session, account.id),
+         {:ok, synced} <- sync_returned_session(scope, account, session, opts) do
+      _ = maybe_clear_completed_checkout(account.id, session)
+      {:ok, synced}
     end
+  end
+
+  defp do_create_session(scope, account, customer, ctx, opts) do
+    customer = Payments.customer_for_account(account.id) || customer
+    now = Keyword.get_lazy(opts, :now, &DateTime.utc_now/0)
+    effective_currency = ctx.currency || customer.currency
+
+    fingerprint =
+      checkout_fingerprint(ctx.plan.key, ctx.interval, effective_currency, ctx.line_items)
+
+    with :ok <- ensure_no_live_subscription(account.id) do
+      reuse_or_replace_checkout(scope, account, customer, ctx, fingerprint, now, opts)
+    end
+  end
+
+  defp reuse_or_replace_checkout(scope, account, customer, ctx, fingerprint, now, opts) do
+    case reusable_open_checkout(customer, fingerprint, now) do
+      {:reuse, existing} ->
+        {:ok, existing}
+
+      {:expire, old_session_id} ->
+        with :ok <- expire_previous_session(ctx.provider, old_session_id, opts) do
+          Sync.clear_open_checkout(account.id, old_session_id)
+          submit_checkout_session(scope, account, customer, ctx, fingerprint, now, opts)
+        end
+
+      :none ->
+        submit_checkout_session(scope, account, customer, ctx, fingerprint, now, opts)
+    end
+  end
+
+  defp reusable_open_checkout(
+         %Customer{
+           open_checkout_session_id: id,
+           open_checkout_url: url,
+           open_checkout_fingerprint: stored_fp,
+           open_checkout_expires_at: expires_at
+         },
+         fingerprint,
+         now
+       )
+       when is_binary(id) and id != "" do
+    unexpired? = is_struct(expires_at, DateTime) and DateTime.compare(expires_at, now) == :gt
+
+    cond do
+      unexpired? and stored_fp == fingerprint and is_binary(url) and url != "" ->
+        {:reuse, %{id: id, url: url}}
+
+      unexpired? ->
+        {:expire, id}
+
+      true ->
+        :none
+    end
+  end
+
+  defp reusable_open_checkout(_customer, _fingerprint, _now), do: :none
+
+  defp expire_previous_session(provider, session_id, opts) do
+    req_opts =
+      opts
+      |> Keyword.take([:secret_key, :api_version, :base_url, :req_options])
+      |> Keyword.put(:idempotency_key, "checkout-expire:#{session_id}")
+
+    case provider.expire_checkout_session(session_id, req_opts) do
+      {:ok, _} -> :ok
+      {:error, %{status: status}} when status in [400, 404] -> :ok
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  defp checkout_fingerprint(plan_key, interval, currency, line_items) do
+    payload =
+      Enum.map_join(line_items, ",", fn item ->
+        "#{item[:price]}:#{Map.get(item, :quantity, 0)}"
+      end)
+
+    raw = "#{plan_key}|#{interval}|#{currency || "auto"}|#{payload}"
+    :crypto.hash(:sha256, raw) |> Base.encode16(case: :lower)
   end
 
   defp ensure_no_live_subscription(account_id) do
@@ -108,7 +207,7 @@ defmodule GoodBase.Payments.Checkout do
     end
   end
 
-  defp submit_checkout_session(scope, account, customer, ctx, opts) do
+  defp submit_checkout_session(scope, account, customer, ctx, fingerprint, now, opts) do
     %{
       plan: plan,
       interval: interval,
@@ -156,8 +255,10 @@ defmodule GoodBase.Payments.Checkout do
         idempotency_key(account.id, plan.key, interval, effective_currency, opts)
       )
 
-    with {:ok, %{"id" => id, "url" => url}} <-
+    with {:ok, %{"id" => id, "url" => url} = raw_session} <-
            provider.create_checkout_session(params, req_opts) do
+      persist_open_checkout(customer, id, url, fingerprint, raw_session["expires_at"], now)
+
       Audit.checkout_started(scope, id, %{
         plan_key: plan.key,
         interval: interval,
@@ -167,6 +268,38 @@ defmodule GoodBase.Payments.Checkout do
       {:ok, %{id: id, url: url}}
     end
   end
+
+  defp persist_open_checkout(customer, id, url, fingerprint, expires_at_unix, now) do
+    expires_at =
+      case expires_at_unix do
+        ts when is_integer(ts) and ts > 0 ->
+          case DateTime.from_unix(ts) do
+            {:ok, dt} -> dt
+            _ -> DateTime.add(now, @default_checkout_ttl_seconds, :second)
+          end
+
+        _ ->
+          DateTime.add(now, @default_checkout_ttl_seconds, :second)
+      end
+
+    customer
+    |> Customer.changeset(%{
+      open_checkout_session_id: id,
+      open_checkout_url: url,
+      open_checkout_fingerprint: fingerprint,
+      open_checkout_expires_at: expires_at
+    })
+    |> Repo.update()
+
+    :ok
+  end
+
+  defp maybe_clear_completed_checkout(account_id, %{"id" => id, "mode" => "subscription"})
+       when is_binary(id) do
+    Sync.clear_open_checkout(account_id, id)
+  end
+
+  defp maybe_clear_completed_checkout(_account_id, _session), do: :ok
 
   defp sync_returned_session(scope, account, session, opts) do
     sync_opts = Keyword.merge(opts, account_id: account.id, actor: scope, lock: false)

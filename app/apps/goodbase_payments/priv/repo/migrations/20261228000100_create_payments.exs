@@ -15,6 +15,10 @@ defmodule GoodBase.Repo.Migrations.CreatePayments do
       add :name, :text
       add :currency, :text
       add :deleted_at, :utc_datetime_usec
+      add :open_checkout_session_id, :text
+      add :open_checkout_url, :text
+      add :open_checkout_fingerprint, :text
+      add :open_checkout_expires_at, :utc_datetime_usec
 
       timestamps(type: :utc_datetime_usec)
     end
@@ -120,7 +124,9 @@ defmodule GoodBase.Repo.Migrations.CreatePayments do
       add :presentment_amount, :bigint
       add :hosted_invoice_url, :text
       add :invoice_pdf, :text
+      add :collection_method, :text
       add :attempt_count, :integer, null: false, default: 0
+      add :payment_failed_at, :utc_datetime_usec
       add :next_payment_attempt, :utc_datetime_usec
       add :period_start, :utc_datetime_usec
       add :period_end, :utc_datetime_usec
@@ -130,6 +136,7 @@ defmodule GoodBase.Repo.Migrations.CreatePayments do
 
     create unique_index(:payments_invoices, [:provider, :provider_invoice_id])
     create index(:payments_invoices, [:account_id, desc: :inserted_at])
+    create index(:payments_invoices, [:customer_id])
     create index(:payments_invoices, [:subscription_id])
   end
 end

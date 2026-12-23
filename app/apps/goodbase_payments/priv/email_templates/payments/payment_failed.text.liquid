@@ -1,4 +1,2 @@
-A payment of {{ amount_formatted }} failed for {{ account_name }}.
-
-{% if invoice_url %}Pay the open invoice: {{ invoice_url }}
-{% endif %}{% if billing_url %}Manage billing: {{ billing_url }}{% endif %}
+{{ notification.text }}
+{% if notification.url %}Manage billing: {{ notification.url }}{% endif %}

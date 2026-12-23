@@ -50,7 +50,9 @@ defmodule GoodBase.Payments.Dunning do
         "pay:#{invoice.provider_invoice_id}:#{payment_method_id}"
       )
 
-    case provider.pay_invoice(invoice.provider_invoice_id, %{}, req_opts) do
+    params = %{payment_method: payment_method_id}
+
+    case provider.pay_invoice(invoice.provider_invoice_id, params, req_opts) do
       {:ok, raw_invoice} ->
         handle_paid_invoice(invoice, raw_invoice, payment_method_id, opts)
 
@@ -78,14 +80,28 @@ defmodule GoodBase.Payments.Dunning do
   end
 
   defp log_non_transient_failure(invoice, payment_method_id, err) do
+    summary = safe_error_summary(err)
+
     Logger.info(
-      "GoodBase.Payments.Dunning skipped open invoice #{invoice.provider_invoice_id} retry with #{payment_method_id}: #{inspect(err)}"
+      "GoodBase.Payments.Dunning skipped open invoice #{invoice.provider_invoice_id} retry with #{payment_method_id}: #{summary}"
     )
   end
 
+  defp safe_error_summary(err) when is_map(err) do
+    err
+    |> Map.take([:status, :type, :code, :message])
+    |> inspect()
+  end
+
+  defp safe_error_summary(err), do: inspect(err)
+
   defp open_invoices(account_id) do
     from(i in Invoice,
-      where: i.account_id == ^account_id and i.status == "open",
+      where:
+        i.account_id == ^account_id and
+          i.status == "open" and
+          i.collection_method == "charge_automatically" and
+          (i.attempt_count > 0 or not is_nil(i.payment_failed_at)),
       order_by: [asc: i.inserted_at]
     )
     |> Repo.all()

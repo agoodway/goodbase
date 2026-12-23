@@ -635,5 +635,229 @@ defmodule GoodBase.Payments.OrdersTest do
       assert Repo.reload!(order).status == :disputed
       assert Credits.balance(account.id) == 0
     end
+
+    test "handles early refund retry, atomic expanded refund on checkout, partial dispute, replay preservation, bigint, and bad UUID",
+         %{account: account} do
+      # Non-UUID client_reference_id fails permanently without CastError
+      assert {:error, :permanent, :unknown_account} =
+               Orders.sync_checkout_session(%{
+                 "id" => "cs_guest_bad_uuid",
+                 "mode" => "payment",
+                 "payment_status" => "paid",
+                 "client_reference_id" => "not-a-uuid",
+                 "metadata" => %{}
+               })
+
+      # Early refund for a one-time checkout charge before order exists returns retryable :order_not_ready
+      assert {:error, :order_not_ready} =
+               Orders.sync_charge_refund(%{
+                 "id" => "ch_early_ref",
+                 "payment_intent" => "pi_early_ref",
+                 "amount" => 2000,
+                 "amount_refunded" => 2000,
+                 "refunded" => true,
+                 "invoice" => nil,
+                 "metadata" => %{"kind" => "one_time", "product_key" => "credits_1000"}
+               })
+
+      customer =
+        %Customer{}
+        |> Customer.changeset(%{
+          account_id: account.id,
+          provider_customer_id: "cus_ord_reg_1",
+          livemode: false
+        })
+        |> Repo.insert!()
+
+      # Checkout with expanded already-refunded charge + > int4 IDR presentment_amount (2.4B)
+      {:ok, refunded_order} =
+        Orders.sync_checkout_session(%{
+          "id" => "cs_early_ref_1",
+          "mode" => "payment",
+          "payment_status" => "paid",
+          "status" => "complete",
+          "amount_total" => 2000,
+          "currency" => "usd",
+          "customer" => customer.provider_customer_id,
+          "presentment_details" => %{
+            "presentment_currency" => "idr",
+            "presentment_amount" => 2_400_000_000
+          },
+          "client_reference_id" => account.id,
+          "metadata" => %{"account_id" => account.id, "product_key" => "credits_1000"},
+          "payment_intent" => %{
+            "id" => "pi_early_ref",
+            "latest_charge" => %{
+              "id" => "ch_early_ref",
+              "amount" => 2000,
+              "amount_refunded" => 2000,
+              "refunded" => true,
+              "receipt_url" => "https://pay.stripe.com/receipts/early_ref"
+            }
+          }
+        })
+
+      assert refunded_order.presentment_amount == 2_400_000_000
+      assert refunded_order.status == :refunded
+      assert refunded_order.amount_refunded == 2000
+      assert Credits.balance(account.id) == 0
+
+      # Paid credit order with 1200 credits; catalog later doubles to 2400 -> replay preserves 1200!
+      {:ok, paid_order} =
+        Orders.sync_checkout_session(%{
+          "id" => "cs_replay_preserve",
+          "mode" => "payment",
+          "payment_status" => "paid",
+          "status" => "complete",
+          "amount_total" => 10_000,
+          "currency" => "usd",
+          "customer" => customer.provider_customer_id,
+          "client_reference_id" => account.id,
+          "metadata" => %{"account_id" => account.id, "product_key" => "credits_1000"},
+          "payment_intent" => %{
+            "id" => "pi_replay_1",
+            "latest_charge" => %{
+              "id" => "ch_replay_1",
+              "amount" => 10_000,
+              "amount_refunded" => 0,
+              "refunded" => false
+            }
+          }
+        })
+
+      assert paid_order.credits_granted == 1200
+      assert Credits.balance(account.id) == 1200
+
+      inflated_config =
+        Keyword.put(@catalog_config, :products,
+          credits_1000: [
+            name: "1,000 Credit Pack",
+            price: "credits_1000_once",
+            credits: 2000,
+            bonus_credits: 400
+          ]
+        )
+
+      {:ok, replayed} =
+        Orders.sync_checkout_session(
+          %{
+            "id" => "cs_replay_preserve",
+            "mode" => "payment",
+            "payment_status" => "paid",
+            "status" => "complete",
+            "amount_total" => 10_000,
+            "currency" => "usd",
+            "customer" => customer.provider_customer_id,
+            "client_reference_id" => account.id,
+            "metadata" => %{"account_id" => account.id, "product_key" => "credits_1000"}
+          },
+          config: inflated_config
+        )
+
+      assert replayed.credits_granted == 1200
+      assert Credits.balance(account.id) == 1200
+
+      # Delayed v1.charge.dispute.created for a "won" dispute keeps order :paid
+      assert {:ok, won_order} =
+               Orders.sync_dispute(
+                 %{
+                   "id" => "dp_won_delayed",
+                   "charge" => "ch_replay_1",
+                   "payment_intent" => "pi_replay_1",
+                   "status" => "won",
+                   "amount" => 1000
+                 },
+                 "v1.charge.dispute.created"
+               )
+
+      assert won_order.status == :paid
+
+      # Partial refund ($25 of $100 -> 300 credits clawed back), then partial lost dispute ($10 of $100 -> 120 more)
+      assert {:ok, _} =
+               Orders.sync_charge_refund(%{
+                 "id" => "ch_replay_1",
+                 "payment_intent" => "pi_replay_1",
+                 "amount" => 10_000,
+                 "amount_refunded" => 2500,
+                 "refunded" => false
+               })
+
+      assert Credits.balance(account.id) == 900
+
+      assert {:ok, disputed} =
+               Orders.sync_dispute(
+                 %{
+                   "id" => "dp_partial_lost",
+                   "charge" => "ch_replay_1",
+                   "payment_intent" => "pi_replay_1",
+                   "status" => "lost",
+                   "amount" => 1000
+                 },
+                 "v1.charge.dispute.closed"
+               )
+
+      assert disputed.status == :disputed
+      # Cumulative target: (2500 + 1000) / 10000 * 1200 = 420 -> remaining balance 780!
+      assert Credits.balance(account.id) == 780
+
+      # v1.refund.failed logs a warning and returns :ok; unexpanded string charge ID refetches charge
+      Req.Test.stub(:charge_str_stub, fn conn ->
+        case conn.request_path do
+          "/v1/refunds/re_fail_1" ->
+            Req.Test.json(conn, %{
+              "id" => "re_fail_1",
+              "status" => "failed",
+              "failure_reason" => "expired_or_canceled_card"
+            })
+
+          "/v1/refunds/re_str_1" ->
+            Req.Test.json(conn, %{"id" => "re_str_1", "charge" => "ch_replay_1"})
+
+          "/v1/charges/ch_replay_1" ->
+            Req.Test.json(conn, %{
+              "id" => "ch_replay_1",
+              "payment_intent" => "pi_replay_1",
+              "amount" => 10_000,
+              "amount_refunded" => 5000,
+              "refunded" => false
+            })
+        end
+      end)
+
+      ExUnit.CaptureLog.capture_log(fn ->
+        assert :ok ==
+                 WebhookHandler.handle_event(
+                   %{
+                     payload: %{
+                       "id" => "evt_re_fail",
+                       "type" => "v1.refund.failed",
+                       "livemode" => false,
+                       "related_object" => %{
+                         "id" => "re_fail_1",
+                         "url" => "/v1/refunds/re_fail_1"
+                       }
+                     }
+                   },
+                   [livemode: false] ++ req_opts(:charge_str_stub)
+                 )
+      end)
+
+      assert :ok ==
+               WebhookHandler.handle_event(
+                 %{
+                   payload: %{
+                     "id" => "evt_re_str",
+                     "type" => "v1.refund.succeeded",
+                     "livemode" => false,
+                     "related_object" => %{"id" => "re_str_1", "url" => "/v1/refunds/re_str_1"}
+                   }
+                 },
+                 [livemode: false] ++ req_opts(:charge_str_stub)
+               )
+
+      assert Repo.reload!(paid_order).amount_refunded == 5000
+      # Refund alone targets 600; cumulative clawback now 600 -> balance 600
+      assert Credits.balance(account.id) == 600
+    end
   end
 end

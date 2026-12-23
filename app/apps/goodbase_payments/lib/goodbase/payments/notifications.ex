@@ -9,7 +9,10 @@ defmodule GoodBase.Payments.Notifications do
   """
   @behaviour GoodBase.Notifications.Source
 
-  alias GoodBase.{Accounts, Authorization}
+  import Ecto.Query
+
+  alias GoodBase.Accounts.AccountUser
+  alias GoodBase.{Authorization, Repo}
   alias GoodBase.Notifications, as: CoreNotifications
   alias GoodBase.Notifications.Kind
 
@@ -33,6 +36,7 @@ defmodule GoodBase.Payments.Notifications do
         label: "Invoice payment failed",
         description: "A subscription invoice payment failed and requires attention.",
         permission: "billing:view",
+        email_template: "payments:payment_failed",
         defaults: %{in_app: :immediate, email: :immediate}
       },
       %Kind{
@@ -40,6 +44,7 @@ defmodule GoodBase.Payments.Notifications do
         label: "Subscription trial ending soon",
         description: "The account's subscription trial is ending soon.",
         permission: "billing:view",
+        email_template: "payments:trial_ending",
         defaults: %{in_app: :immediate, email: :immediate}
       },
       %Kind{
@@ -47,6 +52,7 @@ defmodule GoodBase.Payments.Notifications do
         label: "Subscription ended",
         description: "The account's paid subscription ended and reverted to the free plan.",
         permission: "billing:view",
+        email_template: "payments:subscription_ended",
         defaults: %{in_app: :immediate, email: :immediate}
       },
       %Kind{
@@ -54,6 +60,7 @@ defmodule GoodBase.Payments.Notifications do
         label: "Low credit balance",
         description: "The account's prepaid credit balance dropped below its warning threshold.",
         permission: "billing:view",
+        email_template: "payments:low_credits",
         defaults: %{in_app: :immediate, email: :immediate}
       }
     ]
@@ -67,9 +74,11 @@ defmodule GoodBase.Payments.Notifications do
   def notify_account(account_id, kind_name, params, opts \\ [])
       when is_binary(account_id) and is_binary(kind_name) and is_map(params) do
     member_ids =
-      account_id
-      |> Accounts.list_account_members()
-      |> Enum.map(& &1.user_id)
+      Repo.all(
+        from au in AccountUser,
+          where: au.account_id == ^account_id and is_nil(au.locked_at),
+          select: au.user_id
+      )
 
     recipients =
       account_id
@@ -87,6 +96,43 @@ defmodule GoodBase.Payments.Notifications do
     end
 
     :ok
+  end
+
+  @impl true
+  @doc "Renders the email subject and plain-text body for a billing notification."
+  @spec render_email(map(), map()) :: %{subject: String.t(), text: String.t()}
+  def render_email(notification, scope) do
+    rendered = render(notification, scope)
+    account_name = (scope.account && scope.account.name) || ""
+    invoice_url = get_in(notification.params || %{}, ["invoice_url"])
+
+    %{
+      subject: email_subject(notification.kind, account_name, rendered.title),
+      text: email_body_text(rendered, invoice_url)
+    }
+  end
+
+  defp email_subject("payments:payment_failed", name, _fallback), do: "Payment failed for #{name}"
+
+  defp email_subject("payments:trial_ending", name, _fallback),
+    do: "Your trial for #{name} ends soon"
+
+  defp email_subject("payments:subscription_ended", name, _fallback),
+    do: "Subscription ended for #{name}"
+
+  defp email_subject("payments:low_credits", name, _fallback),
+    do: "Low credit balance for #{name}"
+
+  defp email_subject(_kind, _name, fallback), do: fallback
+
+  defp email_body_text(rendered, invoice_url) do
+    cta =
+      if is_binary(invoice_url) and invoice_url != "",
+        do: "Pay the open invoice: #{invoice_url}"
+
+    [rendered.body || rendered.title, cta]
+    |> Enum.reject(&is_nil/1)
+    |> Enum.join("\n\n")
   end
 
   @impl true

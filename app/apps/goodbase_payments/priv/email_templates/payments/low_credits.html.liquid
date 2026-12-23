@@ -1,2 +1,3 @@
-<p>The credit balance for <strong>{{ account_name }}</strong> has dropped to <strong>{{ balance }}</strong> credits (below your {{ threshold }} credit threshold).</p>
-{% if billing_url %}<p><a href="{{ billing_url }}">Top up credits</a></p>{% endif %}
+<p><strong>{{ notification.title }}</strong> for {{ account.name }}</p>
+{% if notification.body %}<p>{{ notification.body }}</p>{% endif %}
+{% if notification.url %}<p><a href="{{ notification.url }}">Top up credits</a></p>{% endif %}

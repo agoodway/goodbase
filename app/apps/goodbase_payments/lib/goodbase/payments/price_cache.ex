@@ -13,6 +13,9 @@ defmodule GoodBase.Payments.PriceCache do
   alias GoodBase.Payments.{Catalog, Money, Tax}
 
   @table :goodbase_payments_price_cache
+  @initial_retry_ms :timer.seconds(5)
+  @max_retry_ms :timer.minutes(5)
+  @default_refresh_interval_ms :timer.minutes(30)
 
   defmodule Price do
     @moduledoc "Cached Stripe price snapshot indexed by lookup key."
@@ -226,18 +229,58 @@ defmodule GoodBase.Payments.PriceCache do
   def init(opts) do
     ensure_table!()
 
-    if Keyword.get(opts, :warm_on_boot, false) do
+    warm? = Keyword.get(opts, :warm_on_boot, false)
+
+    state = %{
+      refresh_opts: Keyword.get(opts, :refresh_opts, []),
+      retry_base_ms: Keyword.get(opts, :retry_base_ms, @initial_retry_ms),
+      max_retry_ms: Keyword.get(opts, :max_retry_ms, @max_retry_ms),
+      refresh_interval_ms: Keyword.get(opts, :refresh_interval_ms, @default_refresh_interval_ms),
+      retry_attempt: 0,
+      timer_ref: nil
+    }
+
+    if warm? do
       send(self(), :warm_cache)
     end
 
-    {:ok, %{}}
+    {:ok, state}
   end
 
   @impl true
   def handle_info(:warm_cache, state) do
-    _ = refresh()
-    {:noreply, state}
+    state = cancel_timer(state)
+
+    case refresh(state.refresh_opts) do
+      {:ok, %{missing: []}} ->
+        {:noreply, schedule_next(%{state | retry_attempt: 0}, state.refresh_interval_ms)}
+
+      {:ok, %{missing: _missing}} ->
+        {:noreply, schedule_retry(state)}
+
+      {:error, _reason} ->
+        {:noreply, schedule_retry(state)}
+    end
   end
+
+  defp schedule_retry(state) do
+    delay = min(state.retry_base_ms * Integer.pow(2, state.retry_attempt), state.max_retry_ms)
+    schedule_next(%{state | retry_attempt: state.retry_attempt + 1}, delay)
+  end
+
+  defp schedule_next(state, delay_ms) when is_integer(delay_ms) and delay_ms > 0 do
+    ref = Process.send_after(self(), :warm_cache, delay_ms)
+    %{state | timer_ref: ref}
+  end
+
+  defp schedule_next(state, _delay_ms), do: %{state | timer_ref: nil}
+
+  defp cancel_timer(%{timer_ref: ref} = state) when is_reference(ref) do
+    Process.cancel_timer(ref)
+    %{state | timer_ref: nil}
+  end
+
+  defp cancel_timer(state), do: state
 
   defp ensure_table! do
     case :ets.whereis(@table) do

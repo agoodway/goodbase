@@ -111,6 +111,7 @@ defmodule GoodBase.Payments.CreditsTest do
           select: sum(t.amount)
         )
         |> Repo.one()
+        |> Decimal.to_integer()
 
       bal_row = Repo.get_by!(CreditBalance, account_id: account.id)
       assert ledger_sum == 155

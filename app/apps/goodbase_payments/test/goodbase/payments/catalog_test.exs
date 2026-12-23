@@ -24,7 +24,11 @@ defmodule GoodBase.Payments.CatalogTest do
       ],
       scale: [
         profile: "scale",
-        prices: [base: "scale_monthly", metered: [exports: "exports_overage"]],
+        prices: [
+          base: "scale_monthly",
+          seat: "scale_seat_monthly",
+          metered: [exports: "exports_overage"]
+        ],
         seats: :capped
       ],
       enterprise: [profile: "enterprise", contact: "sales@example.com"]
@@ -90,6 +94,25 @@ defmodule GoodBase.Payments.CatalogTest do
 
     assert_raise ArgumentError, ~r/:past_due_grace_days/, fn ->
       Catalog.validate!(plans: [], past_due_grace_days: -1)
+    end
+
+    assert_raise ArgumentError, ~r/prices\.seat is missing/, fn ->
+      Catalog.validate!(
+        plans: [scale: [profile: "scale", prices: [base: "scale_monthly"], seats: :capped]]
+      )
+    end
+
+    assert_raise ArgumentError, ~r/annual\.seat is missing/, fn ->
+      Catalog.validate!(
+        plans: [
+          team: [
+            profile: "team",
+            prices: [base: "team_m", seat: "team_seat_m"],
+            annual: [base: "team_y"],
+            seats: :auto
+          ]
+        ]
+      )
     end
   end
 end

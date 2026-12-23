@@ -86,6 +86,43 @@ defmodule GoodBase.Payments.Queries do
   end
 
   @doc """
+  Lightweight read for `GoodBase.PaymentsWeb.TopBar`: fetches only the latest
+  subscription status, and only fetches the newest open invoice URL when that
+  status is `:past_due`.
+  """
+  @spec top_bar_banner_state(String.t()) :: %{
+          status: atom(),
+          hosted_invoice_url: String.t() | nil
+        }
+  def top_bar_banner_state(account_id) when is_binary(account_id) do
+    status =
+      from(s in Subscription,
+        where: s.account_id == ^account_id,
+        order_by: [desc: s.inserted_at],
+        limit: 1,
+        select: s.status
+      )
+      |> Repo.one() || :none
+
+    hosted_invoice_url =
+      if status == :past_due do
+        from(i in Invoice,
+          where:
+            i.account_id == ^account_id and i.status == "open" and
+              not is_nil(i.hosted_invoice_url) and i.hosted_invoice_url != "",
+          order_by: [desc: i.period_end, desc: i.inserted_at],
+          limit: 1,
+          select: i.hosted_invoice_url
+        )
+        |> Repo.one()
+      else
+        nil
+      end
+
+    %{status: status, hosted_invoice_url: hosted_invoice_url}
+  end
+
+  @doc """
   Returns the count of unlocked human memberships (`AccountUser`s) in `account_id`.
   """
   @spec count_active_seats(String.t()) :: non_neg_integer()

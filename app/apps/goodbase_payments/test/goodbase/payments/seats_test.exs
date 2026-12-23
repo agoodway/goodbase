@@ -3,6 +3,8 @@ defmodule GoodBase.Payments.SeatsTest do
 
   import GoodBase.AccountsFixtures
 
+  alias GoodBase.AccountProfiles.{Command, Store}
+  alias GoodBase.AccountProfilesFixtures
   alias GoodBase.{Accounts, Authorization, Hooks, Repo, TestEnv}
   alias GoodBase.Accounts.Scope
   alias GoodBase.Hooks.{Event, Target}
@@ -10,10 +12,12 @@ defmodule GoodBase.Payments.SeatsTest do
   alias GoodBase.Payments.{
     Customer,
     Lifecycle,
+    PriceCache,
     Seats,
     SeatSyncJob,
     Subscription,
-    SubscriptionItem
+    SubscriptionItem,
+    Sync
   }
 
   alias Plug.Conn.Query
@@ -181,8 +185,12 @@ defmodule GoodBase.Payments.SeatsTest do
       assert params["quantity"] == "2"
       assert params["proration_behavior"] == "always_invoice"
 
-      assert List.keyfind(headers, "idempotency-key", 0) ==
-               {"idempotency-key", "seat:#{account.id}:#{sub.provider_subscription_id}:2"}
+      assert {"idempotency-key", idem_key} = List.keyfind(headers, "idempotency-key", 0)
+
+      assert String.starts_with?(
+               idem_key,
+               "seat:#{account.id}:#{sub.provider_subscription_id}:1-to-2:"
+             )
 
       # Second run when count already matches makes zero Stripe HTTP requests.
       assert {:ok, :unchanged} = Seats.sync_account(account.id, lock: false)
@@ -218,6 +226,115 @@ defmodule GoodBase.Payments.SeatsTest do
                })
 
       assert_received {:enqueued_seat_sync, acct_id}
+      assert acct_id == account.id
+    end
+
+    test "uses distinct transition idempotency keys when seat count oscillates within 24h", %{
+      account: account,
+      scope: scope
+    } do
+      {_customer, _sub, seat_item} = insert_seat_subscription(account, "team_auto", 1)
+      member = user_fixture()
+      au = account_user_fixture(member, account, :member)
+
+      test_pid = self()
+
+      Req.Test.stub(GoodBase.Payments.Stripe, fn conn ->
+        {:ok, body, conn} = Plug.Conn.read_body(conn)
+        params = Query.decode(body)
+        {"idempotency-key", key} = List.keyfind(conn.req_headers, "idempotency-key", 0)
+        send(test_pid, {:seat_key, params["quantity"], key})
+
+        Req.Test.json(conn, %{
+          "id" => seat_item.provider_item_id,
+          "quantity" => String.to_integer(params["quantity"])
+        })
+      end)
+
+      # 1 -> 2
+      assert {:ok, _} = Seats.sync_account(account.id, lock: false)
+      assert_received {:seat_key, "2", key_1_to_2}
+
+      # Lock member: 2 -> 1
+      {:ok, _} = Accounts.lock_account_member(scope, au.id)
+      assert {:ok, _} = Seats.sync_account(account.id, lock: false)
+      assert_received {:seat_key, "1", key_2_to_1}
+
+      # Unlock member: 1 -> 2 again (must NOT reuse key_1_to_2!)
+      Process.sleep(2)
+      {:ok, _} = Accounts.unlock_account_member(scope, au.id)
+      assert {:ok, _} = Seats.sync_account(account.id, lock: false)
+      assert_received {:seat_key, "2", key_1_to_2_again}
+
+      assert key_1_to_2 != key_2_to_1
+      assert key_1_to_2 != key_1_to_2_again
+      assert String.contains?(key_1_to_2, ":1-to-2:")
+      assert String.contains?(key_2_to_1, ":2-to-1:")
+      assert String.contains?(key_1_to_2_again, ":1-to-2:")
+    end
+
+    test "Sync.sync_subscription enqueues SeatSyncJob when active seats exceed mirrored :auto quantity",
+         %{account: account} do
+      member = user_fixture()
+      _au = account_user_fixture(member, account, :member)
+
+      PriceCache.put_prices([
+        %{
+          "id" => "price_auto_base",
+          "lookup_key" => "auto_monthly",
+          "currency" => "usd",
+          "unit_amount" => 2900
+        },
+        %{
+          "id" => "price_auto_seat",
+          "lookup_key" => "auto_seat_monthly",
+          "currency" => "usd",
+          "unit_amount" => 1000
+        }
+      ])
+
+      _ctx = AccountProfilesFixtures.install!()
+
+      {:ok, _} =
+        Store.change(%Command{
+          action: "create",
+          key: "pro",
+          label: "Pro",
+          values: %{}
+        })
+
+      customer =
+        %Customer{}
+        |> Customer.changeset(%{
+          account_id: account.id,
+          provider_customer_id: "cus_sync_seat_1",
+          livemode: false
+        })
+        |> Repo.insert!()
+
+      test_pid = self()
+
+      TestEnv.put_env_on_exit(:goodbase_payments, :seat_sync_enqueue_fun, fn acct_id ->
+        send(test_pid, {:reconcile_seat_sync, acct_id})
+        :ok
+      end)
+
+      raw_sub = %{
+        "id" => "sub_sync_seat_1",
+        "customer" => customer.provider_customer_id,
+        "livemode" => false,
+        "status" => "active",
+        "currency" => "usd",
+        "items" => %{
+          "data" => [
+            %{"id" => "si_b", "price" => %{"id" => "price_auto_base"}, "quantity" => 1},
+            %{"id" => "si_s", "price" => %{"id" => "price_auto_seat"}, "quantity" => 1}
+          ]
+        }
+      }
+
+      assert {:ok, _sub} = Sync.sync_subscription(raw_sub)
+      assert_received {:reconcile_seat_sync, acct_id}
       assert acct_id == account.id
     end
   end

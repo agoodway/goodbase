@@ -33,7 +33,9 @@ defmodule GoodBase.Payments.Invoice do
     :presentment_amount,
     :hosted_invoice_url,
     :invoice_pdf,
+    :collection_method,
     :attempt_count,
+    :payment_failed_at,
     :next_payment_attempt,
     :period_start,
     :period_end
@@ -51,7 +53,9 @@ defmodule GoodBase.Payments.Invoice do
     field :presentment_amount, :integer
     field :hosted_invoice_url, :string
     field :invoice_pdf, :string
+    field :collection_method, :string
     field :attempt_count, :integer, default: 0
+    field :payment_failed_at, :utc_datetime_usec
     field :next_payment_attempt, :utc_datetime_usec
     field :period_start, :utc_datetime_usec
     field :period_end, :utc_datetime_usec

@@ -95,4 +95,65 @@ defmodule GoodBase.Payments.PriceCacheTest do
 
     refute PriceCache.plan_checkout_ready?(:team, :monthly, @config)
   end
+
+  test "retries warming after a transient startup failure and loads prices once Stripe recovers" do
+    agent = start_supervised!({Agent, fn -> 0 end})
+
+    Req.Test.stub(GoodBase.Payments.Stripe, fn conn ->
+      attempt = Agent.get_and_update(agent, fn n -> {n + 1, n + 1} end)
+
+      if attempt == 1 do
+        conn
+        |> Plug.Conn.put_status(503)
+        |> Req.Test.json(%{"error" => %{"message" => "transient"}})
+      else
+        Req.Test.json(conn, %{
+          "data" => [
+            %{
+              "id" => "price_1",
+              "lookup_key" => "team_monthly",
+              "currency" => "usd",
+              "unit_amount" => 2900
+            },
+            %{
+              "id" => "price_2",
+              "lookup_key" => "team_seat_monthly",
+              "currency" => "usd",
+              "unit_amount" => 1000
+            },
+            %{
+              "id" => "price_3",
+              "lookup_key" => "scale_monthly",
+              "currency" => "usd",
+              "unit_amount" => 9900
+            }
+          ]
+        })
+      end
+    end)
+
+    state = %{
+      refresh_opts: [config: @config],
+      retry_base_ms: 15,
+      max_retry_ms: 50,
+      refresh_interval_ms: 60_000,
+      retry_attempt: 0,
+      timer_ref: nil
+    }
+
+    capture_log(fn ->
+      {:noreply, retry_state} = PriceCache.handle_info(:warm_cache, state)
+      assert retry_state.retry_attempt == 1
+      assert is_reference(retry_state.timer_ref)
+      Process.cancel_timer(retry_state.timer_ref)
+
+      {:noreply, ok_state} = PriceCache.handle_info(:warm_cache, retry_state)
+      assert ok_state.retry_attempt == 0
+      assert is_reference(ok_state.timer_ref)
+      Process.cancel_timer(ok_state.timer_ref)
+    end)
+
+    assert {:ok, %{id: "price_1"}} = PriceCache.fetch("team_monthly")
+    assert {:ok, %{id: "price_3"}} = PriceCache.fetch("scale_monthly")
+  end
 end

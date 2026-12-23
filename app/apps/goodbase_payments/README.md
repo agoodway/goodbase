@@ -59,7 +59,11 @@ config :goodbase_payments, GoodBase.Payments,
     scale: [
       name: "Scale",
       profile: "scale",
-      prices: [base: "scale_monthly", metered: [exports: "exports_overage"]],
+      prices: [
+        base: "scale_monthly",
+        seat: "scale_seat_monthly",
+        metered: [exports: "exports_overage"]
+      ],
       seats: :capped
     ],
     enterprise: [name: "Enterprise", profile: "enterprise", contact: "sales@example.com"],
@@ -315,8 +319,17 @@ GoodBase.Payments.Credits.grant(account_id, 500, "promo:launch:#{account_id}",
   orders, credits, and top-bar dunning alerts).
 - `billing:manage` defaults to **Owner** only (required for Checkout, Customer
   Portal, and one-time purchases).
-- All billing writes run inside `Authorization.permission_transaction/3` and
-  refuse impersonated scopes.
+- User-initiated billing session writes (`Checkout.create_session/3`,
+  `Checkout.complete_return/3`, `Portal.create_session/3`, and
+  `Orders.create_checkout_session/3`) verify `billing:manage` and refuse
+  impersonated scopes; Stripe HTTP calls run outside database transactions so
+  row locks are never held across network I/O.
+- Programmatic `GoodBase.Payments.Credits` functions accept an `account_id` (and
+  optional `:actor` for audit logs) without user-scope checks; enforce
+  permissions at the boundary before exposing credit mutations to end users.
+- Superadmin actions in `Admin.AccountBillingComponent` (`resync` and
+  `adjust_credits`) re-verify live superadmin status in Postgres via
+  `GoodBase.FeatureFlags.authorize_superadmin/1` and refuse impersonation.
 
 ## Operations, jobs, and observability
 

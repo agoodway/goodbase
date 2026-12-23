@@ -266,6 +266,7 @@ defmodule GoodBase.Payments.Catalog do
     hidden = validate_boolean!(Keyword.get(opts, :hidden, false), "plan #{inspect(key)} :hidden")
     prices = validate_price_set!(Keyword.get(opts, :prices, []), key, :prices)
     annual = if opts[:annual], do: validate_price_set!(opts[:annual], key, :annual), else: nil
+    validate_seat_prices!(key, seats, contact, prices, annual)
 
     %Plan{
       key: key,
@@ -312,6 +313,36 @@ defmodule GoodBase.Payments.Catalog do
   defp validate_price_set!(other, plan_key, field) do
     raise ArgumentError,
           "plan #{inspect(plan_key)} #{inspect(field)} must be a keyword list, got: #{inspect(other)}"
+  end
+
+  defp validate_seat_prices!(_plan_key, seats, _contact, _prices, _annual)
+       when seats in [nil, :none],
+       do: :ok
+
+  defp validate_seat_prices!(_plan_key, _seats, contact, _prices, _annual)
+       when is_binary(contact),
+       do: :ok
+
+  defp validate_seat_prices!(plan_key, seats, nil, prices, annual)
+       when seats in [:auto, :capped] do
+    ensure_interval_seat_price!(plan_key, seats, :prices, prices)
+
+    if annual do
+      ensure_interval_seat_price!(plan_key, seats, :annual, annual)
+    end
+
+    :ok
+  end
+
+  defp ensure_interval_seat_price!(plan_key, seats, field, price_set) do
+    has_any_price? =
+      not is_nil(price_set.base) or not is_nil(price_set.seat) or
+        map_size(price_set.metered) > 0 or price_set.addons != []
+
+    if has_any_price? and is_nil(price_set.seat) do
+      raise ArgumentError,
+            "plan #{inspect(plan_key)} configures seats: #{inspect(seats)} but #{field}.seat is missing"
+    end
   end
 
   defp validate_metered!(entries, plan_key, field) when is_list(entries) or is_map(entries) do

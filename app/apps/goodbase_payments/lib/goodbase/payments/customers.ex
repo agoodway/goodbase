@@ -73,20 +73,24 @@ defmodule GoodBase.Payments.Customers do
   end
 
   defp insert_or_reload_customer(scope, account_id, provider_customer_id, attrs) do
-    case %Customer{} |> Customer.changeset(attrs) |> Repo.insert() do
-      {:ok, customer} ->
+    changeset = Customer.changeset(%Customer{}, attrs)
+
+    case Repo.insert(changeset, on_conflict: :nothing, conflict_target: [:account_id]) do
+      {:ok, %Customer{id: id} = customer} when is_binary(id) ->
         Audit.customer_created(scope, customer.id, %{
           provider_customer_id: provider_customer_id
         })
 
         {:ok, customer}
 
-      {:error, changeset} ->
-        # Concurrent insert won the unique constraint; reload the winner.
+      {:ok, _conflict_noop} ->
         case Payments.customer_for_account(account_id) do
           %Customer{} = winner -> {:ok, winner}
-          nil -> {:error, changeset}
+          nil -> {:error, :customer_conflict}
         end
+
+      {:error, changeset} ->
+        {:error, changeset}
     end
   end
 end

@@ -185,8 +185,11 @@ defmodule GoodBase.Payments.Credits do
   def grant_for_order(%Order{}, %Catalog.Product{credits: nil}, _opts), do: {:ok, 0}
 
   def grant_for_order(%Order{} = order, %Catalog.Product{} = product, opts) do
-    base_credits = product.credits * order.quantity
-    bonus_credits = (product.bonus_credits || 0) * order.quantity
+    base_credits = Keyword.get(opts, :base_credits, product.credits * order.quantity)
+
+    bonus_credits =
+      Keyword.get(opts, :bonus_credits, (product.bonus_credits || 0) * order.quantity)
+
     actor = Keyword.get(opts, :actor, Audit.stripe_actor(order.account_id))
 
     base_opts = [
@@ -200,8 +203,17 @@ defmodule GoodBase.Payments.Credits do
     with {:ok, _} <-
            grant(order.account_id, base_credits, "order:#{order.id}:purchase", base_opts),
          :ok <- maybe_grant_bonus(order, product, bonus_credits, actor) do
-      {:ok, base_credits + bonus_credits}
+      {:ok, granted_for_order(order.id)}
     end
+  end
+
+  defp granted_for_order(order_id) do
+    from(t in CreditTransaction,
+      where: t.order_id == ^order_id and t.kind in [:purchase, :bonus],
+      select: coalesce(sum(t.amount), 0)
+    )
+    |> Repo.one()
+    |> to_integer()
   end
 
   @doc """
@@ -455,8 +467,13 @@ defmodule GoodBase.Payments.Credits do
       where: t.order_id == ^order_id and t.kind == :refund,
       select: coalesce(sum(-t.amount), 0)
     )
-    |> Repo.one() || 0
+    |> Repo.one()
+    |> to_integer()
   end
+
+  defp to_integer(nil), do: 0
+  defp to_integer(value) when is_integer(value), do: value
+  defp to_integer(%Decimal{} = value), do: Decimal.to_integer(value)
 
   defp insert_transaction!(attrs) do
     case %CreditTransaction{} |> CreditTransaction.changeset(attrs) |> Repo.insert() do

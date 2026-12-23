@@ -1,2 +1,3 @@
-<p>Your <strong>{{ plan_name }}</strong> subscription for {{ account_name }} has ended and reverted to the free plan.</p>
-{% if billing_url %}<p><a href="{{ billing_url }}">Choose a plan in billing</a></p>{% endif %}
+<p><strong>{{ notification.title }}</strong> for {{ account.name }}</p>
+{% if notification.body %}<p>{{ notification.body }}</p>{% endif %}
+{% if notification.url %}<p><a href="{{ notification.url }}">Choose a plan in billing</a></p>{% endif %}

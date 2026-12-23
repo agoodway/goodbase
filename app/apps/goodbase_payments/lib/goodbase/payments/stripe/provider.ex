@@ -18,6 +18,15 @@ defmodule GoodBase.Payments.Stripe.Provider do
   end
 
   @impl true
+  def expire_checkout_session(session_id, opts \\ []) when is_binary(session_id) do
+    Client.post(
+      "/v1/checkout/sessions/" <> URI.encode_www_form(session_id) <> "/expire",
+      %{},
+      opts
+    )
+  end
+
+  @impl true
   def create_portal_session(params, opts \\ []) do
     Client.post("/v1/billing_portal/sessions", params, opts)
   end
