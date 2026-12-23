@@ -43,3 +43,6 @@ GoodBase.TestEnv.merge_keyword_env(:goodbase, :extra_permission_features,
 
 # config/test.exs leaves identification off for the same reason.
 GoodBase.Analytics.Identity.attach()
+
+# Later umbrella suites share this VM, and some commit users outside the sandbox.
+ExUnit.after_suite(fn _ -> :telemetry.detach(GoodBase.Analytics.Identity) end)
