@@ -152,14 +152,11 @@ Store the value in a `:binary` column with an encrypted Ecto type.
 ```elixir
 # migration
 add :api_token, :binary
-add :api_token_hmac, :binary
 
 # schema
 field :api_token, GoodBase.Vault.Encrypted.Binary,
   namespace: "my_app.api_tokens",
   redact: true
-
-field :api_token_hmac, :binary
 ```
 
 Writing raises when the namespace has no active key, so a value is never
@@ -188,13 +185,8 @@ config :goodbase, GoodBase.Vault,
 The first cipher is active. To try a rotation locally, add the new key first
 and keep the old one after it.
 
-Ciphertexts are random, so a column found by its secret value needs a lookup
-column. `GoodBase.Vault.hmac("my_app.api_tokens", token)` returns a
-deterministic HMAC-SHA256 under a key derived from the namespace's active key.
-It changes when the active key changes, and the generic re-encryption does not
-recompute it. A namespace with a lookup column should use a
-`GoodBase.Vault.Reencryptor` module that rewrites the ciphertext and the HMAC
-together.
+Ciphertexts are random, so the vault cannot find a row by its secret value.
+Look rows up by another column, such as a public token prefix or ID.
 
 Test with `use GoodBase.VaultCase, async: false`. `declare/1` registers
 namespaces, `put_vault_config/1` and `put_os_env/2` set keys, `key/1` and

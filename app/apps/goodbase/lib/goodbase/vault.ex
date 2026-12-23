@@ -61,7 +61,7 @@ defmodule GoodBase.Vault do
   `key_id` and `active?`, so reads through an old key are visible.
   """
 
-  alias GoodBase.Vault.{DecryptError, HKDF, Key, NoKeyError, Server, Tag}
+  alias GoodBase.Vault.{DecryptError, Key, NoKeyError, Server, Tag}
 
   @typedoc "A namespace ID, such as `\"webhooks.signing_secrets\"`."
   @type namespace :: String.t()
@@ -119,25 +119,6 @@ defmodule GoodBase.Vault do
   @spec decrypt!(namespace(), binary()) :: binary()
   def decrypt!(namespace, ciphertext) when is_binary(namespace) and is_binary(ciphertext),
     do: namespace |> decrypt(ciphertext) |> unwrap!()
-
-  @doc """
-  A deterministic HMAC-SHA256 of `data` under a key derived for lookups
-  (info `"<namespace>|hmac"`), for columns found by their secret value.
-  """
-  @spec hmac(namespace(), iodata()) :: binary()
-  def hmac(namespace, data) when is_binary(namespace) do
-    ring = namespace |> ring() |> unwrap!()
-    {_module, opts} = ring |> encrypting_key(namespace) |> unwrap!() |> Map.fetch!(:cipher)
-
-    case Keyword.get(opts, :key) do
-      raw when is_binary(raw) and byte_size(raw) > 0 ->
-        subkey = HKDF.derive(raw, "goodbase.vault.v1", namespace <> "|hmac", 32)
-        :crypto.mac(:hmac, :sha256, subkey, data)
-
-      _none ->
-        raise NoKeyError, namespace: namespace, reason: :no_key
-    end
-  end
 
   @doc "The namespace's active key, every key in its keyring, and whether it is required."
   @spec status(namespace()) :: status()

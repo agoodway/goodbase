@@ -68,7 +68,6 @@ defmodule GoodBase.VaultTest do
 
     assert {:error, %NoKeyError{reason: :undeclared}} = Vault.decrypt("acme.nope", "x")
     assert_raise NoKeyError, ~r/not declared/, fn -> Vault.encrypt!("acme.nope", "x") end
-    assert_raise NoKeyError, fn -> Vault.hmac("acme.nope", "x") end
     assert_raise NoKeyError, fn -> Vault.status("acme.nope") end
   end
 
@@ -111,25 +110,12 @@ defmodule GoodBase.VaultTest do
     end
   end
 
-  test "hmac is deterministic per namespace and key" do
-    mac = Vault.hmac("acme.secrets", "token")
-    assert byte_size(mac) == 32
-    assert Vault.hmac("acme.secrets", ["to", "ken"]) == mac
-    assert Vault.hmac("acme.other", "token") != mac
-    assert Vault.hmac("acme.secrets", "other") != mac
-
-    put_os_env("GOODBASE_VAULT_KEY", encoded_key(2))
-    put_os_env("GOODBASE_VAULT_KEY_PREVIOUS", encoded_key(1))
-    load_vault!()
-    assert Vault.hmac("acme.secrets", "token") != mac
-  end
-
-  test "hmac raises without an active key" do
+  test "a namespace without an active key neither encrypts nor decrypts" do
     declare([[id: "acme.empty"]])
     put_os_env("GOODBASE_VAULT_KEY", nil)
     load_vault!()
 
-    assert_raise NoKeyError, ~r/has no key/, fn -> Vault.hmac("acme.empty", "x") end
+    assert_raise NoKeyError, ~r/has no key/, fn -> Vault.encrypt!("acme.empty", "x") end
     assert {:error, %NoKeyError{reason: :no_key}} = Vault.decrypt("acme.empty", "x")
   end
 
