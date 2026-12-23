@@ -101,7 +101,8 @@ defmodule GoodBase.OutboundTest do
     test "refuses a certificate for another host" do
       {port, cacerts} = listen_tls("other.invalid")
 
-      assert {:error, %Req.TransportError{reason: {:tls_alert, {:handshake_failure, message}}}} =
+      # The alert's name varies by OTP release, so the message identifies the cause.
+      assert {:error, %Req.TransportError{reason: {:tls_alert, {_alert, message}}}} =
                Req.request(tls_options("hooks.invalid", port, cacerts))
 
       assert to_string(message) =~ "hostname_check_failed"
