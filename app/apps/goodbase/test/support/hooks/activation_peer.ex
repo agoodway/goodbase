@@ -59,6 +59,8 @@ defmodule GoodBase.ActivationPeer do
 
     cond do
       List.keymember?(subscriptions, Process.whereis(Reconciler), 0) ->
+        # The reconciler subscribes before it starts children, so let that sweep finish.
+        _ = :sys.get_state(Reconciler)
         :ok
 
       System.monotonic_time(:millisecond) >= deadline ->
