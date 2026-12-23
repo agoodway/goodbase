@@ -29,6 +29,7 @@ export DATABASE_URL=postgres://postgres:postgres@localhost:${PGPORT:-5432}/$db
 export GOODBASE_APPS=goodbase,goodbase_web,consumer
 export MIX_ENV=prod MAILER_ADAPTER=disabled
 export SECRET_KEY_BASE=$(openssl rand -hex 64)
+export GOODBASE_VAULT_KEY=$(openssl rand -base64 32)
 ENV
 mkdir apps/consumer
 cat > apps/consumer/mix.exs <<MIX
