@@ -86,7 +86,8 @@ defmodule GoodBase.CDC.TriggersTest do
 
   setup context do
     if context[:workload] do
-      on_exit(fn -> {:ok, _} = Application.ensure_all_started(:goodbase_cdc) end)
+      # The plugin runtime restarts the supervisor that boot/2 stops, after a backoff.
+      on_exit(fn -> eventually(fn -> Process.whereis(GoodBase.CDC.Supervisor) end) end)
       env(:goodbase, :selected_workloads, Application.fetch_env!(:goodbase, :selected_workloads))
       env(:goodbase, :workload_selector, nil)
     end
