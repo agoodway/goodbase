@@ -1,0 +1,17 @@
+defmodule <%= r.web %>.ApiRouter do
+  @moduledoc """
+  JSON API routes for <%= r.app %>, forwarded from `/api/v1`. Named by
+  `config :goodbase_web, :api_router` in `config/user_app.runtime.exs`.
+  """
+  use GoodBaseWeb.ApiRouter
+
+  scope "/api/v1", <%= r.web %>.Api do
+    pipe_through :api_authenticated
+
+    get "/<%= r.slug %>", <%= r.schema %>Controller, :index
+    post "/<%= r.slug %>", <%= r.schema %>Controller, :create
+    get "/<%= r.slug %>/:id", <%= r.schema %>Controller, :show
+    patch "/<%= r.slug %>/:id", <%= r.schema %>Controller, :update
+    delete "/<%= r.slug %>/:id", <%= r.schema %>Controller, :delete
+  end
+end

@@ -1,0 +1,93 @@
+defmodule <%= r.context %> do
+  @moduledoc """
+  <%= r.human_plural %>, scoped to the caller's account.
+
+  Every query filters on `scope.account`, and every write runs in
+  `GoodBase.Authorization.permission_transaction/3`, which checks
+  `<%= r.plural %>:manage` against the database. Pages, the API and MCP tools all
+  call these functions, so the checks hold for each of them.
+  """
+  import Ecto.Query
+
+  <%= aliases(["GoodBase.Accounts.Scope", "GoodBase.Authorization", "GoodBase.Repo", r.schema_module]) %>
+
+  @manage "<%= r.plural %>:manage"
+
+  @doc "Lists up to 50 <%= String.downcase(r.human_plural) %>, newest first. Pass next_cursor for the next page."
+  @spec list_<%= r.plural %>(Scope.t(), String.t() | nil) :: %{items: [<%= r.schema %>.t()], next_cursor: String.t() | nil}
+  def list_<%= r.plural %>(%Scope{} = scope, cursor \\ nil) do
+    {items, rest} =
+      scope
+      |> account_query()
+      |> after_cursor(cursor)
+      |> order_by([row], desc: row.inserted_at, desc: row.id)
+      |> limit(51)
+      |> Repo.all()
+      |> Enum.split(50)
+
+    %{items: items, next_cursor: if(rest != [], do: List.last(items).id)}
+  end
+
+  defp after_cursor(query, nil), do: query
+  defp after_cursor(query, cursor) do
+    with {:ok, id} <- Ecto.UUID.cast(cursor),
+         %DateTime{} = stamp <- Repo.one(from row in query, where: row.id == ^id, select: row.inserted_at) do
+      from row in query, where: row.inserted_at < ^stamp or (row.inserted_at == ^stamp and row.id < ^id)
+    else
+      _ -> where(query, false)
+    end
+  end
+
+  @doc "Fetches one of the account's <%= String.downcase(r.human_plural) %> by id."
+  @spec get_<%= r.singular %>(Scope.t(), String.t()) :: {:ok, <%= r.schema %>.t()} | {:error, :not_found}
+  def get_<%= r.singular %>(%Scope{} = scope, id) do
+    fetch(account_query(scope), id)
+  end
+
+  defp fetch(query, id) do
+    with {:ok, id} <- Ecto.UUID.cast(id),
+         %<%= r.schema %>{} = <%= r.singular %> <- Repo.get(query, id) do
+      {:ok, <%= r.singular %>}
+    else
+      _ -> {:error, :not_found}
+    end
+  end
+
+  @doc "Creates a <%= String.downcase(r.human) %> in the scope's account."
+  @spec create_<%= r.singular %>(Scope.t(), map()) :: {:ok, <%= r.schema %>.t()} | {:error, term()}
+  def create_<%= r.singular %>(%Scope{} = scope, attrs) do
+    Authorization.permission_transaction(scope, @manage, fn _resolved ->
+      %<%= r.schema %>{account_id: scope.account.id}
+      |> <%= r.schema %>.changeset(attrs)
+      |> Repo.insert()
+    end)
+  end
+
+  @doc "Updates one of the account's <%= String.downcase(r.human_plural) %>."
+  @spec update_<%= r.singular %>(Scope.t(), String.t(), map()) :: {:ok, <%= r.schema %>.t()} | {:error, term()}
+  def update_<%= r.singular %>(%Scope{} = scope, id, attrs) do
+    Authorization.permission_transaction(scope, @manage, fn _resolved ->
+      with {:ok, <%= r.singular %>} <- fetch(lock(account_query(scope), "FOR UPDATE"), id) do
+        <%= r.singular %> |> <%= r.schema %>.changeset(attrs) |> Repo.update()
+      end
+    end)
+  end
+
+  @doc "Deletes one of the account's <%= String.downcase(r.human_plural) %>."
+  @spec delete_<%= r.singular %>(Scope.t(), String.t()) :: {:ok, <%= r.schema %>.t()} | {:error, term()}
+  def delete_<%= r.singular %>(%Scope{} = scope, id) do
+    Authorization.permission_transaction(scope, @manage, fn _resolved ->
+      with {:ok, <%= r.singular %>} <- fetch(lock(account_query(scope), "FOR UPDATE"), id), do: Repo.delete(<%= r.singular %>)
+    end)
+  end
+
+  @doc "A changeset for forms."
+  @spec change_<%= r.singular %>(<%= r.schema %>.t(), map()) :: Ecto.Changeset.t()
+  def change_<%= r.singular %>(%<%= r.schema %>{} = <%= r.singular %> \\ %<%= r.schema %>{}, attrs \\ %{}) do
+    <%= r.schema %>.changeset(<%= r.singular %>, attrs)
+  end
+
+  defp account_query(%Scope{account: %{id: account_id}}) do
+    from <%= r.singular %> in <%= r.schema %>, where: <%= r.singular %>.account_id == ^account_id
+  end
+end

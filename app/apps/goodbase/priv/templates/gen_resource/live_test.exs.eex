@@ -1,0 +1,64 @@
+defmodule <%= r.web %>.<%= r.context_alias %>LiveTest do
+  use GoodBaseWeb.ConnCase, async: true
+
+  import GoodBase.AccountsFixtures
+  import GoodBase.AuthorizationFixtures
+  import Phoenix.LiveViewTest
+
+  alias <%= r.context %>
+
+  @attrs %{<%= attrs(r, :sample) %>}
+  @update_attrs %{<%= attrs(r, :sample2) %>}
+
+  defp path(account), do: "/dashboard/accounts/#{account.slug}/<%= r.slug %>"
+
+  test "a member creates, edits and deletes a <%= String.downcase(r.human) %>", %{conn: conn} do
+    account = account_fixture()
+    user = user_fixture()
+    account_user_fixture(user, account, :member)
+    scope = account_scope_fixture(user, account)
+
+    {:ok, view, _html} = conn |> log_in_user(user) |> live(path(account))
+
+    view |> element("#new-<%= r.singular %>") |> render_click()
+    view |> form("#<%= r.singular %>-form", <%= r.singular %>: @attrs) |> render_submit()
+    assert [<%= r.singular %>] = <%= r.context_alias %>.list_<%= r.plural %>(scope).items
+    assert has_element?(view, "#<%= r.singular %>-#{<%= r.singular %>.id}")
+
+    view |> element("#edit-<%= r.singular %>-#{<%= r.singular %>.id}") |> render_click()
+<%= for f <- r.fields, f.type == "utc_datetime" do %>    assert has_element?(view, ~s(input[name="<%= r.singular %>[<%= f.name %>]"][value="2026-01-15T10:30:47"][step="1"]))
+<% end %>
+    view |> form("#<%= r.singular %>-form", <%= r.singular %>: @update_attrs) |> render_submit()
+    assert {:ok, updated} = <%= r.context_alias %>.get_<%= r.singular %>(scope, <%= r.singular %>.id)
+    assert updated.<%= hd(r.fields).name %> == <%= expected(hd(r.fields), :sample2) %>
+
+    view |> element("#delete-<%= r.singular %>-#{<%= r.singular %>.id}") |> render_click()
+    view |> element("#delete-<%= r.singular %>-confirm") |> render_click()
+    assert <%= r.context_alias %>.list_<%= r.plural %>(scope).items == []
+    refute has_element?(view, "#<%= r.singular %>-#{<%= r.singular %>.id}")
+  end
+
+  test "another account's member does not see the <%= String.downcase(r.human) %>", %{conn: conn} do
+    [account, other] = [account_fixture(), account_fixture()]
+    user = user_fixture()
+    for a <- [account, other], do: account_user_fixture(user, a, :member)
+    {:ok, <%= r.singular %>} = <%= r.context_alias %>.create_<%= r.singular %>(account_scope_fixture(user, account), @attrs)
+
+    {:ok, view, _html} = conn |> log_in_user(user) |> live(path(other))
+
+    refute has_element?(view, "#<%= r.singular %>-#{<%= r.singular %>.id}")
+    assert render_click(view, "edit", %{"id" => <%= r.singular %>.id}) =~ "<%= r.human %> not found."
+    assert render_click(view, "delete", %{"id" => <%= r.singular %>.id}) =~ "<%= r.human %> not found."
+  end
+
+  test "a member without <%= r.plural %>:manage sees the list but cannot change it", %{conn: conn} do
+    %{user: user, account: account} = member_with_custom_role(permissions: ["<%= r.plural %>:view"])
+
+    {:ok, view, _html} = conn |> log_in_user(user) |> live(path(account))
+
+    refute has_element?(view, "#new-<%= r.singular %>")
+    render_click(view, "new", %{})
+    view |> form("#<%= r.singular %>-form", <%= r.singular %>: @attrs) |> render_submit()
+    assert render(view) =~ "You are not allowed to change <%= String.downcase(r.human_plural) %>."
+  end
+end

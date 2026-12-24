@@ -101,7 +101,19 @@ config :goodbase_web, :dashboard_nav,
 
 ## 4. Write the app
 
-Define a permission in `lib/my_app/permissions.ex`:
+Generate your first feature from `app/`. This command adds a `requests` table owned by the account, a dashboard page to list, create, edit and delete requests, `requests:view` and `requests:manage` permissions, and tests, including one showing that another account cannot see a request:
+
+```bash
+mix goodbase.gen.resource Request title:string body:text due_on:date --app my_app --api --mcp
+```
+
+`--api` adds `/api/v1/requests` with its OpenAPI schemas, and `--mcp` adds `list_requests`, `get_request`, `create_request`, `update_request` and `delete_request` tools. Field types are `string`, `text`, `integer`, `float`, `decimal`, `boolean`, `date` and `utc_datetime`, and every field is required. Pass `--plural` when English rules get the plural wrong, such as `Person --plural people`.
+
+The generator only creates files. Merge the routes and config it prints into your app. Put navigation, permissions and the API router in `config/user_app.runtime.exs`. Put the post-deploy migration and any MCP tools in `config/user_app.exs` so the build can find them. Then run `mix ecto.migrate` and `mix test apps/my_app/test`.
+
+The schema migration grants the new permissions to existing Admin and Member roles. The coordinated deploy repeats the grant once after the old servers stop, covering accounts created during rollout. API and MCP lists return up to 50 records. Pass `next_cursor` as `cursor` to read the next page.
+
+The rest of this section builds the same pieces by hand. Define a permission in `lib/my_app/permissions.ex`:
 
 ```elixir
 defmodule MyApp.Permissions do

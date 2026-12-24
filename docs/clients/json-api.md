@@ -24,6 +24,8 @@ A fresh clone answers `GET /api/v1/me` with the caller's identity, along with th
 
 ## Adding routes in your app
 
+For a new account-scoped record type, `mix goodbase.gen.resource Widget name:string --app my_app --api` generates the controller, OpenAPI schemas, tests and, if your app has none, the router below. See [Getting started](../getting-started.md#4-write-the-app).
+
 Define your product API routes in your own router and point `:api_router` at it in `config/user_app.exs`. `GoodBaseWeb.Router` forwards every `/api/v1` request that no upstream route matches to your router after running its `:api` pipeline for JSON parsing, CORS, and OpenAPI spec attachment. `use GoodBaseWeb.ApiRouter` defines the same `:api_authenticated` pipeline that upstream routes use. That pipeline authenticates the bearer token, and your controller decides who can call each action.
 
 ```elixir
