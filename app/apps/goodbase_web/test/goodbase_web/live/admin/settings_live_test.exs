@@ -22,7 +22,11 @@ defmodule GoodBaseWeb.Admin.SettingsLiveTest do
   end
 
   setup do
+    brand = Application.get_env(:goodbase_web, :brand)
+    Application.put_env(:goodbase_web, :brand, name: "GoodBase", mark: "GB")
+
     on_exit(fn ->
+      Application.put_env(:goodbase_web, :brand, brand)
       System.delete_env("DEBUG_LOG_RETENTION_DAYS")
       System.delete_env("RATE_LIMIT_ENABLED")
       System.delete_env("CACHE_ENABLED")

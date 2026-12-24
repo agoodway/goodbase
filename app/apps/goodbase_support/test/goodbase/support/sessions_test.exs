@@ -133,7 +133,7 @@ defmodule GoodBase.Support.SessionsTest do
       {:ok, session} =
         Support.get_or_create_session(scope,
           start_path: "/dashboard/accounts/#{account.slug}/users?secret=drop",
-          start_page_title: "Users · GoodBase",
+          start_page_title: "Users · #{GoodBaseWeb.Brand.name()}",
           user_agent: ua,
           diagnostic_id: "req-start-1",
           cookies: %{"_ga_good" => "secret-cookie"}
@@ -153,7 +153,7 @@ defmodule GoodBase.Support.SessionsTest do
         Support.send_customer_message(scope, session.id, %{
           body: "Now stuck on billing",
           page_path: "/dashboard/accounts/#{account.slug}/billing?plan=pro#cards",
-          page_title: "Billing settings · GoodBase",
+          page_title: "Billing settings · #{GoodBaseWeb.Brand.name()}",
           diagnostic_id: "req-msg-2"
         })
 

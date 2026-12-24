@@ -116,7 +116,7 @@ defmodule GoodBase.SupportWeb.Admin.ChatsLiveTest do
     {:ok, session} =
       Support.get_or_create_session(member_scope,
         start_path: "/dashboard/accounts/#{account.slug}/users",
-        start_page_title: "Users · GoodBase",
+        start_page_title: "Users · #{GoodBaseWeb.Brand.name()}",
         user_agent:
           "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
         diagnostic_id: "diag-chat-77"
@@ -126,7 +126,7 @@ defmodule GoodBase.SupportWeb.Admin.ChatsLiveTest do
       Support.send_customer_message(member_scope, session.id, %{
         body: "Billing page froze",
         page_path: "/dashboard/accounts/#{account.slug}/billing",
-        page_title: "Billing settings · GoodBase",
+        page_title: "Billing settings · #{GoodBaseWeb.Brand.name()}",
         diagnostic_id: "diag-chat-88",
         attachments: [ReportedContext.format_attachment(stored)]
       })

@@ -221,7 +221,7 @@ defmodule GoodBase.Support.TicketsTest do
       {:ok, session} =
         Support.get_or_create_session(member_scope,
           start_path: "/dashboard/accounts/#{account.slug}/users",
-          start_page_title: "Users · GoodBase",
+          start_page_title: "Users · #{GoodBaseWeb.Brand.name()}",
           user_agent:
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0",
           diagnostic_id: "req-chat-1"
@@ -232,7 +232,7 @@ defmodule GoodBase.Support.TicketsTest do
           subject: "Billing button disabled",
           description: "Cannot click upgrade",
           page_path: "/dashboard/accounts/#{account.slug}/billing?secret=1",
-          page_title: "Billing settings · GoodBase",
+          page_title: "Billing settings · #{GoodBaseWeb.Brand.name()}",
           diagnostic_id: "req-ticket-2"
         })
 
@@ -253,7 +253,7 @@ defmodule GoodBase.Support.TicketsTest do
         Support.send_customer_message(member_scope, session.id, %{
           body: "Moved over to service accounts",
           page_path: "/dashboard/accounts/#{account.slug}/service-accounts",
-          page_title: "Service accounts · GoodBase"
+          page_title: "Service accounts · #{GoodBaseWeb.Brand.name()}"
         })
 
       assert moved_session.visitor_context["latest_path"] ==
