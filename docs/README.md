@@ -66,6 +66,7 @@ Start with [DESIGN.md](../DESIGN.md) before changing UI pages or components. For
 - [Docker over SSH adapter](operations/deploy-ssh.md). Run single-host blue/green deploys with `GoodBase.Deploy.SSH`.
 - [Data migrations](operations/data-migrations.md). Run phased pre, post, and background data migrations and monitor `/admin/data-migrations`.
 - [Workloads](operations/workloads.md). Split web and PgFlow worker roles with `GOODBASE_WORKLOADS`.
+- [Setup checks](operations/setup-checks.md). Run the `/admin/setup` checklist, `mix goodbase.setup` and the background recheck.
 
 ## Clients and API
 

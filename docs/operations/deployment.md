@@ -110,13 +110,32 @@ controller. Run `just deploy-rollback PRIOR_ID` or dispatch the workflow
 image and retains the schema, journal, and completed effects. Prefer a forward fix
 for incompatible changes.
 
+## Setup check
+
+After postdeploy succeeds and the fleet verifies, the coordinator runs
+`bin/setup-check --json` on the target, the same checklist superadmins see at
+`/admin/setup` (see [Setup checks](setup-checks.md)). It prints one line such as
+`Setup: 1 required step pending: payments/prices. See /admin/setup.` and stores the
+report on the deployment record, where `just deploy-status` shows it under `setup`.
+Pending steps only warn. A setup check that cannot run, such as on an image built
+before `bin/setup-check` existed or an SSH host controller without the
+`setup_check` phase, also only warns and leaves the deploy result unchanged.
+
+To make pending required steps fail the deploy, set `GOODBASE_SETUP_STRICT=1` on
+the target: in the Fly app's environment, or in `release.env` for SSH. A strict
+failure ends with `setup`, never `blocked`. The release is live and postdeploy
+succeeded, so skip the recovery steps above. Finish the steps at `/admin/setup` or
+with `mix goodbase.setup`, then resume the same deployment ID. Resume finds every
+phase done, so it only re-verifies the fleet and reruns the setup check.
+
 ## Other providers
 
 On an uncoordinated installation only, serialize deployment externally, run
 `bin/migrate`, and run `bin/goodbase eval 'GoodBase.Release.check_plugins!()'`.
 Roll all web and worker instances, check `GET /health/ready`, drain the prior
 fleet, and run `bin/goodbase eval 'GoodBase.Release.sync_plugins!()'`. Confirm the
-result before enabling traffic, and repeat the sequence after a rollback. This
+result before enabling traffic, then run `bin/setup-check` and finish any pending
+steps at `/admin/setup`. Repeat the sequence after a rollback. This
 standalone path lacks the signed migration lifecycle. To run the full coordinated
 lifecycle on another provider, implement `GoodBase.Deploy.Adapter` following the
 [runner contract](deploy-runner.md), and register the provider atom and migration

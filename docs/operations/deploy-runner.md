@@ -30,6 +30,12 @@ release in `previous_release` while recording the new dispatch counter. Only the
 current intent can resume. A rollback issues a new intent and never reverses SQL
 or business effects.
 
+After postdeploy and final verification, the runner calls the adapter's optional
+`setup_check/2`, stores the classified result (`GoodBase.Deploy.Setup`) as `setup`
+on the run object, and passes it to `target.report_setup` when set. Only a
+strict-mode failure changes the result, to `{:error, :setup}` with the release
+live. Resuming the same ID reruns the check.
+
 ## Coordinator setup for the host
 
 Local mode accepts only the `development` environment. Point every local caller at
@@ -112,6 +118,10 @@ a bound object is missing, recover it from versioned storage.
   Use `:configured` only for verified stopped configurations. Require at least one
   healthy running web machine, and fail on any missing group or incomplete
   observation.
+* `setup_check/2` (optional) runs `/app/bin/setup-check --json` against the pinned
+  release after postdeploy and returns `{:ok, exit_code, stdout}` or
+  `{:error, reason}`. It must not mutate anything. A missing callback, an error, or
+  output without a setup report only warns.
 * During recovery, `status/1` may report `:migrate`, `:rollout`, and `:postdeploy`
   independently. Report `:ok` for durable success, `:not_started` only with
   affirmative evidence that no send occurred, and `:pending` for an in-progress or

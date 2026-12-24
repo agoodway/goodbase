@@ -112,6 +112,7 @@ Do not store the Stripe webhook signing secret (`whsec_...`) in an environment v
 | Payment Intents, Charges, Refunds, Disputes | Read | Syncing one-time orders, receipts, refunds, and disputes |
 | Events (Core v2) | Read | Fetching full meter error events and nightly 48-hour reconciliation |
 | Billing Meter Events | Write | Reporting hourly and pre-invoice `GoodBase.Usage` deltas for metered plans |
+| Event Destinations | Write | `/admin/setup` creating, checking, updating, and pinging the Stripe event destination (skip if you set it up by hand) |
 
 ## Stripe Dashboard setup
 
@@ -145,16 +146,54 @@ Configure the default Stripe Customer Portal in the Stripe Dashboard:
 
 ### 5. Inbound webhook endpoint and Stripe v2 event destination
 
-GoodBase receives thin v2 Core Events (`object: "v2.core.event"`) through `apps/goodbase_webhooks`:
+GoodBase receives thin v2 Core Events (`object: "v2.core.event"`) through `apps/goodbase_webhooks`. `GoodBase.Payments.Setup` creates the receiving endpoint and the Stripe event destination for you, and stores the destination's `whsec_...` signing secret in the endpoint vault, so nobody copies a secret by hand.
 
-1. Sign in as a superadmin, open `/admin/inbound-webhooks`, and create an installation endpoint with handler `stripe`. Copy its public receiver URL (`https://<your-host>/webhooks/in/<token>`).
+Sign in as a superadmin and open `/admin/setup`. The Payments checklist shows, in order:
+
+| Step | Done when | Fix it |
+| --- | --- | --- |
+| Stripe secret key | `STRIPE_SECRET_KEY` is set | Set the env var and redeploy |
+| Stripe prices | Every plan and product lookup key has an active Price | Create the Prices listed in the step (section 1) |
+| Stripe inbound webhook endpoint | The receiver plug is configured and an enabled installation endpoint with handler `stripe` exists | Creates the endpoint (blocked until the receiver plug is set, see below) |
+| Stripe event destination | A thin destination sends to that endpoint's URL with every subscribed event type, and its `goodbase_secret_check` matches the endpoint's stored secret | Creates the destination and stores its secret, or adds missing event types and leaves the secret alone |
+| First Stripe event received | The endpoint has a processed event | Sends a test ping to the destination (offered once the Stripe key is set and the destination step is done) |
+
+Stock config leaves the inbound receiver unmounted, so `/webhooks/in/*` answers `404` and no Stripe event can arrive. Until you add this line to `app/config/user_app.exs` and restart, the endpoint step shows as blocked:
+
+```elixir
+config :goodbase_web, :webhook_receiver_plug, GoodBaseWeb.Webhooks.Inbound.Plug
+```
+
+Click Fix it on each step from top to bottom. Without a browser, run the same checklist from a shell. It prints the report and performs every step that has a fix, as the named superadmin:
+
+```sh
+mix goodbase.setup --only payments --as admin@example.com
+# Report only, no changes:
+mix goodbase.setup --check --only payments
+```
+
+The running app checks prices in its local cache. `bin/setup-check` runs in a separate VM without that cache, so it fetches active prices by lookup key.
+
+The destination check makes one Stripe request, `GET /v2/core/event_destinations?include[0]=webhook_endpoint.url` (without `include`, Stripe returns each destination's URL as `null`), and reruns on the background setup interval. It notices when the destination is deleted, disabled, or misses event types after an upgrade. A `403` from Stripe shows the step as blocked with "Restricted key needs Event Destinations: Write"; add that permission to the restricted key (see the table above). If Stripe returns a partial list and the endpoint isn't on the first page, setup reports an error rather than risk creating a duplicate. Look for the endpoint URL in Stripe Workbench.
+
+Stripe returns a destination's `whsec_...` secret only in its create response, and its API can neither read nor roll it later. So after creating a destination, setup stores the secret on the endpoint and writes `metadata.goodbase_secret_check` on the destination: the lowercase hex HMAC-SHA256 of the destination id, keyed by that secret. A destination that sends to the endpoint's URL without a matching check signs with a secret this app doesn't have, so every event would be rejected with `401`. Examples include one created by another environment pointed at the same URL, one created by hand, or one left over from a run whose response was lost. Setup shows that step as blocked and never repairs, disables, or deletes the destination itself. Delete it in Stripe Workbench, then click Fix it to create a fresh one.
+
+First Stripe event received turns done only when the endpoint has a processed event; Stripe accepting the ping isn't enough. After Fix it, the step reads "Ping sent at ... UTC; waiting for it to arrive" until the event is processed. If it never arrives, look for rejected deliveries under `/admin/inbound-webhooks`.
+
+In `dev`, the destination step is optional because local development forwards events through the Stripe CLI (next section). Override it with `config :goodbase_payments, GoodBase.Payments.Setup, require_event_destination: true`.
+
+#### Manual fallback
+
+When the restricted key can't get Event Destinations Write, set it up by hand:
+
+1. In `/admin/inbound-webhooks`, create an installation endpoint with handler `stripe` and copy its receiver URL (`https://<your-host>/webhooks/in/<token>`).
 2. Create a Stripe Event Destination in Workbench or through `POST /v2/core/event_destinations` with:
    - `type`: `"webhook_endpoint"`
    - `event_payload`: `"thin"`
    - `events_from`: `["@self"]`
    - `include`: `["webhook_endpoint.signing_secret"]`, required to read `whsec_...` on creation
    - `webhook_endpoint.url`: the GoodBase receiver URL from step 1
-   - `enabled_events`:
+   - `enabled_events`: every type returned by `GoodBase.Payments.Stripe.WebhookHandler.subscribed_event_types/0`:
      - Checkout: `v1.checkout.session.completed`, `v1.checkout.session.expired`, `v1.checkout.session.async_payment_succeeded`, `v1.checkout.session.async_payment_failed`
      - Subscriptions: `v1.customer.subscription.created`, `v1.customer.subscription.updated`, `v1.customer.subscription.deleted`, `v1.customer.subscription.paused`, `v1.customer.subscription.resumed`, `v1.customer.subscription.trial_will_end`
      - Invoices: `v1.invoice.created`, `v1.invoice.paid`, `v1.invoice.payment_failed`, `v1.invoice.payment_action_required`, `v1.invoice.finalized`
@@ -162,20 +201,35 @@ GoodBase receives thin v2 Core Events (`object: "v2.core.event"`) through `apps/
      - Metered usage: `v1.billing.meter.error_report_triggered`, `v1.billing.meter.no_meter_found`
      - Orders, refunds, and disputes: `v1.charge.refunded`, `v1.refund.created`, `v1.refund.succeeded`, `v1.refund.failed`, `v1.charge.dispute.created`, `v1.charge.dispute.closed`
      - Health check: `v2.core.event_destination.ping`
-3. Paste the destination's `whsec_...` secret into the GoodBase inbound endpoint. For zero-downtime secret rotation, use the endpoint's Rotate secret flow. The verifier checks all active vault secrets in constant time.
-4. Trigger a test ping with `POST /v2/core/event_destinations/:id/ping` and confirm a `200` processed entry appears under `/admin/inbound-webhooks`.
+3. Paste the destination's `whsec_...` secret into the endpoint with Rotate secret. The verifier checks all active vault secrets in constant time, so an overlap window gives zero-downtime rotation.
+4. Set the destination's `goodbase_secret_check` metadata so setup can vouch for the secret, or the destination step stays blocked:
+
+   ```sh
+   CHECK=$(printf %s "$DESTINATION_ID" | openssl dgst -sha256 -hmac "$WHSEC" | awk '{print $NF}')
+   curl https://api.stripe.com/v2/core/event_destinations/$DESTINATION_ID \
+     -H "Authorization: Bearer $STRIPE_SECRET_KEY" -H "Stripe-Version: 2026-12-16.endive" \
+     --json "{\"metadata\": {\"goodbase_secret_check\": \"$CHECK\"}}"
+   ```
+
+5. Trigger a test ping with `POST /v2/core/event_destinations/:id/ping` and confirm a processed entry appears under `/admin/inbound-webhooks`.
+
+`/admin/setup` then shows these steps as done.
 
 ## Local development with Stripe CLI
 
-Use Stripe CLI v1.51.0 or newer to forward thin events to your local inbound endpoint token:
+With Stripe CLI v1.51.0 or newer, logged in with `stripe login`, run:
 
 ```sh
-stripe listen \
-  --forward-thin-to http://localhost:4000/webhooks/in/<endpoint-token> \
-  --thin-events "*"
+cd app
+mix goodbase.payments.stripe.listen            # uses the only superadmin
+mix goodbase.payments.stripe.listen --as admin@example.com
 ```
 
-Paste the `whsec_...` secret printed by the CLI into the local `stripe` endpoint in `/admin/inbound-webhooks`.
+The task checks that the receiver plug is configured and reads the CLI's signing secret with `stripe listen --print-secret` before changing anything. It finds the enabled installation endpoint with handler `stripe` (or creates one named "Stripe") and replaces a different secret with no overlap. It then runs `stripe listen --forward-thin-to <endpoint URL> --thin-events "*"` in the foreground until you stop it. Without `--as`, it refuses when there are several superadmins. It fails with a clear message when the `stripe` CLI is missing or older than v1.51.0.
+
+Run `stripe trigger v1.customer.updated`, or any subscribed event, in another terminal to mark First Stripe event received done on `/admin/setup`.
+
+Manual fallback: run `stripe listen --forward-thin-to <endpoint URL> --thin-events "*"` yourself with the endpoint's receiver URL, then paste the printed `whsec_...` into the endpoint with Rotate secret in `/admin/inbound-webhooks`.
 
 Useful sandbox checks:
 

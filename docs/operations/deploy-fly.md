@@ -53,7 +53,9 @@ deploy receives the five `GOODBASE_DEPLOY_*` identity fields plus
 `GOODBASE_DEPLOY_PROOF`, `GOODBASE_DEPLOY_REVISION`, `GOODBASE_DEPLOY_BUILD_ID`,
 and `GOODBASE_DEPLOY_MIGRATION_PLAN_DIGEST` through `--env`. The release compares
 that metadata with the local package and the durable intent. Postdeploy receives
-the five identity flags and `--proof`.
+the five identity flags and `--proof`. After it succeeds,
+`/app/bin/setup-check --json` runs on the same verified web Machine with a
+120 second limit.
 
 The final line of `/app/bin/data-migrations status` must be a flat JSON object
 from the durable ledger containing the five identity fields with an integer

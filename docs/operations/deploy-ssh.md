@@ -72,8 +72,10 @@ final-line JSON containing the five intent fields, `build_id`,
 durable success, and boolean `postdeploy_started`. The host independently checks
 the pinned image, deployment label, and revision label. Both commands exit 0 on
 valid reads. Migration receives the signed migration environment, and postdeploy
-also receives the identity flags and `--proof`. Match the
-[runner contract](deploy-runner.md).
+also receives the identity flags and `--proof`. After postdeploy, the
+`setup_check` phase runs `/app/bin/setup-check --json` in the pinned image with
+`release.env` and returns its exit code and last line. Older controllers answer
+unsupported, which only warns. Match the [runner contract](deploy-runner.md).
 
 From `tools/goodbase_deploy_ssh/` on Linux with Elixir 1.18+, GNU `timeout`,
 Python 3.10+, `flock`, and OpenSSH client and server installed, run:

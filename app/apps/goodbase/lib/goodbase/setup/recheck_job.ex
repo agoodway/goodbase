@@ -7,9 +7,6 @@ defmodule GoodBase.Setup.RecheckJob do
   `setup:recheck_interval_minutes` old. An interval of 0 turns it off. Each step
   that was `:done` and no longer is emits `regressed_event/0` with the
   provider key and step id, and logs a warning.
-
-  Where pg_cron is not installed the schedule never fires; call `run/0` from an
-  external scheduler every minute instead.
   """
   use PgFlow.Job
 

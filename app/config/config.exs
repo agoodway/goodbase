@@ -897,7 +897,7 @@ config :goodbase, :extra_pgflow_prune, goodbase: ~w(
     notification_digest_dispatch notification_digest_send audit_deliver hooks_deliver
     storage_cleanup_pending storage_purge_deleted durex_prune_expired
     spending_sweep spending_reconcile spending_alerts
-    account_profile_alerts data_migration pgflow_prune
+    account_profile_alerts data_migration pgflow_prune setup_recheck
   )
 
 config :goodbase, :extra_release_tasks, []

@@ -21,7 +21,7 @@ defmodule GoodBaseWeb.Admin.SetupLive do
 
   @interval_key "setup:recheck_interval_minutes"
   @default_interval 15
-  @pg_cron_doc "https://github.com/agoodway/goodbase/blob/main/docs/setup-checks.md#hosts-without-pg_cron"
+  @schedule_doc "https://github.com/agoodway/goodbase/blob/main/docs/operations/workloads.md#recurring-schedules"
 
   @doc false
   def on_mount(:banner, _params, _session, socket) do
@@ -45,7 +45,7 @@ defmodule GoodBaseWeb.Admin.SetupLive do
         page_title: "Setup",
         interval: interval,
         stale?: stale?(cached.checked_at, interval),
-        pg_cron_doc: @pg_cron_doc
+        schedule_doc: @schedule_doc
       )
 
     # The first render shows the saved results; the connected mount runs the
@@ -136,9 +136,9 @@ defmodule GoodBaseWeb.Admin.SetupLive do
 
       <.notice :if={@stale?} id="setup-stale" kind="warning">
         <:title>The background check isn't running</:title>
-        The last saved check is older than three intervals. Hosts without pg_cron must
-        run the check from an external scheduler.
-        <.link href={@pg_cron_doc} class="ui-link">Read how to schedule it</.link>
+        The last saved check is older than three intervals. Check that a node runs
+        PgFlow workers and that the recurring job scheduler is on.
+        <.link href={@schedule_doc} class="ui-link">Read how recurring jobs run</.link>
       </.notice>
 
       <.empty_state
