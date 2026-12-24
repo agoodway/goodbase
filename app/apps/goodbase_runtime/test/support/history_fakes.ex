@@ -25,48 +25,4 @@ defmodule GoodBase.Runtime.History.Fakes do
 
     defp sample("history." <> name), do: Fakes.fixture("valid")[name]
   end
-
-  defmodule Projection do
-    @moduledoc false
-    def project(source, %{"source" => source} = record), do: {:ok, record}
-    def project(_, _), do: :drop
-  end
-
-  defmodule Store do
-    @moduledoc false
-    alias GoodBase.Runtime.History.Fakes
-
-    def offer(record) do
-      send(self(), {:offered, record})
-      :ok
-    end
-
-    def page(_filters, _deadline_ms), do: sample("page")
-    def get("l_2", _deadline_ms), do: sample("get")
-    def get(_, _), do: {:error, :not_found}
-    def context("l_2", 1, 1, _deadline_ms), do: sample("context")
-    def context(_, _, _, _), do: {:error, :not_found}
-    def status, do: sample("status")
-    defp sample(name), do: {:ok, Fakes.fixture("valid")[name]["response"]["data"]}
-  end
-
-  defmodule Debug do
-    @moduledoc false
-    def page(_filters, _deadline_ms), do: {:error, :unavailable}
-    def get(_id, _deadline_ms), do: {:error, :unavailable}
-    def context(_anchor, _before, _after_count, _deadline_ms), do: {:error, :unavailable}
-    def status, do: {:error, :unavailable}
-  end
-
-  defmodule Cursor do
-    @moduledoc false
-    def encode(position, key), do: Plug.Crypto.sign(key, "test-history", position)
-
-    def decode(token, key) do
-      case Plug.Crypto.verify(key, "test-history", token) do
-        {:ok, position} -> {:ok, position}
-        _ -> {:error, :invalid_cursor}
-      end
-    end
-  end
 end

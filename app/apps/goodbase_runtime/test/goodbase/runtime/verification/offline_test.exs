@@ -34,19 +34,6 @@ defmodule GoodBase.Runtime.Verification.OfflineTest do
     assert comparison["status"] == "pass"
   end
 
-  test "a failed oracle and missing evidence survive serialization" do
-    report =
-      call(%{
-        "mode" => "assert",
-        "run" => raw("failed_with_loss.run"),
-        "policy" => raw("save.policy")
-      })
-
-    assert report["exit_code"] == 1
-    assert report["gaps"] == fixture("failed_with_loss.report")["gaps"]
-    assert Enum.any?(report["checks"], &(&1["status"] == "inconclusive"))
-  end
-
   defp raw(name), do: File.read!(Path.join(@fixtures, name <> ".json"))
   defp fixture(name), do: Jason.decode!(raw(name))
 

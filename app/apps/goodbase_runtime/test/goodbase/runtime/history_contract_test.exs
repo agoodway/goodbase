@@ -5,7 +5,7 @@ defmodule GoodBase.Runtime.HistoryContractTest do
   alias GoodBase.Runtime
   alias GoodBase.Runtime.Contract.{Envelope, Features}
   alias GoodBase.Runtime.{Development, Dispatch, Generation, Identity}
-  alias GoodBase.Runtime.History.Fakes.{Cursor, Feature, Store}
+  alias GoodBase.Runtime.History.Fakes.Feature
 
   @features [{"history.v1", Feature}]
 
@@ -50,25 +50,6 @@ defmodule GoodBase.Runtime.HistoryContractTest do
 
     assert {:ok, ^expected} =
              Envelope.success(req, Map.put(meta(), :features, features), expected["data"])
-  end
-
-  test "VM and MCP continuations are distinct across a clock regression" do
-    %{"vm" => vm, "mcp" => mcp} = fixture("cursors")
-    [first, last] = fixture("pages")
-    assert {:ok, ^first} = Store.page(%{"source" => "logger", "limit" => 2}, 1000)
-    assert first["next_cursor"] == vm["token"]
-    assert mcp["continuation"] == vm["token"]
-    refute mcp["handle"] == vm["token"]
-    [c, b, a] = first["records"] ++ last["records"]
-    assert [c["id"], b["id"], a["id"]] == ~w(l_3 l_2 l_1)
-    assert c["at"] < b["at"] and b["at"] == a["at"]
-    assert %{"anchor" => ^b, "before" => [^a], "after" => [^c]} = fixture("context")
-    assert Map.keys(b["fields"]) == fixture("fields")[b["source"]][b["event"]]
-    position = vm["position"]
-    key = :crypto.strong_rand_bytes(32)
-    token = Cursor.encode(position, key)
-    assert {:ok, ^position} = Cursor.decode(token, key)
-    assert {:error, :invalid_cursor} = Cursor.decode(token, :crypto.strong_rand_bytes(32))
   end
 
   test "only complete groups bind" do

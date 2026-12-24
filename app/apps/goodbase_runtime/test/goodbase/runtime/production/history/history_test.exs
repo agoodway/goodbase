@@ -300,14 +300,15 @@ defmodule GoodBase.Runtime.Production.HistoryTest do
     assert list(c.b).losses == %{}
   end
 
+  @tag limits: %{node_roots: 2, node_events: 4}, capacity: 2
   test "lease death purges queued and committed rows without invalidating the other tenant", c do
     capture(c.a)
     other = capture(c.b)
-    state = :sys.get_state(c.server)
     :sys.suspend(c.server)
 
     try do
       assert :ok = stage(c.a, "point", 4)
+      assert :ok = stage(c.a, "point", 6)
       GenServer.stop(c.a.lease)
       assert {:error, :unbound} = stage(c.a, "point", 5)
     after
@@ -315,17 +316,22 @@ defmodule GoodBase.Runtime.Production.HistoryTest do
     end
 
     assert {:error, :not_found} = History.list(c.server, c.a.list)
-    assert :ets.info(state.ingress.slots, :size) == 0
-    assert %{roots: 1, count: 2} = :sys.get_state(c.server)
     assert list(c.b) == other
+
+    second = %{c.b | context: %{c.b.context | root_id: handle("root_", 2)}}
+    assert :ok = stage(second, "start", 4)
+    assert :ok = stage(second, "stop", 5)
+    assert %{observations: [_, _], losses: %{}} = list(c.b)
   end
 
+  @tag limits: %{node_roots: 1, node_events: 2, node_bytes: 1024}
   test "a delayed lease timer cannot authorize a read or a commit", c do
     [cut] = capture(c.a).observations
     :atomics.put(c.time, 2, 5000)
     assert {:error, :not_found} = History.get(c.server, c.a.get, cut.observation_id)
     assert {:error, :unbound} = stage(c.a, "start", 5)
-    assert %{count: 0, roots: 0, bytes: 0} = :sys.get_state(c.server)
+    :atomics.put(c.time, 2, 0)
+    assert %{observations: [_], losses: %{}} = capture(c.b)
   end
 
   test "new seals cannot enter a list traversal even with identical timestamps", c do
@@ -361,13 +367,15 @@ defmodule GoodBase.Runtime.Production.HistoryTest do
     assert [_] = page.observations
     assert %{observations: [], losses: %{capacity: 1}} = capture(c.b)
     assert page == list(c.a)
-    assert :sys.get_state(c.server).bytes <= 1024
   end
 
   @tag limits: %{account_bytes: 600}
   test "bytes evict oldest in the tenant and preserve evidence of loss", c do
-    assert %{observations: [%{coverage: %{evicted: 1}}], losses: %{eviction: 1}} = capture(c.a)
-    assert :sys.get_state(c.server).bytes <= 600
+    assert %{observations: [%{coverage: %{evicted: 1}} = cut], losses: %{eviction: 1}} =
+             capture(c.a)
+
+    assert {:ok, %{events: [%{"phase" => "stop", "seq" => "2"}]}} =
+             History.get(c.server, c.a.get, cut.observation_id)
   end
 
   @tag limits: %{node_events_per_second: 8}

@@ -136,7 +136,20 @@ defmodule GoodBase.Runtime.History.StoreTest do
     for _ <- 1..20, do: Store.status()
     Enum.each(tasks, &Task.await/1)
     assert {:ok, %{"sources" => [%{"overwritten" => lost} | _]}} = Store.status()
-    assert :sys.get_state(Store).seq + lost == 2000
+    records = all_pages(%{"limit" => 100})
+    messages = Enum.map(records, & &1["message"])
+    assert length(messages) == MapSet.size(MapSet.new(messages))
+    assert length(records) + lost == 2000
+  end
+
+  defp all_pages(params, acc \\ []) do
+    data = page(params)
+    records = acc ++ data["records"]
+
+    case data["next_cursor"] do
+      nil -> records
+      cursor -> all_pages(Map.put(params, "cursor", cursor), records)
+    end
   end
 
   test "byte cuts preserve all rows and exact filters" do
