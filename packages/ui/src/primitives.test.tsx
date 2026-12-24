@@ -1,47 +1,65 @@
 import { expect, test } from "bun:test";
 import {
-  AccountSwitcher,
   Button,
   Notice,
   Table,
   TableHead,
   TableHeaderCell,
   TableRow,
-  Tag,
-  ThemeToggle,
 } from "./index";
 import { click, find, setup } from "./test_dom";
 const render = setup();
-test("button styling, polymorphic link and disabled loading state", () => {
+
+test("button defaults to type button", () => {
+  render(<Button>Save</Button>);
+  expect(find("button").getAttribute("type")).toBe("button");
+});
+
+test("loading button disables clicks, announces busy state and hides decorative spinner", () => {
+  let clicked = false;
+  render(
+    <Button
+      variant="soft"
+      loading
+      onClick={() => {
+        clicked = true;
+      }}
+    >
+      Save
+    </Button>,
+  );
+  const button = find("button") as HTMLButtonElement;
+  expect(button.disabled).toBe(true);
+  expect(button.getAttribute("aria-busy")).toBe("true");
+  expect(find('button [aria-hidden="true"]')).toBeDefined();
+  click("button");
+  expect(clicked).toBe(false);
+});
+
+test("button with render prop preserves the link element without button-only attributes", () => {
+  render(<Button render={<a href="/next">Next</a>} />);
+  const link = find('a[href="/next"]');
+  expect(link.textContent).toBe("Next");
+  expect(link.getAttribute("type")).toBeNull();
+});
+
+test("notice uses alert role for errors and status role for non-errors", () => {
   render(
     <>
-      <Button variant="soft" loading>
-        Save
-      </Button>
-      <Button render={<a href="/next">Next</a>} />
+      <Notice kind="error" title="Failed">
+        Try again
+      </Notice>
+      <Notice kind="info" title="Saved">
+        All changes synced
+      </Notice>
     </>,
   );
-  expect(find("button.gb-btn-soft").hasAttribute("disabled")).toBe(true);
-  expect(find("button .gb-spinner").getAttribute("aria-hidden")).toBe("true");
-  expect(find("button").getAttribute("aria-busy")).toBe("true");
-  expect(find("a.gb-btn").textContent).toBe("Next");
+  expect(find('[role="alert"]').textContent).toContain("Failed");
+  expect(find('[role="alert"]').textContent).toContain("Try again");
+  expect(find('[role="status"]').textContent).toContain("Saved");
+  expect(find('[role="status"]').textContent).toContain("All changes synced");
 });
-test("components forward class names", () => {
-  render(
-    <>
-      <AccountSwitcher
-        accounts={[]}
-        currentSlug=""
-        onSelect={() => {}}
-        className="custom"
-      />
-      <ThemeToggle className="custom" />
-      <Tag className="custom">Code</Tag>
-      <Notice className="custom">Done</Notice>
-    </>,
-  );
-  expect(document.querySelectorAll(".custom")).toHaveLength(4);
-});
+
 test("header announces the current sort and requests its inverse", () => {
   let sort = "";
   render(

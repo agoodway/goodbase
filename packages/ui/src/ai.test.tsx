@@ -11,28 +11,53 @@ import {
   RunList,
   SecretCard,
 } from "./index";
-import { click, find, key, setup } from "./test_dom";
+import { click, clickButton, find, key, setup } from "./test_dom";
 const render = setup();
-test("linked and static citations announce their number and identify untitled sources", () => {
-  const linked = {
-    citation: 1,
-    title: "Billing",
-    source_id: "doc1",
-    path: "/billing",
-  };
-  const plain = { citation: 2, title: "  ", source_id: "doc2", path: null };
+
+test("linked citation links to its path and announces number and title", () => {
   render(
-    <>
-      <Citation source={linked} />
-      <Citation source={plain} />
-      <CitationList sources={[linked, plain]} />
-    </>,
+    <Citation
+      source={{
+        citation: 1,
+        title: "Billing",
+        source_id: "doc1",
+        path: "/billing",
+      }}
+    />,
   );
-  expect(find("a.gb-citation").getAttribute("aria-label")).toBe(
-    "Source 1: Billing",
+  const link = find('a[href="/billing"]');
+  expect(link.getAttribute("aria-label")).toBe("Source 1: Billing");
+  expect(link.textContent).toBe("1");
+});
+
+test("unlinked untitled citation falls back to source_id without rendering a link", () => {
+  render(
+    <Citation
+      source={{ citation: 2, title: "  ", source_id: "doc2", path: null }}
+    />,
   );
-  expect(find("span.gb-citation .sr-only").textContent).toBe("Source 2: doc2");
-  expect(find("nav li > span").textContent).toContain("doc2");
+  expect(document.querySelector("a")).toBeNull();
+  expect(document.body.textContent).toContain("Source 2: doc2");
+});
+
+test("citation list links sources with paths and falls back to source_id for untitled items", () => {
+  render(
+    <CitationList
+      sources={[
+        { citation: 1, title: "Billing", source_id: "doc1", path: "/billing" },
+        { citation: 2, title: "  ", source_id: "doc2", path: null },
+      ]}
+    />,
+  );
+  const items = Array.from(
+    document.querySelectorAll('nav[aria-label="Sources"] li'),
+  );
+  expect(items).toHaveLength(2);
+  expect(items[0]?.querySelector('a[href="/billing"]')?.textContent).toContain(
+    "Billing",
+  );
+  expect(items[1]?.querySelector("a")).toBeNull();
+  expect(items[1]?.textContent).toContain("doc2");
 });
 
 test("messages render author, streaming state and attachments", () => {
@@ -66,22 +91,30 @@ test("composer distinguishes newline, send and stop", () => {
   click("button");
   expect(actions).toEqual(["Hello", "stop"]);
 });
-test("reasoning and runs expose status and expandable details", () => {
-  render(
-    <>
-      <ReasoningBlock duration="2s">Context</ReasoningBlock>
-      <RunList
-        items={[
-          { id: "1", label: "Fetch", status: "running", details: "Payload" },
-        ]}
-      />
-    </>,
-  );
-  expect(find("summary").textContent).toContain("2s");
-  expect(find("li summary").textContent).toContain("running");
-  click("li summary");
-  expect(find("li details").hasAttribute("open")).toBe(true);
+test("reasoning block exposes its duration and body inside expandable details", () => {
+  render(<ReasoningBlock duration="2s">Context</ReasoningBlock>);
+  expect(find("details summary").textContent).toContain("2s");
+  expect(find("details").textContent).toContain("Context");
 });
+
+test("run list wraps items with details in expandable details and leaves plain items inline", () => {
+  render(
+    <RunList
+      items={[
+        { id: "1", label: "Fetch", status: "running", details: "Payload" },
+        { id: "2", label: "Parse", status: "done" },
+      ]}
+    />,
+  );
+  const items = Array.from(document.querySelectorAll("ol > li"));
+  expect(items[0]?.querySelector("details summary")?.textContent).toContain(
+    "running",
+  );
+  expect(items[0]?.querySelector("details")?.textContent).toContain("Payload");
+  expect(items[1]?.querySelector("details")).toBeNull();
+  expect(items[1]?.textContent).toContain("done");
+});
+
 test("approval only offers decisions while pending", () => {
   let decision = "";
   const props = {
@@ -95,7 +128,7 @@ test("approval only offers decisions while pending", () => {
     },
   };
   render(<ApprovalCard {...props} />);
-  click(".gb-btn-primary");
+  clickButton("Approve");
   expect(decision).toBe("yes");
   render(<ApprovalCard {...props} status="approved" />);
   expect(document.querySelector("button")).toBeNull();

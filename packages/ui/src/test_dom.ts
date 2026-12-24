@@ -42,6 +42,15 @@ export function find(selector: string) {
 export function click(selector: string) {
   act(() => find(selector).click());
 }
+export function clickButton(label: string) {
+  const button = Array.from(document.querySelectorAll("button")).find(
+    (node) =>
+      node.textContent?.trim() === label ||
+      node.getAttribute("aria-label") === label,
+  );
+  if (!button) throw new Error(`Missing button "${label}"`);
+  act(() => button.click());
+}
 export function key(selector: string, key: string, shiftKey = false) {
   act(() => {
     find(selector).dispatchEvent(

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { ConfirmDialog, Dialog, Menu, SplitButton } from "./index";
-import { click, find, key, setup } from "./test_dom";
+import { click, clickButton, find, key, setup } from "./test_dom";
 const render = setup();
 test("dialog escape requests close and restores focus on unmount", () => {
   let closed = false;
@@ -44,7 +44,7 @@ test("confirm requires an explicit choice", () => {
   );
   key("dialog", "Escape");
   expect(answer).toBe("cancel");
-  click("button.gb-btn-danger");
+  clickButton("Delete");
   expect(answer).toBe("confirmed");
 });
 test("menu moves focus between choices and Escape returns to trigger", () => {

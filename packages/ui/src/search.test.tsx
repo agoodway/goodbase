@@ -20,18 +20,14 @@ test("highlights slice UTF-16 ranges after emoji and combining marks", () => {
     />,
   );
   expect(marks()).toEqual(["acme", "ACME"]);
-  expect(document.querySelector(".gb-highlight")?.textContent).toBe(
-    "Cafe\u0301 acme ACME",
-  );
+  expect(document.body.textContent).toBe("Cafe\u0301 acme ACME");
 });
 
 test("markup in result text renders literally", () => {
   render(<Highlight text="<b>Acme</b>" ranges={[{ start: 3, end: 7 }]} />);
   expect(document.querySelector("b")).toBeNull();
   expect(marks()).toEqual(["Acme"]);
-  expect(document.querySelector(".gb-highlight")?.textContent).toBe(
-    "<b>Acme</b>",
-  );
+  expect(document.body.textContent).toBe("<b>Acme</b>");
 });
 
 test("Enter waits for suggestions but allows submission after Escape", () => {
