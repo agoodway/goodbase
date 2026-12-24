@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import {
-  apiResourceUrl,
   buildAuthorizeUrl,
   exchangeCode,
   generatePkcePair,
@@ -57,7 +56,7 @@ describe("OAuth 2.1 PKCE helpers", () => {
     expect(url.searchParams.get("code_challenge")).toBe("challenge-abc");
     expect(url.searchParams.get("code_challenge_method")).toBe("S256");
     expect(url.searchParams.get("resource")).toBe(
-      apiResourceUrl("http://localhost:4000"),
+      "http://localhost:4000/api/v1",
     );
   });
 

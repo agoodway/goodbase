@@ -3,7 +3,6 @@ import {
   type AuthConfig,
   AuthStore,
   type StorageLike,
-  mapOAuthErrorMessage,
   sanitizeReturnTo,
 } from "./auth_store";
 
@@ -353,7 +352,7 @@ describe("AuthStore", () => {
 
     const retryUrl = new URL(await store.startLogin());
     const validState = retryUrl.searchParams.get("state") ?? "";
-    const expectedMessage = mapOAuthErrorMessage("access_denied");
+    const expectedMessage = "Access was denied. Sign in again to grant access.";
 
     await expect(
       store.handleCallback(

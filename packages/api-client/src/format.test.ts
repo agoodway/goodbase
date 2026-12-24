@@ -24,7 +24,7 @@ describe("GoodBase formatting utilities", () => {
 
 test("time zones adjust both calendar and clock", () => {
   const iso = "2026-04-09T02:05:30Z";
-  expect(formatDateTime(iso)).toBe(formatTimestampUtc(iso));
+  expect(formatDateTime(iso)).toBe("2026-04-09 02:05 UTC");
   const options = { timeZone: "America/New_York" };
   expect(formatDate(iso, options)).toBe("2026-04-08");
   expect(formatTime(iso, options)).toContain("22:05");
