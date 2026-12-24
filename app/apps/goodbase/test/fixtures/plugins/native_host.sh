@@ -33,6 +33,7 @@ bash "$f/package.sh" "$root/host/packages"
 cd "$root/host/app"
 source ../env
 export GOODBASE_APPS="$GOODBASE_APPS,shop"
+export GOODBASE_PROVIDER_DEADLINE_MS=30000 GOODBASE_HOST_SHUTDOWN_MS=1500
 createdb "$db"
 created=1
 psql -X -v ON_ERROR_STOP=1 -d postgres -c "ALTER DATABASE \"$db\" SET timezone='Etc/UTC'"
@@ -54,6 +55,19 @@ rm -rf vendor/acme_native _build/prod/lib/acme_native
 mv ../archive/acme_native vendor/
 snapshot ../archive.etf
 cmp ../local.etf ../archive.etf
+cp config/user_app.runtime.exs ../runtime.exs
+echo 'config :goodbase_web, :dashboard_nav, account: [items: [native: [label: "Host item"]]]' >> config/user_app.runtime.exs
+expect_conflict() {
+  if mix "$@" > ../conflict.log 2>&1; then
+    echo "Expected runtime navigation conflict from $1" >&2
+    exit 1
+  fi
+  grep -F 'conflicting {:navigation, "native"}' ../conflict.log || { cat ../conflict.log; exit 1; }
+}
+expect_conflict goodbase.plugins.check
+expect_conflict goodbase.plugins.gen.migration acme.native --app shop
+test -z "$(find apps/shop/priv/repo/migrations -name '*_acme_native_*.exs')"
+mv ../runtime.exs config/user_app.runtime.exs
 mix goodbase.plugins.gen.migration acme.native --app shop
 mix goodbase.plugins.gen.migration acme.native --app shop
 test "$(find apps/shop/priv/repo/migrations -name '*_acme_native_*.exs' | wc -l)" = 1

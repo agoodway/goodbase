@@ -4,7 +4,7 @@ defmodule Mix.Tasks.Goodbase.Plugins.Gen.Migration do
   alias GoodBase.Plugins.History
   alias Mix.Tasks.Goodbase.Plugins.Check
   @shortdoc "Generate plugin migrations for ID --app OWNER"
-  @requirements ["compile"]
+  @requirements ["app.config"]
   @impl true
   def run([id, "--app", owner]) do
     Check.plan!(id, owner)
