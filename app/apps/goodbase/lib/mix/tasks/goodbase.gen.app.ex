@@ -4,7 +4,11 @@ defmodule Mix.Tasks.Goodbase.Gen.App do
   @moduledoc """
   Generates a user app under `apps/<name>` wired into Goodbase's permissions,
   browser router, dashboard navigation, and (optionally) MCP server,
-  plus `config/user_app.exs`.
+  plus `config/user_app.exs` and `config/user_app.runtime.exs`.
+
+  The brand and dashboard navigation go in `config/user_app.runtime.exs`
+  because Goodbase reads them only at runtime, so editing them does not
+  recompile the upstream apps.
 
   Run from the `app/` umbrella root.
 
@@ -17,11 +21,11 @@ defmodule Mix.Tasks.Goodbase.Gen.App do
   ## Options
 
     * `--module` - root PascalCase module name (defaults to `Macro.camelize(name)`).
-    * `--brand` - brand display name in `config/user_app.exs` (defaults to the
+    * `--brand` - brand display name in `config/user_app.runtime.exs` (defaults to the
       humanized app name).
     * `--mcp` - also generate `<Module>.MCP.Tools`, `<Module>.MCP.Server`, and
       an MCP HTTP test, and configure `GoodBase.MCP` to serve it.
-    * `--force` - overwrite existing files (including `config/user_app.exs`)
+    * `--force` - overwrite existing files (including both config files)
       without prompting. The task compiles the project first, so fix any
       compile error in the existing files before you use it.
 
@@ -74,7 +78,15 @@ defmodule Mix.Tasks.Goodbase.Gen.App do
       Generator.create_file(Path.join(app_dir, rel_path), content, create_opts)
     end)
 
-    write_user_app_config(opts, create_opts)
+    write_config(Path.join("config", "user_app.exs"), user_app_config(opts), opts, create_opts)
+
+    write_config(
+      Path.join("config", "user_app.runtime.exs"),
+      user_app_runtime_config(opts),
+      opts,
+      create_opts
+    )
+
     print_next_steps(opts)
     :ok
   end
@@ -190,10 +202,7 @@ defmodule Mix.Tasks.Goodbase.Gen.App do
     ]
   end
 
-  defp write_user_app_config(opts, create_opts) do
-    path = Path.join("config", "user_app.exs")
-    content = user_app_config(opts)
-
+  defp write_config(path, content, opts, create_opts) do
     if File.exists?(path) and not opts.force do
       Mix.shell().info("""
 
@@ -506,9 +515,18 @@ defmodule Mix.Tasks.Goodbase.Gen.App do
 
     config :#{opts.app}, ecto_repos: [GoodBase.Repo]
 
-    config :goodbase_web, :brand, name: "#{opts.brand}", mark: "#{opts.mark}"
     config :goodbase_web, :browser_router, #{opts.web_module}.Router
-    config :goodbase, GoodBase.Authorization, features: [#{opts.module}.Permissions]
+    config :goodbase, GoodBase.Authorization, features: [#{opts.module}.Permissions]#{mcp_block}#{extra_config}
+    """
+  end
+
+  # Settings Goodbase reads only at runtime. Editing them here leaves the
+  # upstream apps compiled, while the same edit in user_app.exs recompiles them.
+  defp user_app_runtime_config(opts) do
+    """
+    import Config
+
+    config :goodbase_web, :brand, name: "#{opts.brand}", mark: "#{opts.mark}"
 
     config :goodbase_web, :dashboard_nav,
       account: [
@@ -520,7 +538,7 @@ defmodule Mix.Tasks.Goodbase.Gen.App do
             permission: "#{opts.app}:view"
           ]
         ]
-      ]#{mcp_block}#{extra_config}
+      ]
     """
   end
 
@@ -536,7 +554,7 @@ defmodule Mix.Tasks.Goodbase.Gen.App do
 
     2. Put environment-specific overrides in `config/user_app.<env>.exs`
        (for example `config/user_app.dev.exs` or `config/user_app.prod.exs`)
-       and runtime secrets/env vars in `config/user_app.runtime.exs`.
+       and runtime settings, secrets and env vars in `config/user_app.runtime.exs`.
 
     3. Add more MCP tools to apps/#{opts.app} anytime with:
 

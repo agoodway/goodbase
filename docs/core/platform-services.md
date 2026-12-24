@@ -299,7 +299,7 @@ Read a setting anywhere by key. Unknown keys raise `ArgumentError`:
 GoodBase.Settings.get("billing:trial_days")
 ```
 
-To customize upstream's brand defaults before any override, set `config :goodbase_web, :brand, name: "Acme", mark: "AC"` in `config/user_app.exs`. Superadmins can still override both at `/admin/settings`.
+To customize upstream's brand defaults before any override, set `config :goodbase_web, :brand, name: "Acme", mark: "AC"` in `config/user_app.runtime.exs` (or `config/user_app.exs`, which recompiles `goodbase_web` on every edit). Superadmins can still override both at `/admin/settings`.
 
 ### Reacting to changes, writes, and tests
 
