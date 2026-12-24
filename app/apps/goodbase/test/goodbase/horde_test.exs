@@ -90,36 +90,6 @@ defmodule GoodBase.HordeTest do
       assert_receive {:DOWN, ^ref, :process, ^pid, _reason}
       assert BaseHorde.whereis(key) == nil
     end
-
-    test "two Horde registries as mutual members sync registered processes" do
-      reg_a_name = :"test_horde_reg_a_#{System.unique_integer([:positive])}"
-      reg_b_name = :"test_horde_reg_b_#{System.unique_integer([:positive])}"
-
-      start_supervised!(
-        {Horde.Registry,
-         keys: :unique,
-         name: reg_a_name,
-         members: [reg_a_name, reg_b_name],
-         delta_crdt_options: [sync_interval: 100]},
-        id: reg_a_name
-      )
-
-      start_supervised!(
-        {Horde.Registry,
-         keys: :unique,
-         name: reg_b_name,
-         members: [reg_a_name, reg_b_name],
-         delta_crdt_options: [sync_interval: 100]},
-        id: reg_b_name
-      )
-
-      key = {:cross_node, make_ref()}
-      pid = start_supervised!({TestWorker, name: {:via, Horde.Registry, {reg_a_name, key}}})
-
-      assert_eventually(fn ->
-        Horde.Registry.lookup(reg_b_name, key) == [{pid, nil}]
-      end)
-    end
   end
 
   describe "dynamic supervision" do

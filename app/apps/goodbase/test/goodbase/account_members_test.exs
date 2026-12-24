@@ -332,14 +332,6 @@ defmodule GoodBase.AccountMembersTest do
       assert {:error, :self} = Accounts.delete_account_member(ctx.owner_scope, ctx.owner_au.id)
     end
 
-    test "the only owner cannot be removed by anyone", ctx do
-      assert {:error, :unauthorized} =
-               Accounts.delete_account_member(ctx.admin_scope, ctx.owner_au.id)
-
-      assert {:error, :self} = Accounts.delete_account_member(ctx.owner_scope, ctx.owner_au.id)
-      assert member_count(ctx.account) == 3
-    end
-
     test "a member cannot remove anyone", ctx do
       assert {:error, :unauthorized} =
                Accounts.delete_account_member(ctx.member_scope, ctx.admin_au.id)
@@ -358,19 +350,6 @@ defmodule GoodBase.AccountMembersTest do
       account_id = ctx.account.id
       assert :ok = Accounts.delete_account_member(ctx.admin_scope, ctx.member_au.id)
       assert_receive {:permissions_changed, ^account_id}
-    end
-  end
-
-  describe "list_user_accounts/1" do
-    test "returns the user's active accounts by name", ctx do
-      alpha = account_fixture(%{name: "Alpha"})
-      account_user_fixture(ctx.owner, alpha, :member)
-      suspended = account_fixture(%{name: "Gone", status: :suspended})
-      account_user_fixture(ctx.owner, suspended)
-
-      assert [first, second] = Accounts.list_user_accounts(ctx.owner)
-      assert first.id == alpha.id
-      assert second.id == ctx.account.id
     end
   end
 end

@@ -374,40 +374,56 @@ defmodule GoodBase.TemplatesTest do
       %{cache: cache}
     end
 
-    test "caches parsed ASTs under Templates.cache_key?/1 keys and evicts on save/reset", %{
+    test "caches renders under Templates.cache_key?/1 keys and evicts on save and reset", %{
       cache: cache,
       user: user
     } do
-      {:ok, template, _} = Templates.get("product:verify_code")
-      override_key = Templates.override_cache_key("product:verify_code")
-
-      default_key =
-        {:template_default, "product:verify_code", :body, :erlang.phash2(template.defaults.body)}
-
-      assert Templates.cache_key?(override_key)
-      assert Templates.cache_key?(default_key)
       refute Templates.cache_key?({:feature_flag, :foo})
 
       Cache.with_dynamic_cache(cache, fn ->
-        assert "Your code is 111." =
-                 Templates.render_part("product:verify_code", :body, %{"code" => "111"})
+        {first, first_queries} =
+          count_repo_queries(fn ->
+            Templates.render_part("product:verify_code", :body, %{"code" => "111"})
+          end)
 
-        assert %{override: nil, parsed: %{}} = Cache.get!(override_key)
-        assert {:ok, %Solid.Template{}} = Cache.get!(default_key)
+        assert first == "Your code is 111."
+        assert first_queries == 1
+
+        {second, second_queries} =
+          count_repo_queries(fn ->
+            Templates.render_part("product:verify_code", :body, %{"code" => "222"})
+          end)
+
+        assert second == "Your code is 222."
+        assert second_queries == 0
+
+        {:ok, stream} = Cache.stream(select: :key)
+        keys = Enum.to_list(stream)
+        assert keys != []
+        assert Enum.all?(keys, &Templates.cache_key?/1)
 
         {:ok, _} = Templates.save("product:verify_code", %{"body" => "PIN {{ code }}"}, user)
-        assert Cache.get!(override_key) == nil
 
-        assert "PIN 222" =
-                 Templates.render_part("product:verify_code", :body, %{"code" => "222"})
+        {after_save, after_save_queries} =
+          count_repo_queries(fn ->
+            Templates.render_part("product:verify_code", :body, %{"code" => "222"})
+          end)
 
-        assert %{
-                 override: %Override{key: "product:verify_code"},
-                 parsed: %{"body" => {:ok, %Solid.Template{}}}
-               } = Cache.get!(override_key)
+        assert after_save == "PIN 222"
+        assert after_save_queries == 1
+
+        {cached_override, cached_override_queries} =
+          count_repo_queries(fn ->
+            Templates.render_part("product:verify_code", :body, %{"code" => "444"})
+          end)
+
+        assert cached_override == "PIN 444"
+        assert cached_override_queries == 0
+
+        {:ok, stream} = Cache.stream(select: :key)
+        assert Enum.all?(Enum.to_list(stream), &Templates.cache_key?/1)
 
         :ok = Templates.reset("product:verify_code")
-        assert Cache.get!(override_key) == nil
 
         assert "Your code is 333." =
                  Templates.render_part("product:verify_code", :body, %{"code" => "333"})

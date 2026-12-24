@@ -69,7 +69,8 @@ defmodule GoodBase.ViewsTest do
         assert Views.delete_view(scope, view.id) == {:error, :not_found}
       end
 
-      assert Repo.get!(SavedView, view.id).name == view.name
+      assert {:ok, %{name: name}} = Views.get_view(ctx.member, @page, view.id)
+      assert name == view.name
     end
 
     test "another account's view is not found", ctx do
@@ -110,14 +111,15 @@ defmodule GoodBase.ViewsTest do
       assert Views.update_view(ctx.member, view.id, %{"name" => "Mine"}) == {:error, :forbidden}
       assert Views.delete_view(ctx.member, view.id) == {:error, :forbidden}
       assert Views.reorder_views(ctx.member, @page, :account, [view.id]) == {:error, :forbidden}
-      assert Repo.get!(SavedView, view.id).name == view.name
+      assert {:ok, %{name: name}} = Views.get_view(ctx.admin, @page, view.id)
+      assert name == view.name
     end
 
     test "a member copies one as a personal view", ctx do
       view = create!(ctx.admin, %{"owner" => "account"})
       copy = create!(ctx.member, %{"name" => view.name, "filters" => view.filters})
       assert copy.user_id == ctx.member.user.id
-      assert Repo.get!(SavedView, view.id).user_id == nil
+      assert {:ok, %{user_id: nil}} = Views.get_view(ctx.admin, @page, view.id)
     end
 
     test "an unknown owner fails on owner", %{admin: scope} do

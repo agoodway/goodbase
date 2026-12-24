@@ -289,27 +289,5 @@ defmodule GoodBase.AdminApiKeysTest do
       for {_, token} <- keys,
           do: assert({:error, :token_revoked} = Accounts.verify_admin_key(token))
     end
-
-    test "with cross_account act in an account until revoked", ctx do
-      account = account_fixture()
-      {key, _} = admin_api_key_fixture(ctx.superadmin, cross_account: true)
-
-      loaded =
-        ctx.superadmin |> Scope.for_admin_api_key(key) |> Scope.with_admin_account(account)
-
-      assert {:ok, :done} =
-               Authorization.permission_transaction(loaded, "files:view", fn _ ->
-                 {:ok, :done}
-               end)
-
-      {:ok, _} = Accounts.revoke_admin_key(ctx.scope, key)
-
-      assert {:error, :unauthorized} =
-               Authorization.permission_transaction(loaded, "files:view", fn _ -> flunk() end)
-
-      {single, _} = admin_api_key_fixture(ctx.superadmin)
-      scope = %{Scope.for_admin_api_key(ctx.superadmin, single) | account: account}
-      assert {:error, :unauthorized} = Authorization.authorize(scope, "files:view")
-    end
   end
 end

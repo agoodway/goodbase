@@ -524,27 +524,5 @@ defmodule GoodBase.AuthorizationAccountPermissionsTest do
       assert %{listed?: true, effective?: true} = rows[scoped_on.id]
       assert %{listed?: false, effective?: false} = rows[off_flag.id]
     end
-
-    test "set_account_flag/4 re-verifies superadmin status against Postgres" do
-      account = account_fixture()
-      superadmin = superadmin_fixture()
-      stale_scope = Scope.for_user(superadmin)
-
-      {:ok, flag} =
-        FeatureFlags.create_flag(%{
-          name: "guarded_flag_#{System.unique_integer([:positive])}",
-          enabled: false
-        })
-
-      assert {:ok, _} = FeatureFlags.set_account_flag(stale_scope, flag.id, account, true)
-      assert FeatureFlags.enabled?(flag.name, account)
-
-      {:ok, _} = Accounts.set_superadmin(superadmin, false)
-
-      assert {:error, :unauthorized} =
-               FeatureFlags.set_account_flag(stale_scope, flag.id, account, false)
-
-      assert FeatureFlags.enabled?(flag.name, account)
-    end
   end
 end

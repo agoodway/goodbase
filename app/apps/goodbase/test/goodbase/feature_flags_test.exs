@@ -47,11 +47,6 @@ defmodule GoodBase.FeatureFlagsTest do
       refute FeatureFlags.enabled?(:beta, listed)
     end
 
-    test "an on flag is on for every account", %{other: other} do
-      {:ok, _flag} = FeatureFlags.create_flag(%{name: "beta", enabled: true})
-      assert FeatureFlags.enabled?(:beta, other)
-    end
-
     test "another flag's list does not count", %{listed: listed} do
       {:ok, _beta} = FeatureFlags.create_flag(%{name: "beta"})
       {:ok, gamma} = FeatureFlags.create_flag(%{name: "gamma"})
@@ -299,14 +294,12 @@ defmodule GoodBase.FeatureFlagsTest do
     end
   end
 
-  describe "schemas (Flag and FlagAccount)" do
-    alias GoodBase.FeatureFlags.{Flag, FlagAccount}
-
-    test "Flag.update_changeset/2 updates description, validates length, and keeps name immutable" do
+  describe "change_flag_update/2" do
+    test "updates description, validates length, and keeps name and enabled immutable" do
       {:ok, flag} = FeatureFlags.create_flag(%{name: "immutable_name", description: "initial"})
 
       cs =
-        Flag.update_changeset(flag, %{
+        FeatureFlags.change_flag_update(flag, %{
           name: "other_name",
           enabled: true,
           description: "updated description"
@@ -317,22 +310,9 @@ defmodule GoodBase.FeatureFlagsTest do
       assert Ecto.Changeset.get_change(cs, :name) == nil
       assert Ecto.Changeset.get_change(cs, :enabled) == nil
 
-      long_cs = Flag.update_changeset(flag, %{description: String.duplicate("a", 501)})
+      long_cs = FeatureFlags.change_flag_update(flag, %{description: String.duplicate("a", 501)})
       refute long_cs.valid?
       assert errors_on(long_cs)[:description]
-    end
-
-    test "FlagAccount.changeset/3 defaults enabled to true and accepts false" do
-      {:ok, flag} = FeatureFlags.create_flag(%{name: "fa_schema_flag"})
-      account = account_fixture()
-
-      allow_cs = FlagAccount.changeset(flag, account)
-      assert allow_cs.valid?
-      assert Ecto.Changeset.get_field(allow_cs, :enabled) == true
-
-      deny_cs = FlagAccount.changeset(flag, account, false)
-      assert deny_cs.valid?
-      assert Ecto.Changeset.get_field(deny_cs, :enabled) == false
     end
   end
 

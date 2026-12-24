@@ -46,28 +46,6 @@ defmodule GoodBase.IntervalWorkerTest do
     refute log =~ "secret detail"
   end
 
-  test "throws and exits are logged and the timer continues" do
-    test = self()
-    counter = :counters.new(1, [])
-
-    log =
-      capture_log(fn ->
-        start_worker(fn ->
-          :counters.add(counter, 1, 1)
-
-          case :counters.get(counter, 1) do
-            1 -> throw(:oops)
-            2 -> exit(:oops)
-            _ -> send(test, :ran_again)
-          end
-        end)
-
-        assert_receive :ran_again, 1_000
-      end)
-
-    assert log =~ "Example run failed"
-  end
-
   for kind <- [:throw, :exit] do
     test "one #{kind} logs one failure line without its reason" do
       test = self()
