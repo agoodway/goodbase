@@ -114,7 +114,14 @@ defmodule GoodBase.CDC.ActionJobTest do
     @tag :worker
     test "the registered PgFlow worker consumes the scheduled execution", %{ctx: ctx} do
       Sandbox.mode(Repo, {:shared, self()})
-      {:ok, workers} = PgFlow.start_link(repo: Repo, jobs: [ActionJob], signal_strategy: :polling)
+
+      {:ok, workers} =
+        PgFlow.start_link(
+          repo: Repo,
+          cron_backend: :disabled,
+          jobs: [ActionJob],
+          signal_strategy: :polling
+        )
 
       try do
         assert Enum.any?(1..100, fn _ ->

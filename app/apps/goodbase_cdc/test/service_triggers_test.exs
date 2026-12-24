@@ -254,7 +254,13 @@ defmodule GoodBase.CDC.ServiceTriggersTest do
       assert {:ok, %{state: "done", processed: 1}} = Backfill.progress(manager, scan)
 
       {:ok, workers} =
-        PgFlow.start_link(repo: Repo, jobs: [], flows: [Flow], signal_strategy: :polling)
+        PgFlow.start_link(
+          repo: Repo,
+          cron_backend: :disabled,
+          jobs: [],
+          flows: [Flow],
+          signal_strategy: :polling
+        )
 
       try do
         assert_receive {:retry, ^execution, key}, 8000

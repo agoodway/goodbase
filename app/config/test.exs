@@ -24,6 +24,9 @@ config :goodbase, GoodBase.Repo,
   # Live worker and lease tests hold several connections at once, even on small machines.
   pool_size: max(System.schedulers_online() * 2, 12)
 
+# Workers that tests start must not also start the migrated schedules.
+config :goodbase, GoodBase.PgFlow, cron_backend: :disabled
+
 # We don't run a server during test. If one is required,
 # you can enable the server option below.
 config :goodbase_web, GoodBaseWeb.Endpoint,

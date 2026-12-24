@@ -4,8 +4,6 @@ defmodule GoodBase.Repo.Migrations.CompileStorageJobs do
 
     * `storage_cleanup_pending` (`GoodBase.Storage.CleanupPendingJob`), hourly;
     * `storage_purge_deleted` (`GoodBase.Storage.PurgeDeletedJob`), daily at 03:30.
-
-  Cron schedules and run-history pruning are installed only where `pg_cron` is available.
   """
   use Ecto.Migration
 
@@ -15,11 +13,9 @@ defmodule GoodBase.Repo.Migrations.CompileStorageJobs do
   ]
 
   @schedules [
-    {"pgflow:storage_cleanup_pending", "20 * * * *", "storage_cleanup_pending"},
-    {"pgflow:storage_purge_deleted", "30 3 * * *", "storage_purge_deleted"}
+    {"storage_cleanup_pending", "20 * * * *"},
+    {"storage_purge_deleted", "30 3 * * *"}
   ]
-
-  @prune "pgflow:storage_jobs_prune"
 
   def up do
     for {slug, attempts, delay, timeout} <- @jobs do
@@ -30,44 +26,15 @@ defmodule GoodBase.Repo.Migrations.CompileStorageJobs do
       execute "UPDATE pgflow.flows SET flow_type = 'job' WHERE flow_slug = '#{slug}'"
     end
 
-    schedules =
-      Enum.map_join(@schedules, "\n", fn {name, cron, slug} ->
-        "    PERFORM cron.schedule('#{name}', '#{cron}', " <>
-          "$$SELECT pgflow.start_flow('#{slug}', '{}'::jsonb)$$);"
-      end)
-
-    pruned = Enum.map_join(@jobs, ", ", &"'#{elem(&1, 0)}'")
-
-    execute """
-    DO $do$
-    BEGIN
-      IF EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_cron') THEN
-    #{schedules}
-        PERFORM cron.schedule('#{@prune}', '55 3 * * *',
-          $$SELECT pgflow.prune_data_older_than(make_interval(hours => 168), ARRAY[#{pruned}])$$);
-      END IF;
-    END
-    $do$
-    """
+    for {slug, cron} <- @schedules do
+      execute "SELECT pgflow.schedule_cron('#{slug}', '#{cron}')"
+    end
   end
 
   def down do
-    names =
-      @schedules
-      |> Enum.map(&elem(&1, 0))
-      |> Kernel.++([@prune])
-      |> Enum.map_join(", ", &"'#{&1}'")
-
-    execute """
-    DO $do$
-    BEGIN
-      IF EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_cron') THEN
-        PERFORM cron.unschedule(jobid) FROM cron.job
-        WHERE jobname IN (#{names}) AND username = CURRENT_USER;
-      END IF;
-    END
-    $do$
-    """
+    for {slug, _cron} <- @schedules do
+      execute "SELECT pgflow.unschedule_cron('#{slug}')"
+    end
 
     for {slug, _attempts, _delay, _timeout} <- Enum.reverse(@jobs) do
       execute "DELETE FROM pgflow.step_tasks WHERE flow_slug = '#{slug}'"

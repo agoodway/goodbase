@@ -126,6 +126,14 @@ PgFlow workers dynamically after boot can call
 `GoodBase.PgFlow.start_worker/2` (gated by `GoodBase.PgFlow.enabled?/0`), which
 handles Postgres `NOTIFY` registration automatically.
 
+A `cron:` option on a job or flow declares its schedule but does not install
+it. Compile and schedule it in a migration with
+`SELECT pgflow.schedule_cron('my_sweep', '*/5 * * * *')`, which works with or
+without `pg_cron`. See [recurring schedules](../docs/workloads.md#recurring-schedules).
+Finished runs are kept until you list the queue under
+`config :goodbase, :extra_pgflow_prune, my_app: ["my_sweep"]`. A daily job then
+deletes that queue's runs after seven days.
+
 `mix ecto.setup` / `mix run apps/goodbase/priv/repo/seeds.exs` runs
 `GoodBase.Seeds.run_user_seeds/0` after upstream seeds, invoking `run/0` on
 modules registered under `:extra_seeds` or
@@ -386,8 +394,9 @@ the CLI: daily, weekdays or weekly, at a quarter-hour time in their own time
 zone. The default is weekdays at 07:00 UTC, and it starts with a member's
 first digest notification. A digest's unsubscribe link turns the digest off.
 Two PgFlow jobs send digests: `DigestJob` every minute queues the due ones and
-`SendDigestJob` sends each. Like the other notification jobs, the per-minute
-one runs on its own only where pg_cron is installed. Local times use the `tz`
+`SendDigestJob` sends each. The per-minute job runs on its
+[recurring schedule](../docs/workloads.md#recurring-schedules), which is off in
+development unless `pg_cron` runs it. Local times use the `tz`
 time zone database (`config :elixir, :time_zone_database,
 Tz.TimeZoneDatabase`).
 

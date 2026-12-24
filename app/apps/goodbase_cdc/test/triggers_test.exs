@@ -455,7 +455,13 @@ defmodule GoodBase.CDC.TriggersTest do
       end
 
       {:ok, workers} =
-        PgFlow.start_link(repo: Repo, jobs: [Job], flows: [Flow], signal_strategy: :polling)
+        PgFlow.start_link(
+          repo: Repo,
+          cron_backend: :disabled,
+          jobs: [Job],
+          flows: [Flow],
+          signal_strategy: :polling
+        )
 
       try do
         assert_receive {:committed, worker}, 8000

@@ -2,7 +2,7 @@ defmodule GoodBase.Repo.Migrations.CompileSupportReminderJobs do
   @moduledoc """
   Compiles `GoodBase.Support.Reminders.SweepJob` and
   `GoodBase.Support.Reminders.DeliverJob` into `pgflow.flows` and their PGMQ
-  queues.
+  queues, and schedules the sweep every minute.
   """
   use Ecto.Migration
 
@@ -19,9 +19,13 @@ defmodule GoodBase.Repo.Migrations.CompileSupportReminderJobs do
 
       execute "UPDATE pgflow.flows SET flow_type = 'job' WHERE flow_slug = '#{slug}'"
     end
+
+    execute "SELECT pgflow.schedule_cron('support_reminder_sweep', '* * * * *')"
   end
 
   def down do
+    execute "SELECT pgflow.unschedule_cron('support_reminder_sweep')"
+
     for {slug, _attempts, _delay, _timeout} <- @jobs do
       execute "DELETE FROM pgflow.step_tasks WHERE flow_slug = '#{slug}'"
       execute "DELETE FROM pgflow.step_states WHERE flow_slug = '#{slug}'"

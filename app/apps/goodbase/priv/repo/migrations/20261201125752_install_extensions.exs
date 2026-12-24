@@ -8,7 +8,7 @@ defmodule GoodBase.Repo.Migrations.InstallExtensions do
     - citext     — case-insensitive text columns
     - pg_trgm    — trigram indexes (dashboard slug search)
     - pgcrypto   — `gen_random_uuid()` for primary keys
-    - pg_cron    — scheduled flow/job support
+    - pg_cron    — scheduled flow/job support (optional)
 
     pg_cron requires TWO server-level settings in `postgresql.conf`:
     - `shared_preload_libraries = 'pg_cron'`  (add + restart Postgres)
@@ -19,12 +19,11 @@ defmodule GoodBase.Repo.Migrations.InstallExtensions do
 
   Supported on Neon, AWS RDS (PG 12.5+), Aurora (PG 12.6+), and
   Supabase — each with its own setup path (parameter groups, API
-  calls, etc.). On hosts that don't support pg_cron, regenerate
-  with `mix pgflow.gen.postgres_extensions_migration --no-cron`.
+  calls, etc.).
 
   pg_cron is created only in the database named by `cron.database_name`, so
-  worktree and test databases on the same server still migrate. Cron-scheduled
-  flows and jobs are unavailable in a database that skipped it.
+  worktree and test databases on the same server still migrate. In a database
+  that skipped it, PgFlow's Elixir scheduler runs the recurring jobs.
 
   `@disable_ddl_transaction true` is set because `CREATE EXTENSION` can't
   run inside a migration transaction on some Postgres distributions.

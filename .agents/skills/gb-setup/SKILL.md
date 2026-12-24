@@ -19,7 +19,7 @@ Honor the requested scope. For review-only setup go straight to **Review** and c
 
 Resolve the actual development connection from GoodBase.Repo, including user overrides. In app/config/runtime.exs, BRANCH_DB selects goodbase_<branch>_dev ahead of DATABASE_URL. Use matching libpq connection settings (PGHOST, PGPORT, PGUSER and private authentication). Never print credentials. Set `target` to the resolved database name and `connection` to the same name, using the maintenance database `postgres` for preflight only if the target does not yet exist.
 
-Run the [read-only check](scripts/check_pgflow.sql) from the product root. Set `require_cron=off` by default or `on` if scheduled jobs are required in this database. Keep the same choice for both phases.
+Run the [read-only check](scripts/check_pgflow.sql) from the product root. Set `require_cron=off` by default. Recurring jobs run without pg_cron, so use `on` only if the user wants pg_cron itself. Keep the same choice for both phases.
 
 ```sh
 pg_isready -d "$connection"
@@ -27,14 +27,14 @@ psql -Xq -d "$connection" -v target="$target" -v phase=pre -v require_cron="$req
 ```
 
 - Stop database setup on errors. A readiness response alone cannot verify authentication or extension availability. Resolve missing citext, pg_trgm or pgcrypto using the server's matching contrib package or provider controls. Goodbase installs PGMQ from bundled SQL, so a native pgmq extension is unnecessary.
-- Report pg_cron warnings even when checks pass. Only one database per cluster can host scheduling. Never repoint a shared server for a worktree or test database. Explain any required preload, restart or cron.database_name changes before modifying server settings.
+- A pg_cron notice is not a problem. PgFlow then runs recurring jobs from worker nodes, except in development, where `cron_backend` is `:disabled` (see [recurring schedules](../../../docs/workloads.md#recurring-schedules)). Only one database per cluster can host pg_cron. Never repoint a shared server for a worktree or test database. Explain any required preload, restart or cron.database_name changes before modifying server settings.
 - After preflight succeeds, run `just setup` once for a fresh, confirmed local development environment. Skip setup on initialized projects. Never reset existing data. Run postflight on the actual target in both cases.
 
 ```sh
 psql -Xq -d "$target" -v target="$target" -v phase=post -v require_cron="$require_cron" -f .agents/skills/gb-setup/scripts/check_pgflow.sql
 ```
 
-If postflight fails, inspect `mix ecto.migrations` from app/ and resolve pending migrations with `mix ecto.migrate` on the confirmed local target. Recheck after repairs. Report unresolved errors separately from scheduling warnings. If cron was enabled late, verify scheduled jobs separately because migrations may have skipped registration.
+If postflight fails, inspect `mix ecto.migrations` from app/ and resolve pending migrations with `mix ecto.migrate` on the confirmed local target. Recheck after repairs. If pg_cron was enabled after migrating, existing schedules do not move to it. Follow the recurring schedules guide to register them again.
 
 ## Product
 

@@ -56,9 +56,9 @@ BEGIN
 
   IF cron_issue IS NOT NULL THEN
     IF current_setting('gb_setup.require_cron')::boolean THEN
-      RAISE EXCEPTION 'Scheduling required. %', cron_issue;
+      RAISE EXCEPTION 'pg_cron required. %', cron_issue;
     END IF;
-    RAISE WARNING 'Scheduling unavailable for %. %', target_db, cron_issue;
+    RAISE NOTICE 'pg_cron is not usable in %, so PgFlow schedules recurring jobs from worker nodes. To use pg_cron instead: %', target_db, cron_issue;
   END IF;
   RAISE NOTICE 'PgFlow % checks passed for %', phase, target_db;
 END

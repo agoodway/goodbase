@@ -84,7 +84,8 @@ Track `[:goodbase, :hooks, event]` for stage (provisional), committed, publish,
 observe and attempt. Distinguish transport acceptance from receipt. Alert on
 rejections, overload and pending age. Join PgFlow run failures by slug and run ID
 for exhaustion. Core jobs telemetry can report a successful enqueue before rollback.
-Restrict queue and archive access. Without pg_cron schedule this daily.
+Restrict queue and archive access. The daily `pgflow_prune` job deletes finished
+`hooks_deliver` runs after seven days. To prune by hand, run:
 
 ```sql
 SELECT pgflow.prune_data_older_than(interval '7 days', ARRAY['hooks_deliver']);

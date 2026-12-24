@@ -60,6 +60,6 @@ the reviewed evidence separately. The ledger retains its digest.
 PgFlow jobs attempt one batch. The ledger controls retry times and lease
 recovery. With no selected consumers, work remains pending even after a
 successful required phase. Enable the migration job on a worker and check
-its dispatcher or cron schedule. With cron unavailable the selected worker
-runs a periodic sweep. Inspect `bin/data-migrations status` and the dashboard
+its [recurring schedule](workloads.md#recurring-schedules). With
+`cron_backend: :disabled`, each selected worker sweeps on its own timer. Inspect `bin/data-migrations status` and the dashboard
 until background counts clear. Cleanup remains gated by approval.

@@ -498,7 +498,8 @@ if config_env() != :test do
       GoodBase.DataMigration.Job,
       GoodBase.Spending.SweepJob,
       GoodBase.Spending.ReconcileJob,
-      GoodBase.Spending.AlertJob
+      GoodBase.Spending.AlertJob,
+      GoodBase.PgFlow.PruneJob
     ],
     flows: [],
     max_concurrency: 10,

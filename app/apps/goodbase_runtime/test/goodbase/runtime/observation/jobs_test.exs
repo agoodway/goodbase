@@ -77,7 +77,14 @@ defmodule GoodBase.Runtime.Observation.JobsTest do
       on_exit(fn -> PgFlow.FlowRegistry.unregister(DeliverJob) end)
     end
 
-    opts = [repo: Repo, jobs: [DeliverJob], min_poll_interval: 10, max_poll_interval: 50]
+    opts = [
+      repo: Repo,
+      cron_backend: :disabled,
+      jobs: [DeliverJob],
+      min_poll_interval: 10,
+      max_poll_interval: 50
+    ]
+
     start_supervised!({PgFlow, opts})
     assert :ok = PgFlow.FlowStarter.await_ready()
     assert PgFlow.FlowStarter.healthy?()

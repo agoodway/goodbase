@@ -83,6 +83,10 @@ config :swoosh, :api_client, false
 # in production as building large stacktraces may be expensive.
 config :phoenix, :stacktrace_depth, 20
 
+# Recurring jobs stay off in development unless pg_cron runs them. To turn on
+# PgFlow's own scheduler, set `cron_backend: :auto` in config/user_app.dev.exs.
+config :goodbase, GoodBase.PgFlow, cron_backend: :disabled
+
 # Local front ends allowed to call the API from a browser.
 config :goodbase_web, :cors_origins, ["http://localhost:3000", "http://localhost:4321"]
 

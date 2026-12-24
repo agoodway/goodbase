@@ -189,7 +189,12 @@ defmodule GoodBase.Wave3Test do
     eventually(fn -> not Process.alive?(socket.channel_pid) end)
 
     {:ok, workers} =
-      PgFlow.start_link(repo: Repo, jobs: [Index, ActionJob], signal_strategy: :polling)
+      PgFlow.start_link(
+        repo: Repo,
+        cron_backend: :disabled,
+        jobs: [Index, ActionJob],
+        signal_strategy: :polling
+      )
 
     try do
       principal = {:service_account, bot.id, bot.generation}

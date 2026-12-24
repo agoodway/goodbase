@@ -22,8 +22,8 @@ git push -u origin main
 
 For guided setup, ask your coding agent to run `gb-setup` in your product
 repository before running `just setup`. It checks PostgreSQL extension
-availability before setup and verifies PGMQ and PgFlow afterward. Missing
-`pg_cron` produces a warning unless you request scheduled jobs in this database.
+availability before setup and verifies PGMQ and PgFlow afterward. `pg_cron`
+is optional: without it, PgFlow runs recurring jobs from your worker nodes.
 
 The skill checks remotes, creates or reuses your app,
 and helps configure optional apps and branding. It adds app-specific

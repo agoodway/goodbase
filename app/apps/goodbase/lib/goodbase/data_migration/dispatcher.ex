@@ -4,6 +4,9 @@ defmodule GoodBase.DataMigration.Dispatcher do
   leases. A changed revision is immediately eligible, a lost delivery becomes
   eligible again two minutes after its intended delivery time.
 
+  The `data_migration` job sweeps every minute. This process sweeps on its own
+  timer only where `cron_backend: :disabled` stops that schedule, as in development.
+
   Configure :interval_ms (default 60_000) and :delay_seconds between successful
   batches (default 0) under config :goodbase, GoodBase.DataMigration.Dispatcher.
   """
@@ -26,43 +29,17 @@ defmodule GoodBase.DataMigration.Dispatcher do
 
   @impl true
   def init(_) do
-    if consumer?() do
+    if consumer?() and cron_disabled?() do
       interval = config(:interval_ms, 60_000)
       true = is_integer(interval) and interval > 0
-      {:ok, interval, {:continue, :check_timer}}
+      Process.send_after(self(), :sweep, interval)
+      {:ok, interval}
     else
       :ignore
     end
   end
 
-  @impl true
-  def handle_continue(:check_timer, interval) do
-    if timer_needed?(), do: Process.send_after(self(), :sweep, interval)
-    {:noreply, interval}
-  end
-
-  @doc "Check for the active sweep schedule, including installations without pg_cron."
-  @spec timer_needed?() :: boolean()
-  def timer_needed? do
-    case Repo.query("SELECT EXISTS (SELECT FROM pg_extension WHERE extname='pg_cron')") do
-      {:ok, %{rows: [[false]]}} ->
-        true
-
-      {:ok, %{rows: [[true]]}} ->
-        case Repo.query(
-               "SELECT EXISTS (SELECT FROM cron.job WHERE jobname='pgflow:data_migration' AND username=current_user AND active)"
-             ) do
-          {:ok, %{rows: [[true]]}} -> false
-          _ -> true
-        end
-
-      _ ->
-        true
-    end
-  rescue
-    DBConnection.ConnectionError -> true
-    Postgrex.Error -> true
-  end
+  defp cron_disabled?, do: GoodBase.PgFlow.runtime_opts()[:cron_backend] == :disabled
 
   @impl true
   def handle_info(:sweep, interval) do

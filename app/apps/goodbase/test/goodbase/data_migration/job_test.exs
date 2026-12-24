@@ -169,17 +169,15 @@ defmodule GoodBase.DataMigration.JobTest do
     assert {:ok, 0} = Dispatcher.sweep()
   end
 
-  test "two supervised timers without pg_cron feed a live worker" do
+  test "the sweep timer starts only when cron is disabled" do
+    assert {:ok, 60_000} = Dispatcher.init([])
+    TestEnv.put_env_on_exit(:goodbase, GoodBase.PgFlow, cron_backend: :auto)
+    assert :ignore = Dispatcher.init([])
+  end
+
+  test "two supervised timers feed a live worker" do
     r = install()
     Application.put_env(:goodbase, Dispatcher, delay_seconds: 0, interval_ms: 100)
-
-    unless Dispatcher.timer_needed?() do
-      Repo.query!(
-        "SELECT cron.unschedule(jobid) FROM cron.job WHERE jobname='pgflow:data_migration' AND username=current_user"
-      )
-    end
-
-    assert Dispatcher.timer_needed?()
     for id <- [:first, :second], do: start_supervised!({Dispatcher, []}, id: id)
     eventually(fn -> length(jobs()) == 1 end)
 
@@ -198,6 +196,7 @@ defmodule GoodBase.DataMigration.JobTest do
     start_supervised!(
       {PgFlow,
        repo: Repo,
+       cron_backend: :disabled,
        jobs: [Job],
        worker_options: %{Job => [max_concurrency: 2]},
        min_poll_interval: 50,

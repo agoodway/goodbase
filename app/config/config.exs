@@ -135,6 +135,10 @@ if app_enabled?.(:goodbase_webhooks) do
   config :goodbase_webhooks, ecto_repos: [GoodBase.Repo]
   config :goodbase, :extra_workloads, goodbase_webhooks: GoodBase.Webhooks.Supervisor
   config :goodbase, :extra_pgflow_consumers, webhooks: :goodbase_webhooks
+
+  config :goodbase, :extra_pgflow_prune,
+    webhooks: ~w(webhook_deliver webhook_sweep webhook_retention webhook_inbound_process)
+
   config :goodbase, :extra_vault_sources, webhooks: GoodBase.Webhooks.VaultNamespaces
 end
 
@@ -169,6 +173,9 @@ if app_enabled?.(:goodbase_payments) do
 
   config :goodbase, :extra_workloads, goodbase_payments: GoodBase.Payments.Application
   config :goodbase, :extra_pgflow_consumers, payments: {:goodbase_payments, :workers}
+
+  config :goodbase, :extra_pgflow_prune,
+    payments: ~w(payments_reconcile payments_seat_sync payments_usage_report)
 end
 
 # Issues (optional app): local error tracking under /admin/errors and optional
@@ -781,6 +788,9 @@ if app_enabled?.(:goodbase_support) do
   config :goodbase, :extra_workloads, goodbase_support: GoodBase.Support.Application
   config :goodbase, :extra_pgflow_consumers, support: {:goodbase_support, :reminders}
 
+  config :goodbase, :extra_pgflow_prune,
+    support: ~w(support_reminder_sweep support_reminder_deliver)
+
   config :goodbase_support,
     bot_enabled: false,
     allow_anonymous_bot: true,
@@ -868,6 +878,16 @@ config :goodbase, GoodBase.Plugins,
 config :goodbase, :extra_workloads, goodbase: GoodBase.PgFlow
 config :goodbase, :extra_pgflow_jobs, []
 config :goodbase, :extra_pgflow_flows, []
+
+# Queues whose finished runs GoodBase.PgFlow.PruneJob deletes after seven days.
+config :goodbase, :extra_pgflow_prune, goodbase: ~w(
+    notification_deliver notification_sweep notification_retention notification_push
+    notification_digest_dispatch notification_digest_send audit_deliver hooks_deliver
+    storage_cleanup_pending storage_purge_deleted durex_prune_expired
+    spending_sweep spending_reconcile spending_alerts
+    account_profile_alerts data_migration pgflow_prune
+  )
+
 config :goodbase, :extra_release_tasks, []
 
 config :goodbase, :extra_data_migrations,

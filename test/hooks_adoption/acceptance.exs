@@ -190,6 +190,7 @@ defmodule Acceptance do
     {:ok, pid} =
       PgFlow.start_link(
         repo: Repo,
+        cron_backend: :disabled,
         jobs: [DeliverJob],
         min_poll_interval: 50,
         max_poll_interval: 100

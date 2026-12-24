@@ -83,7 +83,13 @@ after
 end
 
 {:ok, _} =
-  PgFlow.start_link(repo: Repo, jobs: [DeliverJob], min_poll_interval: 50, max_poll_interval: 100)
+  PgFlow.start_link(
+    repo: Repo,
+    cron_backend: :disabled,
+    jobs: [DeliverJob],
+    min_poll_interval: 50,
+    max_poll_interval: 100
+  )
 
 query = """
 SELECT output->'hooks_deliver'->>'outcome'

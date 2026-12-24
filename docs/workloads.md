@@ -148,9 +148,57 @@ worker VM with the same selectors. Confirm a fresh job completes on each
 affected queue before retiring another worker.
 
 `goodbase_support:reminders` selects the workers that sweep and deliver
-reminders. It does not install a scheduler. Before relying on automatic
-reminders, verify that your scheduler enqueues `support_reminder_sweep` and
-that a due reminder reaches delivery without a manual enqueue.
+reminders. A migration schedules `support_reminder_sweep` every minute.
+
+## Recurring schedules
+
+Migrations register the recurring jobs. PgFlow runs them with `pg_cron` where
+that extension is usable in the database, and otherwise with its own Elixir
+scheduler. The Elixir scheduler runs on every node that starts a PgFlow
+consumer. Row locks keep nodes from starting the same occurrence twice. After
+downtime, each overdue schedule starts once.
+
+The scheduler starts every registered schedule, including those for queues that
+no running node consumes. Those runs wait in their queue, as they do with
+`pg_cron`.
+
+Choose the scheduler in `config/user_app.exs`:
+
+```elixir
+config :goodbase, GoodBase.PgFlow, cron_backend: :auto
+```
+
+| `cron_backend` | Effect |
+| --- | --- |
+| `:auto` (default) | `pg_cron` where it is usable, otherwise Elixir |
+| `:elixir` | Always the Elixir scheduler |
+| `:pg_cron` | Never the Elixir scheduler |
+| `:disabled` | No Elixir scheduler. Development and test use this. |
+
+None of these stop entries already in `pg_cron`. To run the Elixir schedules in
+development, set `cron_backend: :auto` in `config/user_app.dev.exs`, which loads
+after `config/dev.exs`.
+
+**Switching schedulers does not move schedules.** If you enable `pg_cron` on a
+database that used the Elixir scheduler, its schedules stop, and PgFlow logs a
+warning that names them. For each one, run this in `psql` as the role the
+application uses, then restart the workers:
+
+```sql
+SELECT pgflow.unschedule_cron('notification_sweep');
+SELECT pgflow.schedule_cron('notification_sweep', '* * * * *');
+```
+
+List the Elixir schedules with their next and last runs:
+
+```sql
+SELECT flow_slug, cron_expression, active, next_run_at, last_run_at
+FROM pgflow.cron_schedules ORDER BY flow_slug;
+```
+
+`pgflow_prune` runs daily at 05:05 and deletes finished runs older than seven
+days for the queues listed under `config :goodbase, :extra_pgflow_prune`. Each
+app has its own key, and runs of unlisted queues are kept.
 
 ## Discover a process across two connected VMs
 

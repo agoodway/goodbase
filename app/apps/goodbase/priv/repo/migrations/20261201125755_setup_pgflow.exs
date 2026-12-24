@@ -30,7 +30,7 @@ defmodule GoodBase.Repo.Migrations.SetupPgflow do
 
   def up do
     PgFlow.Migration.up(version: 3)
-    PgFlow.HelpersMigration.up(version: 7)
+    PgFlow.HelpersMigration.up(version: 8)
   end
 
   def down do

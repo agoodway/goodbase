@@ -77,7 +77,12 @@ defmodule GoodBase.Hooks.ClusterTest do
       assert_receive {:remote, ^id}, 2000
 
       start_supervised!(
-        {PgFlow, repo: Repo, jobs: [DeliverJob], min_poll_interval: 50, max_poll_interval: 100}
+        {PgFlow,
+         repo: Repo,
+         cron_backend: :disabled,
+         jobs: [DeliverJob],
+         min_poll_interval: 50,
+         max_poll_interval: 100}
       )
 
       assert_receive {"once", 1, _}, 10_000
