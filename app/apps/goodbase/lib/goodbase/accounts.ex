@@ -143,11 +143,11 @@ defmodule GoodBase.Accounts do
   @doc """
   Sets or clears the superadmin flag on a user.
 
-  This is the only writer of the flag. No form changeset casts it, so it can
-  be set only from a console or the seeds. Clearing the flag revokes all active
-  admin API keys owned by the user in the same transaction, serialized against
-  concurrent key creation on the user row; restoring the flag never revives
-  previously revoked keys.
+  This is the only writer of the flag. No form changeset casts it, so the first
+  superadmin comes from `create_first_superadmin/2`, a console or the seeds.
+  Clearing the flag revokes all active admin API keys owned by the user in the
+  same transaction, serialized against concurrent key creation on the user row;
+  restoring the flag never revives previously revoked keys.
   """
   @spec set_superadmin(User.t(), boolean()) :: {:ok, User.t()} | {:error, Ecto.Changeset.t()}
   def set_superadmin(%User{id: user_id}, superadmin) when is_boolean(superadmin) do
@@ -176,6 +176,60 @@ defmodule GoodBase.Accounts do
       from(k in AdminApiKey, where: k.admin_user_id == ^user_id and k.status == :active),
       set: [status: :revoked, revoked_at: now, updated_at: now]
     )
+  end
+
+  @doc """
+  Makes `email` the installation's first superadmin and gives them an account
+  named `account_name`, unless they already belong to one.
+
+  For an operator with access to the server. Only promote existing users
+  who confirmed their address. Someone else may still be signed in to an
+  unconfirmed registration.
+
+  An existing superadmin is returned unchanged. Once a superadmin exists, any
+  other email returns `{:error, :superadmin_exists}`.
+  """
+  @spec create_first_superadmin(String.t(), String.t()) ::
+          {:ok, User.t()} | {:error, :superadmin_exists | Ecto.Changeset.t() | term()}
+  def create_first_superadmin(email, account_name)
+      when is_binary(email) and is_binary(account_name) do
+    Repo.transact(fn ->
+      Repo.query!("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [
+        "goodbase:first_superadmin"
+      ])
+
+      user = Repo.one(from u in User, where: u.email == ^email, lock: "FOR UPDATE")
+
+      cond do
+        match?(%User{superadmin: true}, user) -> {:ok, user}
+        Repo.exists?(from u in User, where: u.superadmin) -> {:error, :superadmin_exists}
+        match?(%User{confirmed_at: nil}, user) -> {:error, :unconfirmed_user}
+        true -> promote_first_superadmin(user, email, account_name)
+      end
+    end)
+  end
+
+  defp promote_first_superadmin(user, email, account_name) do
+    with {:ok, user} <- if(user, do: {:ok, user}, else: register_confirmed_user(email)),
+         {:ok, user} <- set_superadmin(user, true),
+         :ok <- ensure_owned_account(user, account_name) do
+      :ok = Audit.log({:system, "release"}, "user.superadmin_granted", {"user", user.id})
+      {:ok, user}
+    end
+  end
+
+  defp register_confirmed_user(email) do
+    with {:ok, user} <- register_user(%{email: email}) do
+      user |> User.confirm_changeset() |> Repo.update()
+    end
+  end
+
+  defp ensure_owned_account(user, name) do
+    if list_user_accounts(user) == [] do
+      with {:ok, _account} <- create_account_with_owner(%{name: name}, user), do: :ok
+    else
+      :ok
+    end
   end
 
   @doc """
@@ -558,6 +612,34 @@ defmodule GoodBase.Accounts do
     {encoded_token, user_token} = UserToken.build_email_token(user, "login")
     Repo.insert!(user_token)
     UserNotifier.deliver_login_instructions(user, magic_link_url_fun.(encoded_token))
+  end
+
+  @doc """
+  Creates a one-time link that signs `user` in without sending an email, for an
+  operator to hand over.
+
+  It is a login link, or a password reset link when only password login is
+  enabled. Returns `{:error, :no_email_login}` when both are disabled.
+  """
+  @spec create_sign_in_link(User.t(), String.t()) ::
+          {:ok, String.t()} | {:error, :no_email_login}
+  def create_sign_in_link(%User{} = user, base_url) when is_binary(base_url) do
+    cond do
+      Auth.magic_link_enabled?() ->
+        {:ok, sign_in_link(user, "login", base_url, "log-in")}
+
+      Auth.password_enabled?() ->
+        {:ok, sign_in_link(user, "reset_password", base_url, "reset-password")}
+
+      true ->
+        {:error, :no_email_login}
+    end
+  end
+
+  defp sign_in_link(user, context, base_url, page) do
+    {encoded_token, user_token} = UserToken.build_email_token(user, context)
+    Repo.insert!(user_token)
+    "#{base_url}/users/#{page}/#{encoded_token}"
   end
 
   @doc """

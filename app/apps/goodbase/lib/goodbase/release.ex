@@ -12,6 +12,9 @@ defmodule GoodBase.Release do
 
       bin/goodbase eval "GoodBase.Release.sync_plugins!()"
 
+  `bin/create-superadmin EMAIL` creates the first superadmin of a new installation
+  and prints a sign-in link (`create_superadmin!/0`).
+
   Migrations come from every app that lists the repo in its `:ecto_repos`
   env and has a `priv/repo/migrations` directory, so another umbrella app
   with its own tables sets `config :my_app, ecto_repos: [GoodBase.Repo]` (or
@@ -24,13 +27,16 @@ defmodule GoodBase.Release do
   `config :goodbase, GoodBase.Release, exclude_repos: [MyApp.ReadOnlyRepo]`.
   """
 
+  alias GoodBase.Accounts
   alias GoodBase.Accounts.Scope
   alias GoodBase.DataMigration.Consumers.PluginSync
   alias GoodBase.DataMigration.{Dispatcher, Runner, Store}
+  alias GoodBase.Oauth
   alias GoodBase.Oauth.Provisioning
   alias GoodBase.Plugins.{Deployment, Runtime}
   alias GoodBase.Release.{Ledger, Protocol}
   alias GoodBase.Repo
+  alias GoodBase.Settings
   alias GoodBase.Setup.Step
   alias GoodBase.Vault
   alias GoodBase.Vault.{Reencrypt, Server}
@@ -418,7 +424,7 @@ defmodule GoodBase.Release do
   defp setup_scope(false, nil), do: {:ok, nil}
 
   defp setup_scope(false, email) do
-    scope = email |> to_string() |> GoodBase.Accounts.get_user_by_email() |> Scope.for_user()
+    scope = email |> to_string() |> Accounts.get_user_by_email() |> Scope.for_user()
 
     if Scope.superadmin?(scope),
       do: {:ok, scope},
@@ -720,6 +726,95 @@ defmodule GoodBase.Release do
     end
   end
 
+  @doc "Release entry point for bin/create-superadmin."
+  @spec create_superadmin!() :: no_return()
+  def create_superadmin! do
+    result =
+      case System.argv() do
+        [email] -> create_superadmin(email)
+        [email, account_name] -> create_superadmin(email, account_name)
+        _ -> {:error, "Usage: bin/create-superadmin EMAIL [ACCOUNT_NAME]"}
+      end
+
+    case result do
+      {:ok, message} ->
+        IO.puts(message)
+        System.halt(0)
+
+      {:error, message} ->
+        IO.puts(:stderr, message)
+        System.halt(1)
+    end
+  end
+
+  @doc """
+  Creates the installation's first superadmin with
+  `GoodBase.Accounts.create_first_superadmin/2` and returns text with a one-time
+  sign-in link. Run it again with the same email for a new link. The account is
+  named after the product unless `account_name` is given.
+  """
+  @spec create_superadmin(String.t(), String.t() | nil) ::
+          {:ok, String.t()} | {:error, String.t()}
+  def create_superadmin(email, account_name \\ nil) do
+    load_app()
+
+    {:ok, result, _} =
+      Ecto.Migrator.with_repo(Repo, fn _repo ->
+        start_release_settings_cache()
+
+        with {:ok, user} <-
+               Accounts.create_first_superadmin(email, account_name || Settings.get("brand:name")) do
+          {:ok, user, Accounts.create_sign_in_link(user, Oauth.issuer())}
+        end
+      end)
+
+    case result do
+      {:ok, user, {:ok, link}} ->
+        {:ok,
+         "#{user.email} is a superadmin. Sign in with this one-time link, or run this again if it has expired:\n\n  #{link}\n"}
+
+      {:ok, user, {:error, :no_email_login}} ->
+        {:ok,
+         "#{user.email} is a superadmin. Email login is disabled, so sign in with an enabled method."}
+
+      {:error, reason} ->
+        {:error, "No superadmin was created: #{format_superadmin_error(reason)}"}
+    end
+  end
+
+  defp format_superadmin_error(:superadmin_exists),
+    do: "a superadmin already exists. Ask them to grant access at /admin/users."
+
+  defp format_superadmin_error(:unconfirmed_user),
+    do: "this address has an unconfirmed sign-up. Use a new address or a confirmed user."
+
+  defp format_superadmin_error(%Ecto.Changeset{} = changeset) do
+    changeset
+    |> Ecto.Changeset.traverse_errors(fn {msg, opts} ->
+      Regex.replace(~r"%{(\w+)}", msg, fn _, key ->
+        opts |> Keyword.get(String.to_existing_atom(key), key) |> to_string()
+      end)
+    end)
+    |> Enum.map_join("; ", fn {field, messages} -> "#{field} #{Enum.join(messages, ", ")}" end)
+  end
+
+  defp format_superadmin_error(reason), do: inspect(reason)
+
+  defp start_release_settings_cache do
+    ensure_hooks_published()
+
+    unless Process.whereis(Settings.Cache) do
+      {:ok, _} = Application.ensure_all_started(:phoenix_pubsub)
+
+      {:ok, _} =
+        Supervisor.start_link([{Phoenix.PubSub, name: GoodBase.PubSub}, Settings.Cache],
+          strategy: :one_for_one
+        )
+    end
+
+    :ok
+  end
+
   @doc """
   Re-encrypts the stored values of `namespace` (default `:all`) with each
   namespace's active key, after a key rotation. Starts the repo and the
@@ -780,10 +875,12 @@ defmodule GoodBase.Release do
     status
   end
 
-  # Outside a booted app the vault's registry still needs the hooks snapshot
-  # that `GoodBase.Application` publishes before it starts the vault.
-  defp start_vault do
+  defp ensure_hooks_published do
     if :persistent_term.get(GoodBase.Hooks, nil) == nil, do: GoodBase.Hooks.validate!()
+  end
+
+  defp start_vault do
+    ensure_hooks_published()
 
     case Server.start_link([]) do
       {:ok, _pid} -> :ok
