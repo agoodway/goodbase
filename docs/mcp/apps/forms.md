@@ -1,21 +1,22 @@
 # Ask for input with an MCP form
 
-An MCP `2026-07-28` tool can pause for a form and finish on a second `tools/call`.
-Arbor MCP `2.0.0-rc.10` handles this multi-round-trip request (MRTR). The host
-renders the form. You don't need an HTML view or a table of pending requests.
+An MCP `2026-07-28` tool can pause for a form and finish on a second
+`tools/call`. Arbor MCP `2.0.0-rc.10` handles this multi-round-trip request, or
+MRTR. The host renders the form, so you need no HTML view and no database table
+of pending requests.
 
 The [time zone example](../../../app/apps/goodbase/test/goodbase/mcp/time_zone_tools_helper.exs)
-asks for one string and updates the current account only after acceptance.
-It runs only in tests. To try it, run this from `app/`:
+asks for one string and updates the current account only after the user accepts
+the form. It runs only in tests. To run it from `app/`:
 
 ```sh
 mix test apps/goodbase/test/goodbase/mcp/mrtr_test.exs
 ```
 
 The [lifecycle tests](../../../app/apps/goodbase/test/goodbase/mcp/mrtr_test.exs)
-use Goodbase's mounted Arbor runtime, a fresh 32-byte key per test and a
-transactional database sandbox. They supply the user and account context
-directly to `Arbor.MCP.HttpPlug`.
+use Goodbase's mounted Arbor runtime, a fresh 32-byte key per test, and a
+transactional database sandbox. They pass the user and account context directly
+to `Arbor.MCP.HttpPlug`.
 
 ## Configure a key only for tools that pause
 
@@ -33,21 +34,23 @@ config :arbor_mcp, :request_state,
   ttl_seconds: 300
 ```
 
-Use the same key ring on every node. When rotating keys, keep the old key
-available until outstanding requests expire. Never log keys or `requestState`.
-The example above fails at boot if the environment variable is missing.
-Without the configuration block, Goodbase can still start. Arbor returns
-JSON-RPC `-32603` if a tool tries to issue a form without a key. To check the
-loaded ring at startup, call `Arbor.MCP.Server.RequestState.validate_configuration/0`
-from your product application and require `:ok`.
+Use the same key ring on every node. When rotating keys, keep the old key in
+`keys` until outstanding requests expire. Never log keys or `requestState`. The
+example above fails at boot if `MCP_REQUEST_STATE_KEY` is missing. If you use
+coordinated deployments, guard secret fetches in `user_app.runtime.exs` with
+`System.get_env("GOODBASE_OFFLINE_PLAN") != "1"`. Without the `:request_state`
+block, Goodbase still starts, and Arbor returns JSON-RPC `-32603` if a tool
+tries to issue a form without a key. To check the loaded key ring at startup,
+call `Arbor.MCP.Server.RequestState.validate_configuration/0` from your product
+application and require `:ok`.
 
 ## Resume the original call
 
 Adapt the example as a `GoodBase.MCP.Tools` component in your own app and
 register it under its own key, such as
 `config :goodbase, :extra_mcp_components, "my_app.set_time_zone": MyApp.MCP.TimeZoneTools`.
-`set_time_zone` requires `mcp:write` and `account:manage` on every call.
-Send these `tools/call` params to the account's MCP endpoint:
+`set_time_zone` requires `mcp:write` and `account:manage` on every call. Send
+these `tools/call` params to the account's MCP endpoint:
 
 ```json
 {
@@ -61,19 +64,21 @@ Send these `tools/call` params to the account's MCP endpoint:
 ```
 
 MCP `2026-07-28` treats `{"elicitation": {}}` as support for standard forms,
-just like the explicit `form` declaration above. Keep the same declaration
-when resuming. If the client omits `elicitation` or advertises only `url`,
-the tool directs the user to account settings in text and makes no change.
+matching the explicit `form` declaration above. Keep the same capability
+declaration when you resume the call. If the client omits `elicitation` or
+advertises only `url`, the tool directs the user to account settings in text and
+makes no change.
 
 For clients that support forms, the tool returns
-`{:ok, Arbor.MCP.Server.Result.input_required(requests, step), state}`.
-Arbor seals the step in `result.requestState` and sets `result.resultType` to
-`input_required`. The host reads `result.inputRequests.zone`, an
-`elicitation/create` request with `mode: "form"` and a `requestedSchema`
-that requires `time_zone`.
+`{:ok, Arbor.MCP.Server.Result.input_required(requests, step), state}`. Arbor
+seals the step into `result.requestState` and sets `result.resultType` to
+`input_required`. The host reads `result.inputRequests.zone`, which is an
+`elicitation/create` request with `mode: "form"` and a `requestedSchema` that
+requires `time_zone`.
 
-Use a new JSON-RPC ID, keep the original params and add these two fields to
-them. Copy the opaque `requestState` from the first result unchanged:
+To resume, use a new JSON-RPC ID, keep the original params, and add
+`requestState` and `inputResponses` to them. Copy the opaque `requestState` from
+the first result unchanged:
 
 ```json
 {
@@ -84,16 +89,17 @@ them. Copy the opaque `requestState` from the first result unchanged:
 }
 ```
 
-Arbor verifies the continuation against the caller, account, request and
-response IDs. The tool checks `Arbor.MCP.Server.Context.request_state/0` for
-the expected step **before** trusting `input_responses/0`. Arbor also permits
-responses without sealed state, so an answer alone cannot authorize a write.
-`Accounts.update_account_settings/2` validates the zone and rechecks permission
-in the database using `GoodBase.MCP.Context.current().scope`.
+Arbor verifies the continuation against the caller, account, request, and
+response IDs. The tool checks `Arbor.MCP.Server.Context.request_state/0` for the
+expected step before it trusts `Arbor.MCP.Server.Context.input_responses/0`.
+Arbor also permits responses without sealed state, so an answer alone cannot
+authorize a write. `GoodBase.Accounts.update_account_settings/2` validates the
+time zone and rechecks permission in the database using
+`GoodBase.MCP.Context.current().scope`.
 
-For `{"action":"decline"}` or `{"action":"cancel"}`, send no content.
-Neither action writes. Invalid input, invalid state and lost permission also
-leave the account unchanged. Start a new call to correct an answer: Goodbase's
-default Arbor replay cache rejects a second use of the same continuation on
-that runtime. The cache is local, so don't rely on it for exactly-once writes
-across restarts or nodes.
+For `{"action": "decline"}` or `{"action": "cancel"}`, send no `content` field.
+Neither action writes to the database. Invalid input, invalid state, and lost
+permission also leave the account unchanged. Start a new call to correct an
+answer because Goodbase's default Arbor replay cache rejects a second use of the
+same continuation on that runtime. The cache is local to one node, so do not
+rely on it for exactly-once writes across restarts or nodes.
