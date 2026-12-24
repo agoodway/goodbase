@@ -24,12 +24,14 @@ defmodule GoodBase.Release do
   `config :goodbase, GoodBase.Release, exclude_repos: [MyApp.ReadOnlyRepo]`.
   """
 
+  alias GoodBase.Accounts.Scope
   alias GoodBase.DataMigration.Consumers.PluginSync
   alias GoodBase.DataMigration.{Dispatcher, Runner, Store}
   alias GoodBase.Oauth.Provisioning
   alias GoodBase.Plugins.{Deployment, Runtime}
   alias GoodBase.Release.{Ledger, Protocol}
   alias GoodBase.Repo
+  alias GoodBase.Setup.Step
   alias GoodBase.Vault
   alias GoodBase.Vault.{Reencrypt, Server}
 
@@ -267,6 +269,219 @@ defmodule GoodBase.Release do
     fingerprint = Deployment.verify!(Deployment.plan!(), :final)
     IO.puts(fingerprint)
     fingerprint
+  end
+
+  @doc """
+  Release entry point for `bin/setup-check [--json] [--only KEY]`: prints the
+  setup report and halts with the exit code described in
+  `Mix.Tasks.Goodbase.Setup`. Saves the results the admin banner reads.
+  """
+  @spec check_setup!() :: no_return()
+  def check_setup! do
+    {opts, _args, _invalid} =
+      OptionParser.parse(System.argv(), strict: [json: :boolean, only: :string])
+
+    setup!([check: true] ++ opts)
+  end
+
+  @doc """
+  Runs `setup/1` from a release and halts with its exit code. Without
+  `check: true` it runs every pending `:auto` step as the superadmin `:as`:
+
+      bin/goodbase eval 'GoodBase.Release.setup!(as: "admin@example.com")'
+
+  Starts only the repo, the HTTP client and, for fixes, the vault.
+  """
+  @spec setup!(keyword()) :: no_return()
+  def setup!(opts) do
+    load_app()
+    {:ok, _} = Application.ensure_all_started(:req)
+
+    {:ok, {code, output}, _} =
+      Ecto.Migrator.with_repo(Repo, fn _repo ->
+        unless opts[:check], do: start_vault()
+        setup(opts)
+      end)
+
+    IO.puts(output)
+    System.halt(code)
+  end
+
+  @doc """
+  Checks every setup provider, saves the results, and unless `check: true`
+  runs each pending `:auto` step as the superadmin whose email is `:as`,
+  repeating while fixes uncover new `:auto` steps. Returns the exit code and
+  the text, or JSON with `json: true`, to print. Needs a running repo.
+
+  Options: `:check`, `:as`, `:only` (a provider key) and `:json`. The exit
+  code and JSON format are documented in `Mix.Tasks.Goodbase.Setup`.
+  """
+  @spec setup(keyword()) :: {0 | 1, String.t()}
+  def setup(opts) do
+    check? = Keyword.get(opts, :check, false)
+    strict? = System.get_env("GOODBASE_SETUP_STRICT") == "1"
+    only = opts[:only] && to_string(opts[:only])
+    result = %{mode: if(check?, do: "check", else: "fix"), strict: strict?}
+
+    with {:ok, scope} <- setup_scope(check?, opts[:as]),
+         {:ok, report, fixes} <- setup_pass(scope, only, check?, MapSet.new(), []) do
+      pending = GoodBase.Setup.pending(report)
+
+      code =
+        cond do
+          Enum.any?(fixes, &match?({_, _, {:error, _}}, &1)) -> 1
+          check? and strict? and pending != [] -> 1
+          true -> 0
+        end
+
+      result = Map.merge(result, %{report: report, pending: pending, fixes: fixes, error: nil})
+      {code, render_setup(result, opts, scope)}
+    else
+      {:error, message} ->
+        result = Map.merge(result, %{report: [], pending: [], fixes: [], error: message})
+        {1, render_setup(result, opts, nil)}
+    end
+  end
+
+  defp setup_scope(true, _email), do: {:ok, nil}
+  defp setup_scope(false, nil), do: {:ok, nil}
+
+  defp setup_scope(false, email) do
+    scope = email |> to_string() |> GoodBase.Accounts.get_user_by_email() |> Scope.for_user()
+
+    if Scope.superadmin?(scope),
+      do: {:ok, scope},
+      else: {:error, "#{email} is not a superadmin"}
+  end
+
+  defp setup_pass(scope, only, check?, tried, fixes) do
+    full = GoodBase.Setup.refresh()
+    report = if only, do: Enum.filter(full, &(Atom.to_string(&1.key) == only)), else: full
+
+    todo =
+      for {key, %Step{action: :auto} = step} <- GoodBase.Setup.pending(report),
+          not check?,
+          not MapSet.member?(tried, {key, step.id}),
+          do: {key, step}
+
+    cond do
+      only && report == [] ->
+        known = Enum.map_join(full, ", ", &Atom.to_string(&1.key))
+        {:error, "unknown setup provider #{only} (configured: #{known})"}
+
+      todo == [] ->
+        {:ok, report, Enum.reverse(fixes)}
+
+      true ->
+        ran = Enum.map(todo, fn {key, step} -> {key, step, run_fix(scope, key, step.id)} end)
+        fixes = Enum.reverse(ran, fixes)
+        tried = Enum.into(todo, tried, fn {key, step} -> {key, step.id} end)
+
+        if Enum.any?(ran, &match?({_, _, :ok}, &1)),
+          do: setup_pass(scope, only, check?, tried, fixes),
+          else: {:ok, report, Enum.reverse(fixes)}
+    end
+  end
+
+  defp run_fix(scope, key, step_id) do
+    case GoodBase.Setup.run(scope, key, step_id, %{}) do
+      :ok -> :ok
+      {:error, reason} -> {:error, fix_error(reason)}
+      other -> {:error, "unexpected result #{inspect(other, limit: 5)}"}
+    end
+  rescue
+    e -> {:error, "crashed: " <> String.slice(Exception.message(e), 0, 200)}
+  end
+
+  defp fix_error(reason) when is_atom(reason), do: Atom.to_string(reason)
+  defp fix_error(reason) when is_binary(reason), do: String.slice(reason, 0, 200)
+  defp fix_error(reason), do: inspect(reason, limit: 5, printable_limit: 200)
+
+  defp render_setup(result, opts, scope) do
+    if opts[:json] do
+      result |> setup_json() |> JSON.encode!()
+    else
+      setup_text(result, opts[:as] == nil and scope == nil)
+    end
+  end
+
+  defp setup_json(result) do
+    %{
+      version: 1,
+      mode: result.mode,
+      strict: result.strict,
+      error: result.error,
+      providers:
+        for %{key: key, label: label, steps: steps} <- result.report do
+          %{key: Atom.to_string(key), label: label, steps: Enum.map(steps, &step_json/1)}
+        end,
+      pending:
+        for({key, step} <- result.pending, do: %{provider: Atom.to_string(key), step: step.id}),
+      fixes:
+        for {key, step, outcome} <- result.fixes do
+          error = if outcome == :ok, do: nil, else: elem(outcome, 1)
+          %{provider: Atom.to_string(key), step: step.id, ok: outcome == :ok, error: error}
+        end
+    }
+  end
+
+  defp step_json(%Step{} = step) do
+    {action, link} =
+      case step.action do
+        :auto -> {"auto", nil}
+        {:link, path} -> {"link", path}
+        _ -> {nil, nil}
+      end
+
+    %{
+      id: step.id,
+      label: step.label,
+      status: Atom.to_string(step.status),
+      required: step.required,
+      detail: step.detail,
+      action: action,
+      link: link
+    }
+  end
+
+  defp setup_text(%{error: message}, _hint?) when is_binary(message),
+    do: "Setup failed: #{message}"
+
+  defp setup_text(result, hint?) do
+    providers =
+      for %{label: label, steps: steps} <- result.report do
+        [label, "\n" | Enum.map(steps, &step_line/1)]
+      end
+
+    hint =
+      if hint? and Enum.any?(result.fixes, &match?({_, _, {:error, "unauthorized"}}, &1)),
+        do: "Pass --as EMAIL with a superadmin's email to run fixes.\n",
+        else: []
+
+    fixes = Enum.map(result.fixes, &fix_line/1)
+    IO.iodata_to_binary([providers, fixes, hint, setup_summary(result)])
+  end
+
+  defp fix_line({key, step, :ok}), do: "Fixed #{key}/#{step.id}\n"
+
+  defp fix_line({key, step, {:error, message}}),
+    do: "Fix failed for #{key}/#{step.id}: #{message}\n"
+
+  defp setup_summary(%{report: []}), do: "No setup providers are configured."
+
+  defp setup_summary(%{pending: pending}) do
+    case length(pending) do
+      0 -> "Setup is complete."
+      1 -> "1 required setup step needs attention."
+      n -> "#{n} required setup steps need attention."
+    end
+  end
+
+  defp step_line(%Step{} = step) do
+    status = String.pad_trailing("[#{step.status}]", 10)
+    optional = if step.required, do: "", else: " (optional)"
+    detail = if step.detail, do: ": #{step.detail}", else: ""
+    "  #{status}#{step.label}#{optional}#{detail}\n"
   end
 
   @doc "Rolls `repo` back to `version`."
