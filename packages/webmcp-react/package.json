@@ -10,7 +10,8 @@
     "src/**/*.ts",
     "src/**/*.tsx",
     "!src/**/*.test.ts",
-    "!src/**/*.test.tsx"
+    "!src/**/*.test.tsx",
+    "README.md"
   ],
   "exports": {
     ".": "./src/index.tsx"

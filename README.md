@@ -20,6 +20,7 @@ To explore a feature with a coding agent, try [`gb-brainstorm`](.agents/skills/g
 | [`goodbase`](app/apps/goodbase) | Core | `ALPHA` | Core domain logic: accounts, roles and permissions, notifications, impersonation, OAuth 2.1 + PKCE, MCP server, saved views, Liquid email templates, audit logging, feature flags, runtime settings, distributed caching/processes, and rate limiting. |
 | [`goodbase_web`](app/apps/goodbase_web) | Core | `ALPHA` | Phoenix web interface, LiveView dashboard, admin console, `/api/v1` JSON API, and Phoenix Channels. |
 | [`goodbase_cdc`](app/apps/goodbase_cdc) | Opt-in | `ALPHA` | PostgreSQL logical replication change data capture, account-scoped routing, and authorized triggers. Select the app, then [configure capture](docs/features/cdc/README.md#host-configuration) separately. |
+| [`goodbase_payments`](app/apps/goodbase_payments) | Opt-in | `ALPHA` | Stripe billing, plans, entitlements, credits, and Billing Meters. Requires `goodbase_webhooks`. Select the app, then [configure Stripe](docs/features/payments.md). |
 | [`goodbase_analytics`](app/apps/goodbase_analytics) | Optional | `ALPHA` | App-wide and per-account page view and event tracking with GoodAnalytics. |
 | [`goodbase_issues`](app/apps/goodbase_issues) | Optional | `ALPHA` | Local error tracking (`/admin/errors`), GoodIssues Cloud forwarding, monitoring, OpenTelemetry, and cloud IP blocking. |
 | [`goodbase_realtime`](app/apps/goodbase_realtime) | Optional | `ALPHA` | Account-scoped realtime resource invalidations over Phoenix Channels. |

@@ -35,10 +35,11 @@ Goodbase is a base repository that downstream users clone and rebase on `upstrea
     - `apps/goodbase_realtime` — depends on `apps/goodbase` and `apps/goodbase_web`.
     - `apps/goodbase_search` — depends on `apps/goodbase` and `apps/goodbase_web`.
     - `apps/goodbase_cdc` — opt-in via [umbrella selection](../../../docs/core/umbrella.md#scoping-optional-apps). Depends on core and WalEx. Selection includes migrations and leaves capture disabled. Webhooks and Realtime implement its destination contract.
+    - `apps/goodbase_payments` — opt-in via umbrella selection. Depends on core and `apps/goodbase_webhooks`.
   - First-party plugins (`agoodway/goodbase-plugin-{crm,chatgpt,flame,pgrest,routines,agent,webrtc,integrations}`) live in standalone repositories and register into core via `config :goodbase, :extra_plugins`.
   - Optional apps register into core exclusively through keyword-merged `:extra_*` config keys and generic `goodbase_web` hooks so user-app config in `user_app.exs` is never clobbered.
 - **Bun workspace (`packages/*`)**:
-  - Reusable GoodBase JS/TS code belongs in `packages/*` (`@agoodway/goodbase-theme`, `@agoodway/goodbase-api-client`, `@agoodway/goodbase-react`, `@agoodway/goodbase-ui`) with strictly acyclic dependencies.
+  - Reusable GoodBase JS/TS code belongs in `packages/*` (`@agoodway/goodbase-theme`, `@agoodway/goodbase-api-client`, `@agoodway/goodbase-react`, `@agoodway/goodbase-ui`, `@agoodway/goodbase-search-react`, `@agoodway/goodbase-webmcp`, `@agoodway/goodbase-webmcp-react`) with strictly acyclic dependencies.
 - **CLI (`clients/cli`)**:
   - Upstream commands live in `clients/cli/src/commands/base.rs`. Every new `/api/v1` route needs `just cli spec` and a matching CLI command (a test fails until both are done).
 - **Swift SDK**: Maintain `sdks/swift/` here. The SwiftPM mirror is published by release CI. Keep contract validation in `packages/api-client/codegen/contract.ts`.
@@ -67,4 +68,4 @@ Run the relevant gates from the repo root before finishing a change:
 Read the reference file matching the surface you are changing:
 
 - **[`references/elixir.md`](references/elixir.md)** — Optional-app `:extra_*` registration contract, upstream CSS/asset rules, per-subsystem internal invariants (auth, MCP, OAuth, rate limits, webhooks, support, JSON API, templates, feature flags, settings, storage, Horde, Durex), and upstream test harnesses.
-- **[`references/js-and-cli.md`](references/js-and-cli.md)** — Package map and constraints for `@agoodway/goodbase-{theme,api-client,react,ui}`, and `clients/cli` maintenance rules.
+- **[`references/js-and-cli.md`](references/js-and-cli.md)** — Package map and constraints for `@agoodway/goodbase-{theme,api-client,react,ui,search-react,webmcp,webmcp-react}`, and `clients/cli` maintenance rules.

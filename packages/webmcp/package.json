@@ -6,7 +6,7 @@
     "access": "public"
   },
   "type": "module",
-  "files": ["src/**/*.mjs", "src/**/*.d.ts", "!src/**/*.test.*"],
+  "files": ["src/**/*.mjs", "src/**/*.d.ts", "!src/**/*.test.*", "README.md"],
   "exports": {
     ".": {
       "types": "./src/index.d.ts",

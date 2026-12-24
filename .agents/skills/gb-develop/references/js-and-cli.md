@@ -15,6 +15,9 @@ Dependencies must remain strictly acyclic:
 @agoodway/goodbase-ui           -> @agoodway/goodbase-theme, react
 @agoodway/goodbase-api-client   -> (no workspace deps, no React)
 @agoodway/goodbase-react        -> @agoodway/goodbase-api-client, react, @tanstack/react-query
+@agoodway/goodbase-search-react -> @agoodway/goodbase-react, @agoodway/goodbase-ui, react, @tanstack/react-query
+@agoodway/goodbase-webmcp       -> (no workspace deps, no React)
+@agoodway/goodbase-webmcp-react -> @agoodway/goodbase-webmcp, react
 ```
 
 #### `packages/theme` (`@agoodway/goodbase-theme`)
@@ -52,6 +55,17 @@ Dependencies must remain strictly acyclic:
   - May depend only on `@agoodway/goodbase-theme` and `react` (peer dependency).
   - Must remain **router-agnostic** and **API-client-agnostic** — accept structural props (e.g. `AccountSummary` `{ id, name, slug }`) and callbacks rather than importing TanStack Router, `@agoodway/goodbase-api-client`, or `@agoodway/goodbase-react`.
   - Keep `@import "@agoodway/goodbase-theme/components.css";` and `@source "./src";` in `packages/ui/styles.css` so Tailwind CSS v4 scans utility classes used in `packages/ui/src/**` when imported by downstream apps.
+
+#### `packages/search-react` (`@agoodway/goodbase-search-react`)
+- **Owns**: Search controls that join the React hooks to the UI components: `ResourceSearch`, `ResourceAutocomplete`, and `RelatedRecords`.
+
+#### `packages/webmcp` (`@agoodway/goodbase-webmcp`)
+- **Owns**: The browser WebMCP host adapter (`browserHost`) and tool registry (`createRegistry`), written in plain JavaScript with hand-written types in `src/index.d.ts`.
+- **Constraints**: Zero React or workspace dependencies. Phoenix vendors these files; follow the [WebMCP guide](../../../../docs/mcp/webmcp.md) after changing them.
+
+#### `packages/webmcp-react` (`@agoodway/goodbase-webmcp-react`)
+- **Owns**: `WebMCPProvider`, `useWebMCPTool`, and `useWebMCPWrite`.
+- **Constraints**: May depend only on `@agoodway/goodbase-webmcp` and `react` (peer dependency).
 
 ### Package Conventions
 - Export every public symbol from the package's `src/index.ts` and declare non-code entrypoints (CSS) in `package.json` `exports`.

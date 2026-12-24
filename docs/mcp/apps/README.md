@@ -105,5 +105,10 @@ Progress goes to stderr. `catalog.json` records the six client and protocol
 combinations with HTML SHA-256 digests instead of raw HTML, and excludes
 credentials and session IDs.
 
+After changing the view template or generators, run the checks for the affected
+part. `scripts/mcp_apps/check-template` builds the template in isolation and
+needs only Bun. `scripts/mcp_apps/generate/check` generates, builds, and tests a
+Notebook and a Planner product, with the same prerequisites as the portable check.
+
 Run [`scripts/mcp_apps/release/check`](build.md#test-the-release-from-a-checkout)
 separately to verify the Docker image.
