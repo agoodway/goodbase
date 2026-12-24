@@ -218,24 +218,60 @@ defmodule GoodBase.Deploy.Fly.AdapterTest do
     refute_received {"fly", ["deploy" | _]}
   end
 
-  test "coordinator issues postdeploy evidence after fleet verification", %{t: t} do
+  defp drain_messages do
+    receive do
+      msg -> [msg | drain_messages()]
+    after
+      0 -> []
+    end
+  end
+
+  test "coordinator issues postdeploy evidence after fleet verification", %{t: t, r: r} do
     signer = fn message ->
       [phase | _] = JSON.decode!(message)
       send(self(), {:signed, phase})
       :binary.copy(if(phase == "migrate", do: "m", else: "p"), 64)
     end
 
-    assert {:ok, _} = Runner.deploy(Adapter, Map.put(t, :signer, signer))
-    assert_received {:signed, "migrate"}
-    assert_received {"fly", ["deploy" | _]}
-    assert_received {"fly", ["deploy" | roll]}
+    signed = Map.put(t, :signer, signer)
+    Process.put(:fleet, ok([]))
+    assert {:error, :unverified} = Adapter.run(signed, r, :postdeploy)
+    refute_received {:signed, _}
+    Process.delete(:fleet)
+    drain_messages()
+
+    assert {:ok, _} = Runner.deploy(Adapter, signed)
+    events = drain_messages()
+
+    migrate_idx = Enum.find_index(events, &(&1 == {:signed, "migrate"}))
+
+    rollout_idx =
+      Enum.find_index(events, fn
+        {"fly", ["deploy" | args]} -> "--image" in args
+        _ -> false
+      end)
+
+    post_sign_idx = Enum.find_index(events, &(&1 == {:signed, "postdeploy"}))
+
+    post_exec_idx =
+      Enum.find_index(
+        events,
+        &match?({"fly", ["machine", "exec", "ab1", "/app/bin/postdeploy " <> _ | _]}, &1)
+      )
+
+    assert is_integer(migrate_idx) and is_integer(rollout_idx) and migrate_idx < rollout_idx
+
+    assert is_integer(post_sign_idx) and is_integer(post_exec_idx) and
+             post_sign_idx < post_exec_idx
+
+    between = Enum.slice(events, rollout_idx + 1, post_sign_idx - rollout_idx - 1)
+    assert Enum.any?(between, &match?({"fly", ["machine", "list" | _]}, &1))
+
+    {"fly", ["deploy" | roll]} = Enum.at(events, rollout_idx)
 
     assert ("GOODBASE_DEPLOY_PROOF=" <> Base.url_encode64(:binary.copy("m", 64), padding: false)) in roll
 
-    assert_received {"fly", ["machine", "list" | _]}
-    assert_received {:signed, "postdeploy"}
-    assert_received {"fly", ["machine", "exec", "ab1", "/app/bin/data-migrations shutdown" | _]}
-    assert_received {"fly", ["machine", "exec", "ab1", cmd | _]}
+    {"fly", ["machine", "exec", "ab1", cmd | _]} = Enum.at(events, post_exec_idx)
 
     assert String.ends_with?(
              cmd,
@@ -272,7 +308,7 @@ defmodule GoodBase.Deploy.Fly.AdapterTest do
     end
 
     assert {:error, :blocked} = Runner.deploy(Adapter, %{t | exec: fail})
-    id = Process.get(:release).deployment_id
+    assert {:ok, %{deployment_id: id}} = Runner.current_status(Adapter, t, false)
     assert_received {"fly", ["deploy" | _]}
     assert_received {"fly", ["deploy" | _]}
 
@@ -389,9 +425,8 @@ defmodule GoodBase.Deploy.Fly.AdapterTest do
     end
 
     assert {:error, :unknown} = Runner.deploy(Adapter, %{t | exec: executor})
-
-    assert {:error, :unknown} =
-             Runner.resume(Adapter, %{t | exec: executor}, Process.get(:release).deployment_id)
+    assert {:ok, %{deployment_id: id}} = Runner.current_status(Adapter, t, false)
+    assert {:error, :unknown} = Runner.resume(Adapter, %{t | exec: executor}, id)
 
     assert_received :sent
     refute_received :sent
@@ -440,18 +475,22 @@ defmodule GoodBase.Deploy.Fly.AdapterTest do
 
   test "resume can start a rollout that failed local validation before dispatch", %{t: t} do
     executor = fn
-      "fly", ["config", "show" | _] = argv, ms ->
-        if Process.get(:build), do: {:ok, 1, ""}, else: exec("fly", argv, ms)
+      "fly", ["config", "show" | _], _ ->
+        cmd = if Process.get(:build), do: "/app/bin/wrong", else: "/app/bin/migrate"
+        ok(%{app: "demo", kill_timeout: 300, deploy: %{release_command: cmd}})
 
       p, a, m ->
         exec(p, a, m)
     end
 
-    assert {:error, :incompatible} = Runner.deploy(Adapter, %{t | exec: executor})
+    assert {:error, :failed} = Runner.deploy(Adapter, %{t | exec: executor})
 
-    %{"deployment_id" => id} =
-      Path.join(elem(t.coordinator, 1), "current.json") |> File.read!() |> JSON.decode!()
+    refute Enum.any?(drain_messages(), fn
+             {"fly", ["deploy" | args]} -> "--image" in args
+             _ -> false
+           end)
 
+    assert {:ok, %{deployment_id: id}} = Runner.current_status(Adapter, t, false)
     assert {:ok, %{deployment_id: ^id}} = Runner.resume(Adapter, t, id)
   end
 
@@ -486,10 +525,7 @@ defmodule GoodBase.Deploy.Fly.AdapterTest do
     end
 
     assert {:error, :failed} = Runner.deploy(Adapter, %{t | exec: executor})
-
-    %{"deployment_id" => id} =
-      Path.join(elem(t.coordinator, 1), "current.json") |> File.read!() |> JSON.decode!()
-
+    assert {:ok, %{deployment_id: id}} = Runner.current_status(Adapter, t, false)
     refute_received {"fly", ["machine", "exec", _, "/app/bin/postdeploy " <> _ | _]}
     assert {:ok, %{deployment_id: ^id}} = Runner.resume(Adapter, t, id)
 
@@ -541,10 +577,7 @@ defmodule GoodBase.Deploy.Fly.AdapterTest do
 
     t = %{t | exec: executor}
     assert {:error, :unknown} = Runner.deploy(Adapter, t)
-
-    %{"deployment_id" => id} =
-      Path.join(elem(t.coordinator, 1), "current.json") |> File.read!() |> JSON.decode!()
-
+    assert {:ok, %{deployment_id: id}} = Runner.current_status(Adapter, t, false)
     assert {:error, :unknown} = Runner.resume(Adapter, t, id)
     assert_received :rollout
     refute_received :rollout
@@ -553,14 +586,10 @@ defmodule GoodBase.Deploy.Fly.AdapterTest do
 
   test "lost postdeploy distinguishes postdeploy_started false vs true and allows explicit resume",
        %{t: t} do
-    for started <- [false, true] do
+    for {started, expected} <- [{false, :not_started}, {true, :pending}] do
       status_executor = fn
         "fly", ["machine", "exec", _, "/app/bin/postdeploy " <> _ | _], _ ->
-          if Process.put({:sent, started}, true) do
-            exec("fly", ["machine", "exec", "ab1", "/app/bin/postdeploy " <> "ok"], 1000)
-          else
-            {:error, :unknown}
-          end
+          {:error, :unknown}
 
         "fly", ["machine", "exec", _, "/app/bin/data-migrations status" | _], _ ->
           rel = coordinator_release()
@@ -582,7 +611,10 @@ defmodule GoodBase.Deploy.Fly.AdapterTest do
 
       t_run = Map.merge(t, %{exec: status_executor, exec_timeout_seconds: 120})
       assert {:error, :unknown} = Runner.deploy(Adapter, t_run)
-      id = coordinator_release().deployment_id
+      assert {:ok, status} = Runner.current_status(Adapter, t, false)
+      release = Map.drop(status, [:receipts, :in_flight])
+      assert {:ok, %{postdeploy: ^expected}} = Adapter.status(Map.put(t_run, :release, release))
+      id = status.deployment_id
       assert {:ok, %{deployment_id: ^id}} = Runner.resume(Adapter, t, id)
     end
   end

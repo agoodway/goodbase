@@ -161,10 +161,7 @@ defmodule GoodBase.Deploy.SSH.AdapterTest do
     assert {:error, :failed} = Runner.deploy(Adapter, t)
     refute File.exists?(h <> "/active")
     fault(h, "")
-
-    id =
-      JSON.decode!(File.read!(Path.join(elem(t.coordinator, 1), "current.json")))["deployment_id"]
-
+    assert {:ok, %{deployment_id: id}} = Runner.current_status(Adapter, t, false)
     assert {:ok, _} = Runner.resume(Adapter, t, id)
   end
 
@@ -187,12 +184,7 @@ defmodule GoodBase.Deploy.SSH.AdapterTest do
       assert Enum.count(events(h), &(&1 == "postdeploy")) == 1
       unless @reason == "drain", do: assert(File.read!(h <> "/active") == "blue")
       fault(h, "")
-
-      id =
-        JSON.decode!(File.read!(t.coordinator |> elem(1) |> Path.join("current.json")))[
-          "deployment_id"
-        ]
-
+      assert {:ok, %{deployment_id: id}} = Runner.current_status(Adapter, t, false)
       assert {:ok, _} = Runner.resume(Adapter, t, id)
       assert File.read!(h <> "/active") == "green"
     end
@@ -205,12 +197,7 @@ defmodule GoodBase.Deploy.SSH.AdapterTest do
       fault(h, @reason)
       assert {:error, _} = Runner.deploy(Adapter, t)
       fault(h, "")
-
-      id =
-        JSON.decode!(File.read!(Path.join(elem(t.coordinator, 1), "current.json")))[
-          "deployment_id"
-        ]
-
+      assert {:ok, %{deployment_id: id}} = Runner.current_status(Adapter, t, false)
       assert {:ok, _} = Runner.resume(Adapter, t, id)
 
       assert Enum.count(events(h), &(&1 == "rollout")) ==
@@ -315,24 +302,19 @@ defmodule GoodBase.Deploy.SSH.AdapterTest do
 
     assert {:error, :unknown} = Runner.deploy(Adapter, %{t | exec: drop_first_migrate})
     refute File.exists?(h <> "/intent.json")
-
-    id =
-      JSON.decode!(File.read!(Path.join(elem(t.coordinator, 1), "current.json")))["deployment_id"]
-
+    assert {:ok, %{deployment_id: id}} = Runner.current_status(Adapter, t, false)
     assert {:ok, %{deployment_id: ^id}} = Runner.resume(Adapter, t, id)
   end
 
   test "lost postdeploy handles postdeploy_started false and true across resume", %{t: t, host: h} do
-    for mode <- ["lost_unstarted", "lost_started"] do
+    for {mode, expected} <- [{"lost_unstarted", :not_started}, {"lost_started", :pending}] do
       fault(h, mode)
       assert {:error, :unknown} = Runner.deploy(Adapter, t)
       fault(h, "")
-
-      id =
-        JSON.decode!(File.read!(Path.join(elem(t.coordinator, 1), "current.json")))[
-          "deployment_id"
-        ]
-
+      assert {:ok, status} = Runner.current_status(Adapter, t, false)
+      release = Map.drop(status, [:receipts, :in_flight])
+      assert {:ok, %{postdeploy: ^expected}} = Adapter.status(Map.put(t, :release, release))
+      id = status.deployment_id
       assert {:ok, %{deployment_id: ^id}} = Runner.resume(Adapter, t, id)
     end
   end
