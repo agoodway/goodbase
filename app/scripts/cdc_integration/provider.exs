@@ -1,4 +1,4 @@
-defmodule GoodBase.Wave3Provider do
+defmodule GoodBase.CdcIntegrationProvider do
   @moduledoc false
   alias GoodBase.Repo
 

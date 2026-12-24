@@ -1,19 +1,19 @@
 unless Mix.env() == :test and
          Regex.match?(
-           ~r/^goodbase(_[a-zA-Z0-9_]+)?_test_wave3_[0-9]+$/,
+           ~r/^goodbase(_[a-zA-Z0-9_]+)?_test_cdc_integration_[0-9]+$/,
            GoodBase.Repo.config()[:database]
          ) do
-  raise "use MIX_ENV=test and a new MIX_TEST_PARTITION=_wave3_<digits>"
+  raise "use MIX_ENV=test and a new MIX_TEST_PARTITION=_cdc_integration_<digits>"
 end
 
 unless Code.ensure_loaded?(GoodBase.CDC) and Code.ensure_loaded?(GoodBase.Routines.Summaries) do
-  raise "scripts/wave3/integration_test.exs requires the opt-in goodbase_cdc app and the goodbase-plugin-routines plugin"
+  raise "scripts/cdc_integration/integration_test.exs requires the opt-in goodbase_cdc app and the goodbase-plugin-routines plugin"
 end
 
 Code.require_file("provider.exs", __DIR__)
 ExUnit.start(autorun: false)
 
-defmodule GoodBase.Wave3Test do
+defmodule GoodBase.CdcIntegrationTest do
   use ExUnit.Case, async: false
   import GoodBase.AccountsFixtures
   import GoodBase.AuthorizationFixtures
@@ -21,7 +21,7 @@ defmodule GoodBase.Wave3Test do
   import Phoenix.ChannelTest
   import Phoenix.ConnTest
   import Plug.Conn
-  alias GoodBase.{CDC, Realtime, Repo, ServiceAccounts, Spending, TestEnv, Wave3Provider}
+  alias GoodBase.{CDC, Realtime, Repo, ServiceAccounts, Spending, TestEnv, CdcIntegrationProvider}
   alias GoodBase.CDC.{Dispatcher, Manifest, Reader, Triggers}
   alias GoodBase.CDC.Triggers.{Access, ActionJob, Dispatch, Rules, Service}
   alias GoodBase.Routines.Summaries
@@ -31,7 +31,7 @@ defmodule GoodBase.Wave3Test do
 
   defmodule Index do
     use PgFlow.Job
-    @job queue: :wave3_index, max_attempts: 3, base_delay: 30, timeout: 60
+    @job queue: :integration_index, max_attempts: 3, base_delay: 30, timeout: 60
     perform do
       fn _, ctx -> Dispatch.step(__MODULE__, ctx) end
     end
@@ -41,13 +41,17 @@ defmodule GoodBase.Wave3Test do
 
     def cdc_perform(_, scope, _, _) do
       principal = GoodBase.Accounts.Scope.principal(scope)
-      Repo.after_commit(fn -> send(Process.whereis(:wave3_test), {:indexed, principal}) end)
+
+      Repo.after_commit(fn ->
+        send(Process.whereis(:cdc_integration_test), {:indexed, principal})
+      end)
+
       :ok
     end
   end
 
   defmodule LocalAction do
-    use Jido.Action, name: "wave3_local", schema: [id: [type: :integer, required: true]]
+    use Jido.Action, name: "integration_local", schema: [id: [type: :integer, required: true]]
 
     def run(%{id: id}, ctx) do
       send(ctx.recorder, {:attempt, self(), Repo.in_transaction?()})
@@ -93,15 +97,15 @@ defmodule GoodBase.Wave3Test do
 
   defmodule Server do
     use GoodBase.MCP.Server,
-      name: "wave3",
+      name: "integration",
       version: "1.0.0",
       instructions: "Read summaries",
       components: [GoodBase.Routines.MCP.SummaryTools]
   end
 
   test "one WAL commit fans out to OAuth and independent service and delegated runs" do
-    Process.register(self(), :wave3_test)
-    name = "wave3_items"
+    Process.register(self(), :cdc_integration_test)
+    name = "integration_items"
     table = "public." <> name
     opts = configure(name, table)
     query("CREATE TABLE #{table}(account_id uuid NOT NULL,id int PRIMARY KEY)")
@@ -263,10 +267,10 @@ defmodule GoodBase.Wave3Test do
 
   defp lose_claiming_node(scope, bot) do
     op = %{
-      adapter: Wave3Provider,
+      adapter: CdcIntegrationProvider,
       permission: "files:view",
       provider: "fake",
-      project: "wave3",
+      project: "integration",
       sku: "tiny",
       rule: nil,
       version: "v1",
@@ -319,7 +323,16 @@ defmodule GoodBase.Wave3Test do
     try do
       :peer.call(peer, Application, :ensure_all_started, [:elixir])
       :peer.call(peer, Code, :require_file, [Path.join(__DIR__, "provider.exs")])
-      :ok = :peer.call(peer, Wave3Provider, :start, [Application.get_all_env(:goodbase)], 15000)
+
+      :ok =
+        :peer.call(
+          peer,
+          CdcIntegrationProvider,
+          :start,
+          [Application.get_all_env(:goodbase)],
+          15000
+        )
+
       {:ok, competing} = Spending.open(scope, "external", Ecto.UUID.generate())
       remote = Task.async(fn -> :peer.call(peer, Gate, :reserve, [scope, root, "remote", 10]) end)
       local = Gate.reserve(scope, competing, "local", 10)
