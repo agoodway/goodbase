@@ -20,6 +20,28 @@ defmodule GoodBase.Webhooks.SecretLogTest do
 
   defp debug_log(fun), do: capture_log([level: :debug], fun)
 
+  test "query telemetry options do not carry the unchanged signing secret" do
+    scope = Scope.for_user(superadmin_fixture())
+    {:ok, endpoint} = Inbound.create_endpoint(scope, %{name: "Log", handler: "example"})
+    id = make_ref()
+
+    :telemetry.attach(
+      id,
+      [:goodbase, :repo, :query],
+      fn _, _, meta, pid ->
+        if String.starts_with?(meta.query, "UPDATE \"inbound_webhook_endpoints\"") do
+          send(pid, {:options, meta.options})
+        end
+      end,
+      self()
+    )
+
+    on_exit(fn -> :telemetry.detach(id) end)
+    {:ok, _} = Inbound.update_endpoint(scope, endpoint.id, %{name: "Renamed"})
+    assert_received {:options, options}
+    refute inspect(options) =~ endpoint.secret
+  end
+
   test "storing an inbound endpoint's secret logs the query without the secret" do
     scope = Scope.for_user(superadmin_fixture())
 

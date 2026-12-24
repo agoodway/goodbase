@@ -4,10 +4,11 @@ defmodule GoodBase.Repo.RedactedLog do
 
   Ecto logs a write's parameters as they were before their types dumped them,
   so an encrypted field logs its plaintext and `redact: true` does not hide it.
-  `GoodBase.Repo` passes each insert or update through `opts/3`. When the write
-  holds a value of a field with `redact: true` or an encrypted type, `opts/3`
+  `GoodBase.Repo` passes each insert or update through `opts/3`. When the schema
+  has a field with `redact: true` or an encrypted type, `opts/3`
   turns off Ecto's log line for it, and `handle_event/4` logs the same line at
-  the same level with those values shown as `"[REDACTED]"`.
+  the same level with the parameter list redacted. Only the log level goes
+  into the telemetry options, never the record's plaintext values.
   """
   require Logger
 
@@ -24,14 +25,14 @@ defmodule GoodBase.Repo.RedactedLog do
 
   @doc """
   The options for writing `changeset_or_struct` with `repo`: unchanged unless
-  the write holds a secret and the query would be logged.
+  the schema has sensitive fields and the query would be logged.
   """
   @spec opts(module(), Ecto.Changeset.t() | struct(), keyword()) :: keyword()
   def opts(repo, changeset_or_struct, opts) do
-    with [_ | _] = secrets <- secrets(changeset_or_struct),
+    with true <- sensitive?(changeset_or_struct),
          level when level not in [false, nil] <- level(repo, opts) do
       telemetry_options =
-        opts |> Keyword.get(:telemetry_options, []) |> Keyword.put(@option, {level, secrets})
+        opts |> Keyword.get(:telemetry_options, []) |> Keyword.put(@option, level)
 
       Keyword.merge(opts, log: false, telemetry_options: telemetry_options)
     else
@@ -46,28 +47,18 @@ defmodule GoodBase.Repo.RedactedLog do
     end
   end
 
-  # An insert also writes the secrets already set on the changeset's data.
-  defp secrets(%Ecto.Changeset{data: %schema{} = data, changes: changes}),
-    do: secrets(schema, [data, changes])
+  defp sensitive?(%Ecto.Changeset{data: data}), do: sensitive?(data)
 
-  defp secrets(%schema{} = struct), do: secrets(schema, [struct])
-  defp secrets(_other), do: []
-
-  defp secrets(schema, sources) do
+  defp sensitive?(%schema{}) do
     if function_exported?(schema, :__schema__, 1) do
       redact = schema.__schema__(:redact_fields)
-      fields = Enum.filter(schema.__schema__(:fields), &secret?(schema, &1, redact))
-
-      for source <- sources,
-          field <- fields,
-          value = Map.get(source, field),
-          value != nil,
-          uniq: true,
-          do: value
+      Enum.any?(schema.__schema__(:fields), &secret?(schema, &1, redact))
     else
-      []
+      false
     end
   end
+
+  defp sensitive?(_), do: false
 
   defp secret?(schema, field, redact) do
     field in redact or
@@ -80,24 +71,17 @@ defmodule GoodBase.Repo.RedactedLog do
   @doc false
   def handle_event(@event, measurements, metadata, _config) do
     case Keyword.get(metadata[:options] || [], @option) do
-      {level, secrets} ->
-        Logger.log(level, fn -> line(measurements, metadata, secrets) end,
-          ansi_color: color(metadata.query)
-        )
-
       nil ->
         :ok
+
+      level ->
+        Logger.log(level, fn -> line(measurements, metadata) end,
+          ansi_color: color(metadata.query)
+        )
     end
   end
 
-  # The same line as `Ecto.Adapters.SQL` logs, with the secrets redacted.
-  defp line(measurements, metadata, secrets) do
-    params =
-      Enum.map(
-        metadata.cast_params || metadata.params,
-        &if(&1 in secrets, do: @redacted, else: &1)
-      )
-
+  defp line(measurements, metadata) do
     [
       "QUERY ",
       if(match?({:ok, _}, metadata.result), do: "OK", else: "ERROR"),
@@ -109,7 +93,7 @@ defmodule GoodBase.Repo.RedactedLog do
       ?\n,
       metadata.query,
       ?\s,
-      inspect(params, charlists: false),
+      inspect(@redacted),
       stacktrace(metadata)
     ]
   end
