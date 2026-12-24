@@ -9,7 +9,7 @@ Goodbase ships accounts, roles and permissions, notifications, impersonation, an
 
 Your product lives in its own app under `app/apps/` with configuration in `app/config/user_app.exs`, leaving Goodbase's upstream apps unedited so you can rebase on upstream fixes and features without conflicts.
 
-To explore a feature with a coding agent, try [`gb-brainstorm`](.agents/skills/gb-brainstorm/SKILL.md). For example, “Use gb-brainstorm to help me think through why reviewers miss requests. What can our existing notifications do for them?”
+To explore a feature with a coding agent, try [`gb-brainstorm`](.agents/skills/gb-brainstorm/SKILL.md). For example, “Use gb-brainstorm to help me think through why reviewers miss requests. What can our existing notifications do for them?” To take an idea to a deployed first feature, try [`gb-mvp`](.agents/skills/gb-mvp/SKILL.md), for example “Use gb-mvp to build a first version where office managers log repair requests.”
 
 ## Components and status
 
