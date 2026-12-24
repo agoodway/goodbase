@@ -98,21 +98,73 @@ defmodule GoodBase.Umbrella.MixProject do
       ]
   end
 
-  # When a downstream product app is present under apps/, override :goodbase and
-  # :goodbase_web onto the local umbrella apps so external plugin Git deps
-  # converge with zero manifest rewriting.
+  # When a downstream product app is present under apps/, add its dev tools.
+  # When a dependency outside the umbrella, such as a plugin package, may
+  # require :goodbase or :goodbase_web, also override them onto the local
+  # umbrella apps so they converge with zero manifest rewriting. Mix warns that
+  # these overrides duplicate the umbrella apps, so add them only when needed.
   defp external_plugin_overrides do
     upstream = GoodBase.UmbrellaApps.upstream_apps()
+    products = Enum.reject(GoodBase.UmbrellaApps.all_apps(__DIR__), &(&1 in upstream))
 
-    if Enum.any?(GoodBase.UmbrellaApps.all_apps(__DIR__), &(&1 not in upstream)) do
-      [
-        {:goodbase, path: "apps/goodbase", env: Mix.env(), override: true},
-        {:goodbase_web, path: "apps/goodbase_web", env: Mix.env(), override: true},
-        {:phoenix_live_reload, ">= 0.0.0", only: :dev},
-        {:tidewave, ">= 0.0.0", only: :dev}
-      ]
-    else
+    if products == [] do
       []
+    else
+      deps_dir = Path.expand(System.get_env("MIX_DEPS_PATH") || Path.join(__DIR__, "deps"))
+
+      manifests =
+        Enum.map(products, &Path.join([__DIR__, "apps", Atom.to_string(&1), "mix.exs"]))
+
+      overrides =
+        if Enum.any?(Path.wildcard(Path.join(deps_dir, "*/mix.exs")), &requires_goodbase?/1) or
+             Enum.any?(manifests, &local_deps_need_goodbase?(&1, deps_dir)) do
+          [
+            {:goodbase, path: "apps/goodbase", env: Mix.env(), override: true},
+            {:goodbase_web, path: "apps/goodbase_web", env: Mix.env(), override: true}
+          ]
+        else
+          []
+        end
+
+      overrides ++
+        [{:phoenix_live_reload, ">= 0.0.0", only: :dev}, {:tidewave, ">= 0.0.0", only: :dev}]
+    end
+  end
+
+  defp requires_goodbase?(manifest) do
+    File.read!(manifest) =~ ~r/\{:goodbase(?:_web)?\s*,/
+  end
+
+  # Fetched deps are covered by requires_goodbase?/1. Treat a dependency that is
+  # not fetched yet, or a path dependency without a readable mix.exs, as needing
+  # the overrides so the first `mix deps.get` of a plugin converges.
+  defp local_deps_need_goodbase?(manifest, deps_dir) do
+    case File.read(manifest) do
+      {:ok, source} ->
+        ~r/\{:(\w+)\s*,([^}]*)/
+        |> Regex.scan(source, capture: :all_but_first)
+        |> Enum.any?(fn [name, opts] ->
+          cond do
+            opts =~ ~r/\bin_umbrella:\s*true/ ->
+              false
+
+            name in ["goodbase", "goodbase_web"] ->
+              true
+
+            path = Regex.run(~r/\bpath:\s*"([^"]+)"/, opts, capture: :all_but_first) ->
+              path
+              |> hd()
+              |> Path.expand(Path.dirname(manifest))
+              |> Path.join("mix.exs")
+              |> local_deps_need_goodbase?(deps_dir)
+
+            true ->
+              not File.exists?(Path.join([deps_dir, name, "mix.exs"]))
+          end
+        end)
+
+      {:error, _} ->
+        true
     end
   end
 
