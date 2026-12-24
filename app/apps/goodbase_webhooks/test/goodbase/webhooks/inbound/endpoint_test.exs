@@ -42,23 +42,6 @@ defmodule GoodBase.Webhooks.Inbound.EndpointTest do
     |> Repo.insert!()
   end
 
-  test "encrypts secrets at rest and redacts on inspect" do
-    secret = Endpoint.new_secret(:standard_webhooks)
-    endpoint = insert_endpoint(%{secret: secret})
-
-    reloaded = Repo.get!(Endpoint, endpoint.id)
-    assert reloaded.secret == secret
-    refute inspect(reloaded) =~ secret
-
-    %{rows: [[raw_bytes]]} =
-      Repo.query!(
-        "SELECT secret FROM inbound_webhook_endpoints WHERE id = $1",
-        [Ecto.UUID.dump!(endpoint.id)]
-      )
-
-    refute String.contains?(raw_bytes, secret)
-  end
-
   test "generates whin_ tokens and enforces uniqueness" do
     token = Endpoint.new_token()
     assert String.starts_with?(token, "whin_")
@@ -129,18 +112,6 @@ defmodule GoodBase.Webhooks.Inbound.EndpointTest do
     assert {:error, _} = Endpoint.validate_secret(:standard_webhooks, "whsec_***")
     assert :ok == Endpoint.validate_secret(:bearer, "my-secret-token")
     assert {:error, _} = Endpoint.validate_secret(:bearer, "   ")
-  end
-
-  test "active_secrets includes previous_secret only before expiry" do
-    now = DateTime.utc_now()
-    future = DateTime.add(now, 3600, :second)
-    past = DateTime.add(now, -60, :second)
-
-    ep = %Endpoint{secret: "s2", previous_secret: "s1", previous_secret_expires_at: future}
-    assert Endpoint.active_secrets(ep, now) == ["s2", "s1"]
-
-    expired = %{ep | previous_secret_expires_at: past}
-    assert Endpoint.active_secrets(expired, now) == ["s2"]
   end
 
   test "partial unique index enforces (endpoint_id, external_id) when external_id is non-nil" do

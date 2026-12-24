@@ -71,6 +71,7 @@ defmodule GoodBase.Webhooks.VaultTest do
     assert Repo.get!(Endpoint, endpoint.id).secret == endpoint.secret
     assert Repo.get!(InboundEndpoint, inbound.id).secret == inbound.secret
     refute inspect(Repo.get!(Endpoint, endpoint.id)) =~ endpoint.secret
+    refute inspect(Repo.get!(InboundEndpoint, inbound.id)) =~ inbound.secret
 
     for {table, id, secret} <- [
           {"webhook_endpoints", endpoint.id, endpoint.secret},

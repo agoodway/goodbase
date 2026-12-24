@@ -6,26 +6,6 @@ defmodule GoodBase.Webhooks.EndpointTest do
 
   alias GoodBase.Webhooks.Endpoint
 
-  test "the secret round-trips and is stored encrypted" do
-    endpoint = endpoint_fixture(account_fixture())
-    "whsec_" <> _ = secret = endpoint.secret
-
-    assert Repo.get!(Endpoint, endpoint.id).secret == secret
-
-    %{rows: [[raw]]} =
-      Repo.query!("SELECT secret FROM webhook_endpoints WHERE id = $1", [
-        Ecto.UUID.dump!(endpoint.id)
-      ])
-
-    refute raw =~ secret
-    refute raw =~ String.replace_prefix(secret, "whsec_", "")
-  end
-
-  test "inspect hides the secrets" do
-    endpoint = endpoint_fixture(account_fixture())
-    refute inspect(endpoint) =~ endpoint.secret
-  end
-
   test "new_secret/0 is whsec_ and 32 random bytes" do
     "whsec_" <> encoded = Endpoint.new_secret()
     assert byte_size(Base.decode64!(encoded)) == 32

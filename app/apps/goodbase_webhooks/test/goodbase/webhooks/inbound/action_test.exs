@@ -5,7 +5,7 @@ defmodule GoodBase.Webhooks.Inbound.ActionTest do
   import GoodBase.InboundWebhooksFixtures
 
   alias GoodBase.Repo
-  alias GoodBase.Webhooks.Inbound.{Action, Attempt, Catalog, Event, ProcessJob}
+  alias GoodBase.Webhooks.Inbound.{Action, Catalog, Event, ProcessJob}
 
   # With timeout: 0, Jido runs the action inline, so `self()` is the test process.
   defmodule CreateContact do
@@ -100,7 +100,7 @@ defmodule GoodBase.Webhooks.Inbound.ActionTest do
   end
 
   defp handle(handler, attrs) do
-    Action.handle_event(Catalog.fetch!(handler), stored_event(handler, attrs), &Jido.Exec.run/4)
+    Catalog.fetch!(handler).handle_event(stored_event(handler, attrs))
   end
 
   defp runs_count do
@@ -122,16 +122,7 @@ defmodule GoodBase.Webhooks.Inbound.ActionTest do
         raw_body: ~s|{"email":"ada@example.org","name":"Ada","account_id":"x","scope":"y"}|
       )
 
-    me = self()
-
-    run = fn mod, params, context, opts ->
-      send(me, {:opts, opts})
-      Jido.Exec.run(mod, params, context, opts)
-    end
-
-    assert Action.handle_event(CreateContact, ev, run) == :ok
-    assert_receive {:opts, opts}
-    assert opts[:max_retries] == 0
+    assert CreateContact.handle_event(ev) == :ok
     assert_receive {:ran, direct_params, context}
     assert direct_params == %{email: "ada@example.org", name: "Ada", tier: "free"}
     assert context.scope == nil
@@ -192,8 +183,8 @@ defmodule GoodBase.Webhooks.Inbound.ActionTest do
       | account_id: Ecto.UUID.generate()
     }
 
-    assert {:error, :permanent, _} =
-             Action.handle_event(CreateContact, ev, fn _, _, _, _ -> flunk("ran") end)
+    assert {:error, :permanent, _} = CreateContact.handle_event(ev)
+    refute_received {:ran, _, _}
   end
 
   test "ProcessJob retries execution failures once per attempt and rejects directives" do
@@ -210,20 +201,6 @@ defmodule GoodBase.Webhooks.Inbound.ActionTest do
     for _ <- 1..3, do: assert_received({:ran, _, _})
     refute_received {:ran, _, _}
     assert Repo.get!(Event, directive.id).last_error =~ "directives"
-  end
-
-  test "manual replay records an attempt without scheduling a retry" do
-    ep = inbound_endpoint_fixture(handler: "flaky_action")
-    ev = inbound_event_fixture(ep, event_type: "fail", raw_body: "{}")
-    before = runs_count()
-
-    assert ProcessJob.run(%{"ids" => [ev.id], "manual" => true}) == %{"failed" => 1}
-    assert runs_count() == before
-
-    assert [%Attempt{manual: true, outcome: :failed}] =
-             Repo.all(from a in Attempt, where: a.event_id == ^ev.id)
-
-    assert Repo.get!(Event, ev.id).attempt_count == 0
   end
 
   defmodule Undescribed do

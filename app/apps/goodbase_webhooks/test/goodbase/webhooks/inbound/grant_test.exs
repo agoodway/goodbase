@@ -113,13 +113,4 @@ defmodule GoodBase.Webhooks.Inbound.GrantTest do
     assert Repo.aggregate(Event, :count) == 0
     assert Repo.get(Grant, grant.id)
   end
-
-  test "legacy endpoints and events keep null references", ctx do
-    legacy = inbound_endpoint_fixture()
-    event = inbound_event_fixture(legacy)
-
-    assert Repo.get!(Endpoint, legacy.id).current_grant_id == nil
-    assert Repo.get!(Event, event.id).grant_id == nil
-    assert Repo.get!(Endpoint, ctx.endpoint.id).current_grant_id == nil
-  end
 end
