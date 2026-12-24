@@ -29,16 +29,11 @@ defmodule GoodBase.Horde.ClusterMonitorTest do
     on_exit(fn -> :telemetry.detach(handler_id) end)
   end
 
-  describe "init/1" do
-    test "initializes state with configured trusted_suffixes" do
-      assert {:ok, %{trusted_suffixes: suffixes}} = ClusterMonitor.init([])
-      assert is_list(suffixes)
-    end
-
-    test "accepts explicit trusted_suffixes override" do
-      assert {:ok, %{trusted_suffixes: [".internal"]}} =
-               ClusterMonitor.init(trusted_suffixes: [".internal"])
-    end
+  defp start_monitor(opts \\ []) do
+    start_supervised!(%{
+      id: {ClusterMonitor, make_ref()},
+      start: {GenServer, :start_link, [ClusterMonitor, opts]}
+    })
   end
 
   describe "trusted_node?/2" do
@@ -56,76 +51,117 @@ defmodule GoodBase.Horde.ClusterMonitorTest do
     end
   end
 
-  describe "handle_info/2" do
-    test "accepts node when no suffixes are configured and emits :up telemetry" do
+  describe "node monitoring" do
+    test "enforces configured trusted_suffixes when no override is given" do
+      original = Application.get_env(:goodbase, BaseHorde)
+
+      on_exit(fn ->
+        if is_nil(original),
+          do: Application.delete_env(:goodbase, BaseHorde),
+          else: Application.put_env(:goodbase, BaseHorde, original)
+      end)
+
+      Application.put_env(
+        :goodbase,
+        BaseHorde,
+        Keyword.put(original || [], :trusted_suffixes, [".internal"])
+      )
+
       attach_node_telemetry(self())
-      state = %{trusted_suffixes: []}
-      node = :"app@127.0.0.1"
-
-      log =
-        capture_log([level: :info], fn ->
-          assert {:noreply, ^state} = ClusterMonitor.handle_info({:nodeup, node, []}, state)
-        end)
-
-      assert log =~ "trusted node joined"
-
-      assert_received {:telemetry_event, [:goodbase, :horde, :node, :up], %{count: 1},
-                       %{node: ^node}}
-    end
-
-    test "accepts node matching a trusted suffix and emits :up telemetry" do
-      attach_node_telemetry(self())
-      state = %{trusted_suffixes: [".internal", ".fly.dev"]}
-      node = :"app@node1.internal"
-
-      log =
-        capture_log([level: :info], fn ->
-          assert {:noreply, ^state} = ClusterMonitor.handle_info({:nodeup, node, []}, state)
-        end)
-
-      assert log =~ "trusted node joined"
-
-      assert_received {:telemetry_event, [:goodbase, :horde, :node, :up], %{count: 1},
-                       %{node: ^node}}
-    end
-
-    test "rejects untrusted node, logs warning, and emits :rejected telemetry" do
-      attach_node_telemetry(self())
-      state = %{trusted_suffixes: [".internal"]}
+      pid = start_monitor()
       node = :"evil@attacker.com"
 
       log =
         capture_log([level: :warning], fn ->
-          assert {:noreply, ^state} = ClusterMonitor.handle_info({:nodeup, node, []}, state)
+          send(pid, {:nodeup, node, []})
+
+          assert_receive {:telemetry_event, [:goodbase, :horde, :node, :rejected], %{count: 1},
+                          %{node: ^node}}
         end)
 
       assert log =~ "untrusted node rejected"
-
-      assert_received {:telemetry_event, [:goodbase, :horde, :node, :rejected], %{count: 1},
-                       %{node: ^node}}
     end
 
-    test "logs node departure and emits :down telemetry" do
+    test "accepts node when no suffixes are configured and emits :up telemetry" do
       attach_node_telemetry(self())
-      state = %{trusted_suffixes: []}
+      pid = start_monitor(trusted_suffixes: [])
+      node = :"app@127.0.0.1"
+
+      log =
+        capture_log([level: :info], fn ->
+          send(pid, {:nodeup, node, []})
+
+          assert_receive {:telemetry_event, [:goodbase, :horde, :node, :up], %{count: 1},
+                          %{node: ^node}}
+        end)
+
+      assert log =~ "trusted node joined"
+    end
+
+    test "accepts node matching a trusted suffix and emits :up telemetry" do
+      attach_node_telemetry(self())
+      pid = start_monitor(trusted_suffixes: [".internal", ".fly.dev"])
       node = :"app@node1.internal"
 
       log =
         capture_log([level: :info], fn ->
-          assert {:noreply, ^state} = ClusterMonitor.handle_info({:nodedown, node, []}, state)
+          send(pid, {:nodeup, node, []})
+
+          assert_receive {:telemetry_event, [:goodbase, :horde, :node, :up], %{count: 1},
+                          %{node: ^node}}
+        end)
+
+      assert log =~ "trusted node joined"
+    end
+
+    test "rejects untrusted node, logs warning, and emits :rejected telemetry" do
+      attach_node_telemetry(self())
+      pid = start_monitor(trusted_suffixes: [".internal"])
+      node = :"evil@attacker.com"
+
+      log =
+        capture_log([level: :warning], fn ->
+          send(pid, {:nodeup, node, []})
+
+          assert_receive {:telemetry_event, [:goodbase, :horde, :node, :rejected], %{count: 1},
+                          %{node: ^node}}
+        end)
+
+      assert log =~ "untrusted node rejected"
+    end
+
+    test "logs node departure and emits :down telemetry" do
+      attach_node_telemetry(self())
+      pid = start_monitor(trusted_suffixes: [])
+      node = :"app@node1.internal"
+
+      log =
+        capture_log([level: :info], fn ->
+          send(pid, {:nodedown, node, []})
+
+          assert_receive {:telemetry_event, [:goodbase, :horde, :node, :down], %{count: 1},
+                          %{node: ^node}}
         end)
 
       assert log =~ "node left"
-
-      assert_received {:telemetry_event, [:goodbase, :horde, :node, :down], %{count: 1},
-                       %{node: ^node}}
     end
 
     test "ignores unexpected messages" do
-      state = %{trusted_suffixes: []}
+      attach_node_telemetry(self())
+      pid = start_monitor(trusted_suffixes: [])
+      node = :"app@node1.internal"
 
-      assert {:noreply, ^state} = ClusterMonitor.handle_info(:unexpected, state)
-      assert {:noreply, ^state} = ClusterMonitor.handle_info({:other, :msg}, state)
+      send(pid, :unexpected)
+      send(pid, {:other, :msg})
+
+      capture_log([level: :info], fn ->
+        send(pid, {:nodedown, node, []})
+
+        assert_receive {:telemetry_event, [:goodbase, :horde, :node, :down], %{count: 1},
+                        %{node: ^node}}
+      end)
+
+      assert Process.alive?(pid)
     end
   end
 end

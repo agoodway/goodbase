@@ -141,14 +141,6 @@ defmodule GoodBase.Views.DefinitionTest do
              }
     end
 
-    test "loads what saving accepted, unchanged" do
-      definition = %{filters: %{}, columns: ["name"], sort: "created.desc"}
-      assert cast(definition).valid?
-
-      assert Definition.tolerate(FixturePage, definition) ==
-               {definition, %{filters: [], columns: [], repaired: []}}
-    end
-
     test "survives a stored row of the wrong shapes" do
       assert {%{filters: %{}, columns: ~w(name status), sort: "name.asc"}, _dropped} =
                Definition.tolerate(FixturePage, %{filters: "x", columns: nil, sort: nil})

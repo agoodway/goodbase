@@ -103,11 +103,6 @@ defmodule GoodBase.MCP.DefaultAdminToolsTest do
     end
   end
 
-  test "DefaultAdminServer keeps its components" do
-    assert DefaultAdminServer.__goodbase_mcp_components__() ==
-             [GoodBase.MCP.Tools.AdminCore | AdminTools.components()]
-  end
-
   test "DefaultAdminServer serves exactly these modules, in this order" do
     assert DefaultAdminServer.__goodbase_mcp_components__() == [
              GoodBase.MCP.Tools.AdminCore,

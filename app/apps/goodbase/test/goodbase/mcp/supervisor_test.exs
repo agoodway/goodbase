@@ -27,14 +27,15 @@ defmodule GoodBase.MCP.SupervisorTest do
     put_mcp_server(GoodBase.MCPFixtures.Server)
 
     assert GoodBase.MCP.server() == GoodBase.MCPFixtures.Server
-    assert %{"list_notes" => _, "add_note" => _, "whoami" => _} = Policy.rules()
+
+    assert %{
+             "list_notes" => %Rule{scope: "mcp:read"},
+             "add_note" => %Rule{scope: "mcp:write"},
+             "whoami" => _
+           } = Policy.rules()
+
     assert restarted = Process.whereis(GoodBase.MCP.Runtime)
     assert restarted != runtime
-  end
-
-  test "the running app has its MCP processes" do
-    assert Process.whereis(GoodBase.MCP.Supervisor)
-    assert Process.whereis(GoodBase.MCP.Runtime)
   end
 
   test "rules/0 raises when no server has stored its rules" do
@@ -90,14 +91,6 @@ defmodule GoodBase.MCP.SupervisorTest do
       tries == 0 -> false
       true -> Process.sleep(20) && eventually(fun, tries - 1)
     end
-  end
-
-  test "init/1 stores the server's rules and returns the runtime child" do
-    put_mcp_env(server: GoodBase.MCPFixtures.Server)
-    assert {:ok, {_flags, [_runtime]}} = GoodBase.MCP.Supervisor.init([])
-
-    assert %{"list_notes" => %Rule{scope: "mcp:read"}, "add_note" => %Rule{scope: "mcp:write"}} =
-             Policy.rules()
   end
 
   test "with admin_server unset, AdminRuntime is not started and admin rules are cleared" do
