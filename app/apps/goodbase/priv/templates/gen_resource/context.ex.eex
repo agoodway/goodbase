@@ -4,12 +4,12 @@ defmodule <%= r.context %> do
 
   Every query filters on `scope.account`, and every write runs in
   `GoodBase.Authorization.permission_transaction/3`, which checks
-  `<%= r.plural %>:manage` against the database. Pages, the API and MCP tools all
+  `<%= r.plural %>:manage` against the database and records an audit entry. Pages, the API and MCP tools all
   call these functions, so the checks hold for each of them.
   """
   import Ecto.Query
 
-  <%= aliases(["GoodBase.Accounts.Scope", "GoodBase.Authorization", "GoodBase.Repo", r.schema_module]) %>
+  <%= aliases(["GoodBase.Accounts.Scope", "GoodBase.Audit", "GoodBase.Authorization", "GoodBase.Repo", r.schema_module]) %>
 
   @manage "<%= r.plural %>:manage"
 
@@ -25,13 +25,21 @@ defmodule <%= r.context %> do
       |> Repo.all()
       |> Enum.split(50)
 
-    %{items: items, next_cursor: if(rest != [], do: List.last(items).id)}
+    %{items: items, next_cursor: if(rest != [], do: cursor(List.last(items)))}
+  end
+
+  @doc "The cursor for the page after this <%= String.downcase(r.human) %>. It still works once the record is deleted."
+  @spec cursor(<%= r.schema %>.t()) :: String.t()
+  def cursor(%<%= r.schema %>{} = <%= r.singular %>) do
+    Base.url_encode64("#{DateTime.to_iso8601(<%= r.singular %>.inserted_at)}|#{<%= r.singular %>.id}", padding: false)
   end
 
   defp after_cursor(query, nil), do: query
   defp after_cursor(query, cursor) do
-    with {:ok, id} <- Ecto.UUID.cast(cursor),
-         %DateTime{} = stamp <- Repo.one(from row in query, where: row.id == ^id, select: row.inserted_at) do
+    with {:ok, raw} <- Base.url_decode64(cursor, padding: false),
+         [stamp, id] <- String.split(raw, "|", parts: 2),
+         {:ok, stamp, _offset} <- DateTime.from_iso8601(stamp),
+         {:ok, id} <- Ecto.UUID.cast(id) do
       from row in query, where: row.inserted_at < ^stamp or (row.inserted_at == ^stamp and row.id < ^id)
     else
       _ -> where(query, false)
@@ -60,6 +68,7 @@ defmodule <%= r.context %> do
       %<%= r.schema %>{account_id: scope.account.id}
       |> <%= r.schema %>.changeset(attrs)
       |> Repo.insert()
+      |> audit(scope, "created")
     end)
   end
 
@@ -68,7 +77,7 @@ defmodule <%= r.context %> do
   def update_<%= r.singular %>(%Scope{} = scope, id, attrs) do
     Authorization.permission_transaction(scope, @manage, fn _resolved ->
       with {:ok, <%= r.singular %>} <- fetch(lock(account_query(scope), "FOR UPDATE"), id) do
-        <%= r.singular %> |> <%= r.schema %>.changeset(attrs) |> Repo.update()
+        <%= r.singular %> |> <%= r.schema %>.changeset(attrs) |> Repo.update() |> audit(scope, "updated")
       end
     end)
   end
@@ -77,9 +86,18 @@ defmodule <%= r.context %> do
   @spec delete_<%= r.singular %>(Scope.t(), String.t()) :: {:ok, <%= r.schema %>.t()} | {:error, term()}
   def delete_<%= r.singular %>(%Scope{} = scope, id) do
     Authorization.permission_transaction(scope, @manage, fn _resolved ->
-      with {:ok, <%= r.singular %>} <- fetch(lock(account_query(scope), "FOR UPDATE"), id), do: Repo.delete(<%= r.singular %>)
+      with {:ok, <%= r.singular %>} <- fetch(lock(account_query(scope), "FOR UPDATE"), id) do
+        <%= r.singular %> |> Repo.delete() |> audit(scope, "deleted")
+      end
     end)
   end
+
+  defp audit({:ok, <%= r.singular %>} = result, scope, verb) do
+    :ok = Audit.log(scope, "<%= r.singular %>.#{verb}", {"<%= r.singular %>", <%= r.singular %>.id})
+    result
+  end
+
+  defp audit(error, _scope, _verb), do: error
 
   @doc "A changeset for forms."
   @spec change_<%= r.singular %>(<%= r.schema %>.t(), map()) :: Ecto.Changeset.t()

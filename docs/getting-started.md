@@ -111,7 +111,7 @@ mix goodbase.gen.resource Request title:string body:text due_on:date --app my_ap
 
 The generator only creates files. Merge the routes and config it prints into your app. Put navigation, permissions and the API router in `config/user_app.runtime.exs`. Put the post-deploy migration and any MCP tools in `config/user_app.exs` so the build can find them. Then run `mix ecto.migrate` and `mix test apps/my_app/test`.
 
-The schema migration grants the new permissions to existing Admin and Member roles. The coordinated deploy repeats the grant once after the old servers stop, covering accounts created during rollout. API and MCP lists return up to 50 records. Pass `next_cursor` as `cursor` to read the next page.
+The schema migration grants the new permissions to existing Admin and Member roles. The coordinated deploy repeats the grant once after the old servers stop, covering accounts created during rollout. API and MCP lists return up to 50 records. Pass `next_cursor` as `cursor` to read the next page. Each create, update and delete records an [audit entry](core/platform-services.md#audit-log).
 
 The rest of this section builds the same pieces by hand. Define a permission in `lib/my_app/permissions.ex`:
 
