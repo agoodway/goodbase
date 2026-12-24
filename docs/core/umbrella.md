@@ -85,6 +85,8 @@ config :goodbase, GoodBase.PgFlow,
 
 Optional apps register through keyword-merged `:extra_pgflow_jobs` and `:extra_pgflow_flows`, and you can disable any entry with `key: false`. Apps that start PgFlow workers dynamically after boot call `GoodBase.PgFlow.start_worker/2`, gated by `GoodBase.PgFlow.enabled?/0`, which registers PostgreSQL `NOTIFY` triggers and listeners when `:notify` signaling is active.
 
+A `cron:` option on a job or flow declares its schedule but does not install it. Compile and schedule it in a migration with `SELECT pgflow.schedule_cron('my_sweep', '*/5 * * * *')`, which works with or without `pg_cron`. See [recurring schedules](../operations/workloads.md#recurring-schedules). PgFlow keeps finished runs until you list the queue under `config :goodbase, :extra_pgflow_prune, my_app: ["my_sweep"]`. A daily job then deletes that queue's runs after seven days.
+
 Running `mix ecto.setup` or `mix run apps/goodbase/priv/repo/seeds.exs` calls `GoodBase.Seeds.run_user_seeds/0` after upstream seeds finish. It invokes `run/0` on modules registered under `:extra_seeds` or `config :goodbase, GoodBase.Seeds, modules: [MyApp.Seeds]`, then evaluates `priv/repo/seeds.exs` in every loaded sibling app whose `:ecto_repos` lists `GoodBase.Repo`. Apps that use only a separate repo should register a seed module under `GoodBase.Seeds`.
 
 ## Contributing

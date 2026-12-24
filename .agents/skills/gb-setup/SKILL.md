@@ -27,7 +27,7 @@ psql -Xq -d "$connection" -v target="$target" -v phase=pre -v require_cron="$req
 ```
 
 - Stop database setup on errors. A readiness response alone cannot verify authentication or extension availability. Resolve missing citext, pg_trgm or pgcrypto using the server's matching contrib package or provider controls. Goodbase installs PGMQ from bundled SQL, so a native pgmq extension is unnecessary.
-- A pg_cron notice is not a problem. PgFlow then runs recurring jobs from worker nodes, except in development, where `cron_backend` is `:disabled` (see [recurring schedules](../../../docs/workloads.md#recurring-schedules)). Only one database per cluster can host pg_cron. Never repoint a shared server for a worktree or test database. Explain any required preload, restart or cron.database_name changes before modifying server settings.
+- A pg_cron notice is not a problem. PgFlow then runs recurring jobs from worker nodes, except in development, where `cron_backend` is `:disabled` (see [recurring schedules](../../../docs/operations/workloads.md#recurring-schedules)). Only one database per cluster can host pg_cron. Never repoint a shared server for a worktree or test database. Explain any required preload, restart or cron.database_name changes before modifying server settings.
 - After preflight succeeds, run `just setup` once for a fresh, confirmed local development environment. Skip setup on initialized projects. Never reset existing data. Run postflight on the actual target in both cases.
 
 ```sh

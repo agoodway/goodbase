@@ -15,7 +15,7 @@ git remote add origin git@github.com:you/my-product.git
 git push -u origin main
 ```
 
-For guided setup, ask your coding agent to run `gb-setup` in your product repository before running `just setup`. The skill checks PostgreSQL extension availability before setup and verifies PGMQ and PgFlow afterward. Missing `pg_cron` prints a warning unless you request scheduled jobs in this database.
+For guided setup, ask your coding agent to run `gb-setup` in your product repository before running `just setup`. The skill checks PostgreSQL extension availability before setup and verifies PGMQ and PgFlow afterward. `pg_cron` is optional. Without it, PgFlow runs recurring jobs from your worker nodes.
 
 The skill checks Git remotes, creates or reuses your app, and configures optional apps and branding. It writes an app-specific `AGENTS.md`, review rules in `REVIEW.md`, and an upstream update guide. You can also opt into a GitHub Actions check that flags edits to upstream Goodbase files.
 

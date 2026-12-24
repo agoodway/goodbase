@@ -67,8 +67,8 @@ the reviewed evidence separately; the ledger retains only its digest.
 Each PgFlow job delivery runs one batch, while the ledger controls retry delays
 and lease recovery. With no selected consumers, asynchronous work stays pending
 even after a required phase succeeds. Enable the `:goodbase` `:pgflow` workload
-on a worker and check `GoodBase.DataMigration.Dispatcher` or the
-`pgflow:data_migration` cron schedule. When `pg_cron` or that cron job is
-unavailable, `GoodBase.DataMigration.Dispatcher` runs a periodic sweep on the
-selected worker. Inspect `bin/data-migrations status` and the admin dashboard
+on a worker and check the `data_migration`
+[recurring schedule](workloads.md#recurring-schedules). With
+`cron_backend: :disabled`, `GoodBase.DataMigration.Dispatcher` sweeps on its own
+timer on each selected worker. Inspect `bin/data-migrations status` and the admin dashboard
 until `background_pending` clears. Cleanup runs remain gated by explicit approval.

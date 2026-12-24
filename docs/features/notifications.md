@@ -23,8 +23,9 @@ member's first digest notification. A digest's unsubscribe link turns the digest
 off.
 
 Two PgFlow jobs send digests. `DigestJob` runs every minute to queue due
-digests, and `SendDigestJob` sends each one. Like the other notification jobs,
-`DigestJob` runs on its own only where `pg_cron` is installed. Local times use
+digests, and `SendDigestJob` sends each one. `DigestJob` runs on its
+[recurring schedule](../operations/workloads.md#recurring-schedules), which is
+off in development unless `pg_cron` runs it. Local times use
 the `tz` time zone database (`config :elixir, :time_zone_database,
 Tz.TimeZoneDatabase`).
 

@@ -73,7 +73,7 @@ Before enabling Spending in production, provide trusted adapters, live credentia
 
 ### Maintenance jobs
 
-Three PgFlow cron jobs in core, compiled by [20261220090000](../../app/apps/goodbase/priv/repo/migrations/20261220090000_compile_spending_jobs.exs), run every minute where `pg_cron` is installed. Each job has one attempt and a 120-second timeout:
+Three PgFlow cron jobs in core, compiled by [20261220090000](../../app/apps/goodbase/priv/repo/migrations/20261220090000_compile_spending_jobs.exs), run every minute on their [recurring schedules](../operations/workloads.md#recurring-schedules). Each job has one attempt and a 120-second timeout:
 
 | Job | Calls | Stops when | Default cap |
 | --- | --- | --- | --- |
