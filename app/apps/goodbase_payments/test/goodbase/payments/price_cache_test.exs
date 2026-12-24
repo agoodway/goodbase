@@ -98,9 +98,11 @@ defmodule GoodBase.Payments.PriceCacheTest do
 
   test "retries warming after a transient startup failure and loads prices once Stripe recovers" do
     agent = start_supervised!({Agent, fn -> 0 end})
+    test_pid = self()
 
-    Req.Test.stub(GoodBase.Payments.Stripe, fn conn ->
+    stripe_plug = fn conn ->
       attempt = Agent.get_and_update(agent, fn n -> {n + 1, n + 1} end)
+      send(test_pid, {:warm_attempt, attempt})
 
       if attempt == 1 do
         conn
@@ -130,30 +132,40 @@ defmodule GoodBase.Payments.PriceCacheTest do
           ]
         })
       end
-    end)
-
-    state = %{
-      refresh_opts: [config: @config],
-      retry_base_ms: 15,
-      max_retry_ms: 50,
-      refresh_interval_ms: 60_000,
-      retry_attempt: 0,
-      timer_ref: nil
-    }
+    end
 
     capture_log(fn ->
-      {:noreply, retry_state} = PriceCache.handle_info(:warm_cache, state)
-      assert retry_state.retry_attempt == 1
-      assert is_reference(retry_state.timer_ref)
-      Process.cancel_timer(retry_state.timer_ref)
+      start_supervised!(
+        {PriceCache,
+         name: nil,
+         warm_on_boot: true,
+         retry_base_ms: 15,
+         max_retry_ms: 50,
+         refresh_interval_ms: 60_000,
+         refresh_opts: [config: @config, req_options: [plug: stripe_plug, retry: false]]},
+        id: :price_cache_retry_test
+      )
 
-      {:noreply, ok_state} = PriceCache.handle_info(:warm_cache, retry_state)
-      assert ok_state.retry_attempt == 0
-      assert is_reference(ok_state.timer_ref)
-      Process.cancel_timer(ok_state.timer_ref)
+      assert_receive {:warm_attempt, 1}, 1_000
+      assert_receive {:warm_attempt, 2}, 1_000
+      assert :ok = wait_for_cached_price("scale_monthly", 50)
+      refute_receive {:warm_attempt, 3}, 60
     end)
 
     assert {:ok, %{id: "price_1"}} = PriceCache.fetch("team_monthly")
     assert {:ok, %{id: "price_3"}} = PriceCache.fetch("scale_monthly")
+  end
+
+  defp wait_for_cached_price(_lookup_key, 0), do: :timeout
+
+  defp wait_for_cached_price(lookup_key, attempts_left) do
+    case PriceCache.fetch(lookup_key) do
+      {:ok, _price} ->
+        :ok
+
+      :error ->
+        Process.sleep(5)
+        wait_for_cached_price(lookup_key, attempts_left - 1)
+    end
   end
 end

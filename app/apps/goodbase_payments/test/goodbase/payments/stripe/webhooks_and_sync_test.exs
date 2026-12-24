@@ -61,8 +61,8 @@ defmodule GoodBase.Payments.Stripe.WebhooksAndSyncTest do
       old_secret = "whsec_old_secret"
       new_secret = "whsec_new_secret"
 
-      sig_old = Signature.compute_v1(now, body, old_secret)
-      sig_new = Signature.compute_v1(now, body, new_secret)
+      sig_old = hmac_v1(now, body, old_secret)
+      sig_new = hmac_v1(now, body, new_secret)
 
       # Multiple v1 values + v0 + unsigned debug keys
       header =
@@ -78,7 +78,8 @@ defmodule GoodBase.Payments.Stripe.WebhooksAndSyncTest do
                Signature.verify(forged_conn, body, [new_secret], now: now)
 
       # Stale timestamp rejected
-      stale_conn = conn_with_sig(Signature.sign(body, new_secret, now - 301))
+      stale_ts = now - 301
+      stale_conn = conn_with_sig("t=#{stale_ts},v1=#{hmac_v1(stale_ts, body, new_secret)}")
 
       assert {:error, :stale_timestamp} =
                Signature.verify(stale_conn, body, [new_secret], now: now)
@@ -996,5 +997,10 @@ defmodule GoodBase.Payments.Stripe.WebhooksAndSyncTest do
   defp conn_with_sig(header) do
     Plug.Test.conn(:post, "/webhooks/in/tok")
     |> Plug.Conn.put_req_header("stripe-signature", header)
+  end
+
+  defp hmac_v1(timestamp, raw_body, secret) do
+    :crypto.mac(:hmac, :sha256, secret, "#{timestamp}.#{raw_body}")
+    |> Base.encode16(case: :lower)
   end
 end
