@@ -176,6 +176,13 @@ if app_enabled?.(:goodbase_payments) do
 
   config :goodbase, :extra_pgflow_prune,
     payments: ~w(payments_reconcile payments_seat_sync payments_usage_report)
+
+  config :goodbase, :setup_providers, payments: GoodBase.Payments.Setup
+
+  # Local development forwards events through `mix goodbase.payments.stripe.listen`
+  # instead of a Stripe Event Destination.
+  config :goodbase_payments, GoodBase.Payments.Setup,
+    require_event_destination: config_env() != :dev
 end
 
 # Issues (optional app): local error tracking under /admin/errors and optional

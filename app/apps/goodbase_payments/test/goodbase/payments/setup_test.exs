@@ -1,0 +1,176 @@
+defmodule GoodBase.Payments.SetupTest do
+  use GoodBase.DataCase, async: false
+
+  import GoodBase.AccountsFixtures
+
+  alias GoodBase.Accounts.Scope
+  alias GoodBase.Payments.Setup, as: PaymentsSetup
+  alias GoodBase.Payments.Stripe.WebhookHandler
+  alias GoodBase.Setup
+  alias GoodBase.Setup.Step
+  alias GoodBase.Webhooks.Inbound
+
+  @old_secret "whsec_" <> Base.encode64("old-secret")
+  @stripe_secret "whsec_" <> Base.encode64("secret-from-stripe")
+
+  setup do
+    scope = Scope.for_user(superadmin_fixture())
+
+    {:ok, endpoint} =
+      Inbound.create_endpoint(scope, %{
+        "name" => "Stripe",
+        "handler" => "stripe",
+        "secret" => @old_secret
+      })
+
+    %{scope: scope, endpoint: endpoint, url: Inbound.endpoint_url(endpoint)}
+  end
+
+  # Serves list, create, update, and enable from an Agent of destinations and
+  # reports every request as {:stripe, method, path, body}.
+  defp stub_stripe(destinations) do
+    {:ok, agent} = Agent.start_link(fn -> destinations end)
+    test = self()
+
+    Req.Test.stub(GoodBase.Payments.Stripe, fn conn ->
+      {:ok, raw, conn} = Plug.Conn.read_body(conn)
+      body = if raw == "", do: %{}, else: Jason.decode!(raw)
+      send(test, {:stripe, conn.method, conn.request_path, body, conn})
+
+      respond(conn, agent, body)
+    end)
+  end
+
+  defp respond(%{method: "GET", request_path: "/v2/core/event_destinations"} = conn, agent, _) do
+    Req.Test.json(conn, %{"data" => Agent.get(agent, & &1), "next_page_url" => nil})
+  end
+
+  defp respond(%{method: "POST", request_path: "/v2/core/event_destinations"} = conn, agent, body) do
+    created =
+      body
+      |> Map.drop(["include"])
+      |> Map.merge(%{"id" => "ed_new", "status" => "enabled"})
+
+    Agent.update(agent, &[created | &1])
+    Req.Test.json(conn, put_in(created, ["webhook_endpoint", "signing_secret"], @stripe_secret))
+  end
+
+  defp respond(
+         %{method: "POST", request_path: "/v2/core/event_destinations/" <> id} = conn,
+         agent,
+         body
+       ) do
+    Agent.update(agent, &Enum.map(&1, fn d -> merge_if(d, id, body) end))
+    Req.Test.json(conn, %{"id" => id})
+  end
+
+  defp merge_if(%{"id" => id} = destination, id, changes), do: Map.merge(destination, changes)
+  defp merge_if(destination, _id, _changes), do: destination
+
+  defp destination(url, overrides) do
+    Map.merge(
+      %{
+        "id" => "ed_existing",
+        "status" => "enabled",
+        "event_payload" => "thin",
+        "enabled_events" => WebhookHandler.subscribed_event_types(),
+        "webhook_endpoint" => %{"url" => url}
+      },
+      overrides
+    )
+  end
+
+  defp step(id, opts \\ []) do
+    Enum.find(PaymentsSetup.steps(opts), &(&1.id == id))
+  end
+
+  test "creating a destination stores the exact whsec_ Stripe returned",
+       %{scope: scope, endpoint: endpoint, url: url} do
+    stub_stripe([destination("https://elsewhere.example/hook", %{"id" => "ed_other"})])
+
+    assert %Step{status: :todo, action: :auto} = step("event_destination")
+    assert :ok = Setup.run(scope, :payments, "event_destination", %{})
+
+    assert_received {:stripe, "POST", "/v2/core/event_destinations", body, conn}
+    assert body["event_payload"] == "thin"
+    assert body["include"] == ["webhook_endpoint.signing_secret"]
+    assert body["webhook_endpoint"] == %{"url" => url}
+    assert body["enabled_events"] == WebhookHandler.subscribed_event_types()
+
+    assert Plug.Conn.get_req_header(conn, "idempotency-key") == [
+             "goodbase-event-destination-#{endpoint.id}"
+           ]
+
+    assert {:ok, %{secret: @stripe_secret}} = Inbound.reveal_secret(scope, endpoint.id)
+    assert %Step{status: :done, action: nil} = step("event_destination")
+  end
+
+  test "a second run against an existing destination makes no create call and keeps the secret",
+       %{scope: scope, endpoint: endpoint} do
+    stub_stripe([])
+
+    assert :ok = PaymentsSetup.run(scope, "event_destination", %{})
+    assert_received {:stripe, "POST", "/v2/core/event_destinations", _body, _conn}
+    {:ok, before} = Inbound.reveal_secret(scope, endpoint.id)
+
+    assert :ok = PaymentsSetup.run(scope, "event_destination", %{})
+    assert_received {:stripe, "GET", "/v2/core/event_destinations", _body, _conn}
+    refute_received {:stripe, "POST", _path, _body, _conn}
+
+    assert {:ok, ^before} = Inbound.reveal_secret(scope, endpoint.id)
+    assert before.secret == @stripe_secret
+  end
+
+  test "a destination missing one event type gets those events added",
+       %{scope: scope, endpoint: endpoint, url: url} do
+    [dropped | kept] = WebhookHandler.subscribed_event_types()
+    stub_stripe([destination(url, %{"enabled_events" => kept ++ ["v1.custom.kept"]})])
+
+    assert %Step{status: :todo, action: :auto, detail: detail} = step("event_destination")
+    assert detail =~ dropped
+
+    assert :ok = Setup.run(scope, :payments, "event_destination", %{})
+
+    assert_received {:stripe, "POST", "/v2/core/event_destinations/ed_existing", body, _conn}
+    assert Enum.sort(body["enabled_events"]) == Enum.sort([dropped, "v1.custom.kept" | kept])
+    refute_received {:stripe, "POST", "/v2/core/event_destinations", _body, _conn}
+
+    assert {:ok, %{secret: @old_secret}} = Inbound.reveal_secret(scope, endpoint.id)
+    assert %Step{status: :done} = step("event_destination")
+  end
+
+  test "a 403 from Stripe blocks the step on the Event Destinations permission" do
+    Req.Test.stub(GoodBase.Payments.Stripe, fn conn ->
+      conn
+      |> Plug.Conn.put_status(403)
+      |> Req.Test.json(%{"error" => %{"type" => "invalid_request_error", "message" => "nope"}})
+    end)
+
+    assert %Step{
+             status: :blocked,
+             action: nil,
+             detail: "Restricted key needs Event Destinations: Write"
+           } = step("event_destination")
+  end
+
+  test "remote: false reports the destination as unknown without calling Stripe" do
+    Req.Test.stub(GoodBase.Payments.Stripe, fn _conn -> flunk("Stripe was called") end)
+
+    steps = PaymentsSetup.steps(remote: false)
+
+    assert Enum.map(steps, & &1.id) ==
+             ~w(stripe_key prices webhook_endpoint event_destination first_event)
+
+    assert %Step{status: :unknown, required: true} =
+             Enum.find(steps, &(&1.id == "event_destination"))
+  end
+
+  test "the webhook endpoint step creates the stripe endpoint when none is enabled",
+       %{scope: scope, endpoint: endpoint} do
+    {:ok, _} = Inbound.disable_endpoint(scope, endpoint.id)
+
+    assert %Step{status: :todo, action: :auto} = step("webhook_endpoint", remote: false)
+    assert :ok = Setup.run(scope, :payments, "webhook_endpoint", %{})
+    assert %Step{status: :done} = step("webhook_endpoint", remote: false)
+  end
+end
