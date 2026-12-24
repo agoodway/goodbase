@@ -4,12 +4,11 @@ defmodule GoodBase.Support.MCPToolsTest do
   import GoodBase.MCPEnv, only: [put_admin_mcp_server: 1]
   import GoodBase.SupportFixtures
 
-  alias GoodBase.MCP.AdminTools.AccountProfiles
   alias GoodBase.Support.MCP.AdminServer
   alias GoodBase.Support.{Sessions, Tickets}
 
   setup do
-    put_admin_mcp_server(GoodBase.Support.MCP.AdminServer)
+    put_admin_mcp_server(AdminServer)
     superadmin = superadmin_fixture()
 
     %{
@@ -19,11 +18,17 @@ defmodule GoodBase.Support.MCPToolsTest do
     }
   end
 
-  test "the admin server mounts the default admin tools, including account profiles" do
-    components = AdminServer.__goodbase_mcp_components__()
+  test "tools/list exposes default admin tools, including account profiles", %{rw_token: token} do
+    tools =
+      build_conn()
+      |> post_admin_mcp(token, request(1, "tools/list"))
+      |> json_response(200)
+      |> get_in(["result", "tools"])
+      |> Map.new(&{&1["name"], &1})
 
-    assert AccountProfiles in components
-    assert GoodBase.Support.MCP.AdminTools in components
+    assert Map.has_key?(tools, "query_account_profiles")
+    assert Map.has_key?(tools, "preview_account_profile_change")
+    assert Map.has_key?(tools, "apply_account_profile_change")
   end
 
   test "tools/list exposes Support admin tools with readOnly/idempotent hints", %{

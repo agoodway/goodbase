@@ -7,7 +7,7 @@ defmodule GoodBase.Support.ResponderRunnerTest do
 
   alias GoodBase.Accounts.Scope
   alias GoodBase.Support
-  alias GoodBase.Support.{PubSub, ResponderRunner, Session, TestResponder, Ticket}
+  alias GoodBase.Support.{PubSub, ResponderRunner, Session, TestResponder}
 
   setup do
     keys = [
@@ -38,10 +38,15 @@ defmodule GoodBase.Support.ResponderRunnerTest do
     Application.delete_env(:goodbase_support, :bot_feature_flag)
     Application.put_env(:goodbase_support, :on_responder_error, :handoff)
 
-    :ok
+    admin_scope = Scope.for_user(superadmin_fixture())
+    flush_emails()
+
+    %{admin_scope: admin_scope}
   end
 
-  test "streams chunks over PubSub and persists one final bot message" do
+  test "streams chunks over PubSub and persists one final bot message", %{
+    admin_scope: admin_scope
+  } do
     Application.put_env(:goodbase_support, :responder,
       module: TestResponder,
       label: "Grok",
@@ -66,7 +71,7 @@ defmodule GoodBase.Support.ResponderRunnerTest do
     assert_receive {:message_created,
                     %{sender_type: :bot, body: "Hello world!", sender_label: "Grok"}}
 
-    updated = Repo.get!(Session, session.id)
+    assert {:ok, updated} = Support.get_admin_session(admin_scope, session.id)
     assert updated.bot_turn_count == 1
     assert updated.status == :waiting_on_customer
   end
@@ -138,7 +143,9 @@ defmodule GoodBase.Support.ResponderRunnerTest do
     assert Enum.any?(msgs, &(&1.sender_type == :bot and &1.body =~ "opened a ticket"))
   end
 
-  test "hands off automatically when anonymous bot turn cap is reached" do
+  test "hands off automatically when anonymous bot turn cap is reached", %{
+    admin_scope: admin_scope
+  } do
     Application.put_env(:goodbase_support, :max_anonymous_bot_turns, 2)
     Application.put_env(:goodbase_support, :responder, module: TestResponder)
 
@@ -153,11 +160,13 @@ defmodule GoodBase.Support.ResponderRunnerTest do
     trigger = message_fixture(session, %{sender_type: :customer, body: "One more question"})
 
     assert {:ok, :handoff} == ResponderRunner.run_sync(session.id, trigger.id)
-    assert Repo.get!(Session, session.id).responder_mode == :human
+    assert {:ok, %{responder_mode: :human}} = Support.get_admin_session(admin_scope, session.id)
     assert_email_sent(to: "ops@example.com")
   end
 
-  test "queues one follow-up pass when a second customer message arrives mid-generation" do
+  test "queues one follow-up pass when a second customer message arrives mid-generation", %{
+    admin_scope: admin_scope
+  } do
     parent = self()
     counter = :counters.new(1, [])
 
@@ -211,10 +220,10 @@ defmodule GoodBase.Support.ResponderRunnerTest do
       |> Enum.map(& &1.body)
 
     assert bot_bodies == ["First reply (saw 1 msgs)", "Follow-up reply"]
-    assert Repo.get!(Session, session.id).bot_turn_count == 2
+    assert {:ok, %{bot_turn_count: 2}} = Support.get_admin_session(admin_scope, session.id)
   end
 
-  test "hands off gracefully on responder error" do
+  test "hands off gracefully on responder error", %{admin_scope: admin_scope} do
     Application.put_env(:goodbase_support, :responder,
       module: TestResponder,
       handler: fn _msg, _ctx -> {:error, :upstream_503} end
@@ -224,7 +233,15 @@ defmodule GoodBase.Support.ResponderRunnerTest do
     trigger = message_fixture(session, %{sender_type: :customer, body: "Are you there?"})
 
     assert {:ok, :handoff} == ResponderRunner.run_sync(session.id, trigger.id)
-    assert Repo.get!(Session, session.id).responder_mode == :human
-    assert Repo.all(Ticket) == []
+    assert {:ok, %{responder_mode: :human}} = Support.get_admin_session(admin_scope, session.id)
+    assert Support.list_session_tickets(session.id) == []
+  end
+
+  defp flush_emails do
+    receive do
+      {:email, _} -> flush_emails()
+    after
+      0 -> :ok
+    end
   end
 end

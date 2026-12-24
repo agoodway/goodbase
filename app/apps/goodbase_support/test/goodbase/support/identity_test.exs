@@ -4,16 +4,20 @@ defmodule GoodBase.Support.IdentityTest do
   import GoodBase.AccountsFixtures
   import GoodBase.SupportFixtures
 
-  alias GoodBase.Accounts.User
+  alias GoodBase.Accounts.{Scope, User}
+  alias GoodBase.Authorization
   alias GoodBase.Repo
-  alias GoodBase.Support.{Identity, Session, Ticket, VisitorToken}
+  alias GoodBase.Support
+  alias GoodBase.Support.{Identity, VisitorToken}
   alias GoodBaseWeb.UserAuth
 
   test "logging in merges matching visitor sessions, session tickets, and confirmed-email tickets" do
     token = VisitorToken.generate()
     token_hash = VisitorToken.hash(token)
 
-    user = user_fixture() |> confirmed_user()
+    %{account: account, user: user} = scoped_member_fixture(:member)
+    user = confirmed_user(user)
+    {:ok, user_scope} = Authorization.load_scope(Scope.for_user(user), account)
     other_user = user_fixture()
 
     anon_session = session_fixture(%{visitor_token_hash: token_hash, user_id: nil})
@@ -41,15 +45,26 @@ defmodule GoodBase.Support.IdentityTest do
 
     _conn = UserAuth.log_in_user(conn, user)
 
-    assert Repo.get!(Session, anon_session.id).user_id == user.id
-    assert Repo.get!(Session, other_session.id).user_id == other_user.id
-    assert Repo.get!(Ticket, session_ticket.id).requester_user_id == user.id
-    assert Repo.get!(Ticket, email_ticket.id).requester_user_id == user.id
+    assert {:ok, _} = Support.get_customer_session(Scope.for_user(user), anon_session.id)
+
+    assert {:error, :not_found} =
+             Support.get_customer_session(%{visitor_token: token}, anon_session.id)
+
+    assert {:error, :not_found} =
+             Support.get_customer_session(Scope.for_user(user), other_session.id)
+
+    assert {:ok, _} = Support.get_customer_session(Scope.for_user(other_user), other_session.id)
+
+    assert {:ok, tickets} = Support.list_customer_tickets(user_scope)
+    assert MapSet.new(tickets, & &1.id) == MapSet.new([session_ticket.id, email_ticket.id])
   end
 
   test "does not merge anonymous tickets by email when the user email is unconfirmed" do
+    account = account_fixture()
     user = unconfirmed_user_fixture()
     assert is_nil(user.confirmed_at)
+    account_user_fixture(user, account, :member)
+    {:ok, scope} = Authorization.load_scope(Scope.for_user(user), account)
 
     ticket =
       ticket_fixture(%{
@@ -59,7 +74,7 @@ defmodule GoodBase.Support.IdentityTest do
       })
 
     assert {:ok, 0} == Identity.merge_confirmed_email_tickets(user)
-    assert Repo.get!(Ticket, ticket.id).requester_user_id == nil
+    assert {:error, :not_found} == Support.get_customer_ticket(scope, ticket.id)
   end
 
   defp confirmed_user(user) do

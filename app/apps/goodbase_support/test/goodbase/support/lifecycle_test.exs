@@ -16,10 +16,8 @@ defmodule GoodBase.Support.LifecycleTest do
   alias GoodBase.Support.{
     ResponderContext,
     ResponderRunner,
-    Session,
     TestResponder,
     TestResponderContext,
-    Ticket,
     VisitorToken
   }
 
@@ -175,7 +173,7 @@ defmodule GoodBase.Support.LifecycleTest do
   test "dashboard keeps the submitted ticket when delivery is unavailable", %{conn: conn} do
     enable_support_web_hooks()
     install(Unavailable)
-    %{account: account, user: member} = scoped_member_fixture(:member)
+    %{account: account, user: member, scope: member_scope} = scoped_member_fixture(:member)
     conn = log_in_user(conn, member)
     {:ok, view, _} = live(conn, "/dashboard/accounts/#{account.slug}/support")
     view |> element("#dashboard-new-ticket-button") |> render_click()
@@ -188,14 +186,14 @@ defmodule GoodBase.Support.LifecycleTest do
     assert html =~ "Could not create the support ticket"
     assert has_element?(view, "#dashboard-new-ticket-form input[value='Cannot sign in']")
     assert has_element?(view, "#dashboard-new-ticket-form textarea", @ticket.description)
-    refute Repo.get_by(Ticket, account_id: account.id)
+    assert {:ok, []} = Support.list_customer_tickets(member_scope)
   end
 
   test "a staging error rolls back both account and chat writes" do
     install(Unavailable)
     %{account: account, scope: scope} = scoped_member_fixture()
     assert {:error, :support_event_failed} = Support.get_or_create_session(scope)
-    refute Repo.get_by(Session, account_id: account.id)
+    assert Support.list_customer_sessions(scope) == []
 
     session =
       session_fixture(%{account_id: account.id, user_id: scope.user.id, visitor_token_hash: nil})
@@ -204,7 +202,8 @@ defmodule GoodBase.Support.LifecycleTest do
              Support.create_ticket_from_chat(:bot, session.id, @ticket)
 
     assert Support.list_public_messages(session.id) == []
-    refute Repo.get_by(Ticket, account_id: account.id)
+    assert Support.list_session_tickets(session.id) == []
+    assert {:ok, []} = Support.list_customer_tickets(scope)
     refute_received {:tracked, _, _}
   end
 

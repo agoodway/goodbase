@@ -6,10 +6,9 @@ defmodule GoodBase.SupportWeb.Admin.ChatsLiveTest do
   import Phoenix.LiveViewTest
 
   alias GoodBase.Accounts.Scope
-  alias GoodBase.Repo
   alias GoodBase.Storage
   alias GoodBase.Support
-  alias GoodBase.Support.{ReportedContext, Session}
+  alias GoodBase.Support.ReportedContext
   alias GoodBase.Support.Storage.Screenshots
 
   setup :enable_support_web_hooks
@@ -25,6 +24,7 @@ defmodule GoodBase.SupportWeb.Admin.ChatsLiveTest do
 
   test "superadmin views live chats, takes over from bot, replies, adds internal note, and creates linked ticket" do
     superadmin = superadmin_fixture()
+    admin_scope = Scope.for_user(superadmin)
     conn = log_in_user(build_conn(), superadmin)
 
     session =
@@ -48,8 +48,8 @@ defmodule GoodBase.SupportWeb.Admin.ChatsLiveTest do
 
     # Take over from bot
     show_view |> element("#admin-chat-take-over") |> render_click()
-    assert Repo.get!(Session, session.id).responder_mode == :human
     assert has_element?(show_view, "#admin-chat-hand-to-bot")
+    assert {:ok, %{responder_mode: :human}} = Support.get_admin_session(admin_scope, session.id)
 
     # Post internal note and public reply
     show_view
@@ -89,9 +89,11 @@ defmodule GoodBase.SupportWeb.Admin.ChatsLiveTest do
 
     # Close and reopen chat
     show_view |> element("#admin-chat-close") |> render_click()
-    assert Repo.get!(Session, session.id).status == :closed
+    assert has_element?(show_view, "#admin-chat-reopen")
+    assert {:ok, %{status: :closed}} = Support.get_admin_session(admin_scope, session.id)
     show_view |> element("#admin-chat-reopen") |> render_click()
-    assert Repo.get!(Session, session.id).status == :open
+    assert has_element?(show_view, "#admin-chat-close")
+    assert {:ok, %{status: :open}} = Support.get_admin_session(admin_scope, session.id)
   end
 
   test "admin chat detail renders Reported context panel, user/account links, diagnostic ID copy button, and screenshots" do

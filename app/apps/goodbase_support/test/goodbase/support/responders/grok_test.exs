@@ -3,8 +3,9 @@ defmodule GoodBase.Support.Responders.GrokTest do
 
   import GoodBase.SupportFixtures
 
+  alias GoodBase.Support
   alias GoodBase.Support.Responders.Grok
-  alias GoodBase.Support.{Session, TestResponderContext}
+  alias GoodBase.Support.{TestResponderContext, VisitorToken}
 
   setup do
     prev_provider = Application.fetch_env(:goodbase_support, :responder_context_provider)
@@ -169,7 +170,15 @@ defmodule GoodBase.Support.Responders.GrokTest do
       |> Plug.Conn.send_resp(200, Jason.encode!(resp_body))
     end
 
-    session = session_fixture(%{responder_mode: :bot, visitor_email: nil})
+    token = VisitorToken.generate()
+
+    session =
+      session_fixture(%{
+        responder_mode: :bot,
+        visitor_email: nil,
+        visitor_token_hash: VisitorToken.hash(token)
+      })
+
     msg = message_fixture(session, %{body: "Please open a ticket, my email is pat@example.com"})
 
     assert {:ok,
@@ -185,7 +194,7 @@ defmodule GoodBase.Support.Responders.GrokTest do
                )
              )
 
-    updated = Repo.get!(Session, session.id)
+    assert {:ok, updated} = Support.get_customer_session(%{visitor_token: token}, session.id)
     assert updated.visitor_email == "pat@example.com"
     assert updated.visitor_name == "Pat"
   end

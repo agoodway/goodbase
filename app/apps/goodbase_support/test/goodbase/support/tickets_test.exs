@@ -217,8 +217,6 @@ defmodule GoodBase.Support.TicketsTest do
 
     test "ticket retains its own context snapshot even if the linked chat moves on or role changes later" do
       %{account: account, user: member, scope: member_scope} = scoped_member_fixture(:member)
-      %{scope: owner_scope} = scoped_member_fixture(:owner)
-      _ = owner_scope
 
       {:ok, session} =
         Support.get_or_create_session(member_scope,
@@ -285,7 +283,7 @@ defmodule GoodBase.Support.TicketsTest do
         role_id: admin_role.id
       })
 
-      reloaded_ticket = GoodBase.Repo.get!(GoodBase.Support.Ticket, ticket.id)
+      {:ok, reloaded_ticket} = Support.get_customer_ticket(member_scope, ticket.id)
 
       assert reloaded_ticket.reported_context["page_path"] ==
                "/dashboard/accounts/:account_slug/billing"

@@ -8,7 +8,6 @@ defmodule GoodBase.Support.NotificationsAndEmailsTest do
   alias GoodBase.Accounts.Scope
   alias GoodBase.EmailTemplates.Catalog, as: EmailCatalog
   alias GoodBase.Notifications.Catalog, as: NotifCatalog
-  alias GoodBase.Notifications.Notification
   alias GoodBase.Support
   alias GoodBase.Support.{EmailTemplates, Notifications}
 
@@ -60,15 +59,11 @@ defmodule GoodBase.Support.NotificationsAndEmailsTest do
     # No direct support:ticket_reply email (notifications system handles member email)
     refute_email_sent(to: member.email, subject: "Re: [SUP-#{ticket.number}] Slow dashboard")
 
-    [notif] =
-      Repo.all(
-        from n in Notification,
-          where:
-            n.account_id == ^account.id and n.user_id == ^member.id and
-              n.kind == "support:ticket_replied"
-      )
+    assert {:ok, [%{notification: notif, rendered: rendered}]} =
+             GoodBase.Notifications.list_notifications(member_scope,
+               kind: "support:ticket_replied"
+             )
 
-    rendered = Notifications.render(notif, member_scope)
     assert rendered.title =~ "SUP-#{ticket.number}"
     assert rendered.path == "/dashboard/accounts/#{account.slug}/support/tickets/#{ticket.id}"
 
