@@ -32,7 +32,7 @@ The Elixir umbrella in `app/` contains two required core apps, seven optional ap
 * [GoodBase.CDC](../../app/apps/goodbase_cdc). Opt-in PostgreSQL logical replication change data capture, account-scoped routing, and authorized triggers. See [Change data capture](../features/cdc/README.md).
 * [GoodBase.Payments](../../app/apps/goodbase_payments). Opt-in Stripe billing, plans, entitlements, credits, and Billing Meters. Depends on `goodbase_webhooks`. See [Payments](../features/payments.md).
 
-First-party plugins live in standalone repositories named `agoodway/goodbase-plugin-*` for `crm`, `chatgpt`, `flame`, `pgrest`, `routines`, `agent`, `webrtc`, and `integrations`. Install them as Mix dependencies and admit them through `config :goodbase, :extra_plugins` in `app/config/user_app.exs`.
+First-party plugins live in standalone repositories named `agoodway/goodbase-plugin-*` for `crm`, `chatgpt`, `flame`, `pgrest`, `routines`, `agent`, `webrtc`, and `integrations`. These repositories are private: links to them return 404 unless agoodway has granted you access. Install them as Mix dependencies and admit them through `config :goodbase, :extra_plugins` in `app/config/user_app.exs`.
 
 Most optional and opt-in apps include a `README.md` that points to their feature guide in `docs/`.
 

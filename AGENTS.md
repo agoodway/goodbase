@@ -33,7 +33,7 @@ If your product needs upstream behaviour that no config, behaviour, plug, or hoo
 
 ## Optional Plugins
 
-First-party plugins (`agoodway/goodbase-plugin-{crm,chatgpt,flame,pgrest,routines,agent,webrtc,integrations}`) ship as standalone Elixir Mix packages admitted via `config :goodbase, :extra_plugins` in `app/config/user_app.exs`. See each plugin repository's `README.md` for its `:extra_plugins` host admission snippet, `user_app.runtime.exs` environment variables, and migration instructions.
+First-party plugins (`agoodway/goodbase-plugin-{crm,chatgpt,flame,pgrest,routines,agent,webrtc,integrations}`) ship as standalone Elixir Mix packages in private repositories, which return 404 without access from agoodway. They are admitted via `config :goodbase, :extra_plugins` in `app/config/user_app.exs`. See each plugin repository's `README.md` for its `:extra_plugins` host admission snippet, `user_app.runtime.exs` environment variables, and migration instructions.
 
 ## UI
 
