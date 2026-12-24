@@ -265,7 +265,7 @@ The umbrella ships a `goodbase` release in `app/mix.exs`, `app/Dockerfile`, rele
      GOODBASE_VAULT_KEY="$(openssl rand -base64 32)"
    ```
 
-   `app/fly.toml` starts with `MAILER_ADAPTER = "disabled"` so you can boot an HTTPS MCP app before configuring an email provider. Switch it to `postmark`, `resend`, or `smtp` when ready.
+   `app/fly.toml` starts with `MAILER_ADAPTER = "disabled"` so you can boot an HTTPS MCP app before configuring an email provider. Switch it to `postmark`, `resend`, or `smtp` when ready. Until then, visitors cannot sign up or log in with an email link, or reset a password.
 4. For a direct Fly deploy, run `fly deploy` from `app/`. Fly runs `/app/bin/migrate` through `[deploy].release_command` before starting `/app/bin/server`. For signed rollouts that you can resume and roll back, use [coordinated deployment](operations/deployment.md) instead:
 
    - Create `app/user_deploy.exs` containing `[production: [provider: :fly]]` and commit it with your `app/fly.toml` changes.

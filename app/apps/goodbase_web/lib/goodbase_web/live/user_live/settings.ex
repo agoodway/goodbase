@@ -8,6 +8,7 @@ defmodule GoodBaseWeb.UserLive.Settings do
 
   alias GoodBase.Accounts
   alias GoodBase.Auth
+  alias GoodBase.Mailer
   alias GoodBase.Oauth
   alias GoodBase.Oauth.Grants
   alias GoodBase.Oauth.ScopeCatalog
@@ -66,7 +67,12 @@ defmodule GoodBaseWeb.UserLive.Settings do
       </.panel>
 
       <.panel title="Email" icon="hero-envelope">
+        <.notice :if={not @email_enabled?} id="email-change-unavailable" kind="warning">
+          Your email is {@current_email}. You can't change it right now because this site can't
+          send the confirmation email.
+        </.notice>
         <.form
+          :if={@email_enabled?}
           for={@email_form}
           id="email_form"
           phx-submit="update_email"
@@ -215,6 +221,7 @@ defmodule GoodBaseWeb.UserLive.Settings do
       socket
       |> assign(:page_title, "Settings")
       |> assign(:current_email, user.email)
+      |> assign(:email_enabled?, Mailer.enabled?())
       |> assign(:password_enabled?, Auth.password_enabled?())
       |> assign(:browser_zone, browser_zone)
       |> assign(:email_form, to_form(email_changeset))
@@ -304,6 +311,9 @@ defmodule GoodBaseWeb.UserLive.Settings do
 
     {:noreply, assign(socket, email_form: email_form)}
   end
+
+  def handle_event("update_email", _, socket) when not socket.assigns.email_enabled?,
+    do: {:noreply, socket}
 
   def handle_event("update_email", params, socket) do
     %{"user" => user_params} = params

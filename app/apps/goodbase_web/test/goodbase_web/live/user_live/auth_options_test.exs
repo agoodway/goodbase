@@ -101,6 +101,105 @@ defmodule GoodBaseWeb.UserLive.AuthOptionsTest do
     %{admin_scope: user_scope_fixture(admin)}
   end
 
+  describe "while email is disabled" do
+    setup do
+      mailer = Application.fetch_env!(:goodbase, GoodBase.Mailer)
+      disabled = Keyword.put(mailer, :adapter, Swoosh.Adapters.Logger)
+      GoodBase.TestEnv.put_env_on_exit(:goodbase, GoodBase.Mailer, disabled)
+    end
+
+    test "registration replaces the email link form with a notice and keeps other login methods",
+         %{conn: conn, admin_scope: scope} do
+      Application.put_env(:goodbase, GoodBase.Auth, methods: [DemoLinkSso])
+      assert :ok = Settings.put("auth:method_demo_sso_enabled", "true", scope)
+
+      {:ok, lv, _html} = live(conn, ~p"/users/register")
+      assert has_element?(lv, "#registration-email-unavailable")
+      refute has_element?(lv, "#registration_form")
+      assert has_element?(lv, "#login_method_demo_sso")
+    end
+
+    test "registration allows password sign-up until it needs a confirmation email",
+         %{conn: conn, admin_scope: scope} do
+      assert :ok =
+               Settings.put_many(
+                 [
+                   {"auth:magic_link_enabled", "false"},
+                   {"auth:require_email_confirmation", "false"}
+                 ],
+                 scope
+               )
+
+      {:ok, lv, _html} = live(conn, ~p"/users/register")
+      refute has_element?(lv, "#registration-email-unavailable")
+
+      assert :ok = Settings.put("auth:require_email_confirmation", "true", scope)
+      email = unique_user_email()
+
+      lv
+      |> form("#registration_form",
+        user: %{
+          email: email,
+          password: valid_user_password(),
+          password_confirmation: valid_user_password()
+        }
+      )
+      |> render_submit()
+
+      assert has_element?(lv, "#registration-email-unavailable")
+      refute has_element?(lv, "#registration_form")
+      refute Accounts.get_user_by_email(email)
+    end
+
+    test "login drops the email link form and keeps password login", %{conn: conn} do
+      {:ok, lv, _html} = live(conn, ~p"/users/log-in")
+      assert has_element?(lv, "#email-link-unavailable")
+      refute has_element?(lv, "#login_form_magic")
+      assert has_element?(lv, "#login_form_password")
+      refute has_element?(lv, "#no-login-methods-notice")
+    end
+
+    test "login does not mention email links that an admin turned off",
+         %{conn: conn, admin_scope: scope} do
+      assert :ok = Settings.put("auth:magic_link_enabled", "false", scope)
+      {:ok, lv, _html} = live(conn, ~p"/users/log-in")
+      refute has_element?(lv, "#email-link-unavailable")
+    end
+
+    test "password reset, confirmation and email change explain why they are unavailable",
+         %{conn: conn} do
+      {:ok, reset, html} = live(conn, ~p"/users/reset-password")
+      assert has_element?(reset, "#reset-email-unavailable")
+      refute has_element?(reset, "#forgot_password_form")
+      refute html =~ "send a password reset link"
+
+      {:ok, confirm, _html} = live(conn, ~p"/users/confirm")
+      assert has_element?(confirm, "#confirmation-email-unavailable")
+      refute has_element?(confirm, "#resend_confirmation_form")
+
+      user = user_fixture()
+      {:ok, settings, _html} = conn |> log_in_user(user) |> live(~p"/users/settings")
+      assert has_element?(settings, "#email-change-unavailable", user.email)
+      refute has_element?(settings, "#email_form")
+      assert has_element?(settings, "#password_form")
+
+      {:ok, login, _} = live(conn, ~p"/users/log-in")
+      pending = unconfirmed_user_fixture()
+      tokens = Accounts.UserToken
+      before = GoodBase.Repo.aggregate(tokens, :count)
+
+      for {view, event, email} <- [
+            {login, "submit_magic", user.email},
+            {reset, "send_reset", user.email},
+            {confirm, "send_confirmation", pending.email},
+            {settings, "update_email", unique_user_email()}
+          ] do
+        render_submit(view, event, %{"user" => %{"email" => email}})
+        assert GoodBase.Repo.aggregate(tokens, :count) == before
+      end
+    end
+  end
+
   describe "login page method combinations and pluggable methods" do
     test "magic-link-only hides password UI, forgot password, settings password panel, and blocks password POSTs",
          %{conn: conn, admin_scope: scope} do
