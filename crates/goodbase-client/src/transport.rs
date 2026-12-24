@@ -253,7 +253,7 @@ mod reqwest_impl {
             self.base_url.as_deref()
         }
 
-        pub(super) fn resolve_url(&self, path: &str) -> Result<Url, ApiError> {
+        fn resolve_url(&self, path: &str) -> Result<Url, ApiError> {
             if path.starts_with("http://") || path.starts_with("https://") {
                 return Url::parse(path)
                     .map_err(|err| ApiError::InvalidConfig(format!("invalid request URL: {err}")));
@@ -786,8 +786,8 @@ mod tests {
     }
 
     #[cfg(feature = "reqwest")]
-    #[test]
-    fn reqwest_transport_validates_base_url_and_preserves_prefix() {
+    #[tokio::test]
+    async fn reqwest_transport_validates_base_url_and_preserves_prefix() {
         assert!(matches!(
             ReqwestTransport::new(""),
             Err(ApiError::InvalidConfig(_))
@@ -797,11 +797,24 @@ mod tests {
             Err(ApiError::InvalidConfig(_))
         ));
 
-        let transport = ReqwestTransport::new("https://api.example.com/subpath/").unwrap();
-        let resolved = transport.resolve_url("/api/v1/me?a=1").unwrap();
-        assert_eq!(
-            resolved.as_str(),
-            "https://api.example.com/subpath/api/v1/me?a=1"
+        let (base_url, server) =
+            spawn_one_shot_http_server("HTTP/1.1 200 OK", r#"{"data":{"ok":true}}"#);
+        let transport = ReqwestTransport::new(format!("{base_url}/subpath/")).unwrap();
+        let response = transport
+            .send(HttpRequest {
+                method: HttpMethod::Get,
+                path: "/api/v1/me?a=1".to_string(),
+                headers: Vec::new(),
+                body: None,
+            })
+            .await
+            .expect("request with base URL prefix succeeds");
+        assert_eq!(response.status, 200);
+
+        let raw_req = server.join().expect("server thread finished");
+        assert!(
+            raw_req.starts_with("GET /subpath/api/v1/me?a=1 HTTP/1.1\r\n"),
+            "unexpected request line: {raw_req}"
         );
     }
 

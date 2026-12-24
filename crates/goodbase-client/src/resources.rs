@@ -1098,9 +1098,76 @@ mod tests {
         );
     }
 
-    #[test]
-    fn encodes_path_segments_safely() {
-        assert_eq!(encode_path_segment("abc-123_4.5~"), "abc-123_4.5~");
-        assert_eq!(encode_path_segment("../secret?x=1"), "..%2Fsecret%3Fx%3D1");
+    #[tokio::test]
+    async fn encodes_path_segments_safely() {
+        let file_json = json!({
+            "id": "fil_1",
+            "filename": "report.pdf",
+            "content_type": "application/pdf",
+            "byte_size": 128,
+            "inserted_at": "2026-12-14T10:00:00Z"
+        });
+        let stub = Arc::new(
+            StubTransport::new()
+                .with_json(
+                    HttpMethod::Get,
+                    "/api/v1/files/abc-123_4.5~",
+                    json!({ "data": file_json }),
+                )
+                .with_json(
+                    HttpMethod::Get,
+                    "/api/v1/files/..%2Fsecret%3Fx%3D1",
+                    json!({ "data": file_json }),
+                )
+                .with_response(
+                    HttpMethod::Delete,
+                    "/api/v1/files/..%2Fsecret%3Fx%3D1",
+                    HttpResponse::empty(204),
+                )
+                .with_json(
+                    HttpMethod::Get,
+                    "/api/v1/files/..%2Fsecret%3Fx%3D1/url",
+                    json!({
+                        "data": {
+                            "url": "https://cdn.example.com/signed",
+                            "expires_in": 300,
+                            "disposition": "inline"
+                        }
+                    }),
+                )
+                .with_json(
+                    HttpMethod::Post,
+                    "/api/v1/files/..%2Fsecret%3Fx%3D1/confirm",
+                    json!({ "data": file_json }),
+                ),
+        );
+
+        let account = test_client(&stub).for_account("acme");
+
+        account.files().get("abc-123_4.5~").await.unwrap();
+        account.files().get("../secret?x=1").await.unwrap();
+        account.files().delete("../secret?x=1").await.unwrap();
+        account
+            .files()
+            .download_url("../secret?x=1", None, None)
+            .await
+            .unwrap();
+        account
+            .files()
+            .confirm("../secret?x=1", &FileConfirmRequest::default())
+            .await
+            .unwrap();
+
+        let paths: Vec<_> = stub.requests().into_iter().map(|r| r.path).collect();
+        assert_eq!(
+            paths,
+            [
+                "/api/v1/files/abc-123_4.5~",
+                "/api/v1/files/..%2Fsecret%3Fx%3D1",
+                "/api/v1/files/..%2Fsecret%3Fx%3D1",
+                "/api/v1/files/..%2Fsecret%3Fx%3D1/url",
+                "/api/v1/files/..%2Fsecret%3Fx%3D1/confirm",
+            ]
+        );
     }
 }

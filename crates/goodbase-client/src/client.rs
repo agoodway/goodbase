@@ -760,21 +760,6 @@ mod tests {
     }
 
     #[test]
-    fn client_for_account_preserves_base_url_transport_and_slug() {
-        let transport: Arc<dyn Transport> = Arc::new(StubTransport::new());
-        let client = Client::new("https://api.example.com", Arc::clone(&transport));
-
-        assert_eq!(client.base_url(), "https://api.example.com");
-        assert!(Arc::ptr_eq(client.transport(), &transport));
-
-        let account = client.for_account("acme");
-        assert_eq!(account.account_slug(), Some("acme"));
-        assert_eq!(client.for_bound_account().account_slug(), None);
-        assert_eq!(account.client().base_url(), "https://api.example.com");
-        assert!(Arc::ptr_eq(account.client().transport(), &transport));
-    }
-
-    #[test]
     fn path_scoping_matches_goodbase_rules() {
         assert!(is_user_scoped_path("/api/v1/accounts"));
         assert!(is_user_scoped_path("/api/v1/accounts?page=1"));

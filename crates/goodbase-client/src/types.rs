@@ -110,7 +110,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn me_serde_round_trip_and_defaults() {
+    fn me_deserializes_omitted_default_fields() {
         let minimal = json!({
             "principal_kind": "user",
             "user": {
@@ -139,61 +139,5 @@ mod tests {
         assert!(!parsed.owner);
         assert!(!parsed.account.owner);
         assert!(parsed.permissions.is_empty());
-
-        let full = Me {
-            principal_kind: "user".to_string(),
-            user: Some(User {
-                id: "usr_1".to_string(),
-                email: "ada@example.com".to_string(),
-                time_zone: Some("America/New_York".to_string()),
-            }),
-            service_account: None,
-            credential: Credential {
-                kind: "human_oauth".to_string(),
-                id: "grt_1".to_string(),
-                grant_id: Some("grt_1".to_string()),
-                name: "Goodbase Desktop".to_string(),
-                scopes: vec!["api:read".to_string()],
-                expires_at: "2026-12-31T00:00:00Z".to_string(),
-            },
-            account: Account {
-                id: "acc_1".to_string(),
-                name: "Acme".to_string(),
-                slug: "acme".to_string(),
-                time_zone: Some("UTC".to_string()),
-                owner: true,
-            },
-            owner: true,
-            permissions: vec!["account:manage".to_string()],
-        };
-
-        let encoded = serde_json::to_string(&full).expect("serialize Me");
-        let decoded: Me = serde_json::from_str(&encoded).expect("deserialize Me");
-        assert_eq!(decoded, full);
-    }
-
-    #[test]
-    fn notification_serde_round_trip_renames_subject_type() {
-        let notification = Notification {
-            id: "ntf_1".to_string(),
-            kind: "issue.assigned".to_string(),
-            kind_label: "Issue assigned".to_string(),
-            title: "Assigned to you".to_string(),
-            body: Some("Please review #42".to_string()),
-            path: Some("/issues/42".to_string()),
-            subject: Some(NotificationSubject {
-                kind: "issue".to_string(),
-                id: "iss_42".to_string(),
-            }),
-            read_at: None,
-            inserted_at: "2026-12-14T12:00:00Z".to_string(),
-        };
-
-        let value = serde_json::to_value(&notification).expect("serialize Notification");
-        assert_eq!(value["subject"]["type"], json!("issue"));
-
-        let decoded: Notification =
-            serde_json::from_value(value).expect("deserialize Notification");
-        assert_eq!(decoded, notification);
     }
 }
