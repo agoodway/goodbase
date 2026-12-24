@@ -215,7 +215,7 @@ defmodule GoodBase.SupportWeb.WidgetLiveTest do
     render_hook(view, "page_context", %{
       "path" => "/dashboard/accounts/#{account.slug}/users",
       "search" => "?secret=drop",
-      "title" => "Users · GoodBase"
+      "title" => "Users · #{GoodBaseWeb.Brand.name()}"
     })
 
     # Attach an explicit screenshot inside the inset composer and send a chat message
@@ -270,7 +270,7 @@ defmodule GoodBase.SupportWeb.WidgetLiveTest do
     |> render_submit(%{
       "ticket" => %{
         "page_path" => "/dashboard/accounts/#{account.slug}/billing?plan=pro",
-        "page_title" => "Billing settings · GoodBase"
+        "page_title" => "Billing settings · #{GoodBaseWeb.Brand.name()}"
       }
     })
 

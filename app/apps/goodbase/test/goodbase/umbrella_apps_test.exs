@@ -378,7 +378,16 @@ defmodule GoodBase.UmbrellaAppsTest do
 
       System.put_env("GOODBASE_EXCLUDE_APPS", excluded)
 
-      {dev_config, _} = Config.Reader.read_imports!(@config_path, env: :dev, target: :host)
+      # A copy without user_app*.exs, so a product's own registrations stay out.
+      root = @umbrella_root |> UmbrellaApps.all_apps() |> create_fake_umbrella!()
+      config_path = Path.join(root, "config/config.exs")
+      File.mkdir_p!(Path.dirname(config_path))
+
+      for file <- ~w(config.exs dev.exs test.exs) do
+        File.cp!(Path.join([@umbrella_root, "config", file]), Path.join([root, "config", file]))
+      end
+
+      {dev_config, _} = Config.Reader.read_imports!(config_path, env: :dev, target: :host)
 
       refute Keyword.has_key?(dev_config, :goodbase_analytics)
       refute Keyword.has_key?(dev_config, :good_analytics)
@@ -407,7 +416,7 @@ defmodule GoodBase.UmbrellaAppsTest do
       refute Keyword.has_key?(admin_nav, :support)
       refute Keyword.has_key?(admin_nav, :analytics)
 
-      {test_config, _} = Config.Reader.read_imports!(@config_path, env: :test, target: :host)
+      {test_config, _} = Config.Reader.read_imports!(config_path, env: :test, target: :host)
       refute Keyword.has_key?(test_config, :goodbase_analytics)
       refute Keyword.has_key?(test_config, :good_analytics)
       refute Keyword.has_key?(test_config, :goodbase_issues)

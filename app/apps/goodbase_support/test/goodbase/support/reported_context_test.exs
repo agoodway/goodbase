@@ -83,7 +83,7 @@ defmodule GoodBase.Support.ReportedContextTest do
       snap =
         ReportedContext.build_page_snapshot(%{
           path: "/dashboard/accounts/acme-corp/projects/apollo",
-          title: "Apollo · GoodBase"
+          title: "Apollo · #{GoodBaseWeb.Brand.name()}"
         })
 
       assert snap.path == "/dashboard/accounts/:account_slug/projects/apollo"
