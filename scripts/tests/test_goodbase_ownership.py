@@ -1,5 +1,4 @@
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -137,15 +136,6 @@ class OwnershipTest(unittest.TestCase):
         output = self.check(1)
         for path in protected_paths:
             self.assertIn(path, output)
-
-    def test_removing_cli_directory_passes(self):
-        self.seed_upstream_and_sync(
-            "clients/cli/Cargo.toml",
-            "clients/cli/src/commands/base.rs",
-        )
-        shutil.rmtree(self.root / "clients/cli")
-        self.commit()
-        self.check(0)
 
 
 if __name__ == "__main__":

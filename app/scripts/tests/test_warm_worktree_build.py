@@ -95,4 +95,4 @@ class WarmWorktreeBuildTest(unittest.TestCase):
         result = self.run_script(dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}"))
         self.assertIn("could not copy", result.stderr)
         self.assertFalse((self.tree / "app/deps").exists())
-        self.assertEqual(list((self.tree / "app").glob(".workie-cache.*")), [])
+        self.assertEqual([p.name for p in (self.tree / "app").iterdir()], ["scripts"])

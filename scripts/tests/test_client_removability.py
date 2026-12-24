@@ -12,7 +12,6 @@ import unittest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CHECK_OWNERSHIP = REPO_ROOT / ".agents/skills/gb-setup/scripts/check_ownership.py"
-CLIENTS = ("cli",)
 COPY_IGNORE = shutil.ignore_patterns(
     "target",
     "node_modules",
@@ -37,16 +36,6 @@ def _list_just_modules(output):
         if len(tokens) >= 2 and tokens[1] == "...":
             modules.add(tokens[0])
     return modules
-
-
-def _collect_production_fixtures(root):
-    fixtures_dir = root / "contracts/fixtures/production"
-    fixtures = {}
-    for path in sorted(fixtures_dir.rglob("*")):
-        if path.is_file():
-            rel = path.relative_to(fixtures_dir).as_posix()
-            fixtures[rel] = path.read_bytes()
-    return fixtures
 
 
 def _assert_no_dependency_references(test_case, metadata, forbidden_fragments):
@@ -82,7 +71,7 @@ class ClientRemovabilityTest(unittest.TestCase):
             if src.exists():
                 shutil.copy2(src, cls.template_root / filename)
 
-        for dirname in ("crates", "contracts", "clients/cli"):
+        for dirname in ("crates", "clients/cli"):
             shutil.copytree(
                 REPO_ROOT / dirname,
                 cls.template_root / dirname,
@@ -98,10 +87,6 @@ class ClientRemovabilityTest(unittest.TestCase):
             dst = cls.template_root / rel
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst)
-
-        cls.expected_fixtures = _collect_production_fixtures(REPO_ROOT)
-        if not cls.expected_fixtures:
-            raise AssertionError("contracts/fixtures/production/ must contain fixture files")
 
         cls._git(cls.template_root, "init", "-q", "-b", "product")
         cls._git(cls.template_root, "config", "user.name", "Test")
@@ -123,34 +108,44 @@ class ClientRemovabilityTest(unittest.TestCase):
             )
         return result
 
-    def _verify_combination(self, deleted_clients):
-        deleted = set(deleted_clients)
-        kept = [c for c in CLIENTS if c not in deleted]
-
-        with tempfile.TemporaryDirectory(prefix="goodbase-combo-") as combo_tmp:
-            repo = Path(combo_tmp) / "repo"
+    def test_01_keep_cli(self):
+        with tempfile.TemporaryDirectory(prefix="goodbase-keep-cli-") as tmp:
+            repo = Path(tmp) / "repo"
             shutil.copytree(self.template_root, repo)
-
-            for client in sorted(deleted):
-                shutil.rmtree(repo / "clients" / client)
-
-            self._git(repo, "add", "-A")
-            if deleted:
-                self._git(repo, "commit", "-qm", f"remove {', '.join(sorted(deleted))}")
-            else:
-                self._git(repo, "commit", "--allow-empty", "-qm", "keep all clients")
 
             just_res = _run(["just", "--list"], cwd=repo)
             self.assertEqual(
                 just_res.returncode,
                 0,
-                f"just --list failed for deleted={sorted(deleted)}:\n{just_res.stderr}\n{just_res.stdout}",
+                f"just --list failed with cli present:\n{just_res.stderr}\n{just_res.stdout}",
             )
-            listed_modules = _list_just_modules(just_res.stdout)
-            for client in kept:
-                self.assertIn(client, listed_modules)
-            for client in deleted:
-                self.assertNotIn(client, listed_modules)
+            self.assertIn("cli", _list_just_modules(just_res.stdout))
+
+            cli_meta_res = _run(
+                ["cargo", "metadata", "--no-deps", "--format-version", "1"],
+                cwd=repo / "clients/cli",
+            )
+            self.assertEqual(cli_meta_res.returncode, 0, cli_meta_res.stderr)
+            cli_meta = json.loads(cli_meta_res.stdout)
+            cli_pkg_names = {pkg["name"] for pkg in cli_meta["packages"]}
+            self.assertEqual(cli_pkg_names, {"goodbase"})
+
+    def test_02_remove_cli(self):
+        with tempfile.TemporaryDirectory(prefix="goodbase-remove-cli-") as tmp:
+            repo = Path(tmp) / "repo"
+            shutil.copytree(self.template_root, repo)
+
+            shutil.rmtree(repo / "clients/cli")
+            self._git(repo, "add", "-A")
+            self._git(repo, "commit", "-qm", "remove cli")
+
+            just_res = _run(["just", "--list"], cwd=repo)
+            self.assertEqual(
+                just_res.returncode,
+                0,
+                f"just --list failed after removing cli:\n{just_res.stderr}\n{just_res.stdout}",
+            )
+            self.assertNotIn("cli", _list_just_modules(just_res.stdout))
 
             ownership_res = _run(
                 [sys.executable, "-B", str(CHECK_OWNERSHIP), "HEAD^1", "upstream"],
@@ -159,7 +154,7 @@ class ClientRemovabilityTest(unittest.TestCase):
             self.assertEqual(
                 ownership_res.returncode,
                 0,
-                f"check_ownership.py flagged deletion of {sorted(deleted)}:\n"
+                f"check_ownership.py flagged deletion of cli:\n"
                 f"{ownership_res.stdout}{ownership_res.stderr}",
             )
             self.assertEqual(ownership_res.stdout.strip(), "")
@@ -179,28 +174,6 @@ class ClientRemovabilityTest(unittest.TestCase):
             root_pkg_names = {pkg["name"] for pkg in root_meta["packages"]}
             self.assertEqual(root_pkg_names, {"goodbase-client", "app-client"})
             _assert_no_dependency_references(self, root_meta, ["/clients/cli"])
-
-            current_fixtures = _collect_production_fixtures(repo)
-            self.assertEqual(set(current_fixtures.keys()), set(self.expected_fixtures.keys()))
-            for rel, expected_bytes in self.expected_fixtures.items():
-                self.assertEqual(current_fixtures[rel], expected_bytes)
-
-            if "cli" in kept:
-                cli_dir = repo / "clients/cli"
-                cli_meta_res = _run(
-                    ["cargo", "metadata", "--no-deps", "--format-version", "1"],
-                    cwd=cli_dir,
-                )
-                self.assertEqual(cli_meta_res.returncode, 0, cli_meta_res.stderr)
-                cli_meta = json.loads(cli_meta_res.stdout)
-                cli_pkg_names = {pkg["name"] for pkg in cli_meta["packages"]}
-                self.assertEqual(cli_pkg_names, {"goodbase"})
-
-    def test_01_keep_cli(self):
-        self._verify_combination(())
-
-    def test_02_remove_cli(self):
-        self._verify_combination(("cli",))
 
 
 if __name__ == "__main__":

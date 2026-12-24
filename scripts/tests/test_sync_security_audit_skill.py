@@ -101,7 +101,7 @@ class SyncSecurityAuditSkillTest(unittest.TestCase):
         self.assertEqual(os.readlink(claude_link), "../../.agents/skills/security-audit")
         self.assertEqual(claude_link.resolve(), dest.resolve())
 
-        self.assertEqual(list((self.repo / ".agents/skills").glob(".security-audit.*")), [])
+        self.assertEqual([p.name for p in (self.repo / ".agents/skills").iterdir()], ["security-audit"])
 
     def test_resync_removes_stale_files_and_replaces_existing_claude_dir(self):
         # Start at v1, which includes obsolete.md.
@@ -142,7 +142,7 @@ class SyncSecurityAuditSkillTest(unittest.TestCase):
         bad_ref = self.run_script("does-not-exist", expect_ok=False)
         self.assertNotEqual(bad_ref.returncode, 0)
         self.assertIn("v1", (dest / "SKILL.md").read_text())
-        self.assertEqual(list((self.repo / ".agents/skills").glob(".security-audit.*")), [])
+        self.assertEqual([p.name for p in (self.repo / ".agents/skills").iterdir()], ["security-audit"])
 
         # Repo missing skills/security-audit/SKILL.md should also preserve existing copy.
         empty_upstream = self.root / "empty-upstream"

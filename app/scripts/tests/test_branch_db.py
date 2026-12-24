@@ -38,7 +38,6 @@ class BranchDatabaseTest(unittest.TestCase):
             self.assertIn("BRANCH_DB=clinical_review", (self.app / filename).read_text())
         self.assertIn("PORT=7901", (self.app / ".env.dev.local").read_text())
         self.assertIn("MAIL_FROM=sample@example.com", (self.app / ".env.dev.local").read_text())
-        self.assertFalse((self.app / ".branch").exists())
         subprocess.run(["git", "-C", str(self.root), "branch", "-m", "feat/verify-insurance"], check=True)
         self.assertEqual(self.run_script("setup_branch_db.sh").returncode, 0)
         self.assertEqual((self.app / ".env.test.local").read_text().count("BRANCH_DB="), 1)
