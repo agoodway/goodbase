@@ -57,20 +57,21 @@ if git -C "$CANDIDATE" rev-parse --is-inside-work-tree >/dev/null 2>&1 && \
    [[ "$(git -C "$CANDIDATE" rev-parse --show-toplevel)" == "$CANDIDATE" ]]; then
   git -C "$CANDIDATE" archive --format=tar HEAD | tar -xf - -C "$SANDBOX"
 else
-  rsync -a \
-    --exclude '/.git' \
-    --exclude '/node_modules' \
-    --exclude '/dist' \
-    --exclude '/target' \
-    --exclude '/_build' \
-    --exclude '/.astro' \
-    --exclude '/.wxt' \
-    --exclude '/.output' \
-    --exclude '/.build' \
-    --exclude '/.swiftpm' \
-    --exclude '/.env' \
-    --exclude '/.env.local' \
-    "$CANDIDATE/" "$SANDBOX/"
+  # Filter with find: tar implementations disagree on whether excludes match nested paths.
+  (cd "$CANDIDATE" && find . -mindepth 1 -maxdepth 1 \
+    ! -name .git \
+    ! -name node_modules \
+    ! -name dist \
+    ! -name target \
+    ! -name _build \
+    ! -name .astro \
+    ! -name .wxt \
+    ! -name .output \
+    ! -name .build \
+    ! -name .swiftpm \
+    ! -name .env \
+    ! -name .env.local \
+    -print0 | tar -cf - --null -T -) | tar -xf - -C "$SANDBOX"
 fi
 
 # Ensure zero git metadata exists inside the isolated copy
