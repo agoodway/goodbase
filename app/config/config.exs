@@ -224,6 +224,7 @@ config :goodbase_web, :admin_nav,
         files: [label: "Files", path: "/admin/files"],
         caches: [label: "Caches", path: "/admin/caches"],
         cluster: [label: "Cluster", path: "/admin/cluster"],
+        setup: [label: "Setup", path: "/admin/setup"],
         components: [label: "Components", path: "/admin/components"]
       ] ++
         if(app_enabled?.(:goodbase_search) and config_env() != :test,
@@ -397,6 +398,10 @@ config :goodbase_web, :root_body, []
 # on_mount hooks for every account page: `key: Module` or `key: {Module, arg}`.
 # See `GoodBaseWeb.AccountOnMount`.
 config :goodbase_web, :account_on_mount, []
+
+# on_mount hooks for every /admin page, in the same shape. `setup_banner`
+# counts pending setup steps for the banner in `GoodBaseWeb.Layouts.admin/1`.
+config :goodbase_web, :admin_on_mount, setup_banner: {GoodBaseWeb.Admin.SetupLive, :banner}
 
 # Analytics (apps/goodbase_analytics, optional): GoodAnalytics on GoodBase.Repo,
 # with its tables in the good_analytics schema. The hooks below add the

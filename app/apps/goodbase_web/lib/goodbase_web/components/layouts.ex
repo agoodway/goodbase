@@ -87,7 +87,9 @@ defmodule GoodBaseWeb.Layouts do
       assign(assigns,
         nav_entries: entries,
         home: home,
-        email: assigns.current_scope.user.email
+        email: assigns.current_scope.user.email,
+        # Counted once per mount by `GoodBaseWeb.Admin.SetupLive.on_mount(:banner, ...)`.
+        setup_pending: Map.get(assigns.current_scope.assigns, :setup_pending, 0)
       )
 
     ~H"""
@@ -268,6 +270,19 @@ defmodule GoodBaseWeb.Layouts do
 
       <main id="main" tabindex="-1" class="bg-grid min-h-[calc(100vh-3.5rem)]">
         <div class="mx-auto max-w-7xl space-y-4 px-4 py-6 sm:px-6 lg:px-8">
+          <.notice
+            :if={@setup_pending > 0 and @active != :setup}
+            id="admin-setup-banner"
+            kind="warning"
+          >
+            <.link navigate="/admin/setup" class="ui-link">
+              {ngettext(
+                "1 setup step needs attention",
+                "%{count} setup steps need attention",
+                @setup_pending
+              )}
+            </.link>
+          </.notice>
           <.header>
             <span id="admin-title">{@title}</span>
             <:actions :if={@actions != []}>
