@@ -25,9 +25,13 @@ defmodule GoodBase.Payments.Setup do
   alias GoodBase.Webhooks.Inbound
   alias GoodBase.Webhooks.Inbound.Endpoint
   alias GoodBase.Webhooks.Inbound.Event
+  alias GoodBaseWeb.WebhookReceiver
 
   @destinations_path "/v2/core/event_destinations"
   @permission_detail "Restricted key needs Event Destinations: Write"
+  @receiver_detail "The receiver answers 404: add `config :goodbase_web, " <>
+                     ":webhook_receiver_plug, GoodBaseWeb.Webhooks.Inbound.Plug` " <>
+                     "to app/config/user_app.exs and restart."
 
   @impl true
   def label, do: "Payments"
@@ -128,7 +132,20 @@ defmodule GoodBase.Payments.Setup do
     end
   end
 
-  defp endpoint_step(nil) do
+  defp endpoint_step(endpoint) do
+    if WebhookReceiver.plug() do
+      stored_endpoint_step(endpoint)
+    else
+      %Step{
+        id: "webhook_endpoint",
+        label: "Stripe inbound webhook endpoint",
+        status: :blocked,
+        detail: @receiver_detail
+      }
+    end
+  end
+
+  defp stored_endpoint_step(nil) do
     %Step{
       id: "webhook_endpoint",
       label: "Stripe inbound webhook endpoint",
@@ -138,7 +155,7 @@ defmodule GoodBase.Payments.Setup do
     }
   end
 
-  defp endpoint_step(%Endpoint{}) do
+  defp stored_endpoint_step(%Endpoint{}) do
     %Step{id: "webhook_endpoint", label: "Stripe inbound webhook endpoint", status: :done}
   end
 
@@ -297,8 +314,12 @@ defmodule GoodBase.Payments.Setup do
 
   defp enable(_destination), do: :ok
 
+  # Stripe returns webhook_endpoint.url as null unless the list asks for it,
+  # and v2 rejects `include[]=`, so the index is spelled out.
   defp list_destinations do
-    case stripe(:get, @destinations_path, %{limit: 100}) do
+    params = %{"limit" => 100, "include[0]" => "webhook_endpoint.url"}
+
+    case stripe(:get, @destinations_path, params) do
       {:ok, %{"data" => data}} when is_list(data) -> {:ok, data}
       {:ok, _other} -> {:ok, []}
       {:error, _} = error -> error

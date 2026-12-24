@@ -2,6 +2,7 @@ defmodule GoodBase.Payments.SetupTest do
   use GoodBase.DataCase, async: false
 
   import GoodBase.AccountsFixtures
+  import GoodBase.TestEnv, only: [put_env_on_exit: 3]
 
   alias GoodBase.Accounts.Scope
   alias GoodBase.Payments.Setup, as: PaymentsSetup
@@ -14,6 +15,7 @@ defmodule GoodBase.Payments.SetupTest do
   @stripe_secret "whsec_" <> Base.encode64("secret-from-stripe")
 
   setup do
+    put_env_on_exit(:goodbase_web, :webhook_receiver_plug, GoodBaseWeb.Webhooks.Inbound.Plug)
     scope = Scope.for_user(superadmin_fixture())
 
     {:ok, endpoint} =
@@ -26,8 +28,8 @@ defmodule GoodBase.Payments.SetupTest do
     %{scope: scope, endpoint: endpoint, url: Inbound.endpoint_url(endpoint)}
   end
 
-  # Serves list, create, update, and enable from an Agent of destinations and
-  # reports every request as {:stripe, method, path, body}.
+  # Serves list, create, update, enable, and ping from an Agent of destinations
+  # and reports every request as {:stripe, method, path, body, conn}.
   defp stub_stripe(destinations) do
     {:ok, agent} = Agent.start_link(fn -> destinations end)
     test = self()
@@ -41,8 +43,27 @@ defmodule GoodBase.Payments.SetupTest do
     end)
   end
 
+  # Like Stripe, the list hides webhook_endpoint.url unless the request asks
+  # for it with include[0] (Stripe rejects include[]).
   defp respond(%{method: "GET", request_path: "/v2/core/event_destinations"} = conn, agent, _) do
-    Req.Test.json(conn, %{"data" => Agent.get(agent, & &1), "next_page_url" => nil})
+    conn = Plug.Conn.fetch_query_params(conn)
+    url? = conn.query_params["include"] == %{"0" => "webhook_endpoint.url"}
+
+    data =
+      for d <- Agent.get(agent, & &1) do
+        if url?, do: d, else: put_in(d, ["webhook_endpoint", "url"], nil)
+      end
+
+    Req.Test.json(conn, %{"data" => data, "next_page_url" => nil})
+  end
+
+  defp respond(
+         %{method: "POST", request_path: "/v2/core/event_destinations/" <> rest} = conn,
+         _,
+         _
+       )
+       when binary_part(rest, byte_size(rest), -5) == "/ping" do
+    Req.Test.json(conn, %{"id" => "evt_ping", "type" => "v2.core.event_destination.ping"})
   end
 
   defp respond(%{method: "POST", request_path: "/v2/core/event_destinations"} = conn, agent, body) do
@@ -137,6 +158,30 @@ defmodule GoodBase.Payments.SetupTest do
 
     assert {:ok, %{secret: @old_secret}} = Inbound.reveal_secret(scope, endpoint.id)
     assert %Step{status: :done} = step("event_destination")
+  end
+
+  test "first_event Fix it pings the destination that sends to the endpoint",
+       %{scope: scope, url: url} do
+    stub_stripe([
+      destination("https://elsewhere.example/hook", %{"id" => "ed_other"}),
+      destination(url, %{})
+    ])
+
+    assert %Step{status: :todo, action: :auto} = step("first_event", remote: false)
+    assert :ok = Setup.run(scope, :payments, "first_event", %{})
+
+    assert_received {:stripe, "POST", "/v2/core/event_destinations/ed_existing/ping", _, _}
+    refute_received {:stripe, "POST", "/v2/core/event_destinations/ed_other/ping", _, _}
+  end
+
+  test "the webhook endpoint step is blocked while no receiver plug is configured" do
+    put_env_on_exit(:goodbase_web, :webhook_receiver_plug, nil)
+
+    assert %Step{status: :blocked, action: nil, detail: detail} =
+             step("webhook_endpoint", remote: false)
+
+    assert detail =~
+             "config :goodbase_web, :webhook_receiver_plug, GoodBaseWeb.Webhooks.Inbound.Plug"
   end
 
   test "a 403 from Stripe blocks the step on the Event Destinations permission" do
