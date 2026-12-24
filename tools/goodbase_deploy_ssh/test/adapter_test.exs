@@ -148,12 +148,45 @@ defmodule GoodBase.Deploy.SSH.AdapterTest do
 
     assert {:ok, _} = Runner.deploy(Adapter, %{t | revision: "rev2"})
 
-    assert events(h) |> Enum.take(-6) ==
-             ~w(prepare migrate rollout drain postdeploy status)
+    assert events(h) |> Enum.take(-7) ==
+             ~w(prepare migrate rollout drain postdeploy status setup_check)
 
     assert {:ok, prior} = Runner.deploy(Adapter, Map.put(t, :rollback, r.deployment_id))
     assert prior.image == r.image and prior.generation == 3
     assert {:error, :stale} = Adapter.rollout(t, r)
+  end
+
+  test "setup check runs in the pinned image after postdeploy and fails only in strict mode", %{
+    t: t,
+    host: h
+  } do
+    owner = self()
+    t = Map.put(t, :report_setup, &send(owner, {:setup, &1}))
+
+    for {f, result, status} <- [
+          {"", :ok, "ok"},
+          {"setup_pending", :ok, "pending"},
+          {"setup_strict", :error, "failed"},
+          {"setup_missing", :ok, "unavailable"}
+        ] do
+      fault(h, f)
+      assert {^result, _} = Runner.deploy(Adapter, t)
+      assert_receive {:setup, %{"status" => ^status} = setup}
+      assert Enum.take(events(h), -3) == ~w(postdeploy status setup_check)
+      if status == "failed", do: assert(setup["pending"] == ["payments/prices"])
+    end
+
+    fault(h, "setup_strict")
+    assert {:error, :setup} = Runner.deploy(Adapter, t)
+
+    File.write!(
+      h <> "/host.py",
+      String.replace(File.read!(h <> "/host.py"), ~s(phase == "setup_check"), ~s(phase == "old"))
+    )
+
+    assert {:ok, _} = Runner.deploy(Adapter, t)
+    assert_receive {:setup, %{"status" => "unavailable", "summary" => summary}}
+    assert summary =~ "does not support"
   end
 
   test "failed first switch can resume without existing traffic", %{t: t, host: h} do

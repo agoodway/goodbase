@@ -52,6 +52,22 @@ defmodule GoodBase.Deploy.SSH.Adapter do
   end
 
   def run(t, r, :migrate), do: perform(t, r, :migrate)
+
+  # Read-only. A host controller without this phase answers unsupported.
+  @impl true
+  def setup_check(t, r) do
+    case SSH.remote(t, :setup_check, r) do
+      {:ok, %{"code" => code, "stdout" => out}} when is_integer(code) and is_binary(out) ->
+        {:ok, code, out}
+
+      {:ok, _} ->
+        {:error, :unknown}
+
+      error ->
+        error
+    end
+  end
+
   @impl true
   def rollout(t, r), do: perform(t, r, :rollout)
   @impl true

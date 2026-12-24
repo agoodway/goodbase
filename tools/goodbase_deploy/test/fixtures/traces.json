@@ -1,4 +1,4 @@
 {
-  "provider": ["prepare", "preflight", "rollout", "await_ready", "postdeploy", "status"],
-  "explicit": ["prepare", "preflight", "migrate", "rollout", "await_ready", "postdeploy", "status"]
+  "provider": ["prepare", "preflight", "rollout", "await_ready", "postdeploy", "status", "setup_check"],
+  "explicit": ["prepare", "preflight", "migrate", "rollout", "await_ready", "postdeploy", "status", "setup_check"]
 }

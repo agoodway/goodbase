@@ -9,4 +9,6 @@ defmodule GoodBase.Deploy.Adapter do
   @callback rollout(map(), map()) :: :ok | {:error, term()}
   @callback await_ready(map(), map()) :: :ok | {:error, term()}
   @callback status(map()) :: {:ok, map()} | {:error, term()}
+  @callback setup_check(map(), map()) :: {:ok, integer(), String.t()} | {:error, term()}
+  @optional_callbacks setup_check: 2
 end

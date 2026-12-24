@@ -99,6 +99,17 @@ defmodule GoodBase.Deploy.Fly.Adapter do
 
   def run(_, _, :migrate), do: {:error, :failed}
 
+  # Read-only. The runner classifies the exit code and report.
+  @impl true
+  def setup_check(t, r) do
+    t = Map.update(t, :exec_timeout_seconds, 120, &min(&1, 120))
+
+    with :ok <- check(t, r),
+         {:ok, id, _} <- Machines.observe(t, r) do
+      CLI.remote(t, id, ["/app/bin/setup-check", "--json"])
+    end
+  end
+
   @impl true
   def status(%{release: r} = t) do
     with :ok <- check(t, r),

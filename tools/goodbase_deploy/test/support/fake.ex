@@ -7,6 +7,20 @@ defmodule Fake do
   def rollout(t, r), do: call(t, :rollout, :ok, r)
   def await_ready(t, r), do: call(t, :await_ready, :ok, r)
 
+  def setup_check(t, r), do: call(t, :setup_check, {:ok, 0, setup_report()}, r)
+
+  def setup_report(strict \\ false, pending \\ []) do
+    JSON.encode!(%{
+      version: 1,
+      mode: "check",
+      strict: strict,
+      error: nil,
+      providers: [%{key: "payments", label: "Payments", steps: []}],
+      pending: for(s <- pending, do: %{provider: "payments", step: s}),
+      fixes: []
+    })
+  end
+
   def status(t) do
     r = t.release
 
@@ -46,4 +60,5 @@ defmodule Provider do
   defdelegate await_ready(t, r), to: Fake
   defdelegate run(t, r, p), to: Fake
   defdelegate status(t), to: Fake
+  defdelegate setup_check(t, r), to: Fake
 end

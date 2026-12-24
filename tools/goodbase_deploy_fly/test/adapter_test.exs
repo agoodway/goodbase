@@ -50,6 +50,18 @@ defmodule GoodBase.Deploy.Fly.AdapterTest do
       machine("ab3", "app", "stopped", r)
     ]
 
+  defp setup_report(strict, pending) do
+    JSON.encode!(%{
+      version: 1,
+      mode: "check",
+      strict: strict,
+      error: nil,
+      providers: [%{key: "payments", label: "Payments", steps: []}],
+      pending: for(s <- pending, do: %{provider: "payments", step: s}),
+      fixes: []
+    })
+  end
+
   defp ok(value), do: {:ok, 0, JSON.encode!(value)}
   defp remote(code, out), do: ok(%{exit_code: code, stdout: out, stderr: "private"})
   defp arg(args, name), do: Enum.at(args, Enum.find_index(args, &(&1 == name)) + 1)
@@ -116,6 +128,9 @@ defmodule GoodBase.Deploy.Fly.AdapterTest do
         result = Process.delete(:remote) || remote(0, report("success", r))
         Process.put(:done, true)
         result
+
+      {"fly", ["machine", "exec", "ab1", "/app/bin/setup-check --json" | _]} ->
+        Process.get(:setup, remote(0, setup_report(false, [])))
 
       {"fly", ["machine", "exec", "ab1", "/app/bin/data-migrations status" | _]} ->
         remote(
@@ -224,6 +239,30 @@ defmodule GoodBase.Deploy.Fly.AdapterTest do
     after
       0 -> []
     end
+  end
+
+  test "setup check runs on the verified machine after postdeploy and fails only in strict mode",
+       %{t: t} do
+    owner = self()
+    t = Map.put(t, :report_setup, &send(owner, {:setup, &1["status"]}))
+
+    for {response, result, status} <- [
+          {remote(0, setup_report(false, [])), :ok, "ok"},
+          {remote(0, "log line\n" <> setup_report(false, ["prices"])), :ok, "pending"},
+          {remote(1, setup_report(true, ["prices"])), :error, "failed"},
+          {remote(127, ""), :ok, "unavailable"},
+          {{:ok, 1, "Error: executable file not found"}, :ok, "unavailable"}
+        ] do
+      Process.put(:setup, response)
+      assert {^result, _} = Runner.deploy(Adapter, t)
+      assert_receive {:setup, ^status}
+      assert_received {"fly", ["machine", "exec", "ab1", "/app/bin/postdeploy " <> _ | _]}
+      assert_received {"fly", ["machine", "exec", "ab1", "/app/bin/setup-check --json" | flags]}
+      assert Enum.take(flags, -2) == ["--timeout", "120"]
+    end
+
+    Process.put(:setup, remote(1, setup_report(true, ["prices"])))
+    assert {:error, :setup} = Runner.deploy(Adapter, t)
   end
 
   test "coordinator issues postdeploy evidence after fleet verification", %{t: t, r: r} do

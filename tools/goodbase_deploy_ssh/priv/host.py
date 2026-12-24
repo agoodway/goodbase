@@ -225,6 +225,12 @@ def execute():
         if phase == "postdeploy":
             result = invoke(*run, "/app/bin/postdeploy", *request["args"], timeout=1500)
             return {"code": result.returncode, "stdout": result.stdout.strip().splitlines()[-1]}
+    elif phase == "setup_check":
+        if not ready():
+            raise Failure("failed")
+        result = invoke(*run, "/app/bin/setup-check", "--json", timeout=120)
+        lines = result.stdout.strip().splitlines()
+        return {"code": result.returncode, "stdout": lines[-1] if lines else ""}
     else:
         raise Failure("unsupported")
     return True

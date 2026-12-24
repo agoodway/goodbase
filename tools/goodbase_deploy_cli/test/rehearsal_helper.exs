@@ -56,6 +56,9 @@ defmodule Rehearse do
 
     Process.put(:scenario, :normal)
     {:ok, first} = Runner.resume(adapter, target, id)
+    {:ok, %{setup: %{"status" => setup}}} = Runner.current_status(adapter, target, false)
+    true = setup in ["ok", "pending"]
+    IO.puts("#{provider} setup check #{setup}")
     "0" = sql("SELECT count(*) FROM plugin_installations")
     pending!()
     IO.puts("#{provider} blocked with transport exit 0")
@@ -213,6 +216,9 @@ defmodule Rehearse do
         "postdeploy" ->
           {code, out} = post(request["args"], env)
           %{code: code, stdout: out}
+
+        "setup_check" ->
+          %{code: 0, stdout: invoke("setup-check", ["--json"], env, 0)}
       end
 
     ok(%{ok: result})
@@ -288,6 +294,9 @@ defmodule Rehearse do
 
         ["/app/bin/postdeploy" | args] ->
           post(args, env)
+
+        ["/app/bin/setup-check", "--json"] ->
+          {0, invoke("setup-check", ["--json"], env, 0)}
       end
 
     ok(%{exit_code: code, stdout: out, stderr: ""})

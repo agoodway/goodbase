@@ -101,6 +101,18 @@ elif op == "run":
         status.pop("image", None)
         status.pop("revision", None)
         output(status)
+    elif args[-2:] == ["/app/bin/setup-check", "--json"]:
+        event("setup_check")
+        if fault == "setup_missing":
+            print("docker: exec: \"/app/bin/setup-check\": no such file or directory", file=sys.stderr)
+            sys.exit(127)
+        strict = fault == "setup_strict"
+        pending = [{"provider": "payments", "step": "prices"}] if fault in ("setup_pending", "setup_strict") else []
+        print("starting")
+        output({"version": 1, "mode": "check", "strict": strict, "error": None,
+                "providers": [{"key": "payments", "label": "Payments", "steps": []}],
+                "pending": pending, "fixes": []})
+        sys.exit(1 if strict else 0)
     elif "/app/bin/postdeploy" in args:
         for key, value in identity.items():
             assert option("--"+key.replace("_", "-")) == str(value)

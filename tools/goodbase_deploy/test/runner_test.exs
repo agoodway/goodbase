@@ -97,6 +97,94 @@ defmodule RunnerTest do
     end
   end
 
+  defp setup_target(t, output) do
+    owner = self()
+
+    Map.merge(t, %{
+      respond: fn s, d -> if s == :setup_check, do: output, else: d end,
+      report_setup: &send(owner, {:report_setup, &1})
+    })
+  end
+
+  test "a passing setup check is reported and stored after postdeploy", %{t: t} do
+    assert {:ok, r} = Runner.deploy(Fake, setup_target(t, {:ok, 0, Fake.setup_report()}))
+    assert_receive {:postdeploy, ^r}
+    assert_receive {:setup_check, ^r}
+    assert_receive {:report_setup, %{"status" => "ok", "summary" => summary}}
+    assert summary == "Setup: all required steps done (1 provider)."
+
+    assert {:ok, %{setup: %{"status" => "ok", "report" => %{"version" => 1}}}} =
+             Runner.current_status(Fake, t, false)
+  end
+
+  test "pending steps without strict mode leave a successful deploy successful", %{t: t} do
+    out = {:ok, 0, "booting\n" <> Fake.setup_report(false, ~w(prices event_destination))}
+    assert {:ok, _} = Runner.deploy(Fake, setup_target(t, out))
+    assert_receive {:report_setup, %{"status" => "pending", "summary" => summary}}
+
+    assert summary ==
+             "Setup: 2 required steps pending: payments/prices, payments/event_destination. See /admin/setup."
+
+    assert {:ok, %{verified: true, setup: %{"pending" => ["payments/prices", _]}}} =
+             Runner.current_status(Fake, t, true)
+  end
+
+  test "a strict setup failure is its own result and resume rechecks it", %{t: t} do
+    strict = setup_target(t, {:ok, 1, Fake.setup_report(true, ~w(prices))})
+    assert {:error, :setup} = Runner.deploy(Fake, strict)
+    assert_receive {:postdeploy, r}
+    assert_receive {:report_setup, %{"status" => "failed", "strict" => true}}
+
+    assert {:ok, %{receipts: receipts, in_flight: nil, setup: %{"status" => "failed"}}} =
+             Runner.current_status(Fake, t, true)
+
+    assert "postdeploy" in receipts
+    assert {:error, :setup} = Runner.resume(Fake, strict, r.deployment_id)
+    refute_receive {:postdeploy, _}
+
+    assert {:ok, ^r} =
+             Runner.resume(Fake, setup_target(t, {:ok, 0, Fake.setup_report()}), r.deployment_id)
+
+    assert {:ok, %{setup: %{"status" => "ok"}}} = Runner.current_status(Fake, t, false)
+  end
+
+  test "a setup check that cannot run only warns", %{t: t} do
+    for output <- [
+          {:ok, 127, "sh: /app/bin/setup-check: not found"},
+          {:ok, 1,
+           ~s({"version":1,"mode":"check","strict":true,"error":"unknown setup provider x","providers":[],"pending":[],"fixes":[]})},
+          {:ok, 1, Fake.setup_report(false, ~w(prices))},
+          {:error, :unsupported},
+          {:error, :unknown}
+        ] do
+      assert {:ok, _} = Runner.deploy(Fake, setup_target(t, output))
+      assert_receive {:report_setup, %{"status" => "unavailable", "summary" => summary}}
+      assert summary =~ "Setup check unavailable"
+      assert {:ok, %{setup: %{"status" => "unavailable"}}} = Runner.current_status(Fake, t, true)
+    end
+
+    raising = %{t | respond: fn s, d -> if s == :setup_check, do: raise("boom"), else: d end}
+    assert {:ok, _} = Runner.deploy(Fake, raising)
+  end
+
+  defmodule NoSetup do
+    @behaviour GoodBase.Deploy.Adapter
+    def migration_mode, do: :explicit
+    defdelegate preflight(t, r), to: Fake
+    defdelegate prepare(t), to: Fake
+    defdelegate rollout(t, r), to: Fake
+    defdelegate await_ready(t, r), to: Fake
+    defdelegate run(t, r, p), to: Fake
+    defdelegate status(t), to: Fake
+  end
+
+  test "an adapter without a setup check deploys with a warning", %{t: t} do
+    assert {:ok, _} = Runner.deploy(NoSetup, setup_target(t, nil))
+    refute_received {:setup_check, _}
+    assert_receive {:report_setup, %{"status" => "unavailable", "summary" => summary}}
+    assert summary =~ "no setup check"
+  end
+
   defp fail(t, phase, error),
     do: %{t | respond: fn s, d -> if s == phase, do: {:error, error}, else: d end}
 

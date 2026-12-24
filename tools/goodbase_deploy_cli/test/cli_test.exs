@@ -1,5 +1,6 @@
 defmodule GoodBase.Deploy.CLITest do
   use ExUnit.Case, async: true
+  import ExUnit.CaptureIO
   alias GoodBase.Deploy.{CLI, Fly, SSH}
 
   @env %{
@@ -98,6 +99,81 @@ defmodule GoodBase.Deploy.CLITest do
       assert {:error, :config} =
                CLI.target(Map.put(@env, "GOODBASE_FLY_GROUPS", bad), @toml, "abc")
     end
+  end
+
+  defmodule SetupAdapter do
+    @behaviour GoodBase.Deploy.Adapter
+    @hash String.duplicate("a", 64)
+    def migration_mode, do: :explicit
+    def preflight(_, _), do: :ok
+    def run(_, _, _), do: :ok
+    def rollout(_, _), do: :ok
+    def await_ready(_, _), do: :ok
+
+    def prepare(t) do
+      {:ok,
+       %{
+         image: "registry.test/demo@sha256:" <> @hash,
+         digest: "sha256:" <> @hash,
+         revision: t.revision,
+         build_id: "build-1",
+         plugin_fingerprint: @hash,
+         migration_plan_digest: @hash
+       }}
+    end
+
+    def status(%{release: r}) do
+      m = %{group: :web, state: :running, digest: r.digest, revision: r.revision, checks: :passed}
+      {:ok, %{release: r, machines: [m], postdeploy: :ok}}
+    end
+
+    def setup_check(_, _) do
+      strict = Process.get(:strict, false)
+
+      report = %{
+        version: 1,
+        mode: "check",
+        strict: strict,
+        error: nil,
+        providers: [%{key: "payments", label: "Payments", steps: []}],
+        pending: [%{provider: "payments", step: "prices"}],
+        fixes: []
+      }
+
+      {:ok, if(strict, do: 1, else: 0), JSON.encode!(report)}
+    end
+  end
+
+  test "deploy prints the setup line and status shows the stored setup evidence", %{tmp_dir: dir} do
+    {:ok, _, t} = CLI.target(Map.put(@env, "GOODBASE_DEPLOY_STATE", dir), @toml, "abc")
+    t = Map.put(t, :provider, :ssh)
+
+    run = fn args ->
+      capture_io(fn -> send(self(), {:code, CLI.output(CLI.execute(args, SetupAdapter, t))}) end)
+    end
+
+    err =
+      capture_io(:stderr, fn -> assert %{"generation" => 1} = JSON.decode!(run.(["deploy"])) end)
+
+    assert_received {:code, 0}
+    assert err =~ "Setup: 1 required step pending: payments/prices. See /admin/setup."
+
+    err =
+      capture_io(:stderr, fn ->
+        assert %{"setup" => %{"status" => "pending"}} = JSON.decode!(run.(["status"]))
+      end)
+
+    assert err =~ "payments/prices"
+
+    Process.put(:strict, true)
+
+    err = capture_io(:stderr, fn -> assert "" = run.(["deploy"]) end)
+    assert_received {:code, 1}
+
+    assert err =~ "Setup failed in strict mode: 1 required step pending: payments/prices."
+    assert err =~ "strict setup check failed (setup)"
+    refute err =~ "blocked"
+    refute err =~ "Deployment stopped"
   end
 
   @moduletag :tmp_dir

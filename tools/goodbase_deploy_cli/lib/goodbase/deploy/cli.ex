@@ -17,26 +17,47 @@ defmodule GoodBase.Deploy.CLI do
         end
       end)
 
-    case result do
-      {:ok, report} ->
-        IO.puts(JSON.encode!(report))
-
-      {:error, code} ->
-        IO.puts(
-          :stderr,
-          "Deployment stopped (#{code}). Check target configuration and deploy-status."
-        )
-
-        System.halt(1)
-    end
+    if output(result) != 0, do: System.halt(1)
   end
 
-  def execute(["deploy"], a, t), do: Runner.deploy(a, t)
-  def execute(["resume", id], a, t), do: Runner.resume(a, t, id)
-  def execute(["rollback", id], a, t), do: Runner.deploy(a, Map.put(t, :rollback, id))
+  @doc "Prints a result: the report as JSON on stdout, the setup line and errors on stderr."
+  def output({:ok, report}) do
+    with %{"summary" => line} <- report[:setup], do: IO.puts(:stderr, line)
+    IO.puts(JSON.encode!(report))
+    0
+  end
+
+  def output({:error, :setup}) do
+    IO.puts(
+      :stderr,
+      "Deployment finished, but the strict setup check failed (setup). The release is live " <>
+        "and postdeploy succeeded, so this is not a migration blocker. Complete the pending " <>
+        "steps at /admin/setup, then resume this deployment ID to recheck."
+    )
+
+    1
+  end
+
+  def output({:error, code}) do
+    IO.puts(
+      :stderr,
+      "Deployment stopped (#{code}). Check target configuration and deploy-status."
+    )
+
+    1
+  end
+
+  def execute(["deploy"], a, t), do: Runner.deploy(a, report_setup(t))
+  def execute(["resume", id], a, t), do: Runner.resume(a, report_setup(t), id)
+
+  def execute(["rollback", id], a, t),
+    do: Runner.deploy(a, t |> Map.put(:rollback, id) |> report_setup())
+
   def execute(["status"], a, t), do: Runner.current_status(a, t, false)
   def execute(["verify"], a, t), do: Runner.current_status(a, t, true)
   def execute(_, _, _), do: {:error, :config}
+
+  defp report_setup(t), do: Map.put(t, :report_setup, &IO.puts(:stderr, &1["summary"]))
 
   def target(env, toml, revision) do
     name = required(env, "GOODBASE_DEPLOY_ENVIRONMENT")

@@ -1,6 +1,6 @@
 defmodule GoodBase.Deploy.Runner do
   @moduledoc "Ordered, resumable deployment under the configured coordinator."
-  alias GoodBase.Deploy.{Config, Coordinator, Storage}
+  alias GoodBase.Deploy.{Config, Coordinator, Setup, Storage}
 
   def deploy(adapter, target), do: execute(adapter, target, nil)
   def resume(adapter, target, id) when is_binary(id), do: execute(adapter, target, id)
@@ -22,7 +22,13 @@ defmodule GoodBase.Deploy.Runner do
            true <- Map.take(record, Map.keys(pinned)) == pinned do
         r = Map.new(Config.fields(), fn k -> {k, Map.fetch!(pinned, to_string(k))} end)
         unless Config.artifact?(r), do: throw(:storage)
-        report = Map.merge(r, %{receipts: record["receipts"], in_flight: record["phase"]})
+
+        report =
+          Map.merge(r, %{
+            receipts: record["receipts"],
+            in_flight: record["phase"],
+            setup: record["setup"]
+          })
 
         if verify? do
           with {:ok, obs} <- adapter.status(Map.put(target, :release, r)),
@@ -71,7 +77,10 @@ defmodule GoodBase.Deploy.Runner do
       obs = status(a, target, done)
       if !healthy?(obs, done.release) or obs[:postdeploy] != :ok, do: throw(:unverified)
       Coordinator.current!(done)
-      {:ok, done.release}
+
+      if setup_check(a, target, done)["status"] == "failed",
+        do: {:error, :setup},
+        else: {:ok, done.release}
     end)
   rescue
     _ -> {:error, :storage}
@@ -96,6 +105,35 @@ defmodule GoodBase.Deploy.Runner do
 
     _, _ ->
       {:error, :failed}
+  end
+
+  # Runs only after postdeploy succeeded and the fleet verified. Nothing here
+  # throws: only a strict-mode result changes the outcome, and a failed
+  # evidence write or report callback leaves the verified release in place.
+  defp setup_check(a, t, s) do
+    output =
+      if Code.ensure_loaded?(a) and function_exported?(a, :setup_check, 2) do
+        safely(fn -> a.setup_check(t, s.release) end, {:error, :unknown})
+      else
+        :unsupported
+      end
+
+    setup = Setup.result(output)
+
+    setup =
+      safely(
+        fn -> Coordinator.record_setup(s, setup) && setup end,
+        Map.put(setup, "stored", false)
+      )
+
+    if report = t[:report_setup], do: safely(fn -> report.(setup) end, :ok)
+    setup
+  end
+
+  defp safely(f, fallback) do
+    f.()
+  catch
+    _, _ -> fallback
   end
 
   defp verify_resumed_post_rollout!(a, target, s, steps) do

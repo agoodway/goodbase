@@ -121,6 +121,13 @@ defmodule GoodBase.Deploy.Coordinator do
     if elem(Storage.read(s.store, @head), 1) != s.fence, do: throw(:superseded)
   end
 
+  @doc "Adds the post-release setup evidence to the run object without changing its receipts."
+  def record_setup(s, setup) do
+    current!(s)
+    data = Map.merge(s.release, %{phase: s.phase, receipts: s.receipts, setup: setup})
+    %{s | version: Storage.write(s.store, s.key, s.version, data)}
+  end
+
   def save(s, phase, receipts) do
     current!(s)
     data = Map.merge(s.release, %{phase: phase, receipts: receipts})
