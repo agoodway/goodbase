@@ -187,5 +187,14 @@ defmodule GoodBaseWeb.Admin.SetupLiveTest do
       assert has_element?(view, "#setup-interval", "Background check off.")
       refute has_element?(view, "#setup-stale")
     end
+
+    test "says every minute for an interval of 1", %{conn: conn} do
+      Application.put_env(:goodbase, Setup, recheck_interval_minutes: 1)
+
+      {:ok, view, _html} = live(conn, ~p"/admin/setup")
+
+      assert view |> element("#setup-interval") |> render() =~ "Background check every minute."
+      refute has_element?(view, "#setup-interval", "minutes")
+    end
   end
 end

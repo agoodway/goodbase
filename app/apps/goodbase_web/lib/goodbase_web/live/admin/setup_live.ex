@@ -121,7 +121,12 @@ defmodule GoodBaseWeb.Admin.SetupLive do
       <p id="setup-intro" class="text-sm text-muted">
         <span id="setup-interval">
           {if @interval > 0,
-            do: "Background check every #{@interval} minutes.",
+            do:
+              ngettext(
+                "Background check every minute.",
+                "Background check every %{count} minutes.",
+                @interval
+              ),
             else: "Background check off."}
         </span>
         Last checked
