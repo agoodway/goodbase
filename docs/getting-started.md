@@ -252,7 +252,7 @@ Open the printed portal URL, log in, and copy your account's MCP URL from `/dash
 
 ### Deploy to Fly.io or Docker
 
-The umbrella ships a `goodbase` release in `app/mix.exs`, `app/Dockerfile`, release overlay scripts in `app/rel/overlays/bin/{server,migrate,postdeploy,data-migrations}`, and a starter `app/fly.toml`:
+The umbrella ships a `goodbase` release in `app/mix.exs`, `app/Dockerfile`, release overlay scripts in `app/rel/overlays/bin/{server,migrate,postdeploy,data-migrations,create-superadmin}`, and a starter `app/fly.toml`:
 
 1. Replace `your-app-name` and `PHX_HOST` in `app/fly.toml`.
 2. Create the app and database on Fly with `fly apps create`, then attach Postgres.
@@ -271,3 +271,8 @@ The umbrella ships a `goodbase` release in `app/mix.exs`, `app/Dockerfile`, rele
    - Create `app/user_deploy.exs` containing `[production: [provider: :fly]]` and commit it with your `app/fly.toml` changes.
    - Run `just deploy-init production` once, then run the `fly secrets set` command it prints.
    - Set `FLY_API_TOKEN`, run `fly auth docker`, then run `just deploy production`.
+5. Create the first superadmin, then open the one-time link it prints. This works before you configure email:
+
+   ```bash
+   fly ssh console --app your-app-name -C "/app/bin/create-superadmin you@example.com"
+   ```

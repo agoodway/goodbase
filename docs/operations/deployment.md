@@ -89,6 +89,29 @@ Configure the provider:
   capacity, Docker logins on both hosts, pinned host keys, and worker drain before
   rollout.
 
+### First superadmin
+
+A new installation has no users. After the first deployment, run this inside a
+running app container, through `fly ssh console -C` on Fly or `docker exec` with
+Docker.
+
+```sh
+/app/bin/create-superadmin you@example.com "Account name"
+```
+
+It creates a confirmed superadmin and an account they own, then prints a one-time
+sign-in link, so it needs no email provider. The account name is optional and
+defaults to the product name. The link lasts 15 minutes. When only password login
+is enabled, it opens a page to set a password and lasts 60. Run the command again
+with the same email for a new one. Anyone who has the link can sign in as the
+superadmin, so do not run the command where its output is logged.
+
+If you already confirmed that email, the command promotes your existing user.
+It refuses unconfirmed sign-ups because someone else may still have access.
+Use a new address or an existing confirmed user instead. Once a
+superadmin exists, the command refuses any other email. Grant further access at
+`/admin/users`.
+
 ### Overrides for CI
 
 Environment variables override these settings, so CI needs no files under the home

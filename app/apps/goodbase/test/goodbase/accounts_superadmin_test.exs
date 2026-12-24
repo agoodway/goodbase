@@ -16,6 +16,73 @@ defmodule GoodBase.AccountsSuperadminTest do
     assert {:ok, %{superadmin: false}} = Accounts.set_superadmin(user, false)
   end
 
+  describe "create_first_superadmin/2" do
+    test "creates a confirmed superadmin who owns the named account" do
+      assert {:ok, user} = Accounts.create_first_superadmin("first@example.com", "Acme Inc")
+      assert user.superadmin and user.confirmed_at
+
+      assert [%{account: %{name: "Acme Inc"}, roles: [%{name: "Owner"}]}] =
+               Accounts.list_user_memberships(user)
+    end
+
+    test "never elevates sessions belonging to an unconfirmed sign-up" do
+      squatted = unconfirmed_user_fixture()
+
+      squatted =
+        squatted |> User.password_changeset(%{password: valid_user_password()}) |> Repo.update!()
+
+      session = Accounts.generate_user_session_token(squatted)
+
+      assert {:error, :unconfirmed_user} =
+               Accounts.create_first_superadmin(squatted.email, "Acme Inc")
+
+      assert {%{superadmin: false, confirmed_at: nil}, _} =
+               Accounts.get_user_by_session_token(session)
+
+      late_session = Accounts.generate_user_session_token(squatted)
+      assert {%{superadmin: false}, _} = Accounts.get_user_by_session_token(late_session)
+
+      assert {:ok, %{superadmin: true}} =
+               Accounts.create_first_superadmin("other@example.com", "Acme Inc")
+    end
+
+    test "keeps a confirmed user's password and existing account" do
+      user = set_password(user_fixture())
+      account = account_fixture()
+      account_user_fixture(user, account, :member)
+
+      assert {:ok, _} = Accounts.create_first_superadmin(user.email, "Acme Inc")
+      assert Accounts.get_user_by_email_and_password(user.email, valid_user_password())
+      assert [%{id: id}] = Accounts.list_user_accounts(user)
+      assert id == account.id
+    end
+
+    test "repeats for the same superadmin and refuses anyone else" do
+      {:ok, first} = Accounts.create_first_superadmin("first@example.com", "Acme Inc")
+      assert {:ok, %{id: id}} = Accounts.create_first_superadmin("first@example.com", "Other")
+      assert id == first.id
+      assert [%{name: "Acme Inc"}] = Accounts.list_user_accounts(first)
+
+      other = user_fixture()
+      assert {:error, :superadmin_exists} = Accounts.create_first_superadmin(other.email, "Other")
+
+      assert {:error, :superadmin_exists} =
+               Accounts.create_first_superadmin("new@example.com", "Other")
+
+      refute Accounts.get_user!(other.id).superadmin
+      refute Accounts.get_user_by_email("new@example.com")
+    end
+
+    test "leaves no user behind when the account cannot be created" do
+      taken = account_fixture()
+
+      assert {:error, %Ecto.Changeset{}} =
+               Accounts.create_first_superadmin("first@example.com", taken.name)
+
+      refute Accounts.get_user_by_email("first@example.com")
+    end
+  end
+
   test "no form changeset casts superadmin" do
     user = user_fixture()
 

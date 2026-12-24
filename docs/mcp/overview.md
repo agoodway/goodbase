@@ -176,7 +176,7 @@ again.
 
 The root `app/mix.exs` defines a `goodbase` OTP release that includes every
 umbrella app under `apps/`, paired with `app/Dockerfile`,
-`app/rel/overlays/bin/{server,migrate,postdeploy,data-migrations}`, and a
+`app/rel/overlays/bin/{server,migrate,postdeploy,data-migrations,create-superadmin}`, and a
 starter `app/fly.toml`.
 
 Build a release locally with `MIX_ENV=prod mix release goodbase`, or build the

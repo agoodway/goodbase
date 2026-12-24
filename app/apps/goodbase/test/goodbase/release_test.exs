@@ -2,11 +2,50 @@ defmodule GoodBase.ReleaseTest do
   use ExUnit.Case, async: false
 
   alias Ecto.Adapters.SQL.Sandbox
+  alias GoodBase.Accounts
   alias GoodBase.DataMigration.{PluginSource, Store}
   alias GoodBase.Plugins.Deployment
   alias GoodBase.Release
   alias GoodBase.Repo
+  alias GoodBase.Settings.Cache
   alias GoodBase.TestEnv
+
+  test "bootstrap links work once with the enabled login method" do
+    GoodBase.DataCase.setup_sandbox(%{async: false})
+
+    on_exit(fn ->
+      Cache.delete("auth:magic_link_enabled")
+      Cache.delete("auth:password_enabled")
+    end)
+
+    email = "first@example.com"
+    Cache.put("auth:magic_link_enabled", true)
+    assert {:ok, message} = Release.create_superadmin(email)
+    [_, token] = Regex.run(~r{/users/log-in/(\S+)}, message)
+
+    assert {:ok, {%{superadmin: true, email: ^email}, _}} =
+             Accounts.login_user_by_magic_link(token)
+
+    assert {:error, :not_found} = Accounts.login_user_by_magic_link(token)
+
+    Cache.put("auth:magic_link_enabled", false)
+    Cache.put("auth:password_enabled", true)
+    assert {:ok, message} = Release.create_superadmin(email)
+    [_, token] = Regex.run(~r{/users/reset-password/(\S+)}, message)
+    assert %{email: ^email} = user = Accounts.get_user_by_reset_password_token(token)
+
+    assert {:ok, _} =
+             Accounts.reset_user_password(user, %{
+               password: GoodBase.AccountsFixtures.valid_user_password()
+             })
+
+    refute Accounts.get_user_by_reset_password_token(token)
+
+    Cache.put("auth:password_enabled", false)
+    assert {:ok, message} = Release.create_superadmin(email)
+    assert message =~ "Email login is disabled"
+    refute message =~ "/users/"
+  end
 
   defmodule FakeTasks do
     def ok_task(pid) do

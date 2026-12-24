@@ -55,6 +55,7 @@ COPY rel ./rel
 
 RUN mix release goodbase \
   && test -x _build/prod/rel/goodbase/bin/migrate \
+  && test -x _build/prod/rel/goodbase/bin/create-superadmin \
   && test -x _build/prod/rel/goodbase/bin/postdeploy \
   && test -x _build/prod/rel/goodbase/bin/data-migrations
 
