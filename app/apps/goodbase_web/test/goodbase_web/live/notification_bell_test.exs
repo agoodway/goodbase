@@ -79,7 +79,10 @@ defmodule GoodBaseWeb.NotificationBellTest do
     {:ok, view, _html} = dashboard(ctx)
 
     view |> with_target("#notification-bell") |> render_hook("mark_read", %{"id" => theirs.id})
-    assert Repo.reload(theirs).read_at == nil
+    other_scope = GoodBase.AuthorizationFixtures.account_scope_fixture(other, ctx.account)
+
+    assert {:ok, %{notification: %{read_at: nil}}} =
+             Notifications.fetch_notification(other_scope, theirs.id)
   end
 
   test "more than 99 unread shows 99+", ctx do

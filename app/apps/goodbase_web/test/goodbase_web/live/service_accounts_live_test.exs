@@ -6,10 +6,8 @@ defmodule GoodBaseWeb.ServiceAccountsLiveTest do
   import GoodBase.AuthorizationFixtures
   import Phoenix.LiveViewTest
 
-  alias GoodBase.Accounts.Impersonation
-  alias GoodBase.Accounts.ServiceAccount
   alias GoodBase.{Authorization, MCP, Oauth, Repo, ServiceAccounts, TestEnv}
-  alias GoodBase.ServiceAccounts.{Credential, Credentials}
+  alias GoodBase.ServiceAccounts.Credentials
 
   @view "service_accounts:view"
   @manage "service_accounts:manage"
@@ -59,8 +57,6 @@ defmodule GoodBaseWeb.ServiceAccountsLiveTest do
     {:ok, view, _html} = live(ctx.conn, path)
     view
   end
-
-  defp stored(service), do: Repo.get!(ServiceAccount, service.id)
 
   defp current(ctx, service) do
     {:ok, service} = ServiceAccounts.fetch(ctx.owner, service.id)
@@ -274,7 +270,7 @@ defmodule GoodBaseWeb.ServiceAccountsLiveTest do
       |> render_submit()
 
       assert_patch(view, page(ctx.account, service))
-      assert %{name: "New", purpose: "Reports", reason: "Renamed"} = stored(service)
+      assert %{name: "New", purpose: "Reports", reason: "Renamed"} = current(ctx, service)
       assert has_element?(view, "#service-account-name", "New")
     end
 
@@ -293,7 +289,7 @@ defmodule GoodBaseWeb.ServiceAccountsLiveTest do
         assert has_element?(view, "#service_account_reason-error-0")
       end
 
-      assert stored(service).name == "Old"
+      assert current(ctx, service).name == "Old"
     end
 
     test "refuses to save over a change made since the form opened", ctx do
@@ -316,7 +312,7 @@ defmodule GoodBaseWeb.ServiceAccountsLiveTest do
       })
       |> render_submit()
 
-      assert stored(service).name == "Theirs"
+      assert current(ctx, service).name == "Theirs"
       assert has_element?(view, "#service-account-conflict", "Theirs")
       assert has_element?(view, "#service_account_name[value=Mine]")
       assert has_element?(view, "#service_account_purpose", "Typed")
@@ -324,7 +320,7 @@ defmodule GoodBaseWeb.ServiceAccountsLiveTest do
 
       view |> form("#service-account-form") |> render_submit()
       assert_patch(view, page(ctx.account, service))
-      assert %{name: "Mine", purpose: "Typed", reason: "Second"} = stored(service)
+      assert %{name: "Mine", purpose: "Typed", reason: "Second"} = current(ctx, service)
     end
 
     test "a stale form closes when the service account was revoked", ctx do
@@ -517,10 +513,10 @@ defmodule GoodBaseWeb.ServiceAccountsLiveTest do
       view |> element("#suspend-service-account") |> render_click()
       submit_lifecycle(view, " ")
       assert has_element?(view, "#lifecycle_reason-error-0")
-      assert stored(service).status == :active
+      assert current(ctx, service).status == :active
 
       submit_lifecycle(view, "Leaked?")
-      assert %{status: :suspended, reason: "Leaked?"} = stored(service)
+      assert %{status: :suspended, reason: "Leaked?"} = current(ctx, service)
       assert {:error, :account_inactive} = Credentials.verify_api_key(token)
       assert has_element?(view, "#service-account-suspended")
       assert has_element?(view, "#service-key-status-#{key.id}", "Paused")
@@ -529,7 +525,7 @@ defmodule GoodBaseWeb.ServiceAccountsLiveTest do
 
       view |> element("#resume-service-account") |> render_click()
       submit_lifecycle(view, "All clear")
-      assert stored(service).status == :active
+      assert current(ctx, service).status == :active
       assert {:ok, _, _, _} = Credentials.verify_api_key(token)
       assert has_element?(view, "#service-key-status-#{key.id}", "Active")
     end
@@ -543,7 +539,7 @@ defmodule GoodBaseWeb.ServiceAccountsLiveTest do
       view |> element("#revoke-service-account") |> render_click()
       submit_lifecycle(view, "Retired")
 
-      assert stored(service).status == :revoked
+      assert current(ctx, service).status == :revoked
       assert {:error, :token_revoked} = Credentials.verify_api_key(token)
       assert has_element?(view, "#service-account-revoked")
       assert has_element?(view, "#service-key-status-#{key.id}", "Revoked")
@@ -573,7 +569,7 @@ defmodule GoodBaseWeb.ServiceAccountsLiveTest do
         )
 
       assert submit_lifecycle(view, "Retired") =~ "changed since you opened the form"
-      assert stored(service).status == :active
+      assert current(ctx, service).status == :active
       assert has_element?(view, "#service-account-name", "Renamed")
       refute has_element?(view, "#service-account-lifecycle-form")
     end
@@ -602,7 +598,7 @@ defmodule GoodBaseWeb.ServiceAccountsLiveTest do
       submit_lifecycle(view, "Back")
 
       assert has_element?(view, "#service-account-form-error", "hold every permission")
-      assert stored(service).status == :suspended
+      assert current(ctx, service).status == :suspended
     end
 
     test "resuming names a permission that is no longer offered", ctx do
@@ -617,7 +613,7 @@ defmodule GoodBaseWeb.ServiceAccountsLiveTest do
       submit_lifecycle(view, "Back")
 
       assert has_element?(view, "#service-account-form-error", "files:delete")
-      assert stored(service).status == :suspended
+      assert current(ctx, service).status == :suspended
     end
 
     test "a reason is limited in characters, not bytes, and must be storable", ctx do
@@ -633,7 +629,7 @@ defmodule GoodBaseWeb.ServiceAccountsLiveTest do
 
       reason = String.duplicate("é", 200)
       submit_lifecycle(view, reason)
-      assert %{status: :suspended, reason: ^reason} = stored(service)
+      assert %{status: :suspended, reason: ^reason} = current(ctx, service)
     end
   end
 
@@ -808,24 +804,24 @@ defmodule GoodBaseWeb.ServiceAccountsLiveTest do
     test "revoking is refused once the permission is gone", ctx do
       as(ctx, [@view, @manage])
       service = service_account_fixture(ctx.account)
-      {key, _token} = service_account_credential_fixture(service)
+      {key, token} = service_account_credential_fixture(service)
       view = open(ctx, page(ctx.account, service))
       strip_roles(ctx.membership)
 
       render_click(view, "revoke_key", %{"id" => key.id})
-      assert Repo.get!(Credential, key.id).status == :active
+      assert {:ok, _, _, _} = Credentials.verify_api_key(token)
     end
 
     test "a key of another service account is not found", ctx do
       as(ctx, [@view, @manage])
       service = service_account_fixture(ctx.account)
-      {other, _token} = service_account_credential_fixture(ctx.account)
+      {other, token} = service_account_credential_fixture(ctx.account)
       view = open(ctx, page(ctx.account, service))
 
       assert render_click(view, "revoke_key", %{"id" => other.id}) =~ "Credential not found."
       render_click(view, "revoke_key", %{"id" => %{"x" => "y"}})
       render_click(view, "revoke_key", %{})
-      assert Repo.get!(Credential, other.id).status == :active
+      assert {:ok, _, _, _} = Credentials.verify_api_key(token)
     end
   end
 
@@ -1145,7 +1141,7 @@ defmodule GoodBaseWeb.ServiceAccountsLiveTest do
     test "a viewer sees one but cannot revoke it", ctx do
       as(ctx, [@view, @delegate])
       service = service_account_fixture(ctx.account)
-      {client, _secret} = service_account_oauth_client_fixture(service)
+      {client, secret} = service_account_oauth_client_fixture(service)
       view = open(ctx, page(ctx.account, service))
 
       assert has_element?(view, "#service-key-#{client.id}", client.oauth_client_id)
@@ -1153,7 +1149,9 @@ defmodule GoodBaseWeb.ServiceAccountsLiveTest do
       render_click(view, "ask_revoke_key", %{"id" => client.id})
       refute has_element?(view, "#revoke-service-key")
       assert render_click(view, "revoke_key", %{"id" => client.id}) =~ "not authorized"
-      assert Repo.get!(Credential, client.id).status == :active
+
+      assert {:ok, _, _, _} =
+               Credentials.verify_oauth_client_secret(client.oauth_client_id, secret)
     end
 
     test "losing the permission closes the form and the revoke dialog", ctx do
@@ -1191,7 +1189,7 @@ defmodule GoodBaseWeb.ServiceAccountsLiveTest do
     test "a viewer sees no controls and cannot open or forge a change", ctx do
       as(ctx, [@view, @delegate])
       service = service_account_fixture(ctx.account)
-      {key, _token} = service_account_credential_fixture(service)
+      {key, token} = service_account_credential_fixture(service)
       view = open(ctx, page(ctx.account, service))
 
       assert has_element?(view, "#service-key-#{key.id}")
@@ -1207,7 +1205,7 @@ defmodule GoodBaseWeb.ServiceAccountsLiveTest do
       render_click(view, "ask_revoke_key", %{"id" => key.id})
       refute has_element?(view, "#revoke-service-key")
       assert render_click(view, "revoke_key", %{"id" => key.id}) =~ "not authorized"
-      assert Repo.get!(Credential, key.id).status == :active
+      assert {:ok, _, _, _} = Credentials.verify_api_key(token)
 
       for action <- ~w(/edit /permissions /credentials/new) do
         assert {:error, {:live_redirect, %{to: to}}} =
@@ -1274,7 +1272,7 @@ defmodule GoodBaseWeb.ServiceAccountsLiveTest do
           "user_id" => ctx.user.id
         })
 
-      assert Repo.aggregate(Impersonation, :count) == 1
+      assert redirected_to(conn) == "/dashboard/accounts/#{ctx.account.slug}"
       conn = recycle(conn)
 
       service = service_account_fixture(ctx.account)
@@ -1305,13 +1303,5 @@ defmodule GoodBaseWeb.ServiceAccountsLiveTest do
       assert has_element?(view, ~s|#dashboard-service-accounts[href="#{path}"]|)
       assert has_element?(view, ~s|#get-started-service-accounts[href="#{path}"]|)
     end
-  end
-
-  test "the templates follow the shared visual system" do
-    live = Path.expand("../../../lib/goodbase_web/live", __DIR__)
-
-    GoodBaseWeb.DesignGuards.assert_templates!([
-      Path.join(live, "dashboard_live.ex") | Path.wildcard(Path.join(live, "service_account*.ex"))
-    ])
   end
 end

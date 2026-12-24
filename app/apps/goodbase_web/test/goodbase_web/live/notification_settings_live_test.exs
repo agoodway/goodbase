@@ -144,12 +144,11 @@ defmodule GoodBaseWeb.NotificationSettingsLiveTest do
   end
 
   describe "email digest" do
-    defp stored_digest(ctx),
-      do:
-        Repo.get_by(GoodBase.Notifications.DigestSchedule,
-          account_id: ctx.account.id,
-          user_id: ctx.user.id
-        )
+    defp digest_schedule(ctx) do
+      ctx.user
+      |> account_scope_fixture(ctx.account)
+      |> Notifications.digest_schedule()
+    end
 
     test "viewing and editing write nothing", ctx do
       {:ok, view, _html} = live(ctx.conn, ctx.path)
@@ -160,7 +159,7 @@ defmodule GoodBaseWeb.NotificationSettingsLiveTest do
       view |> form("#digest-form", digest: %{cadence: "weekly"}) |> render_change()
 
       assert has_element?(view, "#digest-weekday")
-      assert stored_digest(ctx) == nil
+      assert %{active: false} = digest_schedule(ctx)
     end
 
     test "the browser's time zone is preselected", ctx do
@@ -232,7 +231,9 @@ defmodule GoodBaseWeb.NotificationSettingsLiveTest do
       assert has_element?(view, "#digest-next-send", "Friday")
       assert has_element?(view, "#digest-next-send", "at 16:00 (America/Chicago)")
 
-      assert %{cadence: :weekly, weekday: 5, send_time: ~T[16:00:00]} = stored_digest(ctx)
+      assert %{active: true, cadence: :weekly, weekday: 5, send_time: ~T[16:00:00]} =
+               digest_schedule(ctx)
+
       assert has_element?(view, ~s|#digest-send-time option[value="16:00"][selected]|)
     end
 
@@ -243,7 +244,7 @@ defmodule GoodBaseWeb.NotificationSettingsLiveTest do
 
       assert render(view) =~ "Check the digest schedule and save again."
       assert render(view) =~ "must be on a quarter hour"
-      assert stored_digest(ctx) == nil
+      assert %{active: false} = digest_schedule(ctx)
     end
 
     test "turning digests off updates the status and the kind hints", ctx do
@@ -254,13 +255,12 @@ defmodule GoodBaseWeb.NotificationSettingsLiveTest do
 
       {:ok, view, _html} = live(ctx.conn, ctx.path)
       assert has_element?(view, "#kind-fixture-ping-digest-hint", "Sent in your digest.")
-      refute render(view) =~ "Digest emails start in a later release"
 
       view |> form("#digest-form", digest: %{enabled: "false"}) |> render_submit()
 
       assert has_element?(view, "#digest-off", "Digests are off.")
       assert has_element?(view, "#kind-fixture-ping-digest-hint", "show only in the app")
-      assert %{enabled: false} = stored_digest(ctx)
+      assert %{active: true, enabled: false} = digest_schedule(ctx)
     end
   end
 end

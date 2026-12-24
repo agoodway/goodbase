@@ -2,7 +2,7 @@ defmodule GoodBaseWeb.Admin.AccountProfilesLive.IndexTest do
   use GoodBaseWeb.ConnCase, async: false
   import Phoenix.LiveViewTest
   alias GoodBase.{AccountProfiles, AccountProfilesFixtures, Repo, Spending, SpendingFixtures}
-  alias GoodBase.Spending.{Call, Execution, Ledger}
+  alias GoodBase.Spending.{Call, Execution, Ledger, Report}
 
   test "the operator reviews an exact operation before changing it", %{conn: conn} do
     ctx = AccountProfilesFixtures.install!()
@@ -155,16 +155,16 @@ defmodule GoodBaseWeb.Admin.AccountProfilesLive.IndexTest do
     params = %{decision: "confirmed", reason: "review", evidence: "bill", units: "{"}
     submit_control(view, button, params)
     assert has_element?(view, "#flash-error", "Check the limits")
-    assert Repo.get!(Call, call.id).revision == 1
+    assert receipt(ctx, call.id).revision == 1
 
     stale = open_spending(conn, ctx)
     stale |> element(button) |> render_click()
     submit_control(view, button, %{params | decision: "estimate", evidence: "missing"})
     stale |> form("#control-change", control: %{params | decision: "unbilled"}) |> render_submit()
     assert has_element?(stale, "#flash-error", "Revision changed")
-    assert Repo.get!(Call, call.id).state == "estimated"
+    assert receipt(ctx, call.id).state == "estimated"
     submit_control(view, button, %{params | units: ~s({"tokens":3})})
-    assert %{state: "confirmed", units: %{"money" => 3}} = Repo.get!(Call, call.id)
+    assert %{state: "confirmed", units: %{"money" => 3}} = receipt(ctx, call.id)
     refute has_element?(view, button)
 
     submit_control(view, "#spending-resolve-#{free.id}", %{
@@ -173,7 +173,21 @@ defmodule GoodBaseWeb.Admin.AccountProfilesLive.IndexTest do
         evidence: "free"
     })
 
-    assert Repo.get!(Call, free.id).state == "unbilled"
+    assert receipt(ctx, free.id).state == "unbilled"
+  end
+
+  defp receipt(ctx, id) do
+    today = DateTime.to_date(Ledger.now())
+
+    {:ok, %{items: items}} =
+      Report.calls(ctx.operator, {:account, ctx.account.id}, %{
+        from: Date.beginning_of_month(today),
+        to: Date.end_of_month(today),
+        page: 1,
+        page_size: 25
+      })
+
+    Enum.find(items, &(&1.id == id))
   end
 
   defp open_spending(conn, ctx) do

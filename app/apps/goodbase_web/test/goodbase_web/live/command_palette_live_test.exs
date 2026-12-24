@@ -106,6 +106,46 @@ defmodule GoodBaseWeb.CommandPaletteLiveTest do
     end
   end
 
+  defmodule GatedSearchProvider do
+    @behaviour GoodBaseWeb.CommandPalette.Provider
+
+    @impl true
+    def commands(_ctx), do: []
+
+    @impl true
+    def search("first", _ctx) do
+      if test_pid = Application.get_env(:goodbase_web, :command_palette_test_pid) do
+        send(test_pid, {:search_started, "first", self()})
+
+        receive do
+          :continue -> :ok
+        after
+          2_000 -> :ok
+        end
+      end
+
+      [
+        %Command{
+          id: "stale",
+          title: "Stale Record",
+          group: "Orders",
+          navigate: "/stale"
+        }
+      ]
+    end
+
+    def search("second", _ctx) do
+      [
+        %Command{
+          id: "fresh",
+          title: "Fresh Record",
+          group: "Orders",
+          navigate: "/fresh"
+        }
+      ]
+    end
+  end
+
   setup do
     previous_palette = Application.fetch_env(:goodbase_web, :command_palette)
 
@@ -160,9 +200,12 @@ defmodule GoodBaseWeb.CommandPaletteLiveTest do
     user: user,
     account: account
   } do
+    Application.put_env(:goodbase_web, :command_palette_test_pid, self())
+    on_exit(fn -> Application.delete_env(:goodbase_web, :command_palette_test_pid) end)
+
     Application.put_env(:goodbase_web, :command_palette,
       builtin: false,
-      providers: [ShopProvider]
+      providers: [GatedSearchProvider]
     )
 
     {:ok, view, _html} =
@@ -170,16 +213,12 @@ defmodule GoodBaseWeb.CommandPaletteLiveTest do
 
     render_hook(view, "open", %{"account_slug" => account.slug, "has_live_view" => true})
     render_hook(view, "search", %{"query" => "first"})
+    assert_receive {:search_started, "first", first_pid}, 1_000
 
-    # Send a stale result from an earlier sequence number
-    stale_entry = %{
-      key: "search:0:0:stale",
-      provider_index: 0,
-      command: %Command{id: "stale", title: "Stale Record", group: "Orders", navigate: "/stale"}
-    }
+    render_hook(view, "search", %{"query" => "second"})
+    send(first_pid, :continue)
 
-    send(view.pid, {:command_palette_search_result, 0, 0, [stale_entry]})
-    _ = render(view)
+    assert eventually_contains?(view, "Fresh Record")
     refute render(view) =~ "Stale Record"
   end
 

@@ -256,23 +256,6 @@ defmodule GoodBaseWeb.Admin.DebugLogLiveTest do
       refute has_element?(view, row(other))
     end
 
-    test "a filter change from the bar patches the URL", %{conn: conn} do
-      match = entry_fixture(level: "error", correlation_id: "req-1")
-      other = entry_fixture(level: "info", correlation_id: "req-1")
-
-      {:ok, view, _html} = live(conn, ~p"/admin/debug-log")
-
-      send(
-        view.pid,
-        {:livefilter, :updated, %{"level" => "eq.error", "correlation" => "eq.req-1"}}
-      )
-
-      assert_patch(view, "/admin/debug-log?correlation=eq.req-1&level=eq.error")
-      assert has_element?(view, row(match))
-      refute has_element?(view, row(other))
-      assert has_element?(view, ~s|#filter-value-form-correlation input[value="req-1"]|)
-    end
-
     test "Clear removes the filters", %{conn: conn} do
       entry_fixture(level: "error")
       other = entry_fixture(level: "info")

@@ -27,8 +27,9 @@ defmodule GoodBaseWeb.UserLive.LoginTest do
 
       assert html =~ "If your email is in our system"
 
-      assert GoodBase.Repo.get_by!(GoodBase.Accounts.UserToken, user_id: user.id).context ==
-               "login"
+      email = user.email
+      assert_received {:email, %{to: [{"", ^email}], subject: "Log in instructions"} = sent}
+      assert sent.text_body =~ "/users/log-in/"
     end
 
     test "does not disclose if user is registered", %{conn: conn} do
@@ -105,14 +106,16 @@ defmodule GoodBaseWeb.UserLive.LoginTest do
     end
 
     test "shows login page with email filled in", %{conn: conn, user: user} do
-      {:ok, _lv, html} = live(conn, ~p"/users/log-in")
+      {:ok, lv, html} = live(conn, ~p"/users/log-in")
 
       assert html =~ "You need to reauthenticate"
       refute html =~ "Register"
       assert html =~ "Log in with email"
 
-      assert html =~
-               ~s(<input type="email" name="user[email]" id="login_form_magic_email" value="#{user.email}")
+      assert has_element?(
+               lv,
+               ~s|input#login_form_magic_email[type="email"][name="user[email]"][value="#{user.email}"]|
+             )
     end
   end
 end

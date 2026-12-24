@@ -3,10 +3,11 @@ defmodule GoodBaseWeb.NotificationsLiveTest do
 
   import Phoenix.LiveViewTest
   import GoodBase.AccountsFixtures
+  import GoodBase.AuthorizationFixtures
   import GoodBase.NotificationsFixtures
 
+  alias GoodBase.Notifications
   alias GoodBase.Notifications.DeliverJob
-  alias GoodBase.Repo
 
   setup :register_and_log_in_user
 
@@ -89,7 +90,10 @@ defmodule GoodBaseWeb.NotificationsLiveTest do
 
     assert {:error, {:redirect, %{to: to}}} = live(ctx.conn, ctx.path <> "/#{n.id}/open")
     assert to == ~p"/dashboard/accounts/#{ctx.account.slug}"
-    assert Repo.reload(n).read_at
+    scope = account_scope_fixture(ctx.user, ctx.account)
+
+    assert {:ok, %{notification: %{read_at: %DateTime{}}}} =
+             Notifications.fetch_notification(scope, n.id)
   end
 
   test "opening another user's notification lands on the inbox and marks nothing", ctx do
@@ -101,7 +105,10 @@ defmodule GoodBaseWeb.NotificationsLiveTest do
              live(ctx.conn, ctx.path <> "/#{theirs.id}/open")
 
     assert to == ctx.path
-    assert Repo.reload(theirs).read_at == nil
+    other_scope = account_scope_fixture(other, ctx.account)
+
+    assert {:ok, %{notification: %{read_at: nil}}} =
+             Notifications.fetch_notification(other_scope, theirs.id)
   end
 
   test "mark all read empties the unread view", ctx do
@@ -111,6 +118,7 @@ defmodule GoodBaseWeb.NotificationsLiveTest do
     view |> element("#notifications-mark-all") |> render_click()
     _ = render(view)
     refute has_element?(view, "#notification-#{n.id}")
-    assert Repo.reload(n).read_at
+    scope = account_scope_fixture(ctx.user, ctx.account)
+    assert Notifications.unread_count(scope) == 0
   end
 end

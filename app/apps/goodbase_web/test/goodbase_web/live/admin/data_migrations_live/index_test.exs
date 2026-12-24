@@ -83,7 +83,7 @@ defmodule GoodBaseWeb.Admin.DataMigrationsLive.IndexTest do
     delete(init_test_session(conn, get_session(login)), "/users/log-out")
     assert_receive %Phoenix.Socket.Broadcast{topic: ^topic, event: "disconnect"}
     assert {:error, {:redirect, _}} = click(view, "#pause")
-    assert Repo.reload!(r).status == :pending
+    assert run_status(admin, r) == :pending
   end
 
   for action <- [:demote, :delete] do
@@ -97,12 +97,13 @@ defmodule GoodBaseWeb.Admin.DataMigrationsLive.IndexTest do
       end
 
       assert {:error, {:redirect, _}} = click(view, "#pause")
-      assert Repo.reload!(r).status == :pending
+      assert run_status(superadmin_fixture(), r) == :pending
     end
   end
 
   test "keyboard link opens redacted failure history with unknown total and retry", %{
-    signed: signed
+    signed: signed,
+    admin: admin
   } do
     r = run_fixture()
     {:ok, claim} = Store.claim(r.id, :job)
@@ -120,7 +121,7 @@ defmodule GoodBaseWeb.Admin.DataMigrationsLive.IndexTest do
     refute render(view) =~ "private"
     click(view, "#retry")
     assert has_element?(view, "#flash-info", "Retry queued.")
-    assert Repo.reload!(r).status == :pending
+    assert run_status(admin, r) == :pending
     view |> element("a", "All runs") |> render_click()
     assert has_element?(view, "#runs-heading[tabindex='-1'][phx-mounted]")
     assert has_element?(view, "#runs", "Pending")
@@ -133,7 +134,7 @@ defmodule GoodBaseWeb.Admin.DataMigrationsLive.IndexTest do
     click(view, "#pause")
     assert has_element?(view, "#flash-error", "changed")
     click(view, "#resume")
-    assert Repo.reload!(r).status == :pending
+    assert run_status(admin, r) == :pending
   end
 
   test "financial approval and revocation use the server review", %{signed: signed} do
@@ -157,7 +158,8 @@ defmodule GoodBaseWeb.Admin.DataMigrationsLive.IndexTest do
   end
 
   test "the refreshed list shows a known total and confirmed delivery pauses for review", %{
-    signed: signed
+    signed: signed,
+    admin: admin
   } do
     r = run_fixture()
     {:ok, view, _} = live(signed, @path)
@@ -170,11 +172,11 @@ defmodule GoodBaseWeb.Admin.DataMigrationsLive.IndexTest do
     assert has_element?(view, "#runs", "0 of 10 processed")
     click(view, ~s(a[href*="#{r.id}"][aria-label]))
     submit(view, "#resolve", %{result: "confirmed", evidence: "incident-1"})
-    assert Repo.reload!(r).status == :paused
+    assert run_status(admin, r) == :paused
     refute has_element?(view, "#effect")
   end
 
-  test "external resolution and retirement require evidence", %{signed: signed} do
+  test "external resolution and retirement require evidence", %{signed: signed, admin: admin} do
     r = run_fixture()
     {:ok, claim} = Store.claim(r.id, :job)
     {:ok, effect} = Store.prepare_effect(claim, "private-provider")
@@ -185,12 +187,17 @@ defmodule GoodBaseWeb.Admin.DataMigrationsLive.IndexTest do
     assert has_element?(view, "#resolve input[required]")
     submit(view, "#resolve", %{result: "not_sent", evidence: " "})
     assert has_element?(view, "#flash-error", "evidence")
-    assert Repo.reload!(r).status == :needs_review
+    assert run_status(admin, r) == :needs_review
     submit(view, "#resolve", %{result: "not_sent", evidence: "private-ticket"})
     assert has_element?(view, "#effect", "Prepared")
     submit(view, "#retire", %{evidence: "private-ticket"})
-    assert Repo.reload!(r).status == :retired
+    assert run_status(admin, r) == :retired
     refute render(view) =~ "private"
+  end
+
+  defp run_status(admin, run) do
+    {:ok, detail} = Operations.get(user_scope_fixture(admin), run.id)
+    detail.status
   end
 
   defp click(view, selector), do: view |> element(selector) |> render_click()

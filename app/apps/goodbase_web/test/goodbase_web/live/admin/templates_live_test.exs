@@ -207,7 +207,6 @@ defmodule GoodBaseWeb.Admin.TemplatesLiveTest do
 
       refute has_element?(view, "#template-gone-old")
       refute Enum.any?(Templates.list(), &(&1.override && &1.override.key == "gone:old"))
-      assert Repo.all(Override) == []
     end
   end
 
@@ -235,14 +234,15 @@ defmodule GoodBaseWeb.Admin.TemplatesLiveTest do
       |> render_submit()
 
       assert has_element?(view, "#template-form", "Undefined variable user.emial")
-      assert Repo.all(Override) == []
+      assert {:ok, _template, nil} = Templates.get("accounts:login_link")
 
       view
       |> form("#template-form", template: %{subject: "Hello {{ user.email }}"})
       |> render_submit()
 
-      assert %Override{parts: %{"subject" => "Hello {{ user.email }}"}} =
-               override = Repo.get_by!(Override, key: "accounts:login_link")
+      assert {:ok, _template,
+              %Override{parts: %{"subject" => "Hello {{ user.email }}"}} = override} =
+               Templates.get("accounts:login_link")
 
       assert override.updated_by_id == user.id
       assert has_element?(view, "#template-status", "Customized")
@@ -250,7 +250,7 @@ defmodule GoodBaseWeb.Admin.TemplatesLiveTest do
       view |> element("#reset-template") |> render_click()
       view |> element("#reset-template-dialog-confirm") |> render_click()
 
-      assert Repo.all(Override) == []
+      assert {:ok, _template, nil} = Templates.get("accounts:login_link")
       assert has_element?(view, "#template-status", "Default")
     end
 
@@ -405,7 +405,7 @@ defmodule GoodBaseWeb.Admin.TemplatesLiveTest do
       |> render_submit()
 
       assert has_element?(view, "#template-form", "Undefined variable extra_preview_only")
-      assert Repo.all(Override) == []
+      assert {:ok, _template, nil} = Templates.get("accounts:login_link")
 
       view
       |> form("#template-sample-form", sample: %{json: "{not json"})

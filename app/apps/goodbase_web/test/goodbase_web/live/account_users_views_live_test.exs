@@ -71,9 +71,14 @@ defmodule GoodBaseWeb.AccountUsersViewsLiveTest do
       path = users_path(ctx.account)
       {:ok, view, _html} = live(conn, path)
 
-      send(view.pid, {:livefilter, :updated, %{"email" => "ilike.*ada*", "role" => ""}})
-      # A synchronous round trip, so the patch has arrived before assert_patch's 100 ms.
-      render(view)
+      view
+      |> element("#add-filter-email")
+      |> render_hook("add_filter", %{"field" => "email"})
+
+      view
+      |> element("#filter-value-form-email")
+      |> render_change(%{"filter" => %{"email" => "ada"}})
+
       filtered = %{"edited" => "1", "email" => "ilike.*ada*"}
       assert_patch(view, path <> "?" <> URI.encode_query(filtered))
       assert has_element?(view, "#members-view-bar-modified")

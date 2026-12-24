@@ -4,9 +4,9 @@ defmodule GoodBaseWeb.Admin.FilesLiveTest do
   import GoodBase.AccountsFixtures
   import Phoenix.LiveViewTest
 
-  alias GoodBase.{Repo, Settings, Storage}
+  alias GoodBase.{Settings, Storage}
   alias GoodBase.Settings.Cache, as: SettingsCache
-  alias GoodBase.Storage.{MemoryStore, StoredFile}
+  alias GoodBase.Storage.MemoryStore
 
   setup do
     MemoryStore.reset()
@@ -79,13 +79,13 @@ defmodule GoodBaseWeb.Admin.FilesLiveTest do
       view |> element("#delete-file-#{file.id}") |> render_click()
       assert has_element?(view, "#confirm-delete-file")
       view |> element("#confirm-delete-file-confirm") |> render_click()
-      assert Repo.get!(StoredFile, file.id).status == "deleted"
+      assert {:ok, %{status: "deleted"}} = Storage.get_file_admin(file.id)
 
       # Permanently purge via confirm dialog
       view |> element("#purge-file-#{file.id}") |> render_click()
       assert has_element?(view, "#confirm-purge-file")
       view |> element("#confirm-purge-file-confirm") |> render_click()
-      assert is_nil(Repo.get(StoredFile, file.id))
+      assert {:error, :not_found} = Storage.get_file_admin(file.id)
       assert has_element?(view, "#admin-files-empty")
     end
 
