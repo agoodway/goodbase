@@ -107,7 +107,7 @@ defmodule GoodBase.Issues.NetworkScannerTest do
       assert :ok == GenServer.call(pid, :health)
 
       send(pid, :scan)
-      _ = :sys.get_state(pid)
+      assert :ok == GenServer.call(pid, :health)
 
       assert_receive {:netscan_req, "POST", "/api/v1/incidents", raw_body}
       decoded = Jason.decode!(raw_body)
@@ -116,16 +116,20 @@ defmodule GoodBase.Issues.NetworkScannerTest do
 
       # Re-scan while still open does not re-create incident
       send(pid, :scan)
-      _ = :sys.get_state(pid)
+      assert :ok == GenServer.call(pid, :health)
       refute_receive {:netscan_req, "POST", "/api/v1/incidents", _}
 
       # Close listener and re-scan -> auto-resolves
       :ok = :gen_tcp.close(listen_socket)
       send(pid, :scan)
-      _ = :sys.get_state(pid)
+      assert :ok == GenServer.call(pid, :health)
 
       assert_receive {:netscan_req, "POST", "/api/v1/incidents/net-inc-1/resolve", _}
-      assert :sys.get_state(pid).active_incidents == %{}
+
+      # Subsequent scan after recovery does not re-resolve
+      send(pid, :scan)
+      assert :ok == GenServer.call(pid, :health)
+      refute_receive {:netscan_req, "POST", "/api/v1/incidents/net-inc-1/resolve", _}
     end
   end
 end

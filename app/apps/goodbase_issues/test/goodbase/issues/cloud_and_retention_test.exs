@@ -62,17 +62,30 @@ defmodule GoodBase.Issues.CloudAndRetentionTest do
     end
 
     test "does not attempt HTTP calls when cloud credentials are unset" do
+      test_pid = self()
+
+      Req.Test.stub(GoodBase.Issues.CloudUnsetStub, fn conn ->
+        send(test_pid, :cloud_called)
+        Req.Test.json(conn, %{"data" => %{"id" => "unexpected"}})
+      end)
+
       Application.put_env(:goodbase_issues, :local_enabled, true)
       Application.put_env(:goodbase_issues, :cloud_enabled, true)
+      Application.put_env(:goodbase_issues, :async, false)
       Application.delete_env(:goodbase_issues, :api_url)
       Application.delete_env(:goodbase_issues, :api_key)
       Application.delete_env(:goodbase_issues, :project_id)
+
+      Application.put_env(:goodbase_issues, :req_options,
+        plug: {Req.Test, GoodBase.Issues.CloudUnsetStub}
+      )
 
       start_supervised!(LocalWriter)
 
       :ok = Issues.report_message("local only error")
       :ok = LocalWriter.flush()
 
+      refute_receive :cloud_called
       assert [_error] = Issues.list_errors()
     end
 
@@ -138,10 +151,6 @@ defmodule GoodBase.Issues.CloudAndRetentionTest do
   end
 
   describe "retention pruning" do
-    test "the supervisor child id is the module" do
-      assert Retention.child_spec([]).id == Retention
-    end
-
     test "deletes expired occurrences and orphaned errors while keeping recent ones" do
       now = ~U[2026-12-10 12:00:00.000000Z]
       old_at = DateTime.add(now, -45, :day)

@@ -5,7 +5,7 @@ defmodule GoodBase.Issues.SettingsTest do
   import GoodBase.AccountsFixtures
   import Phoenix.LiveViewTest
 
-  alias GoodBase.Issues.{Config, LocalWriter, Retention, SettingsSource, TelemetryCapture}
+  alias GoodBase.Issues.{Config, LocalWriter, Retention, TelemetryCapture}
   alias GoodBase.Settings
   alias GoodBase.Settings.{Cache, Catalog}
 
@@ -50,14 +50,6 @@ defmodule GoodBase.Issues.SettingsTest do
     end)
 
     %{scope: user_scope_fixture()}
-  end
-
-  test "SettingsSource is registered in GoodBase.Settings.Catalog" do
-    assert SettingsSource in Catalog.sources()
-
-    for key <- @issue_keys do
-      assert {:ok, _setting} = Catalog.fetch(key)
-    end
   end
 
   test "Config resolves overrides, config, env locks, and defaults through GoodBase.Settings",

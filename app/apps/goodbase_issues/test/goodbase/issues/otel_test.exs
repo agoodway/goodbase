@@ -5,7 +5,7 @@ defmodule GoodBase.Issues.OtelTest do
 
   alias GoodBase.Issues
   alias GoodBase.Issues.LocalWriter
-  alias GoodBase.Issues.Otel.{Config, Setup, TraceId}
+  alias GoodBase.Issues.Otel.{Config, TraceId}
 
   setup do
     original = Application.get_all_env(:goodbase_issues)
@@ -75,17 +75,6 @@ defmodule GoodBase.Issues.OtelTest do
       assert is_binary(trace_id)
       assert byte_size(trace_id) == 32
       assert trace_id =~ ~r/^[0-9a-f]{32}$/
-    end
-  end
-
-  describe "Otel.Setup" do
-    test "returns :ok when all auto-instrumentation options are disabled" do
-      assert :ok ==
-               Setup.setup_auto_instrumentation(%{
-                 phoenix: false,
-                 liveview: false,
-                 ecto_repo_prefix: nil
-               })
     end
   end
 

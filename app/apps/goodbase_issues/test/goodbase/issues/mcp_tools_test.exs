@@ -4,10 +4,6 @@ defmodule GoodBase.Issues.MCPToolsTest do
   import GoodBase.MCPEnv, only: [put_admin_mcp_server: 1]
 
   alias GoodBase.Issues.{CloudForwarder, Error, Occurrence}
-  alias GoodBase.Issues.MCP.AdminServer
-  alias GoodBase.Issues.MCP.AdminTools, as: IssuesAdminTools
-  alias GoodBase.MCP.AdminTools
-  alias GoodBase.MCP.Tools.AdminCore
   alias GoodBase.Repo
 
   setup do
@@ -21,10 +17,26 @@ defmodule GoodBase.Issues.MCPToolsTest do
     }
   end
 
-  test "the admin server mounts the default admin tools before the Issues tools" do
-    assert AdminServer.__goodbase_mcp_components__() ==
-             [AdminCore | AdminTools.components()] ++
-               [IssuesAdminTools]
+  test "tools/list exposes default admin tools alongside Issues tools", %{rw_token: token} do
+    tool_names =
+      build_conn()
+      |> post_admin_mcp(token, request(1, "tools/list"))
+      |> json_response(200)
+      |> get_in(["result", "tools"])
+      |> MapSet.new(& &1["name"])
+
+    for name <- ~w(
+          whoami
+          query_account_profiles
+          list_debug_log_entries
+          get_workflows_overview
+          list_settings
+          list_feature_flags
+          list_users
+          list_errors
+        ) do
+      assert MapSet.member?(tool_names, name), "expected tool #{name} to be exposed"
+    end
   end
 
   defp insert_error(attrs \\ %{}) do

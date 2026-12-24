@@ -154,14 +154,18 @@ defmodule GoodBase.Issues.HeartbeatMonitorTest do
         plug: {Req.Test, GoodBase.Issues.HeartbeatStub}
       )
 
-      healthy_pid = start_supervised!({TestHeartbeatWorker, reply: :ok})
+      start_supervised!(
+        Supervisor.child_spec({TestHeartbeatWorker, name: :hb_watcher_target, reply: :ok},
+          id: :hb_watcher_target
+        )
+      )
 
       watcher =
         start_supervised!(
           {Watcher,
            %{
              name: :worker_check,
-             target: healthy_pid,
+             target: :hb_watcher_target,
              heartbeat_token: "hb-tok-1",
              check: :process_alive,
              interval_ms: 60_000,
@@ -178,10 +182,8 @@ defmodule GoodBase.Issues.HeartbeatMonitorTest do
       assert body["monitor_name"] == "worker_check"
       assert body["env"] == "test"
 
-      # Now point watcher at a missing process and trigger failure ping
-      :sys.replace_state(watcher, fn state ->
-        put_in(state, [:config, :target], :missing_hb_target)
-      end)
+      # Stop the monitored worker and trigger a failure ping
+      assert :ok = stop_supervised!(:hb_watcher_target)
 
       send(watcher, :check)
 

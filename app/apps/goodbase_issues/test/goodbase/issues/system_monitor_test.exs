@@ -106,7 +106,11 @@ defmodule GoodBase.Issues.SystemMonitorTest do
         metrics: %{process_count: 1}
       }
 
-      assert :ignore == SystemMonitor.init(monitor_config: monitor_config)
+      assert :ignore ==
+               SystemMonitor.start_link(
+                 name: :test_system_monitor_disabled,
+                 monitor_config: monitor_config
+               )
     end
 
     test "reports breach, deduplicates while breached, and resolves on recovery" do
@@ -135,13 +139,15 @@ defmodule GoodBase.Issues.SystemMonitorTest do
         plug: {Req.Test, GoodBase.Issues.SysMonStub}
       )
 
+      threshold = :erlang.system_info(:process_count) + 30
+
       monitor_config = %{
         enabled: true,
         poll_interval_ms: 60_000,
         severity: "warning",
         reopen_window_hours: 24,
         initial_delay_ms: 60_000,
-        metrics: %{process_count: 1}
+        metrics: %{process_count: threshold}
       }
 
       pid =
@@ -154,9 +160,12 @@ defmodule GoodBase.Issues.SystemMonitorTest do
 
       assert :ok == GenServer.call(pid, :health)
 
-      # First poll breaches process_count > 1 and opens an incident
+      # Spawn processes to exceed the process_count threshold and open an incident
+      spawners = spawn_waiters(80)
+      on_exit(fn -> Enum.each(spawners, &send(&1, :stop)) end)
+
       send(pid, :poll)
-      _ = :sys.get_state(pid)
+      assert :ok == GenServer.call(pid, :health)
 
       assert_receive {:sysmon_req, "POST", "/api/v1/incidents", raw_body}
       decoded = Jason.decode!(raw_body)
@@ -165,30 +174,58 @@ defmodule GoodBase.Issues.SystemMonitorTest do
 
       # Second poll while still breached must not duplicate the incident
       send(pid, :poll)
-      _ = :sys.get_state(pid)
+      assert :ok == GenServer.call(pid, :health)
       refute_receive {:sysmon_req, "POST", "/api/v1/incidents", _}
 
-      # Raise threshold above current process count and poll -> auto-resolves
-      :sys.replace_state(pid, fn state ->
-        %{state | active_metrics: [process_count: 10_000_000]}
-      end)
+      # Stop the extra processes to drop below threshold -> auto-resolves
+      stop_waiters(spawners)
 
       send(pid, :poll)
-      _ = :sys.get_state(pid)
+      assert :ok == GenServer.call(pid, :health)
 
       assert_receive {:sysmon_req, "POST", "/api/v1/incidents/sys-inc-1/resolve", _}
-      assert :sys.get_state(pid).active_incidents == %{}
 
-      # Toggling cloud_enabled off stops further incident reporting on subsequent polls
+      # Subsequent poll after recovery does not re-resolve
+      send(pid, :poll)
+      assert :ok == GenServer.call(pid, :health)
+      refute_receive {:sysmon_req, "POST", "/api/v1/incidents/sys-inc-1/resolve", _}
+
+      # Toggling cloud_enabled off stops further incident reporting on subsequent breaches
       Application.put_env(:goodbase_issues, :cloud_enabled, false)
 
-      :sys.replace_state(pid, fn state ->
-        %{state | active_metrics: [process_count: 1]}
-      end)
+      spawners_after = spawn_waiters(80)
+      on_exit(fn -> Enum.each(spawners_after, &send(&1, :stop)) end)
 
       send(pid, :poll)
-      _ = :sys.get_state(pid)
+      assert :ok == GenServer.call(pid, :health)
       refute_receive {:sysmon_req, "POST", "/api/v1/incidents", _}
+    end
+  end
+
+  defp spawn_waiters(count) do
+    for _ <- 1..count do
+      spawn(fn ->
+        receive do
+          :stop -> :ok
+        end
+      end)
+    end
+  end
+
+  defp stop_waiters(pids) do
+    refs =
+      for pid <- pids do
+        ref = Process.monitor(pid)
+        send(pid, :stop)
+        {pid, ref}
+      end
+
+    for {pid, ref} <- refs do
+      receive do
+        {:DOWN, ^ref, :process, ^pid, _reason} -> :ok
+      after
+        1_000 -> Process.demonitor(ref, [:flush])
+      end
     end
   end
 end
