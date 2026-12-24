@@ -43,8 +43,8 @@ defmodule Mix.Tasks.Goodbase.Setup do
 
   ## JSON output
 
-  With `--json`, the last line of stdout is one JSON object. Version 1 has
-  these keys, and later versions only add keys:
+  With `--json`, stdout is exactly one line, a JSON object, and logs go to
+  stderr. Version 1 has these keys, and later versions only add keys:
 
       {
         "version": 1,
@@ -78,10 +78,15 @@ defmodule Mix.Tasks.Goodbase.Setup do
     {opts, _rest} = OptionParser.parse!(args, strict: @switches)
 
     if opts[:json], do: Logger.configure(level: :warning)
-    Mix.Task.run("app.start")
 
-    {code, output} = Release.setup(opts)
-    IO.puts(output)
+    code =
+      Release.with_setup_logs(opts, fn ->
+        Mix.Task.run("app.start")
+        {code, output} = Release.setup(opts)
+        IO.puts(output)
+        code
+      end)
+
     if code != 0, do: exit({:shutdown, code})
   end
 end

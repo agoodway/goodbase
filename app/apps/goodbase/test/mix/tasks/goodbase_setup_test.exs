@@ -57,6 +57,19 @@ defmodule Mix.Tasks.Goodbase.SetupTest do
     def run(_scope, _step_id, _params), do: :ok
   end
 
+  defmodule Noisy do
+    @behaviour GoodBase.Setup.Provider
+    require Logger
+    def label, do: "Noisy"
+
+    def steps(_opts) do
+      Logger.warning("noisy provider log")
+      [%Step{id: "n", label: "Noisy step", status: :done}]
+    end
+
+    def run(_scope, _step_id, _params), do: :ok
+  end
+
   setup do
     previous = Application.get_env(:goodbase, :setup_providers)
     strict = System.get_env("GOODBASE_SETUP_STRICT")
@@ -231,6 +244,28 @@ defmodule Mix.Tasks.Goodbase.SetupTest do
       assert {1, output} = run_task(["--check", "--only", "nope"])
       assert output =~ "unknown setup provider nope (configured: fake)"
     end
+  end
+
+  test "--json prints only one JSON line on stdout and sends logs to stderr" do
+    Application.put_env(:goodbase, :setup_providers, noisy: Noisy)
+    parent = self()
+
+    stderr =
+      capture_io(:standard_error, fn ->
+        # The default log handler writes stdout through :user, IO.puts
+        # through the group leader; together they are the process's stdout.
+        logged =
+          capture_io(:user, fn -> send(parent, {:run, run_task(["--json", "--check"])}) end)
+
+        send(parent, {:logged, logged})
+      end)
+
+    assert_received {:run, {0, printed}}
+    assert_received {:logged, logged}
+    assert [line] = String.split(logged <> printed, "\n", trim: true)
+    assert %{"providers" => [%{"key" => "noisy"}]} = JSON.decode!(line)
+    assert stderr =~ "noisy provider log"
+    assert {:ok, %{config: %{type: :standard_io}}} = :logger.get_handler_config(:default)
   end
 
   test "--json prints every documented key" do

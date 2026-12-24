@@ -292,22 +292,56 @@ defmodule GoodBase.Release do
 
   Starts only what providers read: the repo, the HTTP client, the vault, and
   each Phoenix endpoint of the release with `server: false`, so providers can
-  build URLs without serving HTTP.
+  build URLs without serving HTTP. With `json: true`, logs go to stderr.
   """
   @spec setup!(keyword()) :: no_return()
   def setup!(opts) do
-    load_app()
-    {:ok, _} = Application.ensure_all_started(:req)
+    code =
+      with_setup_logs(opts, fn ->
+        load_app()
+        {:ok, _} = Application.ensure_all_started(:req)
 
-    {:ok, {code, output}, _} =
-      Ecto.Migrator.with_repo(Repo, fn _repo ->
-        start_vault()
-        start_url_endpoints()
-        setup(opts)
+        {:ok, {code, output}, _} =
+          Ecto.Migrator.with_repo(Repo, fn _repo ->
+            start_vault()
+            start_url_endpoints()
+            setup(opts)
+          end)
+
+        IO.puts(output)
+        code
       end)
 
-    IO.puts(output)
     System.halt(code)
+  end
+
+  @doc """
+  Runs `fun` with the default log handler writing to stderr when
+  `opts[:json]` is set, so stdout carries only the JSON object. Logs keep
+  their level and format, and text mode leaves them where they were.
+  """
+  @spec with_setup_logs(keyword(), (-> result)) :: result when result: term()
+  def with_setup_logs(opts, fun) do
+    case opts[:json] && :logger.get_handler_config(:default) do
+      {:ok, %{module: :logger_std_h, config: %{type: :standard_io}} = config} ->
+        put_log_device(config, :standard_error)
+
+        try do
+          fun.()
+        after
+          put_log_device(config, :standard_io)
+        end
+
+      _ ->
+        fun.()
+    end
+  end
+
+  # logger_std_h cannot change its device in place, so the handler is re-added.
+  defp put_log_device(config, type) do
+    :ok = :logger.remove_handler(:default)
+    handler = config |> Map.drop([:id, :module]) |> Map.update!(:config, &%{&1 | type: type})
+    :ok = :logger.add_handler(:default, :logger_std_h, handler)
   end
 
   # Phoenix merges application config over start options, so `server: false`
