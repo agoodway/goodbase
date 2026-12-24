@@ -345,7 +345,7 @@ defmodule GoodBase.Deploy.SSH.AdapterTest do
       assert {:error, :unknown} = Runner.deploy(Adapter, t)
       fault(h, "")
       assert {:ok, status} = Runner.current_status(Adapter, t, false)
-      release = Map.drop(status, [:receipts, :in_flight])
+      release = Map.drop(status, [:receipts, :in_flight, :setup])
       assert {:ok, %{postdeploy: ^expected}} = Adapter.status(Map.put(t, :release, release))
       id = status.deployment_id
       assert {:ok, %{deployment_id: ^id}} = Runner.resume(Adapter, t, id)

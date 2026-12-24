@@ -671,7 +671,7 @@ defmodule GoodBase.Deploy.Fly.AdapterTest do
       t_run = Map.merge(t, %{exec: status_executor, exec_timeout_seconds: 120})
       assert {:error, :unknown} = Runner.deploy(Adapter, t_run)
       assert {:ok, status} = Runner.current_status(Adapter, t, false)
-      release = Map.drop(status, [:receipts, :in_flight])
+      release = Map.drop(status, [:receipts, :in_flight, :setup])
       assert {:ok, %{postdeploy: ^expected}} = Adapter.status(Map.put(t_run, :release, release))
       id = status.deployment_id
       assert {:ok, %{deployment_id: ^id}} = Runner.resume(Adapter, t, id)
