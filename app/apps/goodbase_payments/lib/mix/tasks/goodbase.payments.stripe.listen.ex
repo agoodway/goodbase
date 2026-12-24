@@ -9,9 +9,9 @@ defmodule Mix.Tasks.Goodbase.Payments.Stripe.Listen do
 
   The task:
 
-    1. Finds the enabled installation-wide inbound endpoint with handler
+    1. Checks the receiver plug and reads the CLI secret with `stripe listen --print-secret`.
+    2. Finds the enabled installation-wide inbound endpoint with handler
        `"stripe"`, or creates one named "Stripe".
-    2. Reads the CLI's signing secret with `stripe listen --print-secret`.
     3. Stores that secret on the endpoint, with no overlap for the old one,
        only when it differs from the stored secret.
     4. Runs `stripe listen --forward-thin-to <endpoint URL> --thin-events "*"`
@@ -41,14 +41,22 @@ defmodule Mix.Tasks.Goodbase.Payments.Stripe.Listen do
 
     check_cli!(runner)
     scope = superadmin_scope!(opts[:as])
+
+    unless GoodBaseWeb.WebhookReceiver.plug() do
+      Mix.raise(
+        "Configure :goodbase_web, :webhook_receiver_plug before forwarding Stripe events."
+      )
+    end
+
+    secret = print_secret!(runner)
     endpoint = find_or_create_endpoint!(scope)
-    sync_secret!(scope, endpoint, print_secret!(runner))
+    sync_secret!(scope, endpoint, secret)
 
     url = Inbound.endpoint_url(endpoint)
     Mix.shell().info("Forwarding Stripe events to #{url}")
 
     case runner.("stripe", ["listen", "--forward-thin-to", url, "--thin-events", "*"],
-           into: IO.stream(:stdio, :line),
+           into: %GoodBase.Payments.Stripe.ListenOutput{},
            stderr_to_stdout: true
          ) do
       {_output, 0} -> :ok
@@ -80,13 +88,13 @@ defmodule Mix.Tasks.Goodbase.Payments.Stripe.Listen do
       {output, 0} ->
         case Regex.run(~r/whsec_\S+/, output) do
           [secret] -> secret
-          nil -> Mix.raise("`stripe listen --print-secret` printed no whsec_ secret: #{output}")
+          nil -> Mix.raise("`stripe listen --print-secret` printed no signing secret.")
         end
 
-      {output, status} ->
+      {_output, status} ->
         Mix.raise(
           "`stripe listen --print-secret` failed with status #{status}. " <>
-            "Run `stripe login` first.\n#{output}"
+            "Run `stripe login` first."
         )
     end
   end

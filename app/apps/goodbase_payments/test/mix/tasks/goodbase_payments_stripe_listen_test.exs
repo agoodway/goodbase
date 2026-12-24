@@ -12,6 +12,12 @@ defmodule Mix.Tasks.Goodbase.Payments.Stripe.ListenTest do
   @cli_secret "whsec_" <> Base.encode64("stripe-cli-secret")
 
   setup do
+    TestEnv.put_env_on_exit(
+      :goodbase_web,
+      :webhook_receiver_plug,
+      GoodBaseWeb.Webhooks.Inbound.Plug
+    )
+
     shell = Mix.shell()
     Mix.shell(Mix.Shell.Process)
     on_exit(fn -> Mix.shell(shell) end)
@@ -24,13 +30,18 @@ defmodule Mix.Tasks.Goodbase.Payments.Stripe.ListenTest do
     test = self()
     version = Keyword.get(opts, :version, "stripe version 1.51.0")
 
-    runner = fn "stripe", args, _opts ->
+    runner = fn "stripe", args, command_opts ->
       send(test, {:stripe, args})
 
       case args do
-        ["version"] -> {version, 0}
-        ["listen", "--print-secret"] -> {@cli_secret <> "\n", 0}
-        ["listen", "--forward-thin-to" | _rest] -> {"", 0}
+        ["version"] ->
+          {version, 0}
+
+        ["listen", "--print-secret"] ->
+          {@cli_secret <> "\n", 0}
+
+        ["listen", "--forward-thin-to" | _rest] ->
+          {Enum.into(Keyword.get(opts, :output, []), command_opts[:into]), 0}
       end
     end
 
@@ -39,6 +50,20 @@ defmodule Mix.Tasks.Goodbase.Payments.Stripe.ListenTest do
 
   defp stripe_endpoints do
     Repo.all(from(ep in Endpoint, where: ep.handler == "stripe"))
+  end
+
+  test "does not rotate a secret when forwarding would hit a disabled receiver" do
+    TestEnv.put_env_on_exit(:goodbase_web, :webhook_receiver_plug, nil)
+    stub_cli()
+    assert_raise Mix.Error, ~r/webhook_receiver_plug/, fn -> Listen.run([]) end
+    assert stripe_endpoints() == []
+  end
+
+  test "the foreground listener hides signing secrets split across output chunks" do
+    stub_cli(output: ["Ready: whs", "ec_abc123\n", "Received event\n"])
+    output = ExUnit.CaptureIO.capture_io(fn -> Listen.run([]) end)
+    assert output =~ "Received event"
+    refute output =~ "whsec_abc123"
   end
 
   test "creates the stripe endpoint, stores the CLI secret, and forwards to its URL",

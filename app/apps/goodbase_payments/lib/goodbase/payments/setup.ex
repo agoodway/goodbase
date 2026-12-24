@@ -4,8 +4,9 @@ defmodule GoodBase.Payments.Setup do
   prices, the Stripe inbound endpoint, the Stripe v2 Event Destination that
   feeds it, and the first processed event.
 
-  Only `event_destination` is a remote check, and it makes exactly one Stripe
-  request. `run/3` creates the inbound endpoint, creates or updates the Event
+  `event_destination` makes one Stripe list request. Release checks also
+  resolve prices when the node-local cache isn't running. `run/3` creates
+  the inbound endpoint, creates or updates the Event
   Destination and stores its `whsec_` secret on the endpoint, and sends a
   test ping, so nobody pastes a signing secret by hand.
 
@@ -47,11 +48,12 @@ defmodule GoodBase.Payments.Setup do
   @impl true
   def steps(opts) do
     endpoint = stripe_endpoint()
-    destination = destination_step(endpoint, Keyword.get(opts, :remote, true))
+    remote? = Keyword.get(opts, :remote, true)
+    destination = destination_step(endpoint, remote?)
 
     [
       stripe_key_step(),
-      prices_step(),
+      prices_step(remote?),
       endpoint_step(endpoint),
       destination,
       first_event_step(endpoint, destination)
@@ -67,21 +69,20 @@ defmodule GoodBase.Payments.Setup do
   end
 
   def run(scope, "event_destination", _params) do
-    with {:ok, endpoint} <- fetch_endpoint(),
-         {:ok, destinations} <- list_destinations() do
+    with {:ok, endpoint} <- fetch_endpoint() do
       url = Inbound.endpoint_url(endpoint)
 
-      case find_destination(destinations, url) do
+      case find_destination(url) do
         {:ok, destination} -> repair_destination(destination, endpoint)
         {:error, :no_event_destination} -> create_destination(scope, endpoint, url)
+        {:error, _} = error -> error
       end
     end
   end
 
   def run(_scope, "first_event", _params) do
     with {:ok, endpoint} <- fetch_endpoint(),
-         {:ok, destinations} <- list_destinations(),
-         {:ok, destination} <- find_destination(destinations, Inbound.endpoint_url(endpoint)),
+         {:ok, destination} <- find_destination(Inbound.endpoint_url(endpoint)),
          {:ok, _} <- stripe(:post, "#{@destinations_path}/#{destination["id"]}/ping", %{}) do
       :persistent_term.put({__MODULE__, :pinged, endpoint.id}, DateTime.utc_now(:second))
     end
@@ -104,38 +105,33 @@ defmodule GoodBase.Payments.Setup do
     end
   end
 
-  defp prices_step do
-    plan_keys =
-      for plan <- Catalog.plans(),
-          interval <- [:monthly, :annual],
-          keys = Catalog.plan_lookup_keys(plan, interval),
-          keys != [],
-          not PriceCache.plan_checkout_ready?(plan.key, interval),
-          do: keys
-
-    product_keys =
-      for product <- Catalog.products(),
-          not PriceCache.product_checkout_ready?(product.key),
-          do: [product.price]
-
-    missing =
-      (plan_keys ++ product_keys)
-      |> List.flatten()
-      |> Enum.uniq()
-      |> Enum.reject(&match?({:ok, _}, PriceCache.fetch(&1)))
-      |> Enum.sort()
-
-    case missing do
-      [] ->
+  defp prices_step(remote?) do
+    case missing_prices(remote?) do
+      {:ok, []} ->
         %Step{id: "prices", label: "Stripe prices", status: :done}
 
-      keys ->
+      {:error, reason} ->
+        %Step{id: "prices", label: "Stripe prices", status: :error, detail: error_detail(reason)}
+
+      {:ok, keys} ->
         %Step{
           id: "prices",
           label: "Stripe prices",
           status: :todo,
           detail: "No active Stripe Price for lookup keys: #{Enum.join(keys, ", ")}"
         }
+    end
+  end
+
+  defp missing_prices(remote?) do
+    keys = Catalog.lookup_keys()
+
+    if remote? and keys != [] and is_nil(Process.whereis(PriceCache)) and secret_key?() do
+      with {:ok, prices} <- GoodBase.Payments.provider().fetch_prices_by_lookup_keys(keys, []) do
+        {:ok, keys -- Enum.map(prices, & &1["lookup_key"])}
+      end
+    else
+      {:ok, Enum.reject(keys, &match?({:ok, _}, PriceCache.fetch(&1)))}
     end
   end
 
@@ -178,6 +174,9 @@ defmodule GoodBase.Payments.Setup do
       not remote? ->
         step
 
+      !WebhookReceiver.plug() ->
+        %{step | status: :blocked, detail: @receiver_detail}
+
       is_nil(endpoint) ->
         %{step | status: :todo, detail: "Create the Stripe inbound webhook endpoint first."}
 
@@ -187,17 +186,12 @@ defmodule GoodBase.Payments.Setup do
   end
 
   defp check_destination(step, endpoint) do
-    url = Inbound.endpoint_url(endpoint)
+    case find_destination(Inbound.endpoint_url(endpoint)) do
+      {:ok, destination} ->
+        destination_status(step, destination, endpoint)
 
-    case list_destinations() do
-      {:ok, destinations} ->
-        case find_destination(destinations, url) do
-          {:ok, destination} ->
-            destination_status(step, destination, endpoint)
-
-          {:error, _} ->
-            %{step | status: :todo, detail: "No destination sends to #{url}", action: :auto}
-        end
+      {:error, :no_event_destination} ->
+        %{step | status: :todo, detail: "No destination sends to this endpoint.", action: :auto}
 
       {:error, :permission_denied} ->
         %{step | status: :blocked, detail: @permission_detail}
@@ -356,22 +350,32 @@ defmodule GoodBase.Payments.Setup do
 
   # Stripe returns webhook_endpoint.url as null unless the list asks for it,
   # and v2 rejects `include[]=`, so the index is spelled out.
-  defp list_destinations do
+  defp find_destination(url) do
     params = %{"limit" => 100, "include[0]" => "webhook_endpoint.url"}
 
     case stripe(:get, @destinations_path, params) do
-      {:ok, %{"data" => data}} when is_list(data) -> {:ok, data}
-      {:ok, _other} -> {:ok, []}
-      {:error, _} = error -> error
+      {:ok, %{"data" => data} = page} when is_list(data) ->
+        case Enum.find(data, &(get_in(&1, ["webhook_endpoint", "url"]) == url)) do
+          nil -> missing_destination(page)
+          destination -> {:ok, destination}
+        end
+
+      {:ok, _other} ->
+        {:error, :incomplete_list}
+
+      {:error, _} = error ->
+        error
     end
   end
 
-  defp find_destination(destinations, url) do
-    case Enum.find(destinations, &(get_in(&1, ["webhook_endpoint", "url"]) == url)) do
-      nil -> {:error, :no_event_destination}
-      destination -> {:ok, destination}
-    end
+  defp missing_destination(page) do
+    if page["next_page_url"] in [nil, ""] and Enum.all?(page["data"], &known_url?/1),
+      do: {:error, :no_event_destination},
+      else: {:error, :incomplete_list}
   end
+
+  defp known_url?(%{"type" => "amazon_eventbridge"}), do: true
+  defp known_url?(destination), do: is_binary(get_in(destination, ["webhook_endpoint", "url"]))
 
   defp vouched?(destination, %Endpoint{secret: secret}) when is_binary(secret) do
     check = get_in(destination, ["metadata", @secret_check])
@@ -433,9 +437,10 @@ defmodule GoodBase.Payments.Setup do
     |> Keyword.get(:require_event_destination, true)
   end
 
-  defp error_detail(%{status: status, message: message}) when is_binary(message),
-    do: String.slice("Stripe returned #{status}: #{message}", 0, 200)
+  defp error_detail(:incomplete_list),
+    do:
+      "Stripe returned an incomplete destination list. Check the destinations in Stripe Workbench."
 
-  defp error_detail(%{status: status}), do: "Stripe returned #{inspect(status)}"
-  defp error_detail(reason), do: "Stripe request failed: #{inspect(reason, limit: 5)}"
+  defp error_detail(%{status: status}) when is_integer(status), do: "Stripe returned #{status}"
+  defp error_detail(_reason), do: "Stripe request failed."
 end

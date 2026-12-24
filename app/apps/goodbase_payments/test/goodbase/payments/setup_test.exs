@@ -243,12 +243,70 @@ defmodule GoodBase.Payments.SetupTest do
 
   test "the webhook endpoint step is blocked while no receiver plug is configured" do
     put_env_on_exit(:goodbase_web, :webhook_receiver_plug, nil)
+    stub_stripe([])
+    assert %Step{status: :blocked, action: nil} = step("event_destination")
+    refute_received {:stripe, _, _, _, _}
 
     assert %Step{status: :blocked, action: nil, detail: detail} =
              step("webhook_endpoint", remote: false)
 
     assert detail =~
              "config :goodbase_web, :webhook_receiver_plug, GoodBaseWeb.Webhooks.Inbound.Plug"
+  end
+
+  test "a release check resolves catalog prices without the application cache" do
+    supervisor = GoodBase.Payments.Supervisor
+    cache = GoodBase.Payments.PriceCache
+    :ok = Supervisor.terminate_child(supervisor, cache)
+    on_exit(fn -> Supervisor.restart_child(supervisor, cache) end)
+
+    put_env_on_exit(:goodbase_payments, GoodBase.Payments,
+      plans: [team: [profile: "team", prices: [base: "team_monthly"]]]
+    )
+
+    Req.Test.stub(GoodBase.Payments.Stripe, fn conn ->
+      case conn.request_path do
+        "/v1/prices" ->
+          Req.Test.json(conn, %{
+            "data" => [%{"id" => "price_1", "lookup_key" => "team_monthly", "currency" => "usd"}]
+          })
+
+        "/v2/core/event_destinations" ->
+          Req.Test.json(conn, %{"data" => []})
+      end
+    end)
+
+    assert %Step{status: :todo} = step("prices", remote: false)
+    assert [%{steps: steps}] = Setup.report()
+    assert %Step{status: :done} = Enum.find(steps, &(&1.id == "prices"))
+  end
+
+  test "an incomplete or malformed list cannot authorize creating a duplicate", %{scope: scope} do
+    for response <- [
+          %{"data" => [], "next_page_url" => "/v2/core/event_destinations?page=2"},
+          %{"data" => [%{"webhook_endpoint" => %{"url" => nil}}]},
+          %{}
+        ] do
+      Req.Test.stub(GoodBase.Payments.Stripe, fn conn ->
+        assert conn.method == "GET"
+        Req.Test.json(conn, response)
+      end)
+
+      assert %Step{status: :error, action: nil} = step("event_destination")
+      assert {:error, _} = PaymentsSetup.run(scope, "event_destination", %{})
+    end
+  end
+
+  test "Stripe error bodies never reach the saved checklist" do
+    Req.Test.stub(GoodBase.Payments.Stripe, fn conn ->
+      conn
+      |> Plug.Conn.put_status(401)
+      |> Req.Test.json(%{"error" => %{"message" => "Invalid key: sk_test_sensitive"}})
+    end)
+
+    assert %Step{status: :error, detail: detail} = step("event_destination")
+    assert detail =~ "401"
+    refute detail =~ "sk_test_sensitive"
   end
 
   test "a 403 from Stripe blocks the step on the Event Destinations permission" do
