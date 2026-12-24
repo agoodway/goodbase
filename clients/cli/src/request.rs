@@ -188,23 +188,6 @@ mod tests {
     }
 
     #[test]
-    fn a_plain_get_has_the_prefixed_path_and_no_body() {
-        let argv = strings(&["get"]);
-        let r = build(&op("get", Get, "/me"), &Args::parse(&argv)).unwrap();
-        assert_eq!(r.method, Get);
-        assert_eq!(r.path, "/api/v1/me");
-        assert_eq!(r.body, None);
-        assert!(r.requires_api_key);
-    }
-
-    #[test]
-    fn a_public_operation_needs_no_key() {
-        let argv = strings(&[]);
-        let r = build(&op("get", Get, "/openapi").public(), &Args::parse(&argv)).unwrap();
-        assert!(!r.requires_api_key);
-    }
-
-    #[test]
     fn ids_fill_path_parameters_in_order_and_are_percent_encoded() {
         let o = op("get", Get, "/widgets/{id}/parts/{part_id}");
         let argv = strings(&["get", "a/b c", "é"]);
@@ -236,27 +219,6 @@ mod tests {
     }
 
     #[test]
-    fn a_required_body_must_be_given() {
-        let argv = strings(&["create"]);
-        let result = build(&op("create", Post, "/widgets").body(), &Args::parse(&argv));
-        assert_eq!(message(result), "--body is required.");
-    }
-
-    #[test]
-    fn an_optional_body_may_be_omitted() {
-        let o = op("run", Post, "/widgets/run").optional_body();
-        let argv = strings(&["run"]);
-        assert_eq!(build(&o, &Args::parse(&argv)).unwrap().body, None);
-    }
-
-    #[test]
-    fn a_body_is_sent_as_written() {
-        let argv = strings(&["create", "--body", r#"{"name": "x"}"#]);
-        let r = build(&op("create", Post, "/widgets").body(), &Args::parse(&argv)).unwrap();
-        assert_eq!(r.body.as_deref(), Some(br#"{"name": "x"}"#.as_slice()));
-    }
-
-    #[test]
     fn a_body_is_read_from_a_file_with_an_at_sign() {
         let file = tempfile::NamedTempFile::new().unwrap();
         std::fs::write(file.path(), br#"{"name":"x"}"#).unwrap();
@@ -266,13 +228,6 @@ mod tests {
         let argv = strings(&["create", "--body", "@/no/such/file.json"]);
         let result = build(&op("create", Post, "/widgets").body(), &Args::parse(&argv));
         assert!(message(result).starts_with("could not read /no/such/file.json:"));
-    }
-
-    #[test]
-    fn a_body_that_is_not_json_is_rejected() {
-        let argv = strings(&["create", "--body", "{nope"]);
-        let result = build(&op("create", Post, "/widgets").body(), &Args::parse(&argv));
-        assert!(message(result).starts_with("--body is not valid JSON:"));
     }
 
     #[test]

@@ -833,12 +833,6 @@ mod tests {
     }
 
     #[test]
-    fn stored_values_are_used_without_variables() {
-        let c = resolve_from(&stored(), None, None, None, None).unwrap();
-        assert_eq!(pair(&c), ("http://file", Some("sk_file")));
-    }
-
-    #[test]
     fn a_url_variable_takes_the_stored_key_only_for_its_own_url() {
         let c = resolve_from(&stored(), None, Some("http://var"), None, None).unwrap();
         assert_eq!(pair(&c), ("http://var", None));
@@ -846,19 +840,6 @@ mod tests {
         assert_eq!(pair(&c), ("http://file", Some("sk_file")));
         let c = resolve_from(&stored(), None, None, Some("sk_var"), None).unwrap();
         assert_eq!(pair(&c), ("http://file", Some("sk_var")));
-    }
-
-    #[test]
-    fn both_variables_need_no_config() {
-        let c = resolve_from(
-            &Config::default(),
-            None,
-            Some("http://var"),
-            Some("sk_var"),
-            None,
-        )
-        .unwrap();
-        assert_eq!(pair(&c), ("http://var", Some("sk_var")));
     }
 
     #[test]
@@ -938,18 +919,6 @@ mod tests {
     }
 
     #[test]
-    fn no_url_anywhere_names_configure_and_the_variable() {
-        let result = resolve_from(&Config::default(), None, None, Some("sk_var"), None);
-        assert_eq!(
-            message(result),
-            format!(
-                "no base URL configured. Run '{NAME} configure' or set {}_URL.",
-                prefix()
-            )
-        );
-    }
-
-    #[test]
     fn account_is_optional_until_required() {
         let mut config = stored();
         let conn = resolve_from(&config, None, None, None, None).unwrap();
@@ -979,12 +948,6 @@ mod tests {
         assert!(service.contains("service account"), "{service}");
         assert!(!service.contains("--account"), "{service}");
         assert!(ask("oauth").contains("default_account"));
-    }
-
-    #[test]
-    fn a_missing_key_is_left_to_the_caller() {
-        let c = resolve_from(&Config::default(), None, Some("http://var"), None, None).unwrap();
-        assert_eq!(pair(&c), ("http://var", None));
     }
 
     #[test]

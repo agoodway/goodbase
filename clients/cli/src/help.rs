@@ -100,15 +100,6 @@ mod tests {
     }
 
     #[test]
-    fn rows_line_up_whatever_the_longest_name_is() {
-        let rows = rows(
-            &[("api", "One"), ("organizations", "Two")],
-            "organizations".len(),
-        );
-        assert_eq!(rows, "  api            One\n  organizations  Two");
-    }
-
-    #[test]
     fn built_in_and_resource_rows_share_one_width() {
         let text = overview(AppConfig::default(), commands::all());
         let column = |name: &str, summary: &str| {

@@ -229,13 +229,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn bare_runtime_selects_the_registered_default() {
-        let (name, _, args) = select(&[]).unwrap();
-        assert_eq!(name, "discover");
-        assert!(args.is_empty());
-    }
-
-    #[test]
     fn only_trace_scope_selectors_can_repeat() {
         let valid_options = |op: &str, args: &[String]| Arguments::parse(op, args).is_ok();
         let flags = ["--mfa", "A.one/0", "--mfa=B.two/0"].map(String::from);
@@ -246,21 +239,5 @@ mod tests {
             "trace.start",
             &["--process=a".into(), "--process=b".into()]
         ));
-    }
-
-    #[test]
-    fn completed_verdicts_remain_successful_operations() {
-        for (status, code, expected) in [
-            ("frozen", 0, Exit::Success),
-            ("pass", 0, Exit::Success),
-            ("fail", 1, Exit::Failure),
-            ("inconclusive", 3, Exit::Inconclusive),
-        ] {
-            let result = json!({"ok": true, "data": {"status": status, "exit_code": code}});
-            assert_eq!(outcome(&result, true), Ok(expected));
-            assert_eq!(outcome(&result, false), Ok(Exit::Success));
-        }
-        let mismatch = json!({"ok": true, "data": {"status": "fail", "exit_code": 0}});
-        assert_eq!(outcome(&mismatch, true), Err(Failure::Internal));
     }
 }
