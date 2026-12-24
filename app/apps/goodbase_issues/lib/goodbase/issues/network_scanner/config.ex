@@ -153,8 +153,15 @@ defmodule GoodBase.Issues.NetworkScanner.Config do
     }
   end
 
-  @doc "Returns the sorted unique list of ports to scan for `config`."
+  @doc """
+  Returns the sorted unique list of ports to scan for `config`.
+
+  An optional `:scan_ports` key overrides strategy-based selection (for testing).
+  """
   @spec scan_ports(map()) :: [pos_integer()]
+  def scan_ports(%{scan_ports: ports}) when is_list(ports),
+    do: ports |> Enum.uniq() |> Enum.sort()
+
   def scan_ports(%{strategy: :deny, ports: ports}),
     do: ports |> Enum.uniq() |> Enum.sort()
 

@@ -88,7 +88,7 @@ defmodule GoodBase.Webhooks.Inbound.Action do
 
       @doc "Runs this action for a stored inbound webhook event."
       def handle_event(event) do
-        unquote(__MODULE__).handle_event(__MODULE__, event)
+        unquote(__MODULE__).handle_event(__MODULE__, event, &Jido.Exec.run/4)
       end
     end
   end
@@ -164,15 +164,15 @@ defmodule GoodBase.Webhooks.Inbound.Action do
   end
 
   @doc """
-  Authorizes, maps and runs `module` for a stored `event` with
-  `Jido.Exec.run/4`, translating the result into the
+  Authorizes, maps and runs `module` for a stored `event` with `run`
+  (`Jido.Exec.run/4` in production), translating the result into the
   `GoodBase.Webhooks.Inbound.Handler` contract.
   """
-  @spec handle_event(module(), map()) :: Handler.handle_result()
-  def handle_event(module, event) do
+  @spec handle_event(module(), map(), function()) :: Handler.handle_result()
+  def handle_event(module, event, run) do
     with {:ok, scope} <- ActionAuthority.scope_for(module, event),
          {:ok, params} <- params(module, event) do
-      execute(module, params, context(scope, event))
+      execute(module, params, context(scope, event), run)
     end
   end
 
@@ -230,8 +230,8 @@ defmodule GoodBase.Webhooks.Inbound.Action do
 
   @run_opts [max_retries: 0, timeout: 0, telemetry: :silent, log_level: :emergency]
 
-  defp execute(module, params, context) do
-    case Jido.Exec.run(module, params, context, @run_opts) do
+  defp execute(module, params, context, run) do
+    case run.(module, params, context, @run_opts) do
       {:ok, _result} ->
         :ok
 

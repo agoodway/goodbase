@@ -45,7 +45,18 @@ defmodule GoodBase.Payments.Stripe.Signature do
     end
   end
 
-  defp compute_v1(timestamp, raw_body, secret) do
+  @doc "Generates a valid `Stripe-Signature` header value for tests and tooling."
+  @spec sign(binary(), String.t(), integer()) :: String.t()
+  def sign(raw_body, secret, timestamp \\ System.system_time(:second))
+      when is_binary(raw_body) and is_binary(secret) and is_integer(timestamp) do
+    digest = compute_v1(timestamp, raw_body, secret)
+    "t=#{timestamp},v1=#{digest}"
+  end
+
+  @doc "Computes the lowercase hex HMAC-SHA256 `v1` signature for `timestamp` and `raw_body`."
+  @spec compute_v1(integer(), binary(), String.t()) :: String.t()
+  def compute_v1(timestamp, raw_body, secret)
+      when is_integer(timestamp) and is_binary(raw_body) and is_binary(secret) do
     :crypto.mac(:hmac, :sha256, secret, "#{timestamp}.#{raw_body}")
     |> Base.encode16(case: :lower)
   end
