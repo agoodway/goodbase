@@ -1,0 +1,35 @@
+defmodule <%= r.schema_module %> do
+  @moduledoc """
+  A <%= String.downcase(r.human) %> that belongs to an account.
+  """
+  use Ecto.Schema
+
+  import Ecto.Changeset
+
+  @type t :: %__MODULE__{}
+
+  @fields [<%= Enum.map_join(r.fields, ", ", &":#{&1.name}") %>]
+
+  @primary_key {:id, :binary_id, autogenerate: true}
+  @foreign_key_type :binary_id
+  schema "<%= r.table %>" do
+<%= for f <- r.fields do %>    field :<%= f.name %>, <%= f.ecto %>
+<% end %>
+    belongs_to :account, GoodBase.Accounts.Account
+
+    timestamps(type: :utc_datetime)
+  end
+
+  @doc """
+  Casts and validates the fields a caller may set. `account_id` is never
+  cast: the context sets it from the caller's scope.
+  """
+  @spec changeset(t(), map()) :: Ecto.Changeset.t()
+  def changeset(<%= r.singular %>, attrs) do
+    <%= r.singular %>
+    |> cast(attrs, @fields)
+    |> validate_required(@fields)<%= for f <- r.fields, f.type == "string" do %>
+    |> validate_length(:<%= f.name %>, max: 255)<% end %><%= for f <- r.fields, f.type == "integer" do %>
+    |> validate_number(:<%= f.name %>, greater_than_or_equal_to: -2_147_483_648, less_than_or_equal_to: 2_147_483_647)<% end %>
+  end
+end

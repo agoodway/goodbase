@@ -1,0 +1,74 @@
+defmodule <%= r.web %>.Api.<%= r.schema %>ControllerTest do
+  use GoodBaseWeb.ConnCase, async: true
+
+  import GoodBase.AccountsFixtures
+  import GoodBase.AuthorizationFixtures
+
+  @attrs %{<%= attrs(r, :sample) %>}
+  @update_attrs %{<%= attrs(r, :sample2) %>}
+
+  defp api(conn, user, account) do
+    conn
+    |> put_req_header("authorization", "Bearer " <> oauth_access_token_fixture(user, scopes: ["api:read", "api:write"]))
+    |> put_req_header("x-goodbase-account", account.slug)
+    |> put_req_header("content-type", "application/json")
+  end
+
+  defp member(account) do
+    user = user_fixture()
+    account_user_fixture(user, account, :member)
+    user
+  end
+
+  defp assert_schema(body, name),
+    do: OpenApiSpex.TestAssertions.assert_schema(body, name, GoodBaseWeb.ApiSpec.spec())
+
+  test "creates, lists, shows, updates and deletes <%= String.downcase(r.human_plural) %>", %{conn: conn} do
+    account = account_fixture()
+    conn = api(conn, member(account), account)
+
+    body = conn |> post("/api/v1/<%= r.slug %>", Jason.encode!(@attrs)) |> json_response(201)
+    assert_schema(body, "<%= r.schema %>Response")
+    assert %{"id" => id, "<%= hd(r.fields).name %>" => <%= hd(r.fields).sample %>} = body["data"]
+
+    body = conn |> get("/api/v1/<%= r.slug %>") |> json_response(200)
+    assert_schema(body, "<%= r.schema %>ListResponse")
+    assert [%{"id" => ^id}] = body["data"]
+
+    assert %{"data" => %{"id" => ^id}} = conn |> get("/api/v1/<%= r.slug %>/#{id}") |> json_response(200)
+
+    body = conn |> patch("/api/v1/<%= r.slug %>/#{id}", Jason.encode!(@update_attrs)) |> json_response(200)
+    assert %{"<%= hd(r.fields).name %>" => <%= hd(r.fields).sample2 %>} = body["data"]
+
+    assert conn |> delete("/api/v1/<%= r.slug %>/#{id}") |> response(204)
+    assert %{"data" => []} = conn |> get("/api/v1/<%= r.slug %>") |> json_response(200)
+  end
+
+  test "rejects missing fields", %{conn: conn} do
+    account = account_fixture()
+
+    assert %{"errors" => %{"<%= hd(r.fields).name %>" => [_ | _]}} =
+             conn |> api(member(account), account) |> post("/api/v1/<%= r.slug %>", "{}") |> json_response(422)
+  end
+
+  test "another account cannot see or change the <%= String.downcase(r.human) %>", %{conn: conn} do
+    [account, other] = [account_fixture(), account_fixture()]
+
+    %{"data" => %{"id" => id}} =
+      conn |> api(member(account), account) |> post("/api/v1/<%= r.slug %>", Jason.encode!(@attrs)) |> json_response(201)
+
+    other_conn = api(build_conn(), member(other), other)
+    assert %{"data" => []} = other_conn |> get("/api/v1/<%= r.slug %>") |> json_response(200)
+    assert other_conn |> get("/api/v1/<%= r.slug %>/#{id}") |> json_response(404)
+    assert other_conn |> patch("/api/v1/<%= r.slug %>/#{id}", Jason.encode!(@update_attrs)) |> json_response(404)
+    assert other_conn |> delete("/api/v1/<%= r.slug %>/#{id}") |> json_response(404)
+  end
+
+  test "writes need <%= r.plural %>:manage", %{conn: conn} do
+    %{user: user, account: account} = member_with_custom_role(permissions: ["<%= r.plural %>:view"])
+    conn = api(conn, user, account)
+
+    assert conn |> post("/api/v1/<%= r.slug %>", Jason.encode!(@attrs)) |> json_response(403)
+    assert %{"data" => []} = conn |> get("/api/v1/<%= r.slug %>") |> json_response(200)
+  end
+end

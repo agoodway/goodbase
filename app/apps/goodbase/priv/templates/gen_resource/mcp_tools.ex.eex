@@ -1,0 +1,108 @@
+defmodule <%= r.module %>.MCP.<%= r.schema %>Tools do
+  @moduledoc """
+  MCP tools for <%= String.downcase(r.human_plural) %> in the connected account. They call the same
+  context functions as the dashboard page.
+  """
+  use GoodBase.MCP.Tools
+
+  <%= aliases([r.context, "GoodBase.MCP.Context", "GoodBase.MCP.Result, as: MCPResult"]) %>
+
+  @fields [<%= Enum.map_join(r.fields, ", ", &":#{&1.name}") %>]
+
+  access "list_<%= r.plural %>", scope: :read, permission: "<%= r.plural %>:view"
+
+  tool "list_<%= r.plural %>", "List the account's <%= String.downcase(r.human_plural) %>, newest first" do
+    annotations(readOnlyHint: true)
+
+    param(:cursor, :string, description: "Previous page's next_cursor")
+    run fn args, state ->
+      page = <%= r.context_alias %>.list_<%= r.plural %>(Context.current().scope, args[:cursor])
+      {:ok, list_result(page.items, page.next_cursor), state}
+    end
+  end
+
+  access "get_<%= r.singular %>", scope: :read, permission: "<%= r.plural %>:view"
+
+  tool "get_<%= r.singular %>", "Get one <%= String.downcase(r.human) %> by id" do
+    annotations(readOnlyHint: true)
+    param(:id, :string, required: true, description: "The <%= String.downcase(r.human) %> id")
+
+    run fn %{id: id}, state ->
+      reply(<%= r.context_alias %>.get_<%= r.singular %>(Context.current().scope, id), state)
+    end
+  end
+
+  access "create_<%= r.singular %>", scope: :write, permission: "<%= r.plural %>:manage"
+
+  tool "create_<%= r.singular %>", "Create a <%= String.downcase(r.human) %>" do
+<%= for f <- r.fields do %>    param(:<%= f.name %>, <%= f.mcp %>, required: true)
+<% end %>
+    run fn args, state ->
+      scope = Context.current().scope
+      reply(<%= r.context_alias %>.create_<%= r.singular %>(scope, Map.take(args, @fields)), state)
+    end
+  end
+
+  access "update_<%= r.singular %>", scope: :write, permission: "<%= r.plural %>:manage"
+
+  tool "update_<%= r.singular %>", "Change fields of a <%= String.downcase(r.human) %>; omitted fields keep their value" do
+    param(:id, :string, required: true, description: "The <%= String.downcase(r.human) %> id")
+<%= for f <- r.fields do %>    param(:<%= f.name %>, <%= f.mcp %>)
+<% end %>
+    run fn %{id: id} = args, state ->
+      scope = Context.current().scope
+      reply(<%= r.context_alias %>.update_<%= r.singular %>(scope, id, Map.take(args, @fields)), state)
+    end
+  end
+
+  access "delete_<%= r.singular %>", scope: :write, permission: "<%= r.plural %>:manage"
+
+  tool "delete_<%= r.singular %>", "Delete a <%= String.downcase(r.human) %>" do
+    annotations(destructiveHint: true)
+    param(:id, :string, required: true, description: "The <%= String.downcase(r.human) %> id")
+
+    run fn %{id: id}, state ->
+      reply(<%= r.context_alias %>.delete_<%= r.singular %>(Context.current().scope, id), state)
+    end
+  end
+
+  defp list_result(items, cursor) do
+    result = MCPResult.ok(%{<%= r.plural %>: Enum.map(items, &data/1), next_cursor: cursor})
+
+    cond do
+      byte_size(Jason.encode!(result)) < 1_000_000 -> result
+      length(items) == 1 -> MCPResult.error("Record too large to return over MCP")
+      true ->
+        smaller = Enum.take(items, div(length(items), 2))
+        list_result(smaller, List.last(smaller).id)
+    end
+  end
+
+  defp reply({:ok, <%= r.singular %>}, state), do: {:ok, MCPResult.ok(data(<%= r.singular %>)), state}
+  defp reply({:error, :not_found}, state), do: {:ok, MCPResult.error("<%= r.human %> not found"), state}
+
+  defp reply({:error, %Ecto.Changeset{} = changeset}, state) do
+    errors =
+      changeset
+      |> Ecto.Changeset.traverse_errors(fn {message, opts} ->
+        Regex.replace(~r/%{(\w+)}/, message, fn _, key ->
+          opts |> Keyword.get(String.to_existing_atom(key), key) |> to_string()
+        end)
+      end)
+      |> Enum.map_join("; ", fn {field, messages} -> "#{field} #{Enum.join(messages, ", ")}" end)
+
+    {:ok, MCPResult.error("Invalid <%= String.downcase(r.human) %>: #{errors}"), state}
+  end
+
+  defp reply({:error, _reason}, state),
+    do: {:ok, MCPResult.error("You are not allowed to change <%= String.downcase(r.human_plural) %>"), state}
+
+  defp data(<%= r.singular %>) do
+    %{
+      id: <%= r.singular %>.id,
+<%= for f <- r.fields do %>      <%= f.name %>: <%= lossless_mcp_value(r, f) %>,
+<% end %>      inserted_at: <%= r.singular %>.inserted_at,
+      updated_at: <%= r.singular %>.updated_at
+    }
+  end
+end

@@ -249,6 +249,8 @@ Tools live in a `GoodBase.MCP.Tools` component module. Generate one with:
 mix goodbase.gen.mcp_tool list_invoices --app my_app --permission invoices:view
 ```
 
+To generate list, get, create, update and delete tools for a new account-scoped record type, with its table and dashboard page, run `mix goodbase.gen.resource Invoice number:string --app my_app --mcp`. See [Getting started](../getting-started.md#4-write-the-app).
+
 Register component modules in `config/user_app.exs` using one of three options.
 You can add them directly under `config :goodbase, GoodBase.MCP, components: [MyApp.MCP.InvoiceTools]`
 to compose them onto `GoodBase.MCP.DefaultServer` or your custom server at

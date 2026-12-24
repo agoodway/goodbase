@@ -1,0 +1,113 @@
+defmodule <%= r.web %>.Api.<%= r.schema %>Controller do
+  @moduledoc """
+  <%= r.human_plural %> over the JSON API, for the account the credential acts in.
+  """
+  use GoodBaseWeb, :controller
+  use OpenApiSpex.ControllerSpecs
+  use GoodBaseWeb.ApiAccess
+
+  <%= aliases([r.context, "#{r.web}.Schemas.{#{r.schema}ListResponse, #{r.schema}Params, #{r.schema}Response, #{r.schema}UpdateParams}", "GoodBaseWeb.Schemas.ErrorResponse", "OpenApiSpex.Schema"]) %>
+
+  action_fallback GoodBaseWeb.FallbackController
+
+  tags(["<%= r.human_plural %>"])
+
+  access :index, scope: :read, permission: "<%= r.plural %>:view"
+  access :show, scope: :read, permission: "<%= r.plural %>:view"
+  access :create, scope: :write, permission: "<%= r.plural %>:manage"
+  access :update, scope: :write, permission: "<%= r.plural %>:manage"
+  access :delete, scope: :write, permission: "<%= r.plural %>:manage"
+
+  @id [id: [in: :path, type: %Schema{type: :string, format: :uuid}, required: true]]
+
+  operation(:index,
+    summary: "List <%= String.downcase(r.human_plural) %>",
+    parameters: [cursor: [in: :query, type: %Schema{type: :string, format: :uuid}, description: "Previous page's next_cursor"]],
+    "x-goodbase": %{kind: "query", resource: "<%= r.plural %>"},
+    responses: [
+      ok: {"The account's <%= String.downcase(r.human_plural) %>, newest first", "application/json", <%= r.schema %>ListResponse},
+      unauthorized: {"Missing or invalid credential", "application/json", ErrorResponse}
+    ]
+  )
+
+  def index(conn, params) do
+    page = <%= r.context_alias %>.list_<%= r.plural %>(conn.assigns.current_scope, params["cursor"])
+    json(conn, %{data: Enum.map(page.items, &data/1), next_cursor: page.next_cursor})
+  end
+
+  operation(:show,
+    summary: "Get a <%= String.downcase(r.human) %>",
+    "x-goodbase": %{kind: "query", resource: "<%= r.plural %>"},
+    parameters: @id,
+    responses: [
+      ok: {"The <%= String.downcase(r.human) %>", "application/json", <%= r.schema %>Response},
+      not_found: {"No such <%= String.downcase(r.human) %> in this account", "application/json", ErrorResponse}
+    ]
+  )
+
+  def show(conn, %{"id" => id}) do
+    with {:ok, <%= r.singular %>} <- <%= r.context_alias %>.get_<%= r.singular %>(conn.assigns.current_scope, id) do
+      json(conn, %{data: data(<%= r.singular %>)})
+    end
+  end
+
+  operation(:create,
+    summary: "Create a <%= String.downcase(r.human) %>",
+    "x-goodbase": %{kind: "mutation", invalidates: ["<%= r.plural %>"]},
+    request_body: {"The <%= String.downcase(r.human) %>", "application/json", <%= r.schema %>Params},
+    responses: [
+      created: {"The <%= String.downcase(r.human) %>", "application/json", <%= r.schema %>Response},
+      forbidden: {"Missing scope or permission", "application/json", ErrorResponse},
+      unprocessable_entity: {"Invalid fields", "application/json", ErrorResponse}
+    ]
+  )
+
+  def create(conn, params) do
+    with {:ok, <%= r.singular %>} <- <%= r.context_alias %>.create_<%= r.singular %>(conn.assigns.current_scope, params) do
+      conn |> put_status(:created) |> json(%{data: data(<%= r.singular %>)})
+    end
+  end
+
+  operation(:update,
+    summary: "Update a <%= String.downcase(r.human) %>",
+    "x-goodbase": %{kind: "mutation", invalidates: ["<%= r.plural %>"]},
+    parameters: @id,
+    request_body: {"The fields to change", "application/json", <%= r.schema %>UpdateParams},
+    responses: [
+      ok: {"The <%= String.downcase(r.human) %>", "application/json", <%= r.schema %>Response},
+      not_found: {"No such <%= String.downcase(r.human) %> in this account", "application/json", ErrorResponse},
+      unprocessable_entity: {"Invalid fields", "application/json", ErrorResponse}
+    ]
+  )
+
+  def update(conn, %{"id" => id} = params) do
+    with {:ok, <%= r.singular %>} <- <%= r.context_alias %>.update_<%= r.singular %>(conn.assigns.current_scope, id, params) do
+      json(conn, %{data: data(<%= r.singular %>)})
+    end
+  end
+
+  operation(:delete,
+    summary: "Delete a <%= String.downcase(r.human) %>",
+    "x-goodbase": %{kind: "mutation", invalidates: ["<%= r.plural %>"]},
+    parameters: @id,
+    responses: [
+      no_content: "Deleted",
+      not_found: {"No such <%= String.downcase(r.human) %> in this account", "application/json", ErrorResponse}
+    ]
+  )
+
+  def delete(conn, %{"id" => id}) do
+    with {:ok, _<%= r.singular %>} <- <%= r.context_alias %>.delete_<%= r.singular %>(conn.assigns.current_scope, id) do
+      send_resp(conn, :no_content, "")
+    end
+  end
+
+  defp data(<%= r.singular %>) do
+    %{
+      id: <%= r.singular %>.id,
+<%= for f <- r.fields do %>      <%= f.name %>: <%= r.singular %>.<%= f.name %>,
+<% end %>      inserted_at: <%= r.singular %>.inserted_at,
+      updated_at: <%= r.singular %>.updated_at
+    }
+  end
+end

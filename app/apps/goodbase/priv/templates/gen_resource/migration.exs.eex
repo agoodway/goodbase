@@ -1,0 +1,44 @@
+defmodule <%= r.module %>.Repo.Migrations.Create<%= Macro.camelize(r.table) %> do
+  @moduledoc """
+  Creates `<%= r.table %>` and grants `<%= r.plural %>:view` and `<%= r.plural %>:manage` to the
+  Admin and Member roles of accounts that exist already. New accounts get them
+  from `<%= r.context %>.Permissions`, and Owner holds the whole catalog.
+  """
+  use Ecto.Migration
+
+  @permissions ~w(<%= r.plural %>:view <%= r.plural %>:manage)
+
+  def up do
+    create table(:<%= r.table %>, primary_key: false) do
+      add :id, :binary_id, primary_key: true
+      add :account_id, references(:accounts, type: :binary_id, on_delete: :delete_all), null: false
+<%= for f <- r.fields do %>      add :<%= f.name %>, <%= f.column %>, null: false
+<% end %>
+      timestamps(type: :utc_datetime)
+    end
+
+    create index(:<%= r.table %>, [:account_id, :inserted_at, :id])
+    grant_existing_roles()
+  end
+
+  defp grant_existing_roles do
+    for permission <- @permissions do
+      execute """
+      WITH granted AS (
+        INSERT INTO role_permissions (id, role_id, permission, inserted_at, updated_at)
+        SELECT gen_random_uuid(), r.id, '#{permission}', now(), now()
+        FROM roles r
+        WHERE r.template_key IN ('admin', 'member')
+        ON CONFLICT (role_id, permission) DO NOTHING
+        RETURNING role_id
+      )
+      UPDATE roles SET lock_version = lock_version + 1 WHERE id IN (SELECT role_id FROM granted)
+      """
+    end
+  end
+
+  def down do
+    execute "DELETE FROM role_permissions WHERE permission IN ('<%= r.plural %>:view', '<%= r.plural %>:manage')"
+    drop table(:<%= r.table %>)
+  end
+end

@@ -1,0 +1,32 @@
+defmodule <%= r.context %>.Permissions do
+  @moduledoc """
+  Account permissions for <%= String.downcase(r.human_plural) %>. Owner holds both; change
+  `default_roles` to choose which seeded roles hold them in new accounts.
+  """
+
+  @behaviour GoodBase.Authorization.Feature
+
+  alias GoodBase.Authorization.Permission
+
+  @impl true
+  def key, do: "<%= r.plural %>"
+
+  @impl true
+  def name, do: "<%= r.human_plural %>"
+
+  @impl true
+  def permissions do
+    [
+      %Permission{
+        name: "<%= r.plural %>:view",
+        description: "See <%= String.downcase(r.human_plural) %>",
+        default_roles: [:admin, :member]
+      },
+      %Permission{
+        name: "<%= r.plural %>:manage",
+        description: "Create, edit and delete <%= String.downcase(r.human_plural) %>",
+        default_roles: [:admin, :member]
+      }
+    ]
+  end
+end

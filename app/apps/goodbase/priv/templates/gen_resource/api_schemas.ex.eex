@@ -1,0 +1,78 @@
+defmodule <%= r.web %>.Schemas.<%= r.schema %> do
+  @moduledoc "A <%= String.downcase(r.human) %> in the JSON API."
+  require OpenApiSpex
+
+  alias OpenApiSpex.Schema
+
+  OpenApiSpex.schema(%{
+    title: "<%= r.schema %>",
+    type: :object,
+    required: [:id, <%= Enum.map_join(r.fields, ", ", &":#{&1.name}") %>, :inserted_at, :updated_at],
+    properties: %{
+      id: %Schema{type: :string, format: :uuid},
+<%= for f <- r.fields do %>      <%= f.name %>: %Schema{<%= f.openapi %>},
+<% end %>      inserted_at: %Schema{type: :string, format: :"date-time"},
+      updated_at: %Schema{type: :string, format: :"date-time"}
+    }
+  })
+end
+
+defmodule <%= r.web %>.Schemas.<%= r.schema %>Params do
+  @moduledoc "The fields to create a <%= String.downcase(r.human) %>."
+  require OpenApiSpex
+
+  alias OpenApiSpex.Schema
+
+  OpenApiSpex.schema(%{
+    title: "<%= r.schema %>Params",
+    type: :object,
+    required: [<%= Enum.map_join(r.fields, ", ", &":#{&1.name}") %>],
+    properties: %{
+<%= Enum.map_join(r.fields, ",\n", &"      #{&1.name}: %Schema{#{&1.openapi}}") %>
+    }
+  })
+end
+
+defmodule <%= r.web %>.Schemas.<%= r.schema %>UpdateParams do
+  @moduledoc "The fields to change on a <%= String.downcase(r.human) %>; omitted fields keep their value."
+  require OpenApiSpex
+
+  alias OpenApiSpex.Schema
+
+  OpenApiSpex.schema(%{
+    title: "<%= r.schema %>UpdateParams",
+    type: :object,
+    properties: %{
+<%= Enum.map_join(r.fields, ",\n", &"      #{&1.name}: %Schema{#{&1.openapi}}") %>
+    }
+  })
+end
+
+defmodule <%= r.web %>.Schemas.<%= r.schema %>Response do
+  @moduledoc "One <%= String.downcase(r.human) %>."
+  require OpenApiSpex
+
+  OpenApiSpex.schema(%{
+    title: "<%= r.schema %>Response",
+    type: :object,
+    required: [:data],
+    properties: %{data: <%= r.web %>.Schemas.<%= r.schema %>}
+  })
+end
+
+defmodule <%= r.web %>.Schemas.<%= r.schema %>ListResponse do
+  @moduledoc "The account's <%= String.downcase(r.human_plural) %>."
+  require OpenApiSpex
+
+  alias OpenApiSpex.Schema
+
+  OpenApiSpex.schema(%{
+    title: "<%= r.schema %>ListResponse",
+    type: :object,
+    required: [:data],
+    properties: %{
+      data: %Schema{type: :array, items: <%= r.web %>.Schemas.<%= r.schema %>},
+      next_cursor: %Schema{type: :string, format: :uuid, nullable: true}
+    }
+  })
+end

@@ -1,0 +1,85 @@
+defmodule <%= r.context %>Test do
+  use GoodBase.DataCase, async: true
+
+  import GoodBase.AccountsFixtures
+  import GoodBase.AuthorizationFixtures
+
+  alias <%= r.context %>
+
+  @attrs %{<%= attrs(r, :sample) %>}
+  @update_attrs %{<%= attrs(r, :sample2) %>}
+
+  defp member_scope(role \\ :member) do
+    account = account_fixture()
+    user = user_fixture()
+    account_user_fixture(user, account, role)
+    account_scope_fixture(user, account)
+  end
+
+  test "creates, lists, updates and deletes the account's <%= String.downcase(r.human_plural) %>" do
+    scope = member_scope()
+
+    assert {:ok, <%= r.singular %>} = <%= r.context_alias %>.create_<%= r.singular %>(scope, @attrs)
+    assert <%= r.singular %>.account_id == scope.account.id
+    assert %{items: [%{id: id}], next_cursor: nil} = <%= r.context_alias %>.list_<%= r.plural %>(scope)
+    assert id == <%= r.singular %>.id
+
+    assert {:ok, updated} = <%= r.context_alias %>.update_<%= r.singular %>(scope, <%= r.singular %>.id, @update_attrs)
+<%= for f <- r.fields do %>    assert updated.<%= f.name %> == <%= expected(f, :sample2) %>
+<% end %>
+    assert {:ok, _} = <%= r.context_alias %>.delete_<%= r.singular %>(scope, <%= r.singular %>.id)
+    assert <%= r.context_alias %>.list_<%= r.plural %>(scope).items == []
+  end
+
+  test "pages through every record once" do
+    scope = member_scope()
+    ids = for _ <- 1..51 do
+      {:ok, row} = <%= r.context_alias %>.create_<%= r.singular %>(scope, @attrs)
+      row.id
+    end
+
+    %{items: first, next_cursor: cursor} = <%= r.context_alias %>.list_<%= r.plural %>(scope)
+    assert length(first) == 50
+    assert %{items: [last], next_cursor: nil} = <%= r.context_alias %>.list_<%= r.plural %>(scope, cursor)
+    assert Enum.sort(ids) == Enum.sort(Enum.map([last | first], & &1.id))
+  end
+<%= for f <- r.fields, f.type == "integer" do %>
+  test "rejects <%= f.name %> outside the database range" do
+    scope = member_scope()
+    for value <- [-2_147_483_649, 2_147_483_648] do
+      assert {:error, changeset} = <%= r.context_alias %>.create_<%= r.singular %>(scope, %{@attrs | <%= f.name %>: value})
+      assert errors_on(changeset).<%= f.name %>
+    end
+  end
+<% end %>
+
+  test "another account cannot see or change the <%= String.downcase(r.human) %>" do
+    scope = member_scope()
+    other = member_scope()
+    {:ok, <%= r.singular %>} = <%= r.context_alias %>.create_<%= r.singular %>(scope, @attrs)
+
+    assert <%= r.context_alias %>.list_<%= r.plural %>(other).items == []
+    assert {:error, :not_found} = <%= r.context_alias %>.get_<%= r.singular %>(other, <%= r.singular %>.id)
+    assert {:error, :not_found} = <%= r.context_alias %>.update_<%= r.singular %>(other, <%= r.singular %>.id, @update_attrs)
+    assert {:error, :not_found} = <%= r.context_alias %>.delete_<%= r.singular %>(other, <%= r.singular %>.id)
+    assert {:ok, _} = <%= r.context_alias %>.get_<%= r.singular %>(scope, <%= r.singular %>.id)
+  end
+
+  test "writes need <%= r.plural %>:manage" do
+    %{user: user, account: account} = member_with_custom_role(permissions: ["<%= r.plural %>:view"])
+    scope = account_scope_fixture(user, account)
+
+    assert {:error, :unauthorized} = <%= r.context_alias %>.create_<%= r.singular %>(scope, @attrs)
+    manager = user_fixture()
+    account_user_fixture(manager, account, :admin)
+    {:ok, row} = <%= r.context_alias %>.create_<%= r.singular %>(account_scope_fixture(manager, account), @attrs)
+    assert {:error, :unauthorized} = <%= r.context_alias %>.update_<%= r.singular %>(scope, row.id, @update_attrs)
+    assert {:error, :unauthorized} = <%= r.context_alias %>.delete_<%= r.singular %>(scope, row.id)
+    assert {:ok, ^row} = <%= r.context_alias %>.get_<%= r.singular %>(scope, row.id)
+  end
+
+  test "rejects missing fields" do
+    assert {:error, %Ecto.Changeset{} = changeset} = <%= r.context_alias %>.create_<%= r.singular %>(member_scope(), %{})
+    assert %{<%= hd(r.fields).name %>: ["can't be blank"]} = errors_on(changeset)
+  end
+end

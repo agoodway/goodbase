@@ -1,0 +1,15 @@
+defmodule <%= r.context %>.Grants do
+  @moduledoc "Grants <%= r.plural %> permissions once after the last old account creator has drained."
+  use GoodBase.DataMigration, owner: "<%= r.app %>.<%= r.plural %>", version: 1, phase: :post_deploy
+
+  alias GoodBase.Authorization
+
+  @impl true
+  def run_batch(_context, _cursor, _limit) do
+    for role <- [:admin, :member] do
+      :ok = Authorization.grant_to_template_roles(role, ~w(<%= r.plural %>:view <%= r.plural %>:manage))
+    end
+
+    {:done, 2}
+  end
+end

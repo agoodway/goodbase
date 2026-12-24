@@ -1,0 +1,44 @@
+defmodule <%= r.module %>.MCP.<%= r.schema %>ToolsTest do
+  use GoodBaseWeb.MCPCase, async: false
+
+  @attrs %{<%= attrs(r, :sample) %>}
+
+  setup :setup_mcp_account
+
+  setup do
+    GoodBase.MCPEnv.put_mcp_servers(
+      server: GoodBase.MCP.DefaultServer,
+      components: [<%= r.module %>.MCP.<%= r.schema %>Tools]
+    )
+  end
+
+  test "creates, lists, gets, updates and deletes <%= String.downcase(r.human_plural) %>", %{mcp: mcp} do
+    assert %{"id" => id} = call_tool(mcp, "create_<%= r.singular %>", @attrs)
+    assert %{"<%= r.plural %>" => [%{"id" => ^id}]} = call_tool(mcp, "list_<%= r.plural %>")
+    assert %{"id" => ^id} = call_tool(mcp, "get_<%= r.singular %>", %{id: id})
+
+    assert %{<%= update_match(r) %>} =
+             call_tool(mcp, "update_<%= r.singular %>", %{id: id, <%= hd(r.fields).name %>: <%= hd(r.fields).sample2 %>})
+
+    assert %{"id" => ^id} = call_tool(mcp, "delete_<%= r.singular %>", %{id: id})
+    assert %{"<%= r.plural %>" => []} = call_tool(mcp, "list_<%= r.plural %>")
+  end
+
+  test "another account cannot see or change the <%= String.downcase(r.human) %>", %{mcp: mcp} do
+    %{"id" => id} = call_tool(mcp, "create_<%= r.singular %>", @attrs)
+    %{mcp: other} = setup_mcp_account(%{})
+
+    assert %{"<%= r.plural %>" => []} = call_tool(other, "list_<%= r.plural %>")
+
+    for {tool, args} <- [get_<%= r.singular %>: %{id: id}, delete_<%= r.singular %>: %{id: id}] do
+      body =
+        build_conn()
+        |> post_mcp(other.account, other.token, call(Atom.to_string(tool), 1, args))
+        |> json_response(200)
+
+      assert %{"result" => %{"isError" => true}} = body
+    end
+
+    assert %{"id" => ^id} = call_tool(mcp, "get_<%= r.singular %>", %{id: id})
+  end
+end
