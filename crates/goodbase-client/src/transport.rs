@@ -565,7 +565,7 @@ mod tests {
 
     #[cfg(feature = "reqwest")]
     fn block_on_non_tokio<F: Future>(future: F) -> F::Output {
-        let mut future = Box::pin(future);
+        let mut future = std::pin::pin!(future);
         let waker = Waker::from(Arc::new(ThreadWaker(thread::current())));
         let mut cx = Context::from_waker(&waker);
         loop {

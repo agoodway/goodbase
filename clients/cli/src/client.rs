@@ -683,7 +683,7 @@ impl Wake for ThreadWaker {
 /// Polls a [`goodbase_client`] future to completion on the current thread
 /// without requiring a Tokio runtime.
 pub fn block_on<F: Future>(future: F) -> F::Output {
-    let mut future = Box::pin(future);
+    let mut future = std::pin::pin!(future);
     let waker = Waker::from(Arc::new(ThreadWaker(thread::current())));
     let mut cx = Context::from_waker(&waker);
     loop {
