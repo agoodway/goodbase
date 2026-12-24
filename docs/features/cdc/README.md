@@ -12,7 +12,7 @@ To add CDC to the default apps, put this in `app/user_apps.exs`:
 [include: [:goodbase_cdc]]
 ```
 
-If you use `:only`, add `:goodbase_cdc` to the list. If you use `:exclude`, switch to `:only` and list every app you want to keep, including both core apps and your product apps. The [selection rules](../../core/umbrella.md#scoping-optional-apps) also document environment overrides.
+If you use `:only`, add `:goodbase_cdc` to the list. If you use `:exclude`, add `include: [:goodbase_cdc]` beside it. The [selection rules](../../core/umbrella.md#scoping-optional-apps) also document environment overrides.
 
 Run `mix deps.get` and `mix ecto.migrate` from `app/` with the same app selection that builds your release.
 

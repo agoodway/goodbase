@@ -50,9 +50,12 @@ To exclude optional upstream apps or enable opt-in apps without deleting directo
 # Or turn on one or both opt-in apps:
 # [include: [:goodbase_cdc]]
 # [include: [:goodbase_payments]]
+
+# Or turn on opt-in apps and exclude optional apps together:
+# [include: [:goodbase_payments], exclude: [:goodbase_support]]
 ```
 
-Use one selection key per file. To enable an opt-in app while excluding other optional apps, use `:only` and list both core apps, your product apps, the optional apps you want, and the opt-in app. If you select `:goodbase_payments` with `:only`, include `:goodbase_webhooks` too because `goodbase_payments` depends on it. Selecting `:goodbase_cdc` includes its migrations, while [registering the CDC runtime and enabling capture](../features/cdc/README.md#host-configuration) are separate steps.
+`:include` and `:exclude` combine, but an app may appear in only one of them. `:only` stands alone. If you select `:goodbase_payments`, keep `:goodbase_webhooks` active because `goodbase_payments` depends on it. Selecting `:goodbase_cdc` includes its migrations, while [registering the CDC runtime and enabling capture](../features/cdc/README.md#host-configuration) are separate steps.
 
 Mix omits excluded apps from the umbrella `:apps` list, so `mix compile`, `mix test`, `mix ecto.migrate`, `mix format`, `mix credo`, `mix doctor`, `mix sobelow`, and `mix dialyzer` skip them, and `config/*.exs` leaves their hooks unwired. `mix check` also skips `deps.unlock --unused` while the umbrella is scoped so `mix.lock` stays aligned with upstream.
 

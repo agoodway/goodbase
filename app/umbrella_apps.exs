@@ -15,7 +15,12 @@ defmodule GoodBase.UmbrellaApps do
       # Turn on an opt-in upstream app, such as `:goodbase_cdc`:
       [include: [:goodbase_cdc]]
 
+      # Combine both to turn on opt-in apps and drop optional ones:
+      [include: [:goodbase_payments], exclude: [:goodbase_support]]
+
   Opt-in apps stay inactive unless selected with `:include` or `:only`.
+  `:only` cannot be combined with the other keys, and an app cannot be in
+  both `:include` and `:exclude`.
 
   Environment variables override `user_apps.exs` for one-off commands or CI:
 
@@ -178,40 +183,45 @@ defmodule GoodBase.UmbrellaApps do
               "unknown key(s) #{inspect(unknown)} in #{source}; expected :include, :only or :exclude"
     end
 
-    if Keyword.has_key?(selection, :include) and length(selection) > 1 do
-      raise ArgumentError, "#{source} cannot combine :include with other options"
+    if Keyword.has_key?(selection, :only) and length(selection) > 1 do
+      raise ArgumentError, "#{source} cannot combine :only with :include or :exclude"
     end
 
-    if Keyword.has_key?(selection, :only) and Keyword.has_key?(selection, :exclude) do
-      raise ArgumentError, "#{source} must specify either :only or :exclude, not both"
+    case Enum.uniq(Keyword.keys(selection)) -- Keyword.keys(selection) do
+      [] -> :ok
+      _ -> raise ArgumentError, "#{source} repeats a selection key: #{inspect(selection)}"
     end
 
-    cond do
-      Keyword.has_key?(selection, :only) ->
-        only = validate_app_list!(Keyword.fetch!(selection, :only), all, :only, source)
-        missing_required = @required_apps -- only
+    if Keyword.has_key?(selection, :only) do
+      only = validate_app_list!(Keyword.fetch!(selection, :only), all, :only, source)
+      missing_required = @required_apps -- only
 
-        if missing_required != [] do
+      if missing_required != [] do
+        raise ArgumentError,
+              "#{source} :only must include required app(s): #{inspect(missing_required)}"
+      end
+
+      Enum.filter(all, &(&1 in only))
+    else
+      included = validate_app_list!(Keyword.get(selection, :include, []), all, :include, source)
+      excluded = validate_app_list!(Keyword.get(selection, :exclude, []), all, :exclude, source)
+      forbidden = Enum.filter(@required_apps, &(&1 in excluded))
+
+      if forbidden != [] do
+        raise ArgumentError,
+              "#{source} cannot exclude required app(s): #{inspect(forbidden)}"
+      end
+
+      case Enum.filter(included, &(&1 in excluded)) do
+        [] ->
+          :ok
+
+        both ->
           raise ArgumentError,
-                "#{source} :only must include required app(s): #{inspect(missing_required)}"
-        end
+                "#{source} lists #{inspect(both)} in both :include and :exclude; keep each app in one list"
+      end
 
-        Enum.filter(all, &(&1 in only))
-
-      Keyword.has_key?(selection, :exclude) ->
-        excluded = validate_app_list!(Keyword.fetch!(selection, :exclude), all, :exclude, source)
-        forbidden = Enum.filter(@required_apps, &(&1 in excluded))
-
-        if forbidden != [] do
-          raise ArgumentError,
-                "#{source} cannot exclude required app(s): #{inspect(forbidden)}"
-        end
-
-        (all -- @opt_in) -- excluded
-
-      true ->
-        included = validate_app_list!(Keyword.get(selection, :include, []), all, :include, source)
-        all -- (@opt_in -- included)
+      (all -- (@opt_in -- included)) -- excluded
     end
   end
 

@@ -107,7 +107,10 @@ defmodule GoodBase.UmbrellaAppsTest do
                  defaults -- [:product]
       end
 
-      for opts <- [[include: [:missing]], [include: [], only: all], [include: [], exclude: []]] do
+      File.write!(path, inspect(include: opt_in, exclude: [:product]))
+      assert UmbrellaApps.active_apps(root, env: %{}) == all -- [:product]
+
+      for opts <- [[include: [:missing]], [include: [], only: all]] do
         File.write!(path, inspect(opts))
         assert_raise ArgumentError, fn -> UmbrellaApps.active_apps(root, env: %{}) end
       end
@@ -198,14 +201,16 @@ defmodule GoodBase.UmbrellaAppsTest do
       end
     end
 
-    test "rejects unknown apps, both :only and :exclude, unknown keys, and bad shapes" do
+    test "rejects unknown apps, conflicting selections, unknown keys, and bad shapes" do
       root = create_fake_umbrella!([:goodbase, :goodbase_web, :goodbase_webhooks])
       path = Path.join(root, "user_apps.exs")
 
       for {contents, pattern} <- [
             {"[exclude: [:goodbase_webhook]]\n", ~r/unknown app/},
             {"[only: [:goodbase, :goodbase_web], exclude: [:goodbase_webhooks]]\n",
-             ~r/either :only or :exclude, not both/},
+             ~r/cannot combine :only/},
+            {"[include: [:goodbase_webhooks], exclude: [:goodbase_webhooks]]\n",
+             ~r/\[:goodbase_webhooks\] in both :include and :exclude/},
             {"[skip: [:goodbase_webhooks]]\n", ~r/unknown key/},
             {"[:goodbase, :goodbase_web]\n", ~r/keyword list/},
             {"[exclude: [\"goodbase_webhooks\"]]\n", ~r/list of app atoms/}
