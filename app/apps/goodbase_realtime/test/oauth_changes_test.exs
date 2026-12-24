@@ -73,7 +73,11 @@ defmodule GoodBase.Realtime.OAuthChangesTest do
     {:ok, phone} = Phoenix.ChannelTest.connect(ApiSocket, %{"token" => signed})
     refute ApiSocket.id(phone) == ApiSocket.id(c.socket)
     assert {:ok, _, _} = subscribe(c, c.socket)
-    assert {:error, %{reason: "throttled"}} = subscribe(c, phone)
+
+    for socket <- [c.socket, phone] do
+      assert {:error, %{reason: "throttled", retry_after_ms: 60_000}} = subscribe(c, socket)
+    end
+
     peer = user_fixture()
     account_user_fixture(peer, GoodBase.Accounts.get_account(c.id), :member)
 

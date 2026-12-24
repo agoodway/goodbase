@@ -6,16 +6,10 @@ GoodBase.FeatureTags.configure_exclusions()
 Ecto.Adapters.SQL.Sandbox.mode(GoodBase.Repo, :manual)
 
 for {key, entries} <- [
-      browser_plugs: [analytics: {GoodAnalytics.Core.Tracking.Plug, referrer_policy: false}],
+      browser_plugs: [analytics: {GoodBase.AnalyticsWeb.Tracking, []}],
       pre_parser_plugs: [
         analytics_beacon: {GoodBase.AnalyticsWeb.Beacon, []},
-        analytics_js:
-          {Plug.Static,
-           [
-             at: "/ga/js",
-             from: {:good_analytics, "priv/static/js"},
-             only: ~w(good-analytics.js thumbmark.js vendor)
-           ]}
+        analytics_js: {GoodBase.AnalyticsWeb.Scripts, []}
       ],
       root_head: [analytics: {GoodBase.AnalyticsWeb.Head, :script}],
       account_on_mount: [analytics: GoodBase.AnalyticsWeb.AccountTracking],

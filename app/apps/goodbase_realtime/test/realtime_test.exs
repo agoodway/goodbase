@@ -173,19 +173,6 @@ defmodule GoodBase.RealtimeTest do
              subscribe_and_join(c.s, AppChannel, c.topic, c.params)
   end
 
-  test "channel limit is shared across sockets of the same user", c do
-    previous = Application.get_env(:goodbase_realtime, :max_topics, 20)
-    Application.put_env(:goodbase_realtime, :max_topics, 1)
-    on_exit(fn -> Application.put_env(:goodbase_realtime, :max_topics, previous) end)
-    assert {:ok, _, _} = subscribe_and_join(c.s, AppChannel, c.topic, c.params)
-    {{:ok, phone}, _proof} = TestSocket.connect_oauth(c.user)
-
-    for socket <- [c.s, phone] do
-      assert {:error, %{reason: "throttled", retry_after_ms: 60_000}} =
-               subscribe_and_join(socket, AppChannel, c.topic, c.params)
-    end
-  end
-
   test "invalid policy suppresses a pending hint and closes for recovery", c do
     assert {:ok, _, s} = subscribe_and_join(c.s, AppChannel, c.topic, c.params)
     ref = Process.monitor(s.channel_pid)

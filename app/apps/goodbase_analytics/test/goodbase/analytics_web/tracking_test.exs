@@ -68,7 +68,7 @@ defmodule GoodBase.AnalyticsWeb.TrackingTest do
     end
 
     test "leave the library's other static files out", %{conn: conn} do
-      assert get(conn, "/ga/js/test/good-analytics.test.js").status == 404
+      assert get(conn, "/ga/js/test/good-analytics.behavior.mjs").status == 404
     end
   end
 end

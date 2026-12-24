@@ -7,21 +7,33 @@ defmodule GoodBase.Analytics.MCPToolsTest do
   alias GoodBase.Accounts.Scope
   alias GoodBase.Analytics
   alias GoodBase.Analytics.MCP.AdminServer
-  alias GoodBase.Analytics.MCP.AdminTools, as: AnalyticsAdminTools
-  alias GoodBase.MCP.AdminTools
-  alias GoodBase.MCP.Tools.AdminCore
 
   setup do
-    put_admin_mcp_server(GoodBase.Analytics.MCP.AdminServer)
+    put_admin_mcp_server(AdminServer)
     superadmin = superadmin_fixture()
     read_token = admin_access_token(superadmin, scope: "mcp:read")
     %{read_token: read_token}
   end
 
-  test "the admin server mounts the default admin tools before the Analytics tools" do
-    assert AdminServer.__goodbase_mcp_components__() ==
-             [AdminCore | AdminTools.components()] ++
-               [AnalyticsAdminTools]
+  test "tools/list exposes the default admin tools", %{read_token: token} do
+    names =
+      build_conn()
+      |> post_admin_mcp(token, request(1, "tools/list"))
+      |> json_response(200)
+      |> get_in(["result", "tools"])
+      |> Enum.map(& &1["name"])
+
+    for name <- ~w(
+          whoami
+          query_account_profiles
+          list_debug_log_events
+          get_workflows_overview
+          list_settings
+          list_feature_flags
+          list_users
+        ) do
+      assert name in names, name
+    end
   end
 
   test "tools/list exposes read-only Analytics admin tools", %{read_token: token} do
