@@ -21,7 +21,7 @@ defmodule GoodBaseWeb.Admin.SetupLive do
 
   @interval_key "setup:recheck_interval_minutes"
   @default_interval 15
-  @pg_cron_doc "https://github.com/agoodway/goodbase/blob/main/docs/setup.md#background-check"
+  @pg_cron_doc "https://github.com/agoodway/goodbase/blob/main/docs/setup-checks.md#hosts-without-pg_cron"
 
   @doc false
   def on_mount(:banner, _params, _session, socket) do
