@@ -1,15 +1,15 @@
 defmodule GoodBase.Deploy.Coordinator do
-  @moduledoc "The current object fences dispatches. A run object holds immutable identity and phase receipts."
+  @moduledoc "The current object fences deployments. A run object holds immutable identity and phase receipts."
   alias GoodBase.Deploy.{Config, Storage}
   @head "current.json"
 
   def recoverable_release(nil), do: nil
   def recoverable_release(head), do: head["release"] || head["previous_release"]
 
-  def open(store, dispatch, t, resume) do
+  def open(store, t, resume) do
     {old, tag} = Storage.read(store, @head)
     previous = if old, do: Map.fetch!(old, "dispatch")
-    d = if dispatch == :local && previous && resume, do: previous, else: order(dispatch, previous)
+    d = if previous && resume, do: previous, else: next(previous)
     number = d["number"]
     id = resume || deployment_id(d, t.environment)
     if !Config.name?(id), do: throw(:config)
@@ -20,26 +20,16 @@ defmodule GoodBase.Deploy.Coordinator do
     if bound && Map.take(record, Map.keys(bound)) != bound, do: throw(:storage)
     if resume && !bound && (!old || old["deployment_id"] != id), do: throw(:superseded)
 
-    if dispatch != :local && previous && previous["number"] == number &&
-         (old["deployment_id"] != id || old["resume"] != resume),
-       do: throw(:superseded)
-
     if record && !bound && (!old || old["deployment_id"] != id), do: throw(:superseded)
     if !resume && record && record["generation"] != number, do: throw(:superseded)
 
     scope = %{"app" => t.app, "provider" => to_string(t.provider), "environment" => t.environment}
     if old && old["scope"] != scope, do: throw(:config)
-    request = if resume, do: nil, else: %{"revision" => t.revision, "rollback" => t[:rollback]}
-
-    if dispatch != :local && previous && previous["number"] == number && old["request"] != request,
-      do: throw(:config)
 
     head = %{
       "dispatch" => d,
       "deployment_id" => id,
       "scope" => scope,
-      "request" => request,
-      "resume" => resume,
       "previous_release" => if(!bound, do: active),
       "release" => bound
     }
@@ -77,20 +67,8 @@ defmodule GoodBase.Deploy.Coordinator do
     end
   end
 
-  defp order(:local, last),
+  defp next(last),
     do: %{"workflow" => "local", "number" => if(last, do: last["number"] + 1, else: 1)}
-
-  defp order(d, nil), do: d
-
-  defp order(d, p) do
-    cond do
-      p["workflow"] != d["workflow"] or d["number"] < p["number"] -> throw(:superseded)
-      d["number"] == p["number"] and d["id"] != p["id"] -> throw(:superseded)
-      d["number"] > p["number"] and d["id"] == p["id"] -> throw(:superseded)
-      d["number"] == p["number"] and d["attempt"] <= p["attempt"] -> throw(:locked)
-      true -> d
-    end
-  end
 
   defp deployment_id(d, env) do
     Base.encode16(:crypto.hash(:sha256, JSON.encode!([d["workflow"], env, d["number"]])),

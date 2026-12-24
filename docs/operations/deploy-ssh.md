@@ -1,7 +1,7 @@
 # Docker over SSH
 
 The [deployment CLI](deployment.md) selects `GoodBase.Deploy.SSH.Adapter` when
-`GOODBASE_DEPLOY_PROVIDER` is `ssh`. Run the coordinator from the repository root
+the environment in `app/user_deploy.exs` has `provider: :ssh`. Run the coordinator from the repository root
 with a trusted checkout at the requested revision. Include these settings in the
 runner target.
 

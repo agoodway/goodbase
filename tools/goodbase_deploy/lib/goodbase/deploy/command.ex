@@ -48,8 +48,8 @@ defmodule GoodBase.Deploy.Command do
     _ -> {:error, :unknown}
   end
 
-  def exec(program, args, ms, opts \\ []) when is_integer(ms) and ms > 0 and ms <= 3_600_000 do
-    redirect = if opts[:merge], do: ~S(exec "$@" 2>&1), else: ~S(exec "$@" 2>/dev/null)
+  def exec(program, args, ms) when is_integer(ms) and ms > 0 and ms <= 3_600_000 do
+    redirect = ~S(exec "$@" 2>/dev/null)
     argv = ["-k", "1", Float.to_string(ms / 1000), "sh", "-c", redirect, "deploy", program | args]
 
     port =

@@ -179,7 +179,6 @@ defmodule RunnerTest do
 
   test "reject invalid config, mutable images and incomplete plans", %{t: t} do
     for target <- [
-          %{t | environment: "production"},
           %{t | app: "your-app-name"},
           %{t | provider: :other},
           %{t | artifact: %{t.artifact | image: "latest"}},

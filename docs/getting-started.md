@@ -266,4 +266,8 @@ The umbrella ships a `goodbase` release in `app/mix.exs`, `app/Dockerfile`, rele
    ```
 
    `app/fly.toml` starts with `MAILER_ADAPTER = "disabled"` so you can boot an HTTPS MCP app before configuring an email provider. Switch it to `postmark`, `resend`, or `smtp` when ready.
-4. For a direct Fly deploy, run `fly deploy` from `app/`. Fly runs `/app/bin/migrate` through `[deploy].release_command` before starting `/app/bin/server`. For signed, coordinated staging and production rollouts through `just deploy`, follow [Coordinated deployment](operations/deployment.md).
+4. For a direct Fly deploy, run `fly deploy` from `app/`. Fly runs `/app/bin/migrate` through `[deploy].release_command` before starting `/app/bin/server`. For signed rollouts that you can resume and roll back, use [coordinated deployment](operations/deployment.md) instead:
+
+   - Create `app/user_deploy.exs` containing `[production: [provider: :fly]]` and commit it with your `app/fly.toml` changes.
+   - Run `just deploy-init production` once, then run the `fly secrets set` command it prints.
+   - Set `FLY_API_TOKEN`, run `fly auth docker`, then run `just deploy production`.
