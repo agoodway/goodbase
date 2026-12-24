@@ -387,7 +387,6 @@ defmodule GoodBase.Release do
     case GoodBase.Setup.run(scope, key, step_id, %{}) do
       :ok -> :ok
       {:error, reason} -> {:error, fix_error(reason)}
-      other -> {:error, "unexpected result #{inspect(other, limit: 5)}"}
     end
   rescue
     e -> {:error, "crashed: " <> String.slice(Exception.message(e), 0, 200)}
