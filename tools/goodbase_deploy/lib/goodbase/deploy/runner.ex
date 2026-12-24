@@ -123,7 +123,10 @@ defmodule GoodBase.Deploy.Runner do
     setup =
       safely(
         fn -> Coordinator.record_setup(s, setup) && setup end,
-        Map.put(setup, "stored", false)
+        Map.merge(setup, %{
+          "stored" => false,
+          "summary" => setup["summary"] <> " Setup evidence was not saved."
+        })
       )
 
     if report = t[:report_setup], do: safely(fn -> report.(setup) end, :ok)

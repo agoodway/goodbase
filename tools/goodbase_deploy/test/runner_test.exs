@@ -129,6 +129,30 @@ defmodule RunnerTest do
              Runner.current_status(Fake, t, true)
   end
 
+  test "warns when setup evidence could not be saved without failing the release", %{
+    t: t,
+    tmp_dir: dir
+  } do
+    target = setup_target(t, nil)
+
+    respond = fn
+      :setup_check, result ->
+        for path <- Path.wildcard(Path.join(dir, "*.json")),
+            Path.basename(path) != "current.json" do
+          File.mkdir!(path <> ".new")
+        end
+
+        result
+
+      _, result ->
+        result
+    end
+
+    assert {:ok, _} = Runner.deploy(Fake, %{target | respond: respond})
+    assert_receive {:report_setup, %{"stored" => false, "summary" => summary}}
+    assert summary =~ "Setup evidence was not saved"
+  end
+
   test "a strict setup failure is its own result and resume rechecks it", %{t: t} do
     strict = setup_target(t, {:ok, 1, Fake.setup_report(true, ~w(prices))})
     assert {:error, :setup} = Runner.deploy(Fake, strict)
