@@ -1,6 +1,6 @@
 # Account resource invalidations
 
-Realtime is optional and starts with an empty registry. Every listed resource accepts members who signed in with OAuth, hold `api:read` and have the resource's `permission`. OAuth is the only credential and needs no setting per resource. Service accounts and admin API keys cannot open a socket, so they cannot subscribe. They should read the HTTP snapshot on a timer. See the [OAuth grant checks and verification guide](../../../docs/realtime-oauth.md).
+Realtime is optional and starts with an empty registry. Every listed resource accepts members who signed in with OAuth, hold `api:read` and have the resource's `permission`. OAuth is the only credential and needs no setting per resource. Service accounts and admin API keys cannot open a socket, so they cannot subscribe. They should read the HTTP snapshot on a timer. See [OAuth grant lifecycle](../../../docs/oauth-grant-lifecycle.md) for how API OAuth grants and generations are verified.
 
 The same membership and product policy must authorize the HTTP read. Use only resources whose change timing is visible to every authorized reader in that account.
 
@@ -89,3 +89,25 @@ const readable = canRead && live.status !== "denied"
 Import the hook from `@agoodway/goodbase-react`. The hook runs when the session has `api:read` and stays idle otherwise, for example with a service account key. Enable the product's realtime transport and mount inside AuthProvider, RealtimeProvider and QueryClientProvider. Use a non-secret session identifier. Use JSON-safe prefixes for all related views. Gate protected rendering and query enablement on `readable`, honor AbortSignal and never display previous-account placeholders. The hook cancels matching reads on last cleanup, batches refreshes for 100 ms, marks inactive queries stale and follows overlapping reads with a trailing refresh. It reconciles on focus, online and every 60–70 seconds while visible. Disabled hooks stay idle. Provide independent HTTP polling when realtime is off. HTTP errors should expose numeric `status`. A 401/403 purges matching queries and a 404 removes the exact entry. Products own persisted-cache removal. Call `live.retry()` after verifying restored access.
 
 Outside React, use `subscribeInvalidations(socket, target, {onStatus, onInvalidate, onDenied})` from `@agoodway/goodbase-api-client`. Each successful join and valid hint calls `onInvalidate`. A malformed v1 frame requests reconciliation. Denial and incompatible versions stop automatic retries. Call the returned cleanup on teardown. Disconnect the old socket before principal replacement and create fresh subscriptions for the next session. The React AuthProvider already remounts children on identity change.
+
+A refresh that keeps the same scopes preserves the subscription, so a socket can outlive one access token. A refresh that drops a scope starts a new generation, and the client must open a new socket even if it still has `api:read`. A second sign-in by the same person cannot keep a revoked grant alive. A 401 when requesting a socket token ends the session; a 403 or refused join leaves HTTP access as it is.
+
+## Verification
+
+Run the unit and grant-race tests from the repository root with a private Mix build and a disposable test database. The grant race tests commit their fixtures.
+
+```sh
+(cd app && mix test apps/goodbase_realtime/test apps/goodbase_web/test/goodbase_web/{grant_lifecycle_test.exs,grant_race_test.exs,channels/api_socket_test.exs,controllers/api/v1/api_oauth_test.exs})
+bun test packages/api-client/src packages/react/src
+```
+
+The [combined exercise](e2e/run.exs) runs separately. It needs Realtime and the [opt-in CDC app](../goodbase_cdc/README.md), the test OAuth client, Bun workspace dependencies, Node with `playwright-core` resolvable, and Chromium. Use a disposable local PostgreSQL cluster with logical WAL, finite positive slot retention and TLS for localhost. Configure the test Repo port explicitly (Ecto can override `PGPORT`), with a pool of 40 for Sandbox auto mode. Use a migration login able to create publications and slots, and a dedicated non-superuser replication login named `cdc_reader` with execute on `pg_control_system()` and local test authentication (fixture password `unused`). Use a private BEAM distribution environment and set `RT_TEST_DB` to the isolated Repo database, `RT_HTTP_PORT` to an unused port, `CDC_TEST_CA` to the absolute CA path and `CHROMIUM` to the executable. The test commits users, grants and CDC history; destroy the cluster after the run.
+
+```sh
+export MIX_ENV=test GOODBASE_APPS=all
+export RT_BUNDLE="$(mktemp -d)/browser.js"
+bun build packages/react/e2e/oauth.jsx --outfile="$RT_BUNDLE"
+(cd app && mix ecto.create && mix ecto.migrate && elixir --sname "rt_test_$$" -S mix run apps/goodbase_realtime/e2e/run.exs)
+```
+
+One node runs WalEx, the Phoenix endpoint and a test-only authenticated filtered count; a second BEAM node runs the database dispatcher and PubSub. Chromium exercises live hints, reconnect reconciliation, node-disconnect polling repair and policy withdrawal. This does not exercise multi-host networking, mixed-version upgrades or production fan-out.

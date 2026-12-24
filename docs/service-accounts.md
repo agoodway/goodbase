@@ -260,7 +260,7 @@ A person can give a credential only the scopes their own token has. `api:read` a
 
    The module implements `load_scope(scope, :service_account)`. Only the assigns it adds are kept.
 
-Service accounts cannot open the API socket, so they cannot use [change subscriptions](realtime-oauth.md) or other channels. Paid work with an API key or OAuth token is refused. Internal executions can spend within [spending limits](spending.md).
+Service accounts cannot open the API socket, so they cannot use [change subscriptions](../app/apps/goodbase_realtime/README.md) or other channels. Paid work with an API key or OAuth token is refused. Internal executions can spend within [spending limits](spending.md).
 
 ## Events and audit
 

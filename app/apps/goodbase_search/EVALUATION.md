@@ -25,27 +25,9 @@ Context tokens are estimates against `max_tokens` (default 4,000). Provider usag
 
 Use distinct string source IDs or set `unit: :passage` and judge public versioned passage IDs. Legacy keyword passage judgments use `{source_id, version, position}`. Rejudge passages after a version change. The evaluator takes the first K distinct IDs from at most `candidate_limit` returned passages (maximum 30). Missing slots lower precision. Negative cases contribute only to the empty-result rate and false positives. Errors never count as successful abstentions. A metric with no applicable cases is `nil`.
 
-## Local MiniLM found two more answers than keyword
+## Reproduce the provider comparison offline
 
-On [handbook-v1](test/support/evaluation/handbook.ex), semantic and hybrid both retrieved the refund timing and teammate invitation guides that keyword missed. Both still missed the package tracking and cancellation questions. Hybrid ranked both invoice IDs first. Semantic put INV1043 second but ranked the archive answer first where hybrid put it second. All three returned material for the unsupported dental insurance question. This sample gives no overall quality advantage to hybrid over semantic.
-
-| Strategy | Recall@5 | Precision@5 | MRR@5 | Positive misses | Empty negatives | Mean ms | Mean context used |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Keyword | .714 | .171 | .571 | 4/14 | 2/3 | 1.01 | 2.38% |
-| Semantic, MiniLM | .857 | .200 | .821 | 2/14 | 2/3 | 11.41 | 0.81% |
-| Hybrid, MiniLM | .857 | .200 | .821 | 2/14 | 2/3 | 12.20 | 2.53% |
-
-The [comparison](test/provider_comparison_test.exs) indexes 16 synthetic support articles and a high-scoring article in another account. The same `reader-v1` scope runs 14 positive judgments (two with multiple answers) and three negatives through `Evaluation.run/2` and `Search.retrieve/3`. Each strategy gets up to 30 passages, a 4,000 estimated token context and five distinct sources. The 24-token windows overlap by eight tokens in the refund guide. Every vector response covered 17/17 visible passages. No run fell back, failed or returned the denied article.
-
-Each vector strategy made 17 local query calls (96 estimated input tokens). Keyword made none. The provider fee was $0, excluding compute. Setup separately embeds 18 passages in one batch and sends one activation probe per provider. The test activates only inside the SQL sandbox because retrieval uses the active model. Never attest to a production cutover on this fixture alone.
-
-These are single sequential passes on base `02282655`, four Xeon vCPUs at 2.60 GHz, PostgreSQL 17.12 and pgvector 0.8.0. Latency includes local inference and context packing, excludes scoring and setup, and depends on warm caches. `mean_context_utilization` averages successful contexts including empty ones. Legacy lists have no context budget. MiniLM uses 384 dimensions, masked mean pooling, L2 normalization and cosine distance below 0.65. Rejudge on product traffic before choosing a cutoff or latency target.
-
-### The deterministic provider checks integration only
-
-`word-buckets-v1` hashes word counts into 384 buckets with cosine distance below 0.8. It has no learned semantics. On the same cases the keyword, semantic and hybrid paths scored .714/.500/.643 recall, .171/.129/.157 precision and .571/.452/.571 MRR respectively. They averaged 5.08/4.84/4.36 ms and used 2.38/1.08/2.43% of the context budget. Both vector paths returned two false positives. Coverage, calls and fees matched the local run. Do not use these numbers to choose a model.
-
-### Reproduce the comparison without sending text off host
+`test/provider_comparison_test.exs` runs the synthetic [handbook-v1](test/support/evaluation/handbook.ex) fixture across keyword, semantic, and hybrid strategies. The deterministic `word-buckets-v1` provider checks integration only and has no learned semantics; do not use it to choose a model.
 
 From `app/`, follow the [vector test setup](README.md) through the vector migrations on a fresh disposable partition. Keep `MIX_ENV=test`, `GOODBASE_APPS=all` and that `MIX_TEST_PARTITION` exported. The first command needs no weights or Python. The second run adds offline inference. The optional downloads fetch packages and model files only. The Python helper verifies both SHA-256 digests before loading them.
 
@@ -65,9 +47,9 @@ mix test apps/goodbase_search/test/provider_comparison_test.exs --seed 0
 
 Save the six JSON objects from the second run, one per provider and strategy. The keyword report labels the active configuration for comparison but ignores its cutoff. The separate `real_provider_test.exs` smoke test sends synthetic text to OpenAI. Obtain approval for that data and spend before supplying `OPENAI_API_KEY` and enabling `SEARCH_REAL_PROVIDER_TEST=1`. The local comparison never needs either. Unknown provider fees stay `nil` in application reports.
 
-## The keyword baseline misses the paraphrase
+## Regression evaluation tests
 
-Run `mix test test/evaluation_test.exs test/membership_test.exs test/restore_test.exs` from `app/apps/goodbase_search` against a disposable test database. The membership and recovery tests commit writes outside the sandbox. The `guides-v1` fixture has three visible guides, two overlapping refund passages and a higher-scoring guide in another account. At K = 5, the identifier ranked first, the paraphrase missed, and one of two refund judgments ranked second. Mean recall and MRR were 0.50, precision was 0.1333, and the irrelevant question returned no hits (1/1). No provider calls ran. Treat these results as a regression fixture, not a production threshold.
+Run `mix test test/evaluation_test.exs test/membership_test.exs test/restore_test.exs` from `app/apps/goodbase_search` against a disposable test database. The membership and recovery tests commit writes outside the sandbox. Treat the built-in `guides-v1` fixture as a regression check, not a production threshold.
 
 ## Track article tags before serving strict reads
 
@@ -76,7 +58,3 @@ For a plain Ecto `many_to_many :tags, Tag, join_through: "article_tags"`, declar
 1. Install the Search migrations and the application's tables. Index the join in both directions, for example `(article_id, tag_id)` and `(tag_id, article_id)`.
 2. Generate and review the product migration with `mix goodbase.search.gen.migration --path apps/my_app/priv/repo/migrations articles`. Check both join keys, watched tag columns and the source trigger. Apply it, run `mix goodbase.search.check`, then `mix goodbase.search.reindex articles`. Drain all batches before enabling strict reads over a previously untracked corpus. Stop old workers first so they cannot publish versions without membership epochs.
 3. A join write invalidates the old and new article memberships. A tag write invalidates its shared epoch. Strict reads check both before enumeration. The drain walks the reverse join in primary-key order. A publisher locks all captured epochs, including previously absent ones, through the pointer change. Never truncate tracked tables or disable triggers during live writes. For filtered joins, custom ordering, prefixes or alternate keys, use `track :explicit` and refresh every affected article in the write transaction. Before excluding Search, remove product triggers with a reviewed migration while writes are paused, drain pending work, then stop workers.
-
-On a four-vCPU Intel Xeon 2.60 GHz orb with 7.8 GiB RAM and PostgreSQL 17.12, requesting 400 one-passage articles took 22 ms. Four simultaneous drains published 100 each in 557 ms total. The default retry cap was five. The SQL trigger path has no debounce. Median keyword retrieval over 21 calls took 4.24, 4.20 and 4.41 ms at limits 1, 8 and 30. The API rejected 31. With 100,001 links, median tag update time over 51 commits was 0.47 ms for one article and 0.39 ms for 100,000. The two indexes used 6,340,608 bytes. PostgreSQL used an index-only scan for the single-member reverse lookup. These timings exclude background enumeration after the rename.
-
-The drills cover a killed backfill, edits and deletions across restart, worker exits before and after publication, expired document and fanout claims without notifications, rollback of a join edit and isolated restoration with deletion replay. Repeat restore with the database operator's backup, deletion log, retention window and recovery clock. Vector outage, cutover, rollback and protected pruning require the integrated vector lifecycle. Test operator access and packaged release commands separately.

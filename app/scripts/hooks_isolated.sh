@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-cd "$(dirname "$0")/../../app"
+cd "$(dirname "$0")/.."
 unset DATABASE_URL GOODBASE_EXCLUDE_APPS PGHOSTADDR PGSERVICE
 export MIX_ENV=test GOODBASE_APPS=goodbase,goodbase_web
 export PGHOST=localhost PGUSER=postgres PGPASSWORD=postgres PGPORT=5432

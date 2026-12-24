@@ -10,7 +10,6 @@ To start your Phoenix server:
 
 Now you can visit [`localhost:4000`](http://localhost:4000) from your browser.
 
-Ready to run in production? Please [check our deployment guides](https://phoenix.hexdocs.pm/deployment.html).
 ## Downstream extension guides
 
 - [Account lifecycle, metadata, audit sinks, roles and policy checks](docs/extensibility-domain.md)
@@ -1014,10 +1013,6 @@ recompile:
 
 Provisioning then does nothing. The OAuth tables and migrations stay. People lose
 access to the API: see [JSON API](#json-api).
-
-## Routines
-
-[Routines](https://github.com/agoodway/goodbase-plugin-routines) is a standalone Mix dependency in development. See the plugin README for configuration and the [host guide](docs/plugins.md) for admission.
 
 ## Encryption at rest (vault)
 
@@ -3069,128 +3064,3 @@ context instead.
 If you do not need support, delete `apps/goodbase_support` and remove the
 support config lines from `config/config.exs` and `config/test.exs`. Nothing in
 `goodbase` or `goodbase_web` depends on it.
-
-## PgRest
-
-[PgRest](https://github.com/agoodway/goodbase-plugin-pgrest) is a standalone Mix dependency in development. See the plugin README for configuration and the [host guide](docs/plugins.md) for admission.
-
-## Learn more
-
-* Official website: https://www.phoenixframework.org/
-* Guides: https://phoenix.hexdocs.pm/overview.html
-* Docs: https://phoenix.hexdocs.pm
-* Forum: https://elixirforum.com/c/phoenix-forum
-* Source: https://github.com/phoenixframework/phoenix
-
-## Upgrade notes
-
-### Service accounts replace member API keys (December 2026)
-
-API keys that act as a member are gone. People sign in with OAuth, software uses
-[service account](../docs/service-accounts.md) credentials, and installation admins keep
-their admin keys in a new table.
-
-**There is no upgrade path for existing data.** Existing keys are not converted,
-and the migrations do not support a database made by an earlier version. Rebuild
-it from `app/`:
-
-```sh
-mix ecto.reset
-```
-
-This deletes everything in the database and runs the seeds. It needs PostgreSQL 15
-or newer.
-
-Then change your code, config and clients:
-
-* **Clients that run without a person:** create a service account, give it
-  permissions, and create a key. The key is bound to its account, so remove
-  `X-Goodbase-Account` from its requests.
-* **Clients that act for a person:** use an OAuth access token and send
-  `X-Goodbase-Account: <slug>`. In the CLI, run `goodbase login`. If your app sets
-  `GoodBase.Oauth` to `enabled: false`, remove that, or people have no access to
-  the API.
-* **Permissions:** `api_keys:use` and `api_keys:manage` are gone. Use
-  `service_accounts:view`, `service_accounts:manage` and
-  `service_accounts:delegate`. Only Owner has them by default.
-* **Config:** add your app's permissions to `external_permissions` under
-  `config :goodbase, GoodBase.ServiceAccounts`, or no service account can use them
-  with a key. `safe_permissions` still covers internal executions only.
-* **Rules with `permission: nil`:** API routes, MCP tools and PgRest resources
-  refuse service accounts unless the rule says `service_account: true`.
-  Uploaders without a permission need `service_account_upload?/0` or
-  `service_account_read?/0`.
-* **`GoodBase.Authorization.api_key_scope/1`** was replaced by
-  `GoodBase.Credentials.authenticate_bearer/2`. It checks any bearer token and
-  returns `{:ok, auth}` with the scope in `auth.scope`, or `{:error, reason}`. Pass
-  `channel: :api` or `:mcp`, and `resource:` to accept OAuth tokens. Answer 503 for
-  `{:error, :unavailable}` and 401 for the other reasons.
-* **Request assigns:** `:current_api_key` is gone. `:current_auth` holds the
-  result above.
-  `:current_service_credential`, `:current_oauth_token` and
-  `:current_admin_api_key` hold the credential of each kind. `:current_user` is
-  `nil` for a service account.
-* **Scope targets:** an OAuth scope you registered for `:api_key` needs
-  `:service_credential` instead.
-* **Socket and realtime:** only people signed in with OAuth can open the API
-  socket. Remove `oauth: true` from `goodbase_realtime` resources and from
-  `useRealtimeInvalidation`.
-* **WHIP and WHEP:** use a service account key with `webrtc:join`, or a
-  participant token.
-* **Production Runtime:** a policy lists `grant_id` in place of `key_id`. See
-  [Runtime in production](../docs/runtime-production.md).
-
-### Shared Core and Web helpers (December 2026)
-
-The optional apps now use shared Core and Web code. No migration is needed, and
-existing encryption keys still work. Check these changes before you deploy:
-
-* **Extension packages:** update them together with Core and Web. An older
-  Webhooks package calls `GoodBase.Notifications.RunLock`, which was removed, so
-  its sweep fails. The new packages need the new Core and Web modules.
-* **Outbound addresses:** webhooks refuse 6to4 addresses (`2002::/16`) and the
-  rest of the reserved `0::/16` range. OAuth client metadata refuses
-  documentation addresses (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`,
-  `2001:db8::/32`).
-* **Bearer tokens:** the JSON API, MCP, PgRest, WHIP, WHEP, OAuth client
-  registration and inbound webhooks accept `Bearer` in any case and ignore spaces
-  around the token. An empty token counts as malformed. Spaces around the stored
-  inbound webhook secret and `OAUTH_DCR_INITIAL_ACCESS_TOKEN` are ignored too.
-* **File sizes:** Support and WebRTC show sizes of 1 GB and over in GB.
-* **Admin MCP:** the Analytics, Issues and Support admin servers also offer the
-  account profile tools, which can change account profiles. To leave them out,
-  declare your own admin server without `default_tools: true`.
-* **Agent channel:** Agent registers its channel under `:extra_api_channels`, so
-  your own `:api_channels` no longer removes it. If you relied on that, set
-  `agent: false` in `:api_channels`.
-* **WebRTC:** a member who loses access during a session receives
-  `access_revoked` and is disconnected. While the database cannot be reached,
-  client events are refused with `unavailable` and the call stays up. API sockets
-  on plugin installs are disconnected instead. WHIP and WHEP requests that are
-  refused or rate-limited no longer update an API key's last-used time.
-* **App generator:** `mix goodbase.gen.app --with-routines` is an unknown option
-  when Routines is excluded. Run `mix compile` once after upgrading, or Mix
-  still runs the old task.
-* **Scheduled sweeps:** if Postgres does not confirm that a sweep lock was
-  released, the sweep logs a warning instead of failing.
-
-These functions were removed. If your code calls one, use its replacement:
-
-* `GoodBase.Notifications.RunLock.run/2`: `GoodBase.AdvisoryLock.try_run/2`. It
-  returns `{:ok, result}`, `:locked` instead of `%{"skipped" => true}`, or
-  `{:error, exception}`.
-* `GoodBase.Oauth.MetadataDocument.pinned_url/2`:
-  `GoodBase.Outbound.request_options/3`. It returns Req options, not a URL.
-* `GoodBase.Webhooks.UrlGuard.public?/1`: `GoodBase.Outbound.Address.public?/2`.
-  Pass `nat64: :embedded` to keep accepting NAT64 addresses.
-* `GoodBaseWeb.Webhooks.Components.format_time/1`:
-  `GoodBaseWeb.Format.timestamp/2`
-* `GoodBase.AgentWeb.Live.Components.format_time/1`:
-  `GoodBaseWeb.Format.timestamp/2` with `empty: ""`
-* `GoodBase.SupportWeb.Helpers.format_timestamp/1` and
-  `GoodBase.CRMWeb.Helpers.format_timestamp/1`: `GoodBaseWeb.Format.timestamp/2`
-  with `empty: "-"`
-* `GoodBase.SupportWeb.Helpers.format_bytes/1`: `GoodBaseWeb.Format.bytes/2` with
-  `empty: ""`
-* `string_params/1` and `offered_filters/1` in `GoodBase.SupportWeb.Helpers` and
-  `GoodBase.CRMWeb.Helpers`: the same functions in `GoodBaseWeb.LiveFilterParams`

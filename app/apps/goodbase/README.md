@@ -1,3 +1,0 @@
-# GoodBase
-
-**TODO: Add description**

@@ -75,6 +75,16 @@ bin/goodbase rpc '
 
 Compare the report with the same cases on A. Require full coverage, no fallback and acceptable retrieval quality and latency before approving B. Repeat with `:hybrid` if that is how the product will serve queries.
 
+Search uses exact vector distance ranking over authorized chunks without IVFFlat or HNSW indexes, because global approximate indexes drop exact neighbors and let denied rows consume candidate slots under account-scoped filters. To benchmark exact vs. approximate scans on a fresh disposable database with pgvector available locally, run from `app/`:
+
+```sh
+export MIX_TEST_PARTITION=_vector_bench MIX_ENV=test GOODBASE_APPS=all
+mix ecto.create
+mix ecto.migrate
+(cd apps/goodbase_search && mix ecto.migrate --migrations-path priv/vector_migrations)
+SEARCH_VECTOR_TEST=1 SEARCH_VECTOR_BENCH=1 mix test apps/goodbase_search/test/vector_benchmark_test.exs
+```
+
 ## Retention requires an explicit policy
 
 Automatic pruning is off. The product database operator owns retention, legal holds, backup expiry, deletion replay and the [isolated restore drill](README.md#collections). Deleting a collection source removes its original. Publication detaches retired derived text, which can remain in storage until cleanup. Do not use this as an erasure guarantee. Resolve citations by the exact authorized version and passage. Return unavailable when absent, never substitute current text.

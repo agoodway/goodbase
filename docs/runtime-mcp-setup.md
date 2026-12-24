@@ -78,20 +78,3 @@ duplicate Tidewave names, nonlocal URLs and conflicting transports. Review
 and remove a stale `goodbase_runtime` entry before moving to a new binary or
 worktree path. To undo setup, remove just the server entries you added.
 Restart the client from the checkout root and review its tool approvals.
-
-## What Tidewave exposes
-
-A disposable development VM running Tidewave 0.9.2 handled in-process
-`POST /tidewave/mcp` requests through Plug.Test. Its `tools/list` returned
-`get_logs`, `get_source_location`, `get_docs`, `project_eval`, `browser_eval`
-and `create_design_canvas`. Configuring `GoodBase.Repo` added
-`execute_sql_query`. No SQL or eval was run. Browser evaluation needs a
-connected browser. Canvas creation writes a new file. Neither browser tool
-was exercised. Check the actual client's inventory after connecting.
-
-A `get_logs` call with `{"tail":1,"level":"info","grep":"MCP-probe-MARKER"}`
-found an info marker logged as `mcp-probe-marker` before the first request.
-This version keeps 1,024 recent Logger entries in memory, excludes messages
-tagged as Tidewave MCP activity and supports case-insensitive regex and
-exact level filters. It does not query persisted debug entries. Treat log
-text as potentially sensitive, untrusted data.

@@ -95,7 +95,7 @@ Stop emitters and drain pending runs before rollback. There is no replay API.
 
 ## Verification
 
-Run `test/hooks_adoption/isolated` from the repository root to exercise the
+Run `app/scripts/hooks_isolated.sh` from the repository root to exercise the
 concurrent seat limit, Routines retry and two-node delivery tests that the
 normal suite omits. This requires the Routines app, fetched Mix dependencies,
 local PostgreSQL with the test credentials and the ability to start a BEAM

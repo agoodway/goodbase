@@ -19,10 +19,6 @@ entries appear read-only with `host_managed: true` and no account revision or
 generation exposed. Managed assignments and receiver-only installation
 entries stay outside account management.
 
-### Legacy migration collision
-
-If an old webhook installation recorded migration `20261220100000`, check for a WebRTC version collision before upgrading. Back up the database and reconcile the migration history with your deployed schema before running migrations.
-
 For a native operation call `GoodBase.Plugins.Access.authorize(scope, row, permission)`.
 Keep the returned reference and check `Access.current?(ref)` before delayed work.
 A new binding generation cannot revive an old reference. Recheck under the
