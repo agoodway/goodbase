@@ -39,7 +39,7 @@ COPY config/config.exs config/prod.exs config/user_app.ex[s] config/user_app.pro
 COPY apps ./apps
 
 RUN mix deps.get --only ${MIX_ENV}
-RUN mix run --no-compile --no-start -e 'deps = Enum.map(Mix.Dep.load_and_cache(), & &1.app); enabled = :goodbase_webrtc in deps or :ex_webrtc in deps; if enabled != (System.get_env("ENABLE_WEBRTC") == "true"), do: raise("ENABLE_WEBRTC must match resolved production WebRTC dependencies")'
+RUN mix run --no-compile --no-start --no-listeners -e 'deps = Enum.map(Mix.Dep.load_and_cache(), & &1.app); enabled = :goodbase_webrtc in deps or :ex_webrtc in deps; if enabled != (System.get_env("ENABLE_WEBRTC") == "true"), do: raise("ENABLE_WEBRTC must match resolved production WebRTC dependencies")'
 RUN mix deps.compile
 ARG GOODBASE_BUILD_ID
 RUN mix compile
