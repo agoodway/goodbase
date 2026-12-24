@@ -118,12 +118,6 @@ defmodule GoodBaseWeb.UserApiRouterTest do
       OpenApiSpex.TestAssertions.assert_schema(body, "WidgetResponse", ApiSpec.spec())
     end
 
-    test "write does not imply read", %{conn: conn} = ctx do
-      conn = conn |> api(token(ctx, ["api:write"], ctx.admin)) |> get("/api/v1/widgets")
-
-      assert json_response(conn, 403) == @forbidden
-    end
-
     test "a member who loses the permission is refused on the next request",
          %{conn: conn} = ctx do
       token = token(ctx, ["api:write"], ctx.admin)

@@ -91,17 +91,19 @@ defmodule GoodBaseWeb.NotificationUnsubscribeControllerTest do
     assert html_response(conn, 400) =~ "This link has expired"
   end
 
-  test "the email's unsubscribe URL points here", ctx do
-    url = NotificationLinks.unsubscribe_url(ctx.user.id, ctx.account.id, "fixture:ping")
+  test "the email's unsubscribe URL routes here and unsubscribes that kind", ctx do
+    path =
+      NotificationLinks.unsubscribe_url(ctx.user.id, ctx.account.id, "fixture:ping")
+      |> URI.parse()
+      |> Map.fetch!(:path)
 
-    assert {:ok, {:kind, user_id, account_id, "fixture:ping"}} =
-             url
-             |> URI.parse()
-             |> Map.fetch!(:path)
-             |> Path.basename()
-             |> NotificationLinks.verify()
+    assert build_conn() |> get(path) |> html_response(200) =~ "Ping"
+    assert build_conn() |> post(path) |> html_response(200) =~ "unsubscribe-settings-link"
 
-    assert {user_id, account_id} == {ctx.user.id, ctx.account.id}
+    assert email_pref(ctx.user, ctx.account, "fixture:ping") == %{
+             delivery: :off,
+             source: :override
+           }
   end
 
   describe "digest links" do
@@ -171,15 +173,16 @@ defmodule GoodBaseWeb.NotificationUnsubscribeControllerTest do
       assert email_pref(ctx.user, ctx.account, "fixture:ping").source == :default
     end
 
-    test "the digest email's URL is a digest token for that user and account", ctx do
-      url = NotificationLinks.digest_unsubscribe_url(ctx.user.id, ctx.account.id)
+    test "the digest email's URL routes here and turns digests off for that user and account",
+         ctx do
+      path =
+        NotificationLinks.digest_unsubscribe_url(ctx.user.id, ctx.account.id)
+        |> URI.parse()
+        |> Map.fetch!(:path)
 
-      assert url
-             |> URI.parse()
-             |> Map.fetch!(:path)
-             |> Path.basename()
-             |> NotificationLinks.verify() ==
-               {:ok, {:digest, ctx.user.id, ctx.account.id}}
+      assert build_conn() |> get(path) |> html_response(200) =~ "Stop digest emails?"
+      assert build_conn() |> post(path) |> html_response(200) =~ "Digest emails are off"
+      assert %{active: true, enabled: false} = digest(ctx.user, ctx.account)
     end
   end
 end

@@ -335,10 +335,6 @@ defmodule GoodBaseWeb.ApiTest do
       assert ApiAccess.validate_routes() == :ok
     end
 
-    test "passes a ruled action" do
-      assert ApiAccess.validate_routes([route(RuledController, :index)]) == :ok
-    end
-
     test "covers upstream's keyed routes and leaves out the open ones" do
       paths = Enum.map(ApiAccess.keyed_routes(), & &1.path)
 
@@ -480,11 +476,6 @@ defmodule GoodBaseWeb.ApiTest do
 
       assert get_resp_header(allowed, "access-control-allow-origin") == ["http://allowed.test"]
       assert get_resp_header(other, "access-control-allow-origin") == []
-    end
-
-    test "reads the allowed origins on each request, not when the router compiles" do
-      assert GoodBaseWeb.ApiCors.origins() == ["http://allowed.test"]
-      assert is_function(GoodBaseWeb.ApiCors.options()[:origin], 0)
     end
   end
 

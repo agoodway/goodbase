@@ -11,7 +11,7 @@ defmodule GoodBaseWeb.Api.V1.ServiceAccountControllerTest do
   alias GoodBase.Oauth.Provisioning
   alias GoodBase.ServiceAccounts.{Credential, Credentials}
   alias GoodBaseWeb.Api.V1.ServiceAccountController
-  alias GoodBaseWeb.{ApiAccess, ApiSpec}
+  alias GoodBaseWeb.ApiSpec
   alias OpenApiSpex.Operation
 
   @base "/api/v1/service-accounts"
@@ -783,15 +783,31 @@ defmodule GoodBaseWeb.Api.V1.ServiceAccountControllerTest do
     assert cleared["daily_usd_cents"] == nil
   end
 
-  test "every action is closed to service accounts and admin keys" do
-    rules = ApiAccess.rules(ServiceAccountController)
-    assert map_size(rules) == 11
+  test "an admin API key is refused on every service account route", ctx do
+    service = service_account_fixture(ctx.account)
+    {credential, _} = service_account_credential_fixture(service)
+    {_admin_key, admin_token} = admin_api_key_fixture(cross_account: true)
+    admin_ctx = %{ctx | token: admin_token}
+    path = "/" <> service.id
 
-    for {action, rule} <- rules do
-      assert rule.service_account == false, "#{action} accepts service accounts"
-      refute rule.cross_account
-      refute rule.superadmin
+    for {method, at, body} <- [
+          {:get, "", nil},
+          {:get, path, nil},
+          {:get, path <> "/credentials", nil},
+          {:post, "", %{name: "x", purpose: "y"}},
+          {:patch, path, change(service, %{name: "x"})},
+          {:put, path <> "/permissions", change(service, %{permissions: []})},
+          {:post, path <> "/suspend", change(service)},
+          {:post, path <> "/resume", change(service)},
+          {:post, path <> "/revoke", change(service)},
+          {:post, path <> "/credentials", key()},
+          {:delete, path <> "/credentials/" <> credential.id, nil}
+        ] do
+      assert admin_ctx |> call(method, at, body) |> detail(403) =~ "insufficient permissions"
     end
+
+    assert Repo.aggregate(ServiceAccount, :count) == 1
+    assert Repo.reload!(credential).status == :active
   end
 
   test "a person who left the account gets no answer about it", ctx do

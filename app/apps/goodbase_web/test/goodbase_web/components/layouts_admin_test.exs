@@ -165,12 +165,17 @@ defmodule GoodBaseWeb.LayoutsAdminTest do
     assert count(html, "#admin-title") == 1
   end
 
-  test "shows the user's email initial and truncates the email" do
+  test "shows the user's email and avatar initial in the user menu" do
     email = "a-very-long-address-for-testing@example.com"
     html = render_admin(%{scope: Scope.for_user(superadmin_fixture(email: email))})
 
-    assert html |> LazyHTML.query("#admin-user-menu") |> LazyHTML.text() =~ "A"
-    assert html |> LazyHTML.query(".truncate") |> LazyHTML.text() =~ email
+    assert html
+           |> LazyHTML.query("#admin-user-menu .ui-avatar")
+           |> LazyHTML.text()
+           |> String.trim() ==
+             "A"
+
+    assert html |> LazyHTML.query("#admin-user-menu") |> LazyHTML.text() =~ email
   end
 
   test "links back to the app inside the user dropdown, plus settings and sign out",

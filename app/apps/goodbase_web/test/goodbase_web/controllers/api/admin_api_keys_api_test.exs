@@ -4,7 +4,7 @@ defmodule GoodBaseWeb.AdminApiKeysApiTest do
   import Ecto.Query
   import GoodBase.AccountsFixtures
 
-  alias GoodBase.{Accounts, Audit, Repo, Storage}
+  alias GoodBase.{Accounts, Audit, Repo}
   alias GoodBase.Accounts.Scope
   alias GoodBaseWeb.ApiSpec
 
@@ -93,11 +93,18 @@ defmodule GoodBaseWeb.AdminApiKeysApiTest do
       assert conn |> api(write_token) |> post("/api/v1/admin/check", %{}) |> json_response(200) ==
                %{"created" => true}
 
+      denied_read = conn |> api(write_token) |> get("/api/v1/admin/check")
+      assert json_response(denied_read, 403)
+
+      assert get_resp_header(denied_read, "www-authenticate") ==
+               [~s|Bearer error="insufficient_scope", scope="api:read"|]
+
       # Rejects X-Goodbase-Account on installation-wide endpoints.
       bad = conn |> api(read_token, alpha.slug) |> get("/api/v1/admin/check")
       assert json_response(bad, 400)["errors"]["detail"] =~ "X-Goodbase-Account"
 
-      # Refused on account endpoints (both /me and opted-in cross_account routes).
+      # Refused on account endpoints (both /me, /accounts and opted-in cross_account routes).
+      assert conn |> api(read_token) |> get("/api/v1/accounts") |> json_response(403)
       assert conn |> api(read_token) |> get("/api/v1/me") |> json_response(403)
       assert conn |> api(read_token, alpha.slug) |> get("/api/v1/me") |> json_response(403)
 
@@ -234,7 +241,10 @@ defmodule GoodBaseWeb.AdminApiKeysApiTest do
              |> delete("/api/v1/files/#{file_id}")
              |> response(204)
 
-      assert Repo.get!(Storage.StoredFile, file_id).status == "deleted"
+      assert conn
+             |> api(token, alpha.slug)
+             |> get("/api/v1/files/#{file_id}")
+             |> json_response(404)
 
       # Audit records name issuer, key, and target account without exposing token.
       assert [settings_audit] = audit_entries("account.settings_updated")
@@ -352,6 +362,18 @@ defmodule GoodBaseWeb.AdminApiKeysApiTest do
         |> options("/api/v1/account/settings")
 
       assert preflight.status == 204
+
+      assert get_resp_header(preflight, "access-control-allow-origin") == [
+               "https://console.example.com"
+             ]
+
+      stale_origin =
+        conn
+        |> put_req_header("origin", "http://allowed.test")
+        |> put_req_header("access-control-request-method", "GET")
+        |> options("/api/v1/account/settings")
+
+      assert get_resp_header(stale_origin, "access-control-allow-origin") == []
 
       allowed_headers =
         preflight

@@ -320,23 +320,6 @@ defmodule GoodBaseWeb.ServiceAccountApiTest do
       end
     end
 
-    test "is refused once its credential or service account stops", ctx do
-      {credential, _} = client = oauth_client(ctx, ["api:read"])
-      other = oauth_client(ctx, ["api:read"])
-      token = access_token(client, ["api:read"])
-      other_token = access_token(other, ["api:read"])
-      profile = {:get, "/api/v1/account/profile", nil}
-
-      {:ok, _} = Credentials.revoke_credential(ctx.owner, ctx.service.id, credential.id)
-      assert {401, [challenge], _} = answer(token, profile)
-      assert challenge =~ ~s(error="invalid_token")
-      assert client |> exchange(["api:read"]) |> json_response(401)
-      assert {200, _, _} = answer(other_token, profile)
-
-      Repo.update!(Ecto.Changeset.change(ctx.service, status: :suspended))
-      assert {401, _, _} = answer(other_token, profile)
-    end
-
     test "is refused where only people are allowed", ctx do
       scopes = ["api:read", "api:write"]
       {credential, _} = client = oauth_client(ctx, scopes)

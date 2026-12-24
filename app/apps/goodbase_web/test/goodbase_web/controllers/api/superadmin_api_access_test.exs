@@ -22,38 +22,10 @@ defmodule GoodBaseWeb.SuperadminApiAccessTest do
   defp restore_env(key, nil), do: Application.delete_env(:goodbase_web, key)
   defp restore_env(key, val), do: Application.put_env(:goodbase_web, key, val)
 
-  defp admin_token(superadmin, scopes) do
-    {_key, token} = admin_api_key_fixture(superadmin, scopes: scopes)
-    token
-  end
-
   defp api(conn, token) do
     conn
     |> put_req_header("accept", "application/json")
     |> put_req_header("authorization", "Bearer " <> token)
-  end
-
-  test "allows an admin key with the matching scope and enforces scope separately", %{
-    conn: conn,
-    superadmin: superadmin
-  } do
-    read_token = admin_token(superadmin, ["api:read"])
-    write_token = admin_token(superadmin, ["api:write"])
-
-    assert conn |> api(read_token) |> get("/api/v1/admin/check") |> json_response(200) == %{
-             "ok" => true
-           }
-
-    denied = conn |> api(write_token) |> get("/api/v1/admin/check")
-    assert json_response(denied, 403)
-
-    assert get_resp_header(denied, "www-authenticate") ==
-             [~s|Bearer error="insufficient_scope", scope="api:read"|]
-
-    assert conn |> api(write_token) |> post("/api/v1/admin/check", %{}) |> json_response(200) ==
-             %{
-               "created" => true
-             }
   end
 
   test "refuses people, superadmins included, and service accounts even with full scopes", %{

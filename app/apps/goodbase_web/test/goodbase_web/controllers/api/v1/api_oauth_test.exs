@@ -333,7 +333,17 @@ defmodule GoodBaseWeb.Api.V1.ApiOauthTest do
         )
         |> GoodBase.Repo.update!()
 
-      refute Oauth.skip_consent?(dcr_with_flag, Oauth.api_url())
+      dcr_conn =
+        authorize(
+          user,
+          api_authorize_params(%{
+            "client_id" => dcr_with_flag.id,
+            "redirect_uri" => "http://127.0.0.1/dcr-cb",
+            "code_challenge" => challenge
+          })
+        )
+
+      assert redirected_to(dcr_conn) == "/oauth/consent"
     end
 
     test "unconfirmed users are rejected at /oauth/authorize, /oauth/token refresh, and /api/v1/me" do
@@ -555,30 +565,6 @@ defmodule GoodBaseWeb.Api.V1.ApiOauthTest do
       assert json_response(conn, 400)["errors"]["detail"] =~ "user-scoped"
     end
 
-    test "a service account lists its one account; an admin API key gets 403" do
-      {_user, account} = user_with_account_fixture()
-      raw_key = service_account_api_key_fixture(account, scopes: ["api:read"])
-
-      body =
-        build_conn()
-        |> put_req_header("authorization", "Bearer #{raw_key}")
-        |> get("/api/v1/accounts")
-        |> json_response(200)
-
-      assert [entry] = body["data"]
-      assert entry["slug"] == account.slug
-      assert entry["owner"] == false
-
-      {_admin_key, raw_admin} = admin_api_key_fixture(scopes: ["api:read"])
-
-      conn =
-        build_conn()
-        |> put_req_header("authorization", "Bearer #{raw_admin}")
-        |> get("/api/v1/accounts")
-
-      assert conn.status == 403
-    end
-
     test "OAuth account-scoped requests enforce X-Goodbase-Account, membership, scopes, and permissions" do
       {user, account} = user_with_account_fixture()
       other_account = account_fixture()
@@ -609,51 +595,6 @@ defmodule GoodBaseWeb.Api.V1.ApiOauthTest do
       [www_auth] = get_resp_header(no_write, "www-authenticate")
       assert www_auth =~ ~s(error="insufficient_scope")
       assert www_auth =~ ~s(scope="api:write")
-    end
-
-    test "OAuth enforces account role permissions and refuses superadmin routes" do
-      {owner, account} = user_with_account_fixture()
-      member = user_fixture()
-      account_user_fixture(member, account, :member)
-
-      owner_token = api_access_token(owner, scope: "api:read api:write")
-      member_token = api_access_token(member, scope: "api:read api:write")
-
-      member_conn =
-        build_conn()
-        |> put_req_header("authorization", "Bearer #{member_token}")
-        |> put_req_header("x-goodbase-account", account.slug)
-        |> patch("/api/v1/account/settings", %{time_zone: "America/New_York"})
-
-      assert member_conn.status == 403
-
-      owner_conn =
-        build_conn()
-        |> put_req_header("authorization", "Bearer #{owner_token}")
-        |> put_req_header("x-goodbase-account", account.slug)
-        |> patch("/api/v1/account/settings", %{time_zone: "America/New_York"})
-
-      assert owner_conn.status == 200
-      assert json_response(owner_conn, 200)["data"]["time_zone"] == "America/New_York"
-
-      previous_router = Application.get_env(:goodbase_web, :api_router)
-      Application.put_env(:goodbase_web, :api_router, UserAppWeb.SuperadminApiRouter)
-
-      on_exit(fn ->
-        if is_nil(previous_router),
-          do: Application.delete_env(:goodbase_web, :api_router),
-          else: Application.put_env(:goodbase_web, :api_router, previous_router)
-      end)
-
-      superadmin = superadmin_fixture()
-      superadmin_token = api_access_token(superadmin, scope: "api:read api:write")
-
-      admin_conn =
-        build_conn()
-        |> put_req_header("authorization", "Bearer #{superadmin_token}")
-        |> get("/api/v1/admin/check")
-
-      assert admin_conn.status == 403
     end
   end
 

@@ -355,12 +355,17 @@ defmodule GoodBaseWeb.Oauth.ServiceAccountTokenTest do
         )
 
       assert ctx |> ask() |> json_response(401)
-      assert issued |> me() |> json_response(401)
+      refused = me(issued)
+      assert json_response(refused, 401)
+      assert [challenge] = get_resp_header(refused, "www-authenticate")
+      assert challenge =~ ~s(error="invalid_token")
       assert json_response(check.(issued), 200) == %{"active" => false}
     end
 
     test "a second client keeps working when the first is revoked", ctx do
       {second, secret} = service_account_oauth_client_fixture(ctx.service)
+      second_ctx = %{ctx | id: second.oauth_client_id, secret: secret}
+      existing = token(second_ctx)
 
       {:ok, _} =
         ServiceAccounts.Credentials.revoke_credential(
@@ -369,10 +374,8 @@ defmodule GoodBaseWeb.Oauth.ServiceAccountTokenTest do
           ctx.credential.id
         )
 
-      assert %{ctx | id: second.oauth_client_id, secret: secret}
-             |> token()
-             |> me()
-             |> json_response(200)
+      assert existing |> me() |> json_response(200)
+      assert second_ctx |> token() |> me() |> json_response(200)
     end
   end
 
