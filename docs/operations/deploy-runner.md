@@ -2,8 +2,7 @@
 
 `GoodBase.Deploy` is a standalone Elixir 1.18+ library. It does not require the
 umbrella, a running application, or a database. From `tools/goodbase_deploy/` on
-Linux with GNU `timeout`, `flock`, and Python 3 installed, run these verification
-commands. The test suite uses Python 3 only for its synthetic S3 CLI.
+Linux with GNU `timeout` and `flock` installed, run these verification commands.
 
 ```sh
 HEX_OFFLINE=1 mix test --no-start
@@ -24,7 +23,7 @@ Runner.resume(adapter, target, release.deployment_id)
 Runner.deploy(adapter, Map.put(target, :rollback, prior_deployment_id))
 ```
 
-On failure, the runner returns `{:error, code}`. Run `just deploy-status` to find
+On failure, the runner returns `{:error, code}`. Run `just deploy-status ENVIRONMENT` to find
 the pinned deployment. If preparation fails, `current.json` retains the preceding
 release in `previous_release` while recording the new dispatch counter. Only the
 current intent can resume. A rollback issues a new intent and never reverses SQL
@@ -38,39 +37,21 @@ live. Resuming the same ID reruns the check.
 
 ## Coordinator setup for the host
 
-Local mode accepts only the `development` environment. Point every local caller at
-the same private directory on one host. The runner holds `flock` on `deploy.lock`
-for the entire operation and increments a durable counter under that lock. Never
-point a development checkout at production.
+Use `{:local, "/absolute/private/directory"}` for every environment, with a
+separate directory for each. The records name their app, provider, and environment,
+and a mismatch stops with `:config`. The runner holds `flock` on `deploy.lock` for
+the entire operation and increments a durable counter under that lock. The lock
+covers one host, so run every deployment of an environment from the same machine
+and directory. Restrict access to that directory and to provider credentials. Never
+pass credentials in the target map or command arguments.
 
-For protected deployments, configure the coordinator as
-`{:github, "owner/repo/.github/workflows/deploy.yml@refs/heads/main", "private-bucket"}`.
-Set `GOODBASE_DEPLOY_ENVIRONMENT` to the selected protected environment, and pin
-the workflow ref and bucket in trusted host configuration. Use one workflow, a
-GitHub environment with branch restrictions, and a concurrency group per
-environment with `cancel-in-progress: false`. Keep that concurrency group active
-through final verification. Reject direct production calls in the host CLI.
-
-Install AWS CLI v2 with S3 conditional `PutObject` support. Use short-lived role
-credentials restricted to the protected workflow and environment. Grant the role
-`GetObject` and conditional `PutObject` under the environment prefix, plus
-prefix-scoped `ListBucket` so the runner can distinguish missing keys from denied
-reads. Deny deletes, public access, and writes by other identities, enable bucket
-versioning, and retain all records. Restrict provider credentials the same way.
-IAM and GitHub concurrency enforce exclusivity, because environment variables
-alone cannot prove authorization. Never pass credentials in the target map or
-command arguments.
-
-`GITHUB_RUN_NUMBER` orders dispatches, while `GITHUB_RUN_ID` and
-`GITHUB_RUN_ATTEMPT` distinguish a rerun from reuse of the counter. The deployment
-ID is the lowercase SHA-256 hex digest of the JSON array
-`[workflow_ref, environment, run_number]`. A new resume dispatch advances the
-dispatch counter while keeping the original release generation. A conditional
-write to `<ENV>/current.json` fences earlier attempts, and `<ENV>/<ID>.json`
-stores the pinned release, in-flight phase, and completed receipts. Never reset
-the workflow counter or edit these objects to unblock a release. After a storage
-failure, inspect both coordinator records and provider status before rerunning. If
-a bound object is missing, recover it from versioned storage.
+The deployment ID is the lowercase SHA-256 hex digest of the JSON array
+`["local", environment, counter]`. A resume keeps the original counter and release
+generation. `current.json` fences earlier attempts, and `<ID>.json` stores the
+pinned release, in-flight phase, and completed receipts. Never reset the counter or
+edit these files to unblock a release. After a storage failure, inspect both
+coordinator records and provider status before rerunning. Restore a missing record
+from backup.
 
 ## Adapter contract
 
@@ -140,7 +121,7 @@ Supply a `signer` callback in `target` for coordinated deployments. The callback
 returns a raw 64-byte Ed25519 signature of the JSON array
 `[phase, environment, deployment_id, generation, digest, plugin_fingerprint, build_id, migration_plan_digest]`,
 where `phase` is `"migrate"` or `"postdeploy"` and `generation` is an integer.
-Keep the private key in protected CI and configure only the corresponding public
+Keep the private key on the coordinator machine and configure only the corresponding public
 key on the release. Adapters send the URL-safe unpadded Base64 signature through
 `GOODBASE_DEPLOY_PROOF` during migration and `--proof` during postdeploy after
 fleet verification. Both phases bind the same pinned image. Development fakes may

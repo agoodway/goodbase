@@ -1,26 +1,23 @@
 defmodule GoodBase.Deploy.CLI do
-  @moduledoc "Composition root for the protected workflow and single-host development."
-  alias GoodBase.Deploy.{Config, Fly, Runner, SSH}
+  @moduledoc "Runs one deployment command against a named environment from one trusted machine."
+  alias GoodBase.Deploy.{Runner, Settings}
 
-  def main(args) do
+  def main([command | args]) do
     env = System.get_env()
     System.delete_env("GOODBASE_DEPLOY_SIGNING_KEY")
     root = Path.expand("../../../../../", __DIR__)
 
-    result =
-      File.cd!(root, fn ->
-        with {sha, 0} <- System.cmd("git", ["rev-parse", "HEAD"]),
-             {:ok, adapter, target} <- target(env, fly_configs(), String.trim(sha)) do
-          execute(args, adapter, target)
-        else
-          _ -> {:error, :config}
-        end
-      end)
+    result = File.cd!(root, fn -> run(command, args, Settings.load(root, env)) end)
 
     if output(result) != 0, do: System.halt(1)
   end
 
   @doc "Prints a result: the report as JSON on stdout, the setup line and errors on stderr."
+  def output({:ok, message}) when is_binary(message) do
+    IO.puts(message)
+    0
+  end
+
   def output({:ok, report}) do
     with %{"summary" => line} <- report[:setup], do: IO.puts(:stderr, line)
     IO.puts(JSON.encode!(report))
@@ -35,6 +32,11 @@ defmodule GoodBase.Deploy.CLI do
         "steps at /admin/setup, then resume this deployment ID to recheck."
     )
 
+    1
+  end
+
+  def output({:error, message}) when is_binary(message) do
+    IO.puts(:stderr, "Deployment stopped: #{message}.")
     1
   end
 
@@ -59,112 +61,60 @@ defmodule GoodBase.Deploy.CLI do
 
   defp report_setup(t), do: Map.put(t, :report_setup, &IO.puts(:stderr, &1["summary"]))
 
-  def target(env, toml, revision) do
-    name = required(env, "GOODBASE_DEPLOY_ENVIRONMENT")
-    <<seed::binary-size(32)>> = Base.decode64!(required(env, "GOODBASE_DEPLOY_SIGNING_KEY"))
-    {module, opts} = provider(env, toml)
-
-    t =
-      Map.merge(opts, %{
-        environment: name,
-        revision: revision,
-        coordinator: coordinator(env, name),
-        signer: fn msg -> :crypto.sign(:eddsa, :none, msg, [seed, :ed25519]) end
-      })
-
-    if Config.valid?(t), do: {:ok, module, t}, else: {:error, :config}
-  rescue
-    _ -> {:error, :config}
+  defp run("init", args, sources) do
+    name = List.first(args)
+    with {:ok, result} <- Settings.init(name, sources), do: {:ok, init_message(name, result)}
   end
 
-  defp required(env, key) do
-    case Map.fetch!(env, key) do
-      "" -> raise ArgumentError
-      v -> v
+  defp run(command, args, sources) do
+    name = List.first(args)
+
+    with {:ok, adapter, target} <- Settings.target(name, sources, revision()),
+         :ok <- require_clean_build(command, target) do
+      announce(command, target, Settings.overrides(sources))
+      execute([command | Enum.drop(args, 1)], adapter, target)
     end
   end
 
-  defp coordinator(env, "development") do
-    dir = required(env, "GOODBASE_DEPLOY_STATE")
-    :absolute = Path.type(dir)
-    {:local, dir}
+  defp revision do
+    {sha, 0} = System.cmd("git", ["rev-parse", "HEAD"])
+    String.trim(sha)
   end
 
-  defp coordinator(env, _) do
-    "true" = required(env, "GITHUB_ACTIONS")
-    ref = required(env, "GOODBASE_DEPLOY_WORKFLOW")
-    ^ref = required(env, "GITHUB_WORKFLOW_REF")
-    {:github, ref, required(env, "GOODBASE_DEPLOY_BUCKET")}
+  defp require_clean_build("deploy", %{environment: name}) when name != "development" do
+    case System.cmd("git", ["status", "--porcelain"]) do
+      {"", 0} -> :ok
+      _ -> {:error, "commit or remove local changes before deploying to #{name}"}
+    end
   end
 
-  defp fly_configs do
-    for {name, file} <- [{"production", "fly.toml"}, {"staging", "fly.staging.toml"}],
-        {:ok, config} <- [File.read(Path.join("app", file))],
-        into: %{},
-        do: {name, config}
+  defp require_clean_build(_, _), do: :ok
+
+  defp announce(command, t, overrides) do
+    subject =
+      if command == "deploy", do: "deploy #{String.slice(t.revision, 0, 7)}", else: command
+
+    IO.puts(:stderr, "#{subject}: #{t.app} (#{t.environment}) on #{t.provider}")
+    if overrides != [], do: IO.puts(:stderr, "Overridden by #{Enum.join(overrides, ", ")}")
   end
 
-  defp fly_app(toml) do
-    [_, app] = Regex.run(~r/^app\s*=\s*"([^"]+)"/m, toml)
-    app
-  end
+  defp init_message(name, result) do
+    variables =
+      "GOODBASE_DEPLOY_PUBLIC_KEY=#{result.public_key} GOODBASE_COORDINATED_ENVIRONMENT=#{name}"
 
-  defp fly_target("development", toml) when is_binary(toml), do: {toml, "fly.toml"}
-  defp fly_target("development", configs), do: {Map.fetch!(configs, "production"), "fly.toml"}
-
-  defp fly_target(name, configs) when name in ["production", "staging"] do
-    primary = fly_app(Map.fetch!(configs, "production"))
-    if configs["staging"] && fly_app(configs["staging"]) == primary, do: raise(ArgumentError)
-    {Map.fetch!(configs, name), if(name == "staging", do: "fly.staging.toml", else: "fly.toml")}
-  end
-
-  defp provider(%{"GOODBASE_DEPLOY_PROVIDER" => "fly"} = env, configs) do
-    name = env["GOODBASE_DEPLOY_ENVIRONMENT"]
-    {toml, file} = fly_target(name, configs)
-    app = fly_app(toml)
-
-    if name != "development" and app != required(env, "GOODBASE_FLY_APP"),
-      do: raise(ArgumentError)
-
-    [_, region] = Regex.run(~r/^primary_region\s*=\s*"([^"]+)"/m, toml)
-
-    groups =
-      case env["GOODBASE_FLY_GROUPS"] do
-        v when v in [nil, ""] ->
-          %{"app" => {:web, [region]}}
-
-        v ->
-          %{} = decoded = JSON.decode!(v)
-          if map_size(decoded) == 0, do: raise(ArgumentError)
-
-          Map.new(decoded, fn {name, [kind | [_ | _] = regions]} ->
-            {name, {Map.fetch!(%{"web" => :web, "worker" => :worker}, kind), regions}}
-          end)
+    next =
+      case result.provider do
+        :fly -> "fly secrets set --stage --app #{result.app} #{variables}"
+        :ssh -> "Add to release.env on the host:\n" <> String.replace(variables, " ", "\n")
       end
 
-    {Fly.Adapter,
-     %{
-       provider: :fly,
-       app: app,
-       dir: Path.expand("app"),
-       fly_config: file,
-       groups: groups,
-       compatible_digest: env["GOODBASE_COMPATIBLE_DIGEST"]
-     }}
-  end
+    """
+    Signing key: #{result.key}
+    Back it up. To deploy from another machine, copy it there instead of creating a new one.
 
-  defp provider(%{"GOODBASE_DEPLOY_PROVIDER" => "ssh"} = env, _) do
-    path = required(env, "GOODBASE_SSH_KNOWN_HOSTS")
-    true = File.regular?(path)
+    Give the app the public key:
 
-    {SSH.Adapter,
-     %{
-       provider: :ssh,
-       app: required(env, "GOODBASE_SSH_APP"),
-       host: required(env, "GOODBASE_SSH_HOST"),
-       repository: required(env, "GOODBASE_SSH_REPOSITORY"),
-       known_hosts: path,
-       port: String.to_integer(Map.get(env, "GOODBASE_SSH_PORT", "22"))
-     }}
+    #{next}\
+    """
   end
 end

@@ -14,7 +14,8 @@ example below shows the target fields.
 
 ```elixir
 %{provider: :fly, app: "demo", dir: "/checkout/app", revision: revision,
-  environment: "staging", coordinator: protected_coordinator,
+  environment: "staging",
+  coordinator: {:local, "/var/lib/demo/deploy-staging"},
   groups: %{"app" => {:web, ["iad"]}}, poll_ms: 180_000}
 ```
 
@@ -31,7 +32,7 @@ Rollback approval happens outside the adapter.
 
 Install `flyctl`, `curl` 8.3 or newer, and Docker on the Linux runner. The adapter
 targets `flyctl` v0.5.25 flags. Disable Fly update checks with
-`FLY_NO_UPDATE_CHECK=1`. Supply `FLY_API_TOKEN` through the protected environment
+`FLY_NO_UPDATE_CHECK=1`. Supply `FLY_API_TOKEN` privately
 with no conflicting Fly login override. Authenticate Docker with `fly auth docker`
 in an isolated `DOCKER_CONFIG` directory before deployment. The adapter expands
 `FLY_API_TOKEN` internally in `curl` for registry Basic authentication. Keep all

@@ -26,23 +26,35 @@ port:
 mcp *args:
     @python3 -I scripts/setup_mcp.py "$@"
 
-# Deploy through the selected coordinator. Production requires the protected workflow.
-deploy:
-    @cd ../tools/goodbase_deploy_cli && mix run --no-start -e 'GoodBase.Deploy.CLI.main(["deploy"])'
-
+# Deploy to an environment from app/user_deploy.exs, such as `just deploy production`
 [positional-arguments]
-deploy-resume id:
-    @cd ../tools/goodbase_deploy_cli && mix run --no-start -e 'GoodBase.Deploy.CLI.main(["resume" | System.argv()])' -- "$1"
+deploy environment="":
+    @cd ../tools/goodbase_deploy_cli && mix run --no-start -e 'GoodBase.Deploy.CLI.main(["deploy" | System.argv()])' -- "$@"
 
-deploy-status:
-    @cd ../tools/goodbase_deploy_cli && mix run --no-start -e 'GoodBase.Deploy.CLI.main(["status"])'
-
-deploy-verify:
-    @cd ../tools/goodbase_deploy_cli && mix run --no-start -e 'GoodBase.Deploy.CLI.main(["verify"])'
-
+# Create the signing key and records directory for an environment
 [positional-arguments]
-deploy-rollback id:
-    @cd ../tools/goodbase_deploy_cli && mix run --no-start -e 'GoodBase.Deploy.CLI.main(["rollback" | System.argv()])' -- "$1"
+deploy-init environment="":
+    @cd ../tools/goodbase_deploy_cli && mix run --no-start -e 'GoodBase.Deploy.CLI.main(["init" | System.argv()])' -- "$@"
+
+# Continue an interrupted deployment
+[positional-arguments]
+deploy-resume environment id:
+    @cd ../tools/goodbase_deploy_cli && mix run --no-start -e 'GoodBase.Deploy.CLI.main(["resume" | System.argv()])' -- "$@"
+
+# Show the current deployment
+[positional-arguments]
+deploy-status environment="":
+    @cd ../tools/goodbase_deploy_cli && mix run --no-start -e 'GoodBase.Deploy.CLI.main(["status" | System.argv()])' -- "$@"
+
+# Check the live servers against the current deployment
+[positional-arguments]
+deploy-verify environment="":
+    @cd ../tools/goodbase_deploy_cli && mix run --no-start -e 'GoodBase.Deploy.CLI.main(["verify" | System.argv()])' -- "$@"
+
+# Redeploy the image of an earlier deployment
+[positional-arguments]
+deploy-rollback environment id:
+    @cd ../tools/goodbase_deploy_cli && mix run --no-start -e 'GoodBase.Deploy.CLI.main(["rollback" | System.argv()])' -- "$@"
 
 # Run tests
 test:

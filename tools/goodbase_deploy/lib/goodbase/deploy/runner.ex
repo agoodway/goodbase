@@ -8,7 +8,7 @@ defmodule GoodBase.Deploy.Runner do
 
   @doc "Read the current pinned deployment without issuing or advancing any intent."
   def current_status(adapter, target, verify?) do
-    Storage.locked(target, fn store, _ ->
+    Storage.locked(target, fn store ->
       with {%{"scope" => scope} = head, fence} <- Storage.read(store, "current.json"),
            %{"deployment_id" => id} = pinned <- Coordinator.recoverable_release(head),
            true <-
@@ -56,7 +56,7 @@ defmodule GoodBase.Deploy.Runner do
     if !Config.valid?(t) or (t[:rollback] != nil and !Config.name?(t.rollback)),
       do: throw(:config)
 
-    Storage.locked(t, fn store, dispatch ->
+    Storage.locked(t, fn store ->
       steps =
         case {t.provider, a.migration_mode()} do
           {:fly, :provider} -> [:rollout, :await_ready, :postdeploy]
@@ -64,7 +64,7 @@ defmodule GoodBase.Deploy.Runner do
           _ -> throw(:config)
         end
 
-      s = Coordinator.open(store, dispatch, t, id)
+      s = Coordinator.open(store, t, id)
       state = if s[:release], do: s, else: prepare(a, t, s)
       target = Map.put(t, :release, state.release)
 

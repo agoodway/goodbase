@@ -184,7 +184,7 @@ container image with `docker build -t goodbase app/`. On Fly.io, replace
 `your-app-name` and `PHX_HOST` in `app/fly.toml`, set `DATABASE_URL` and
 `SECRET_KEY_BASE`, and configure
 [coordinated deployment](../operations/deployment.md) before running
-`just deploy` from the repository root. See
+`just deploy production` from the repository root. See
 [data migrations](../operations/data-migrations.md) for background work and
 approvals.
 

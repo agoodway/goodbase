@@ -60,7 +60,7 @@ Start with [DESIGN.md](../DESIGN.md) before changing UI pages or components. For
 
 ## Operations and deployment
 
-- [Coordinated deployment](operations/deployment.md). Run Ed25519-signed deploys with GitHub Environments and recovery steps.
+- [Coordinated deployment](operations/deployment.md). Run Ed25519-signed deploys to named environments, with recovery steps.
 - [Deploy runner and adapter contract](operations/deploy-runner.md). Read the `GoodBase.Deploy` coordinator rules and termination budgets.
 - [Fly.io deployment adapter](operations/deploy-fly.md). Configure `GoodBase.Deploy.Fly` hosts and releases.
 - [Docker over SSH adapter](operations/deploy-ssh.md). Run single-host blue/green deploys with `GoodBase.Deploy.SSH`.

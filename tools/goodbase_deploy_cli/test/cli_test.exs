@@ -1,104 +1,169 @@
 defmodule GoodBase.Deploy.CLITest do
   use ExUnit.Case, async: true
   import ExUnit.CaptureIO
-  alias GoodBase.Deploy.{CLI, Fly, SSH}
+  alias GoodBase.Deploy.{CLI, Fly, Settings, SSH}
+  @moduletag :tmp_dir
 
-  @env %{
-    "GOODBASE_DEPLOY_PROVIDER" => "fly",
-    "GOODBASE_DEPLOY_ENVIRONMENT" => "development",
-    "GOODBASE_DEPLOY_STATE" => "/tmp/dev",
-    "GOODBASE_DEPLOY_SIGNING_KEY" => Base.encode64(:binary.copy(<<1>>, 32))
-  }
-  @toml ~s(app = "demo"\nprimary_region = "iad"\n)
-  test "defaults to the single Fly process group and configured region" do
-    assert {:ok, Fly.Adapter, t} = CLI.target(@env, @toml, "abc")
-    assert t.groups == %{"app" => {:web, ["iad"]}}
-    assert t.app == "demo"
-    assert byte_size(t.signer.("test")) == 64
-    refute inspect(t) =~ @env["GOODBASE_DEPLOY_SIGNING_KEY"]
+  setup %{tmp_dir: home} do
+    %{
+      sources: %{
+        env: %{"HOME" => home, "FLY_API_TOKEN" => "token"},
+        environments: [
+          staging: [provider: :fly],
+          production: [provider: :fly],
+          onsite: [
+            provider: :ssh,
+            app: "demo",
+            host: "ops@host",
+            repository: "registry.test/demo",
+            known_hosts: __ENV__.file
+          ]
+        ],
+        fly: %{"fly.toml" => toml("demo"), "fly.staging.toml" => toml("demo-staging")}
+      }
+    }
   end
 
-  test "placeholder, arbitrary providers and uncoordinated production fail closed" do
-    for env <- [
-          Map.delete(@env, "GOODBASE_DEPLOY_PROVIDER"),
-          Map.put(@env, "GOODBASE_DEPLOY_PROVIDER", "Arbitrary.Module"),
-          Map.put(@env, "GOODBASE_DEPLOY_ENVIRONMENT", "production"),
-          Map.delete(@env, "GOODBASE_DEPLOY_SIGNING_KEY")
-        ] do
-      assert {:error, :config} = CLI.target(env, @toml, "abc")
-    end
+  defp toml(app), do: ~s(app = "#{app}"\nprimary_region = "iad"\n)
+  defp env(sources, values), do: update_in(sources.env, &Map.merge(&1, values))
 
-    assert {:error, :config} =
-             CLI.target(@env, String.replace(@toml, "demo", "your-app-name"), "abc")
+  defp stopped(name, sources) do
+    assert {:error, message} = Settings.target(name, sources, "abc")
+    message
   end
 
-  test "protected Fly targets must match the selected environment and differ from each other" do
-    env =
-      Map.merge(@env, %{
-        "GOODBASE_DEPLOY_ENVIRONMENT" => "staging",
-        "GITHUB_ACTIONS" => "true",
-        "GOODBASE_DEPLOY_WORKFLOW" => "workflow",
-        "GITHUB_WORKFLOW_REF" => "workflow",
-        "GOODBASE_DEPLOY_BUCKET" => "private",
-        "GOODBASE_FLY_APP" => "demo-staging"
+  test "each name selects its own app, key and records", %{sources: sources, tmp_dir: home} do
+    keys =
+      for {name, app, file} <- [
+            {"staging", "demo-staging", "fly.staging.toml"},
+            {"production", "demo", "fly.toml"}
+          ] do
+        assert {:ok, %{key: path, public_key: public, app: ^app}} = Settings.init(name, sources)
+        assert Bitwise.band(File.stat!(path).mode, 0o777) == 0o600
+        assert {:ok, Fly.Adapter, t} = Settings.target(name, sources, "abc")
+        assert %{app: ^app, fly_config: ^file, environment: ^name, revision: "abc"} = t
+        assert t.groups == %{"app" => {:web, ["iad"]}}
+        assert t.coordinator == {:local, "#{home}/.local/state/goodbase/deploy/#{app}/#{name}"}
+        signature = t.signer.("test")
+        public = Base.decode64!(public)
+        assert :crypto.verify(:eddsa, :none, "test", signature, [public, :ed25519])
+        refute inspect(t) =~ String.trim(File.read!(path))
+        public
+      end
+
+    assert length(Enum.uniq(keys)) == 2
+  end
+
+  test "init keeps an existing key", %{sources: sources} do
+    assert {:ok, first} = Settings.init("production", sources)
+    assert {:ok, ^first} = Settings.init("production", sources)
+  end
+
+  test "init refuses to advertise a different key from the CI signer", %{
+    sources: sources,
+    tmp_dir: home
+  } do
+    ci =
+      env(sources, %{
+        "GOODBASE_DEPLOY_SIGNING_KEY" => Base.encode64(:crypto.strong_rand_bytes(32))
       })
 
-    configs = %{"production" => @toml, "staging" => String.replace(@toml, "demo", "demo-staging")}
-
-    assert {:ok, Fly.Adapter, %{app: "demo-staging", fly_config: "fly.staging.toml"}} =
-             CLI.target(env, configs, "abc")
-
-    prod = %{env | "GOODBASE_DEPLOY_ENVIRONMENT" => "production"}
-    assert {:error, :config} = CLI.target(prod, configs, "abc")
-    prod = %{prod | "GOODBASE_FLY_APP" => "demo"}
-
-    assert {:ok, Fly.Adapter, %{app: "demo", fly_config: "fly.toml"}} =
-             CLI.target(prod, configs, "abc")
-
-    assert {:error, :config} = CLI.target(prod, %{configs | "staging" => @toml}, "abc")
+    assert {:error, message} = Settings.init("production", ci)
+    assert message =~ "unset GOODBASE_DEPLOY_SIGNING_KEY"
+    assert File.ls!(home) == []
   end
 
-  test "SSH requires explicit host, pinned host keys and registry" do
-    env = Map.put(@env, "GOODBASE_DEPLOY_PROVIDER", "ssh")
-    assert {:error, :config} = CLI.target(env, "", "abc")
+  test "SSH settings come from the file and each variable overrides one", %{sources: sources} do
+    {:ok, _} = Settings.init("onsite", sources)
+    assert {:ok, SSH.Adapter, t} = Settings.target("onsite", sources, "abc")
+    assert %{app: "demo", host: "ops@host", port: 22, repository: "registry.test/demo"} = t
 
-    assert {:ok, SSH.Adapter, %{app: "demo"}} =
-             CLI.target(
-               Map.merge(env, %{
-                 "GOODBASE_SSH_HOST" => "ops@host",
-                 "GOODBASE_SSH_KNOWN_HOSTS" => __ENV__.file,
-                 "GOODBASE_SSH_REPOSITORY" => "registry.test/demo",
-                 "GOODBASE_SSH_APP" => "demo"
-               }),
-               "",
-               "abc"
-             )
+    changed = env(sources, %{"GOODBASE_SSH_PORT" => "2222", "GOODBASE_SSH_HOST" => "ci@host"})
+    assert {:ok, SSH.Adapter, t} = Settings.target("onsite", changed, "abc")
+    assert %{host: "ci@host", port: 2222, repository: "registry.test/demo"} = t
+    assert Settings.overrides(changed) == ["GOODBASE_SSH_HOST", "GOODBASE_SSH_PORT"]
   end
 
-  test "status and verification read the original intent without creating a new generation", %{
-    tmp_dir: dir
-  } do
-    env = Map.put(@env, "GOODBASE_DEPLOY_STATE", dir)
-    {:ok, a, t} = CLI.target(env, @toml, "abc")
+  test "CI can supply everything but the name through variables", %{sources: sources} do
+    ci =
+      env(%{sources | environments: nil}, %{
+        "GOODBASE_DEPLOY_PROVIDER" => "fly",
+        "GOODBASE_DEPLOY_STATE" => "/ci/state",
+        "GOODBASE_DEPLOY_SIGNING_KEY" => Base.encode64(:binary.copy(<<1>>, 32)),
+        "GOODBASE_FLY_GROUPS" => ~s({"app":["web","iad"],"worker":["worker","iad","ord"]})
+      })
+
+    assert {:ok, Fly.Adapter, t} = Settings.target("production", ci, "abc")
+    assert t.coordinator == {:local, "/ci/state"}
+    assert t.groups == %{"app" => {:web, ["iad"]}, "worker" => {:worker, ["iad", "ord"]}}
+    assert stopped("", ci) =~ "name an environment"
+  end
+
+  test "variables never redirect a deployment", %{sources: sources} do
+    {:ok, _} = Settings.init("staging", sources)
+    production = %{"GOODBASE_DEPLOY_ENVIRONMENT" => "production"}
+    assert stopped("staging", env(sources, production)) =~ "command names staging"
+    assert stopped("staging", env(sources, %{"GOODBASE_FLY_APP" => "demo"})) =~ "does not match"
+    matching = %{"GOODBASE_DEPLOY_ENVIRONMENT" => "staging", "GOODBASE_FLY_APP" => "demo-staging"}
+
+    assert {:ok, _, %{app: "demo-staging"}} =
+             Settings.target("staging", env(sources, matching), "")
+  end
+
+  test "two environments cannot share a Fly app", %{sources: sources} do
+    shared = put_in(sources.fly["fly.staging.toml"], toml("demo"))
+    assert stopped("staging", shared) =~ "both use the Fly app demo"
+    assert stopped("production", shared) =~ "both use the Fly app demo"
+
+    unlisted = %{shared | environments: [staging: [provider: :fly]]}
+    assert stopped("staging", unlisted) =~ "both use the Fly app demo"
+
+    development = [development: [provider: :fly]]
+    both = %{sources | environments: development ++ sources.environments}
+    assert stopped("development", both) =~ "both use the Fly app demo"
+    assert stopped("development", %{sources | environments: development}) =~ "deploy-init"
+  end
+
+  test "messages name what is missing", %{sources: sources} do
+    assert stopped(nil, sources) =~ "Available: staging, production, onsite"
+    assert stopped("prod", sources) =~ "prod is not in app/user_deploy.exs. Available: staging"
+    assert stopped("../x", sources) =~ "not a valid environment name"
+    assert stopped("production", %{sources | environments: nil}) =~ "user_deploy.exs is missing"
+    assert stopped("production", sources) =~ "just deploy-init production"
+    assert stopped("production", env(sources, %{"FLY_API_TOKEN" => ""})) =~ "FLY_API_TOKEN"
+
+    assert stopped("production", env(sources, %{"GOODBASE_DEPLOY_SIGNING_KEY" => "short"})) =~
+             "Base64 32-byte"
+
+    placeholder = put_in(sources.fly["fly.toml"], toml("your-app-name"))
+    assert stopped("production", placeholder) =~ "set your Fly app name in app/fly.toml"
+
+    for {environments, expected} <- [
+          {[preview: [provider: :fly]], "app/fly.preview.toml is missing"},
+          {[preview: []], "preview needs provider:"},
+          {[preview: [provider: :fly, host: "x"]], "unknown setting :host"},
+          {[preview: [provider: :ssh]], "set known_hosts:"},
+          {%{}, "must return a list"}
+        ] do
+      assert stopped("preview", %{sources | environments: environments}) =~ expected
+    end
+
+    for bad <- ["not-json", ~s({"app":["admin","iad"]}), ~s({"app":["web"]}), "[]"] do
+      assert stopped("production", env(sources, %{"GOODBASE_FLY_GROUPS" => bad})) =~ "must look"
+    end
+  end
+
+  test "status and verification read the original intent without creating a new generation",
+       %{sources: sources} do
+    {:ok, _} = Settings.init("production", sources)
+    {:ok, a, t} = Settings.target("production", sources, "abc")
     assert {:error, :missing} = CLI.execute(["status"], a, t)
     assert {:error, :missing} = CLI.execute(["verify"], a, t)
     assert {:error, :config} = CLI.execute(["unknown"], a, t)
+    {:local, dir} = t.coordinator
     refute File.exists?(Path.join(dir, "current.json"))
     assert {:error, :missing} = CLI.execute(["resume", "missing"], a, t)
     assert {:error, :missing} = CLI.execute(["rollback", "missing"], a, t)
-  end
-
-  test "GOODBASE_FLY_GROUPS parses valid multi-group JSON and rejects malformed or unknown roles" do
-    valid =
-      Map.put(@env, "GOODBASE_FLY_GROUPS", ~s({"app":["web","iad"],"worker":["worker","iad"]}))
-
-    assert {:ok, Fly.Adapter, %{groups: groups}} = CLI.target(valid, @toml, "abc")
-    assert groups == %{"app" => {:web, ["iad"]}, "worker" => {:worker, ["iad"]}}
-
-    for bad <- ["not-json", ~s({"app":["admin","iad"]}), ~s({"app":["web"]}), "[]"] do
-      assert {:error, :config} =
-               CLI.target(Map.put(@env, "GOODBASE_FLY_GROUPS", bad), @toml, "abc")
-    end
   end
 
   defmodule SetupAdapter do
@@ -144,8 +209,11 @@ defmodule GoodBase.Deploy.CLITest do
     end
   end
 
-  test "deploy prints the setup line and status shows the stored setup evidence", %{tmp_dir: dir} do
-    {:ok, _, t} = CLI.target(Map.put(@env, "GOODBASE_DEPLOY_STATE", dir), @toml, "abc")
+  test "deploy prints the setup line and status shows the stored setup evidence", %{
+    sources: sources
+  } do
+    {:ok, _} = Settings.init("production", sources)
+    {:ok, _, t} = Settings.target("production", sources, "abc")
     t = Map.put(t, :provider, :ssh)
 
     run = fn args ->
@@ -175,6 +243,4 @@ defmodule GoodBase.Deploy.CLITest do
     refute err =~ "blocked"
     refute err =~ "Deployment stopped"
   end
-
-  @moduletag :tmp_dir
 end

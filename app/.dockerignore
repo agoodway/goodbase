@@ -10,6 +10,7 @@ doc/
 tmp/
 erl_crash.dump
 *.ez
+apps/goodbase/priv/uploads/
 apps/*/priv/static/assets/
 apps/*/priv/static/cache_manifest.json
 apps/*/assets/node_modules/
