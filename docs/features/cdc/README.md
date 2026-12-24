@@ -78,6 +78,18 @@ config :goodbase_cdc, GoodBase.CDC,
 
 Supply replication credentials through runtime secrets. If you do not use webhooks, remove the webhook settings and configure a product destination such as `destinations: [audit: MyApp.Audit]`. Startup validation rejects empty routes, repeated destination IDs per operation, unknown fields, ambiguous table names, and invalid operation names.
 
+### Delivery order
+
+Work for a destination has no guaranteed order by default. To deliver changes to one record in commit order, add `ordering` to the route:
+
+```elixir
+update: [fields: ["id", "status"], routes: [audit: [fields: ["id", "status"], ordering: {:key, [:id]}]]]
+```
+
+The dispatcher then holds a change until every earlier change with the same stream, destination, account, and key has finished. A quarantined change blocks its key until you replay or discard it. Other keys continue. Ordering covers acceptance by the destination adapter, so it does not order webhook HTTP deliveries or job completion.
+
+Key columns must be `NOT NULL` and use a UUID, integer, `text`, or `varchar` type. If the publication includes updates, or a delete route uses the key, the columns must also be part of the replica identity. An update cannot change a key column. Use the same key for every operation on a table that routes to that destination. Realtime invalidation routes do not support ordering. Drain outstanding work before you change a key.
+
 ## Publication and replica identity
 
 Provision publications and slots explicitly through product migrations and operator setup. Never publish all tables. The example below creates a unique index eligible for [replica identity](https://www.postgresql.org/docs/current/logical-replication-publication.html) where both columns are declared `NOT NULL`.
@@ -104,7 +116,44 @@ Tables default to `ownership: :immutable` and reject account transfers. For `own
 
 ## Operations and recovery
 
-Default to bounded WAL retention to protect database availability. Operators set and verify a finite PostgreSQL retention budget for the deployment. Goodbase reports the effective policy and alerts on mismatches without changing cluster settings automatically. Never silently recreate a slot or advance past missing work.
+Never silently recreate a slot or advance past missing work.
+
+### WAL retention
+
+CDC defaults to `retention: :bounded` and refuses to start capture unless PostgreSQL's `max_slot_wal_keep_size` is a finite, nonzero value. Size it from your peak WAL rate and the longest reader outage you can tolerate. The limit protects the database, but PostgreSQL can invalidate the slot when retained WAL exceeds it. Goodbase never changes this cluster setting.
+
+To keep WAL until the reader catches up, set `max_slot_wal_keep_size` to `-1` and configure `retention: :unbounded` with a `:disk_monitor`. A stopped reader can then fill the disk and interrupt writes. The monitor is a zero-argument function that returns the free bytes and the estimated seconds until the disk is full:
+
+```elixir
+config :goodbase_cdc, GoodBase.CDC,
+  retention: :unbounded,
+  disk_monitor: &MyApp.Disk.cdc_status/0
+  # returns %{free_bytes: 50_000_000_000, seconds_left: 86_400}
+```
+
+You can also set `:disk_monitor` with bounded retention. CDC logs an error when `seconds_left` falls below `:response_seconds`, which defaults to 3,600.
+
+### Limits and alerts
+
+Set these keys under `config :goodbase_cdc, GoodBase.CDC`. The monitor samples every 10 seconds, logs a warning at the first alert threshold and an error at the second, and emits telemetry under `[:goodbase, :cdc, ...]`.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `:inactive` | `{30, 120}` | Seconds the slot has had no active reader. |
+| `:capture` | `{30, 300}` | Seconds that capture lag has stayed above `:idle_bytes`. |
+| `:idle_bytes` | 16 MiB | Lag that does not count as a backlog. |
+| `:pending` | `{60, 900}` | Age in seconds of a destination's oldest pending work. |
+| `:wal` | `{50, 80}` | Percentage of a finite WAL budget in use. |
+| `:warn_changes`, `:warn_bytes` | 10,000 and 10 MiB | Log a warning when a source transaction exceeds either size. |
+| `:max_changes`, `:max_bytes` | 100,000 and 100 MiB | Fail the handoff when a source transaction exceeds either limit. Capture cannot pass that transaction until you raise the limit. |
+| `:attempts` | 10 | Delivery attempts before CDC quarantines the work. Permanent rejections skip the retries. |
+| `:retry_base`, `:retry_cap` | 5 and 900 | First and maximum retry delay in seconds. The delay doubles each time, with jitter. |
+| `:retention_hours` | 24 | Hours to keep captured payloads after all their work finishes. |
+| `:review_days` | 30 | Days before unresolved quarantined work logs an error. CDC never deletes that work automatically. |
+
+Byte limits measure the field data stored for destinations. They do not limit decoder memory, so split bulk writes at the source.
+
+### Monitoring and failures
 
 Monitor slot activity, `wal_status`, bytes from current WAL to `confirmed_flush_lsn` and `restart_lsn`, free disk space, reader failures, and the last successful handoff. Track oldest pending age, counts, retries, and rejections for each destination separately from webhook delivery failures.
 
