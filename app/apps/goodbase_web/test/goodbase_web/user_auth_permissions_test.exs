@@ -30,7 +30,7 @@ defmodule GoodBaseWeb.UserAuthPermissionsTest do
       assert conn.assigns.current_account.id == account.id
     end
 
-    test "a member with no roles can open the dashboard", %{
+    test "a member with no roles can open the dashboard without permission-gated navigation", %{
       conn: conn,
       user: user,
       account: account
@@ -41,7 +41,9 @@ defmodule GoodBaseWeb.UserAuthPermissionsTest do
       {:ok, view, _html} = live(conn, ~p"/dashboard/accounts/#{account.slug}")
 
       assert has_element?(view, "#dashboard-account-name", "Acme Corp")
-      assert socket_permissions(:sys.get_state(view.pid)) == MapSet.new()
+      refute has_element?(view, "#sidebar-account-users")
+      refute has_element?(view, "#sidebar-account-roles")
+      refute has_element?(view, "#dashboard-service-accounts")
     end
 
     test "a user outside the account is still sent to /dashboard", %{conn: conn, account: account} do
@@ -54,7 +56,11 @@ defmodule GoodBaseWeb.UserAuthPermissionsTest do
   end
 
   describe "live refresh on the dashboard" do
-    test "a role change leaves the page up", %{conn: conn, user: user, account: account} do
+    test "a role change leaves the page up and updates permission-gated UI", %{
+      conn: conn,
+      user: user,
+      account: account
+    } do
       account_user_fixture(user, account, :admin)
       owner = user_fixture()
       account_user_fixture(owner, account, :owner)
@@ -62,15 +68,17 @@ defmodule GoodBaseWeb.UserAuthPermissionsTest do
       admin_role = Authorization.template_role(account.id, "admin")
 
       {:ok, view, _html} = live(conn, ~p"/dashboard/accounts/#{account.slug}")
-      assert "roles:manage" in socket_permissions(:sys.get_state(view.pid))
+      assert has_element?(view, "#sidebar-account-users")
+      assert has_element?(view, "#sidebar-account-roles")
 
       assert {:ok, _} =
                Authorization.update_role(owner_scope, admin_role.id, %{
                  permissions: ["members:view"]
                })
 
-      assert render(view) =~ "Acme Corp"
-      refute "roles:manage" in socket_permissions(:sys.get_state(view.pid))
+      assert has_element?(view, "#dashboard-account-name", "Acme Corp")
+      assert has_element?(view, "#sidebar-account-users")
+      refute has_element?(view, "#sidebar-account-roles")
     end
 
     test "losing the membership redirects to /dashboard", %{
@@ -93,6 +101,4 @@ defmodule GoodBaseWeb.UserAuthPermissionsTest do
       assert_redirect(view, ~p"/dashboard")
     end
   end
-
-  defp socket_permissions(%{socket: socket}), do: socket.assigns.current_scope.permissions
 end

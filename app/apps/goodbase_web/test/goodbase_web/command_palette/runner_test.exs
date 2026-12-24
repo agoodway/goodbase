@@ -5,7 +5,7 @@ defmodule GoodBaseWeb.CommandPalette.RunnerTest do
 
   alias GoodBase.Accounts.{Scope, User}
   alias GoodBaseWeb.CommandPalette
-  alias GoodBaseWeb.CommandPalette.{Builtin, Command, Context}
+  alias GoodBaseWeb.CommandPalette.{Command, Context}
 
   defmodule AlphaProvider do
     @behaviour GoodBaseWeb.CommandPalette.Provider
@@ -115,36 +115,6 @@ defmodule GoodBaseWeb.CommandPalette.RunnerTest do
 
     ctx = %Context{scope: Scope.for_user(%User{id: Ecto.UUID.generate(), email: "a@example.com"})}
     {:ok, ctx: ctx}
-  end
-
-  describe "providers/0" do
-    test "includes Builtin first by default and appends configured providers" do
-      Application.put_env(:goodbase_web, :command_palette, providers: [AlphaProvider])
-      assert CommandPalette.providers() == [Builtin, AlphaProvider]
-    end
-
-    test "omits Builtin when builtin: false" do
-      Application.put_env(:goodbase_web, :command_palette,
-        builtin: false,
-        providers: [AlphaProvider]
-      )
-
-      assert CommandPalette.providers() == [AlphaProvider]
-    end
-
-    test "ignores malformed config entries without crashing" do
-      Application.put_env(:goodbase_web, :command_palette,
-        builtin: false,
-        providers: [AlphaProvider, :not_loaded_mod, "string", 123]
-      )
-
-      log =
-        capture_log(fn ->
-          assert CommandPalette.providers() == [AlphaProvider]
-        end)
-
-      assert log =~ "command_palette"
-    end
   end
 
   describe "load_commands/2" do

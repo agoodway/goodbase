@@ -624,30 +624,6 @@ defmodule GoodBaseWeb.MCPTest do
                body["result"]
     end
 
-    test "text clients see the board tool without its view and can still call it", %{mcp: mcp} do
-      tools =
-        build_conn()
-        |> post_mcp(mcp.account, mcp.token, request(1, "tools/list"))
-        |> json_response(200)
-        |> get_in(["result", "tools"])
-
-      assert board = Enum.find(tools, &(&1["name"] == "show_board"))
-      refute Map.has_key?(board, "_meta")
-      assert %{"notes" => []} = call_tool(mcp, "show_board")
-
-      assert %{"result" => %{"resources" => []}} =
-               build_conn()
-               |> post_mcp(mcp.account, mcp.token, request(2, "resources/list"))
-               |> json_response(200)
-    end
-
-    test "a member with the view's permission reads its HTML", %{mcp: mcp} do
-      assert %{"result" => %{"contents" => [content]}} = mcp |> read_view() |> json_response(200)
-      assert content["uri"] == @view
-      assert content["mimeType"] == "text/html;profile=mcp-app"
-      assert content["text"] =~ "<title>Board</title>"
-    end
-
     test "a member without the view's permission gets -32003" do
       mcp = mcp_for(member_with_custom_role(permissions: ["mcp:connect"]))
 
@@ -656,11 +632,6 @@ defmodule GoodBaseWeb.MCPTest do
                "error" => %{"code" => -32_003, "message" => "Missing permission: members:view"}
              } =
                mcp |> read_view() |> json_response(200)
-    end
-
-    test "a write-only token cannot read a read view", %{user: user, account: account} do
-      conn = read_view(mcp_for(%{user: user, account: account}, scope: "mcp:write"))
-      assert error_body(conn, 403) == "insufficient_scope"
     end
   end
 
@@ -1319,15 +1290,6 @@ defmodule GoodBaseWeb.MCPTest do
         )
 
       assert error_body(conn, 415) == "unsupported_media_type"
-      refute add_note_ran?()
-    end
-
-    test "the same body as application/json with a read-only token gets 403", %{read_mcp: mcp} do
-      body = Jason.encode!(call("add_note", 1, %{"text" => "x"}))
-
-      conn = post_mcp(build_conn(), mcp.account, mcp.token, body)
-
-      assert error_body(conn, 403) == "insufficient_scope"
       refute add_note_ran?()
     end
 

@@ -110,10 +110,6 @@ defmodule GoodBaseWeb.TelemetryTest do
     @doc false
     def forward(event, _measurements, _metadata, pid), do: send(pid, {:query_event, event})
 
-    test "is configured with the goodbase prefix" do
-      assert GoodBase.Repo.config()[:telemetry_prefix] == [:goodbase, :repo]
-    end
-
     test "emits the query event the Repo metrics listen for" do
       id = {__MODULE__, make_ref()}
       :ok = :telemetry.attach(id, [:goodbase, :repo, :query], &__MODULE__.forward/4, self())

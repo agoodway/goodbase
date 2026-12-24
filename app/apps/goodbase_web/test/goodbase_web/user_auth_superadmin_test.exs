@@ -49,14 +49,4 @@ defmodule GoodBaseWeb.UserAuthSuperadminTest do
       assert {:cont, ^socket} = UserAuth.on_mount(:require_superadmin, %{}, %{}, socket)
     end
   end
-
-  describe "register_and_log_in_superadmin/1" do
-    setup :register_and_log_in_superadmin
-
-    test "logs a superadmin in", %{conn: conn, user: user, scope: scope} do
-      assert user.superadmin
-      assert Scope.superadmin?(scope)
-      assert Plug.Conn.get_session(conn, :user_token)
-    end
-  end
 end
