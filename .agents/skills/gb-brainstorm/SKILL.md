@@ -13,7 +13,7 @@ If the user hasn't shared an idea, ask what they wish someone could do in their 
 
 ## Use the project to inform the conversation
 
-Read the project's AGENTS.md and look for a related experience in the product. Use app/AGENTS.md and app/docs/extensibility-*.md to find relevant Goodbase capabilities. Verify behavior against local code, configuration, or tests. For optional apps, check app/user_apps.exs when present and app/umbrella_apps.exs. A directory alone doesn't establish that a feature is available.
+Read the project's AGENTS.md and look for a related experience in the product. Use app/AGENTS.md and docs/extensibility/*.md to find relevant Goodbase capabilities. Verify behavior against local code, configuration, or tests. For optional apps, check app/user_apps.exs when present and app/umbrella_apps.exs. A directory alone doesn't establish that a feature is available.
 
 Bring up a component when it changes how the user might think about the idea. Explain in everyday language what people can already do, what depends on configuration, and what would be new. Be clear about uncertainty. Keep file paths and internal APIs in the background unless they help answer the user's question.
 

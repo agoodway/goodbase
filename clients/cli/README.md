@@ -5,12 +5,12 @@ The starter command-line client for the app's JSON API under `/api/v1`. Declare 
 Built in Rust with a small dependency set. HTTPS uses Rustls, so no system OpenSSL is needed.
 
 For local BEAM inspection, recording a LiveView save and comparing saved runs,
-see [GoodBase Runtime](../../docs/runtime.md). Local commands work without an API key.
-For audited production reads, follow the [operator guide](../../docs/runtime-production.md).
+see [GoodBase Runtime](../../docs/runtime/README.md). Local commands work without an API key.
+For audited production reads, follow the [operator guide](../../docs/runtime/production.md).
 
 For local coding agents, `goodbase runtime mcp --worktree /absolute/checkout`
-serves read-only tools over stdio. See [Runtime MCP](../../docs/runtime.md#connect-a-coding-agent-over-mcp)
-for opt-in history and [workspace setup](../../docs/runtime-mcp-setup.md) for client configuration.
+serves read-only tools over stdio. See [Runtime MCP](../../docs/runtime/README.md#connect-a-coding-agent-over-mcp)
+for opt-in history and [workspace setup](../../docs/runtime/mcp-setup.md) for client configuration.
 
 ## Quick start
 
@@ -77,7 +77,7 @@ The CLI uses the server's shared local client when there is one. Otherwise it re
 
 Tokens are stored in the config file and sent only to the server that issued them. An expired one is renewed under a lock on `<config file>.lock`, so commands that run at once do not use the same refresh token twice. The lock file stays in place. Signing in again revokes the earlier sign-in and gives a new grant ID.
 
-Production Runtime reads need a sign-in with `--scopes api:read` and `--account`. An operator allows its grant ID, which `login` and `me` print. See the [operator guide](../../docs/runtime-production.md).
+Production Runtime reads need a sign-in with `--scopes api:read` and `--account`. An operator allows its grant ID, which `login` and `me` print. See the [operator guide](../../docs/runtime/production.md).
 
 ### OAuth clients
 
@@ -95,7 +95,7 @@ The CLI trades the client ID and secret for an access token and uses that for it
 - **Cache.** Tokens are kept in `<config file>.tokens`, by default `~/.goodbase.json.tokens`, with the same protection as the config file. The client secret is never written. A token is reused only for the same server URL, client, secret and set of scopes, until 30 seconds before it expires, so a wrong secret fails at once. Commands that run at once share one token. The empty `<config file>.tokens*.lock` files are for that, one for the cache and one for each server, client and set of scopes. A damaged file is replaced. If the file cannot be written, commands still work, but each asks for its own token.
 - **Refused tokens.** There is no refresh token. When the server answers 401 to a cached token, the CLI asks for a new one with the secret and sends the request once more.
 
-See [Service accounts](../../docs/service-accounts.md#oauth-clients) for creating, rotating and revoking a client.
+See [Service accounts](../../docs/auth/service-accounts.md#oauth-clients) for creating, rotating and revoking a client.
 
 ### Service accounts
 

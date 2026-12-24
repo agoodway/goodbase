@@ -68,7 +68,7 @@ Use these instead of writing another copy in an optional app. When a move leaves
 - Access rules, PgRest rules and uploaders without a permission refuse service accounts unless they opt in. Managing service accounts, the API socket, Runtime production reads and paid work always refuse their keys.
 - Credentials hold no permissions, so a permission change applies to live keys at once. Record it as `widened_permissions`.
 - `manage/2` in `GoodBase.ServiceAccounts` refuses nested transactions, so that permission broadcasts follow the commit.
-- See [Service accounts](../../../../docs/service-accounts.md).
+- See [Service accounts](../../../../docs/auth/service-accounts.md).
 
 ### Notifications
 - Upstream Members source is registered in code (re-listing raises).

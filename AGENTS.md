@@ -48,6 +48,6 @@ Before designing or changing any page or component, read [DESIGN.md](DESIGN.md).
 
 ## Standalone clients
 
-See [client templates](docs/client-templates.md) for the web, iOS, desktop, extension and Astro repositories. Follow the selected template's own instructions and run its checks from its checkout. Product teams own their template files, including nested copies.
+See [client templates](docs/clients/templates.md) for the web, iOS, desktop, extension and Astro repositories. Follow the selected template's own instructions and run its checks from its checkout. Product teams own their template files, including nested copies.
 
 For product routes, run `just export-client-contract <dir>` here, then `just spec-app <dir>` in the web or iOS checkout using the same absolute directory. Register Phoenix Channels through `:api_channels` under the `app:<name>:<subtopic>` namespace. Keep Phoenix assets Mix-managed and independent of Bun.

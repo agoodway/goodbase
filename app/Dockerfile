@@ -1,6 +1,6 @@
 # Multi-stage Dockerfile for the Goodbase Elixir umbrella release.
 # From the repository root, build any interactive MCP views first
-# (see docs/mcp-apps/build.md), then build the image:
+# (see docs/mcp/apps/build.md), then build the image:
 #
 #     docker build -t goodbase app/
 #

@@ -5,7 +5,7 @@ description: Reproduce a registered GoodBase browser workload, rank callback and
 
 # GoodBase Runtime Investigate
 
-Use a trusted Linux checkout. The driver executes application and patch code in a disposable copy with local PostgreSQL, Phoenix and Chromium. No running VM is required. Check [driver prerequisites](../../../docs/runtime.md#replay-a-liveview-workload-locally) and work from the repository root. Keep artifacts private.
+Use a trusted Linux checkout. The driver executes application and patch code in a disposable copy with local PostgreSQL, Phoenix and Chromium. No running VM is required. Check [driver prerequisites](../../../docs/runtime/README.md#replay-a-liveview-workload-locally) and work from the repository root. Keep artifacts private.
 
 ## Choose the workload and claim
 
@@ -17,7 +17,7 @@ driver=app/apps/goodbase_runtime/test/acceptance
 work=$(mktemp -d)
 ```
 
-Match the actual action and independent database check. For an unregistered flow use [gb-runtime](../gb-runtime/SKILL.md) on a live tab, or [register adapters](../../../docs/runtime.md#register-another-action) if extending coverage is in scope. Never substitute a different workload silently.
+Match the actual action and independent database check. For an unregistered flow use [gb-runtime](../gb-runtime/SKILL.md) on a live tab, or [register adapters](../../../docs/runtime/README.md#register-another-action) if extending coverage is in scope. Never substitute a different workload silently.
 
 ## Reproduce and diagnose
 
@@ -52,6 +52,6 @@ For a real fix, replace the example workload, patch and policy together. Use `--
 
 - Check process exit, `.ok` and `.data.status`. Exit 0 passes, 1 fails, 2 indicates invalid input, 3 is inconclusive and 4 indicates an operational error. A completed failing evaluation can have `.ok == true`.
 - Require distinct builds, matching workloads, trace-free trials and both outcomes. Compare ranked evidence on both sides. Keep explicit regressions visible even when other checks lack evidence.
-- For noisy timings inspect each check’s `confidence.rationale` and `additional_trials`. Rerun both sides with the same enlarged plan within [trial limits](../../../docs/runtime.md#evaluate-saved-runs-offline). Repair evidence gaps first. Keep tracing separate.
+- For noisy timings inspect each check’s `confidence.rationale` and `additional_trials`. Rerun both sides with the same enlarged plan within [trial limits](../../../docs/runtime/README.md#evaluate-saved-runs-offline). Repair evidence gaps first. Keep tracing separate.
 - To evaluate saved evidence offline, use `"$gb" runtime verify compare --baseline "$work/fix/before/run.json" --candidate "$work/fix/after/run.json" --policy "$work/fix/policy.json" --json`. This evaluates the policy only. Retain the investigation’s source and outcome checks.
 - Report the verdict, measured change, independent outcome, verified locations, artifact paths and limitations. Label controlled fixtures explicitly.

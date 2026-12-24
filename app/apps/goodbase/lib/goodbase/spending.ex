@@ -1,6 +1,6 @@
 defmodule GoodBase.Spending do
   @moduledoc """
-  Shared provider exposure in integer USD nanodollars. Paid dispatch requires an explicit operation registry and enablement. See docs/spending.md for controls and recovery contracts.
+  Shared provider exposure in integer USD nanodollars. Paid dispatch requires an explicit operation registry and enablement. See `docs/features/spending.md` for controls and recovery contracts.
   """
   import Ecto.Query
   alias GoodBase.Accounts.Scope

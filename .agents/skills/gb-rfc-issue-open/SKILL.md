@@ -22,7 +22,7 @@ Search open and recently closed issues for duplicates or related proposals befor
 gh issue list -R agoodway/goodbase --state all --search "<keywords>" --limit 20
 ```
 
-Read the relevant code and docs (`AGENTS.md`, `.agents/skills/gb-develop/SKILL.md`, `GETTING_STARTED.md`, `app/README.md`, and affected modules) to confirm how Goodbase behaves today. Check whether an existing extension point (`app/config/user_app.exs`, a behaviour, a plug, a router hook, or an optional app) already solves the user's need. If it does, explain that before proposing an upstream change.
+Read the relevant code and docs (`AGENTS.md`, `.agents/skills/gb-develop/SKILL.md`, `docs/getting-started.md`, `docs/README.md`, and affected modules) to confirm how Goodbase behaves today. Check whether an existing extension point (`app/config/user_app.exs`, a behaviour, a plug, a router hook, or an optional app) already solves the user's need. If it does, explain that before proposing an upstream change.
 
 ### 2. Clarify genuine gaps
 
@@ -116,6 +116,6 @@ No schema, migration, UI, MCP, or CLI changes are needed.
 
 ## Scope and non-goals
 
-- In scope: MFA key resolution in `GoodBaseWeb.Plugs.RateLimit`, option validation, tests, and documentation in `app/README.md` and `app/AGENTS.md`.
+- In scope: MFA key resolution in `GoodBaseWeb.Plugs.RateLimit`, option validation, tests, and documentation in `docs/` and `app/AGENTS.md`.
 - Out of scope: changes to upstream bucket defaults, `/admin/settings` UI, or Hammer backends.
 ```

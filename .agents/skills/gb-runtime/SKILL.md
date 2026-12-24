@@ -5,7 +5,7 @@ description: Inspect a running GoodBase development VM, diagnose a slow LiveView
 
 # GoodBase Runtime
 
-Work locally on Linux in the trusted checkout. Use the smallest observation that answers the question. For a registered action without a running VM, use [gb-runtime-investigate](../gb-runtime-investigate/SKILL.md). For production requests consult the [operator guide](../../../docs/runtime-production.md) separately. Never switch targets automatically.
+Work locally on Linux in the trusted checkout. Use the smallest observation that answers the question. For a registered action without a running VM, use [gb-runtime-investigate](../gb-runtime-investigate/SKILL.md). For production requests consult the [operator guide](../../../docs/runtime/production.md) separately. Never switch targets automatically.
 
 ## Find the right VM
 
@@ -29,7 +29,7 @@ Check capabilities and coverage. For pressure, compare successive samples sorted
 
 ## Search pre-existing evidence with MCP
 
-When [Runtime MCP](../../../docs/runtime.md#connect-a-coding-agent-over-mcp)
+When [Runtime MCP](../../../docs/runtime/README.md#connect-a-coding-agent-over-mcp)
 is configured, use runtime_discover and runtime_overview to check the selected
 instance and history.v1. Pass the same instance throughout. Use telemetry_events
 to check coverage and logs_search with a bounded since and literal pattern
@@ -42,7 +42,7 @@ in the same session and explicitly stop them.
 
 ## Follow one browser action
 
-1. Check `observe status`. Follow [the tab setup and recording example](../../../docs/runtime.md#isolate-a-settings-save) to create a private one-use tag, reload and wait for a connected view. Substitute the actual view and event. Keep tags, cookies and private values out of reports.
+1. Check `observe status`. Follow [the tab setup and recording example](../../../docs/runtime/README.md#isolate-a-settings-save) to create a private one-use tag, reload and wait for a connected view. Substitute the actual view and event. Keep tags, cookies and private values out of reports.
 2. Arm `observe start` with the tag, view, event and a fresh retry key. Pin every call with `--instance "$VM" --json`. Wait for `armed`, retain the observation ID as `OBS`, then perform the authorized action once. Confirm the UI and independently check persisted state. Use a VM-wide window only for questions that tolerate unrelated activity.
 3. Stop the observation, poll `observe get` through draining with a bounded wait, and require a claimed, sealed observation. Check gaps and pagination. Report missing evidence as unknown.
 4. Inspect the exact sealed revision. Choose the matching event ID from the invocation list before running the focused command.
@@ -59,4 +59,4 @@ Distinguish connection wait (`queue_us`) from execution (`query_us`). Handler ti
 
 ## Confirm a function call
 
-Use [bounded tracing](../../../docs/runtime.md#check-whether-a-function-ran) only when needed and `trace.v1` is available. Arm a fresh observation, plan the narrow function and view selector, start before the action, then stop and confirm cleanup even after errors. Read again after sealing and match the overlap span to the focused callback. Report coverage limits. Collect all comparative timings in separate trace-free runs.
+Use [bounded tracing](../../../docs/runtime/README.md#check-whether-a-function-ran) only when needed and `trace.v1` is available. Arm a fresh observation, plan the narrow function and view selector, start before the action, then stop and confirm cleanup even after errors. Read again after sealing and match the overlap span to the focused callback. Report coverage limits. Collect all comparative timings in separate trace-free runs.

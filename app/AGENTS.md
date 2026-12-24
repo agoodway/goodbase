@@ -4,15 +4,15 @@ This is an Elixir umbrella built on Goodbase using the Phoenix web framework. Pu
 
 ## Downstream extension guides
 
-- [Account profiles, operation exposure and usage](../docs/account-profiles.md)
-- [Account lifecycle, metadata, audit sinks, roles and policy checks](docs/extensibility-domain.md)
-- [Browser and API routing, authentication, settings sections, channels and test helpers](docs/extensibility-web.md)
-- [OAuth, MCP, notifications and templates](docs/extensibility-platform.md)
-- [Views, command palette, caches, settings, rate limits and storage](docs/extensibility-registries.md)
+- [Account profiles, operation exposure and usage](../docs/features/account-profiles.md)
+- [Account lifecycle, metadata, audit sinks, roles and policy checks](../docs/extensibility/domain.md)
+- [Browser and API routing, authentication, settings sections, channels and test helpers](../docs/extensibility/web.md)
+- [OAuth, MCP, notifications and templates](../docs/extensibility/platform.md)
+- [Views, command palette, caches, settings, rate limits and storage](../docs/extensibility/registries.md)
 
 ## Project guidelines
 
-- For local debugging on Linux with `goodbase_runtime` selected, start Phoenix with `GOODBASE_RUNTIME=1 mix phx.server` and run `goodbase runtime discover --json` from the same checkout. Pin the VM with `--instance`, check coverage, and verify the actual app outcome independently. The [Runtime guide](../docs/runtime.md) covers single-tab recording, diagnosis and offline comparisons.
+- For local debugging on Linux with `goodbase_runtime` selected, start Phoenix with `GOODBASE_RUNTIME=1 mix phx.server` and run `goodbase runtime discover --json` from the same checkout. Pin the VM with `--instance`, check coverage, and verify the actual app outcome independently. The [Runtime guide](../docs/runtime/README.md) covers single-tab recording, diagnosis and offline comparisons.
 
 - Scaffold a new user app (plus `config/user_app.exs`) from `app/` with `mix goodbase.gen.app <name>` (`--mcp`, or `--with-routines` when `goodbase-plugin-routines` is installed). Releases (`mix release goodbase`), `app/Dockerfile`, `app/fly.toml`, `PHX_SERVER=true`, and `MAILER_ADAPTER=disabled` work out of the box.
 - An app with its own tables sets `config :my_app, ecto_repos: [GoodBase.Repo]` in `config/user_app.exs` and keeps migrations in its `priv/repo/migrations`; the umbrella `mix ecto.migrate` and `GoodBase.Release.migrate/0` run them.
@@ -160,7 +160,7 @@ An MCP endpoint serves each account at `/accounts/:account_slug/mcp` (and an opt
 
 ## Change data capture
 
-[CDC](apps/goodbase_cdc/README.md) ships in the umbrella. Select it in `user_apps.exs`, migrate, and register `GoodBase.CDC.Plugin` through `:extra_plugins` in `config/user_app.exs`. Keep capture disabled until the source, routes and reader are provisioned. Use the [gb-cdc skill](../.agents/skills/gb-cdc/SKILL.md) for setup and troubleshooting.
+[CDC](../docs/features/cdc/README.md) ships in the umbrella. Select it in `user_apps.exs`, migrate, and register `GoodBase.CDC.Plugin` through `:extra_plugins` in `config/user_app.exs`. Keep capture disabled until the source, routes and reader are provisioned. Use the [gb-cdc skill](../.agents/skills/gb-cdc/SKILL.md) for setup and troubleshooting.
 
 ## Routines (Plugin: `agoodway/goodbase-plugin-routines`)
 
@@ -173,7 +173,7 @@ If `goodbase-plugin-routines` (`:goodbase_routines`) is installed and admitted v
 
 ## Webhooks
 
-If `apps/goodbase_webhooks` is enabled (see the README's "Webhooks" section):
+If `apps/goodbase_webhooks` is enabled (see [Webhooks](../docs/features/webhooks.md)):
 
 - **Outbound**: declare event types in a `GoodBase.Webhooks.Source` module listed under `config :goodbase_webhooks, GoodBase.Webhooks, sources: [...]`, and call `GoodBase.Webhooks.emit/4` inside the transaction of the change it reports so a rollback sends nothing.
 - **Inbound**: implement one `GoodBase.Webhooks.Inbound.Handler` module per integration listed under `config :goodbase_webhooks, GoodBase.Webhooks.Inbound, handlers: [...]`, keeping signature verification (`verify/3`), metadata extraction (`extract_metadata/2`), challenge handling (`handle_challenge/3`), and `handle_event/1` in that module. Handlers declare `scope: :installation | :account | :both` (default `:installation`); account-capable handlers must scope lookups and writes to `event.account_id`. Configure `config :goodbase_web, :webhook_receiver_plug, GoodBaseWeb.Webhooks.Inbound.Plug` and mount the inbound routes (`inbound_webhook_admin_routes()` / `inbound_webhook_api_routes()`, or `account_inbound_webhook_routes()` before `webhook_routes()` / `account_inbound_webhook_api_routes()`) with `GoodBase.Webhooks.Inbound.Permissions`.
@@ -182,9 +182,9 @@ If `apps/goodbase_webhooks` is enabled (see the README's "Webhooks" section):
 
 ## Support
 
-If `apps/goodbase_support` is enabled (see the README's "Support" section):
+If `apps/goodbase_support` is enabled (see [Support](../docs/features/support.md)):
 
-- Use [Support hooks](apps/goodbase_support/README.md#support-hooks) for account chat and ticket events and responder instructions. Configure `GoodBase.Support.Responder` for a custom backend and `GoodBase.Support.ResponderContext` for extra tools and fallback instructions under `config :goodbase_support`.
+- Use [Support hooks](../docs/features/support.md#support-hooks) for account chat and ticket events and responder instructions. Configure `GoodBase.Support.Responder` for a custom backend and `GoodBase.Support.ResponderContext` for extra tools and fallback instructions under `config :goodbase_support`.
 - Permissions are `support:view`, `support:create`, and `support:manage`. Guard any custom support writes with `Authorization.permission_transaction/3` and refuse impersonated scopes.
 
 ## CRM (Plugin: `agoodway/goodbase-plugin-crm`)
@@ -331,7 +331,7 @@ end
 - Declare each action with `operation` (`use OpenApiSpex.ControllerSpecs`), put response schemas in your app's schemas module, and test responses with `OpenApiSpex.TestAssertions.assert_schema/3`. Restart the dev server to see new routes in `/api/v1/openapi`, and run `just cli spec-app` and `just export-client-contract <dir>` followed by `just spec-app <dir>` in the web checkout to refresh client specs.
 - Return `{:error, :not_found | :forbidden | :unauthorized | changeset}` and set `action_fallback GoodBaseWeb.FallbackController`.
 - Never store or log raw tokens. `GoodBase.ServiceAccounts.Credentials.create_api_key/3` and `GoodBase.Accounts.create_admin_key/2` return theirs once. Customize prefixes via `config :goodbase, GoodBase.ServiceAccounts.Credential, api_key_prefix:` (default `sk_sa_`) and `config :goodbase, GoodBase.Accounts.AdminApiKey, token_prefix:` (default `sk_adm_`).
-- To let service accounts use your permissions, list them under `config :goodbase, GoodBase.ServiceAccounts`: `external_permissions:` for requests with an API key or OAuth token, `safe_permissions:` for internal executions. Setting `external_permissions:` replaces its default of `files:view`, `files:upload` and `files:delete`. See [Service accounts](../docs/service-accounts.md).
+- To let service accounts use your permissions, list them under `config :goodbase, GoodBase.ServiceAccounts`: `external_permissions:` for requests with an API key or OAuth token, `safe_permissions:` for internal executions. Setting `external_permissions:` replaces its default of `files:view`, `files:upload` and `files:delete`. See [Service accounts](../docs/auth/service-accounts.md).
 - To check a bearer token in your own plug, call `GoodBase.Credentials.authenticate_bearer/2`. Answer 503 for `{:error, :unavailable}` and 401 for other errors.
 - Configure allowed browser origins via `config :goodbase_web, :cors_origins` (`CORS_ORIGINS` in prod).
 
@@ -398,7 +398,7 @@ Installation-wide runtime settings live in `GoodBase.Settings`, editable by supe
 
 ## Encryption at rest
 
-`GoodBase.Vault` encrypts secrets stored in the database. See the README's "Encryption at rest (vault)" section for keys and rotation, and [extensibility-platform.md](docs/extensibility-platform.md#encryption-at-rest) for a worked example.
+`GoodBase.Vault` encrypts secrets stored in the database. See [Encryption at rest (vault)](../docs/core/platform-services.md#encryption-at-rest-vault) for keys and rotation, and [Platform extensions](../docs/extensibility/platform.md#encryption-at-rest) for a worked example.
 
 - Declare your namespaces in a `GoodBase.Vault.Source` module listed under `config :goodbase, GoodBase.Vault, sources: [...]` in `config/user_app.exs`. Name them `<your_app>.<name>`, such as `"my_app.api_tokens"`. The first segment must not be a Goodbase app name (`core`, `webhooks`, `goodbase` and so on), an `:extra_vault_sources` key, or the first segment of a plugin ID that declares namespaces, and an ID must never change once data is stored under it.
 - Store secrets in `GoodBase.Vault.Encrypted.Binary` or `GoodBase.Vault.Encrypted.Map` fields (`:binary` columns) with `namespace:` and `redact: true`, and list them under the namespace's `reencrypt:` so rotation rewrites them. Call `GoodBase.Vault.encrypt/2` and `decrypt/2` directly only for values outside Ecto.

@@ -3,7 +3,7 @@ defmodule GoodBase.Support do
   Public context facade for `apps/goodbase_support`: live chat sessions,
   support tickets, optional bot responders, and unanswered-chat reminders.
 
-  See the "Support" section of `app/README.md`.
+  See `docs/features/support.md`.
   """
 
   alias GoodBase.Support.{Sessions, Tickets}

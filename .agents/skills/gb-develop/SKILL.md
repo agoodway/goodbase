@@ -34,7 +34,7 @@ Goodbase is a base repository that downstream users clone and rebase on `upstrea
     - `apps/goodbase_analytics` — depends on `apps/goodbase` and `apps/goodbase_web`.
     - `apps/goodbase_realtime` — depends on `apps/goodbase` and `apps/goodbase_web`.
     - `apps/goodbase_search` — depends on `apps/goodbase` and `apps/goodbase_web`.
-    - `apps/goodbase_cdc` — opt-in via [umbrella selection](../../../app/README.md#scoping-optional-apps). Depends on core and WalEx. Selection includes migrations and leaves capture disabled. Webhooks and Realtime implement its destination contract.
+    - `apps/goodbase_cdc` — opt-in via [umbrella selection](../../../docs/core/umbrella.md#scoping-optional-apps). Depends on core and WalEx. Selection includes migrations and leaves capture disabled. Webhooks and Realtime implement its destination contract.
   - First-party plugins (`agoodway/goodbase-plugin-{crm,chatgpt,flame,pgrest,routines,agent,webrtc,integrations}`) live in standalone repositories and register into core via `config :goodbase, :extra_plugins`.
   - Optional apps register into core exclusively through keyword-merged `:extra_*` config keys and generic `goodbase_web` hooks so user-app config in `user_app.exs` is never clobbered.
 - **Bun workspace (`packages/*`)**:

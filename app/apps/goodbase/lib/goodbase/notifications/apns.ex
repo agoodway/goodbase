@@ -1,5 +1,5 @@
 defmodule GoodBase.Notifications.APNs do
-  @moduledoc "Token-authenticated APNs provider. See `app/docs/push.md` for configuration."
+  @moduledoc "Token-authenticated APNs provider. See `docs/features/notifications.md#apple-push-notifications` for configuration."
   require Logger
 
   alias GoodBase.Cache

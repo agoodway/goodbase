@@ -3,7 +3,7 @@
 > [!WARNING]
 > **Status: ALPHA.** Goodbase is under active early development. APIs, database schemas, configuration, extension points, umbrella apps, and starter clients are still evolving and may change between commits without deprecation notices. Treat Goodbase as experimental, review upstream changes carefully before rebasing, and expect breaking changes until components graduate out of alpha.
 
-Goodbase is an open-source Elixir and Phoenix umbrella starter. The [Rust CLI](clients/cli/README.md) and the [standalone client templates](docs/client-templates.md) share a versioned JSON API. The web and iOS starters also use Phoenix Channels for live updates.
+Goodbase is an open-source Elixir and Phoenix umbrella starter. The [Rust CLI](clients/cli/README.md) and the [standalone client templates](docs/clients/templates.md) share a versioned JSON API. The web and iOS starters also use Phoenix Channels for live updates.
 
 Goodbase ships accounts, roles and permissions, notifications, impersonation, an OAuth 2.1 + PKCE and MCP server, saved views, Liquid email templates, audit logging, feature flags, runtime app settings, distributed caching and processes (with optional Durex GenServer state checkpointing), rate limiting, and optional umbrella apps for webhooks, error tracking, search, support, analytics, realtime invalidations, and runtime inspection.
 
@@ -19,7 +19,7 @@ To explore a feature with a coding agent, try [`gb-brainstorm`](.agents/skills/g
 | --- | --- | --- | --- |
 | [`goodbase`](app/apps/goodbase) | Core | `ALPHA` | Core domain logic: accounts, roles and permissions, notifications, impersonation, OAuth 2.1 + PKCE, MCP server, saved views, Liquid email templates, audit logging, feature flags, runtime settings, distributed caching/processes, and rate limiting. |
 | [`goodbase_web`](app/apps/goodbase_web) | Core | `ALPHA` | Phoenix web interface, LiveView dashboard, admin console, `/api/v1` JSON API, and Phoenix Channels. |
-| [`goodbase_cdc`](app/apps/goodbase_cdc) | Opt-in | `ALPHA` | PostgreSQL logical replication change data capture, account-scoped routing, and authorized triggers. Select the app, then [configure capture](app/apps/goodbase_cdc/README.md#host-configuration) separately. |
+| [`goodbase_cdc`](app/apps/goodbase_cdc) | Opt-in | `ALPHA` | PostgreSQL logical replication change data capture, account-scoped routing, and authorized triggers. Select the app, then [configure capture](docs/features/cdc/README.md#host-configuration) separately. |
 | [`goodbase_analytics`](app/apps/goodbase_analytics) | Optional | `ALPHA` | App-wide and per-account page view and event tracking with GoodAnalytics. |
 | [`goodbase_issues`](app/apps/goodbase_issues) | Optional | `ALPHA` | Local error tracking (`/admin/errors`), GoodIssues Cloud forwarding, monitoring, OpenTelemetry, and cloud IP blocking. |
 | [`goodbase_realtime`](app/apps/goodbase_realtime) | Optional | `ALPHA` | Account-scoped realtime resource invalidations over Phoenix Channels. |
@@ -30,7 +30,7 @@ To explore a feature with a coding agent, try [`gb-brainstorm`](.agents/skills/g
 
 ### First-party plugins (`agoodway/goodbase-plugin-*`)
 
-**In Development** — All eight plugins live in separate repositories. To enable a plugin, add it as a Mix dependency and register it with `config :goodbase, :extra_plugins`. See the [plugin guide](app/docs/plugins.md) for host configuration.
+**In Development** — All eight plugins live in separate repositories. To enable a plugin, add it as a Mix dependency and register it with `config :goodbase, :extra_plugins`. See the [plugin guide](docs/extensibility/plugins.md) for host configuration.
 
 - `goodbase-plugin-crm` — Account-scoped contacts, companies, and vCard transfers.
 - `goodbase-plugin-chatgpt` — ChatGPT MCP app distribution and auditing helpers.
@@ -43,7 +43,7 @@ To explore a feature with a coding agent, try [`gb-brainstorm`](.agents/skills/g
 
 ### Clients
 
-The Rust CLI lives in this repository. The five starter templates each have their own repository. See [Client templates and SDK distribution](docs/client-templates.md) for repository layouts and [goodbase-swift](https://github.com/agoodway/goodbase-swift) for the Swift package.
+The Rust CLI lives in this repository. The five starter templates each have their own repository. See [Client templates and SDK distribution](docs/clients/templates.md) for repository layouts and [goodbase-swift](https://github.com/agoodway/goodbase-swift) for the Swift package.
 
 | Client | Status | Description |
 | --- | --- | --- |
@@ -56,11 +56,12 @@ The Rust CLI lives in this repository. The five starter templates each have thei
 
 ## Documentation
 
-- [GETTING_STARTED.md](GETTING_STARTED.md): Forking or cloning Goodbase, adding your product app, and staying current with upstream.
-- [app/README.md](app/README.md): Umbrella architecture, worktree databases, and technical reference for every upstream subsystem.
-- [WebMCP guide](docs/webmcp.md) **(Experimental, off by default)** shows how to expose UI actions, authorized reads, and user-confirmed writes to browser agents in LiveView and React.
+- [docs/README.md](docs/README.md): Master documentation index for all platform, extensibility, feature, MCP, and operations guides.
+- [Getting started](docs/getting-started.md): Forking or cloning Goodbase, adding your product app, and staying current with upstream.
+- [GoodBase Umbrella](docs/core/umbrella.md): Umbrella architecture, optional apps, and worktree databases.
+- [WebMCP guide](docs/mcp/webmcp.md) **(Experimental, off by default)** shows how to expose UI actions, authorized reads, and user-confirmed writes to browser agents in LiveView and React.
 - [clients/cli/README.md](clients/cli/README.md): Starter Rust command-line client for `/api/v1`.
-- [GoodBase Runtime](docs/runtime.md) shows how to inspect a development VM, diagnose a LiveView save and compare runs. The [operator guide](docs/runtime-production.md) covers optional production reads.
+- [GoodBase Runtime](docs/runtime/README.md) shows how to inspect a development VM, diagnose a LiveView save and compare runs. The [operator guide](docs/runtime/production.md) covers optional production reads.
 - [DESIGN.md](DESIGN.md): UI design system and shared component rules.
 - [AGENTS.md](AGENTS.md): Agent guidelines for building a product on Goodbase and extending it without modifying upstream files. To work on Goodbase itself, see [`.agents/skills/gb-develop/SKILL.md`](.agents/skills/gb-develop/SKILL.md).
 

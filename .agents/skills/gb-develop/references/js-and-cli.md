@@ -57,7 +57,7 @@ Dependencies must remain strictly acyclic:
 - Export every public symbol from the package's `src/index.ts` and declare non-code entrypoints (CSS) in `package.json` `exports`.
 - Formatting and linting are governed by repo-root `biome.json` (`bun run format`).
 
-See [standalone client templates](../../../../docs/client-templates.md) for consumer repositories.
+See [standalone client templates](../../../../docs/clients/templates.md) for consumer repositories.
 
 ## Starter CLI (`clients/cli`)
 

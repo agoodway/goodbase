@@ -6,7 +6,7 @@ description: Sets up local Goodbase OAuth and PKCE for the web SPA, SwiftUI star
 
 # Setup Dev OAuth
 
-For iOS follow [native OAuth provisioning](../../../app/docs/ios-oauth.md) and the [SwiftUI quick start](https://github.com/agoodway/goodbase-ios). Compare the issuer with `SERVER_ORIGIN`, including the port. Register the bundle ID callback under `native_clients`, never as a SPA redirect or CORS origin. Verify the browser returns to the app and loads accounts. The workflow below covers browser SPAs and MCP.
+For iOS follow [native OAuth provisioning](../../../docs/auth/ios-oauth.md) and the [SwiftUI quick start](https://github.com/agoodway/goodbase-ios). Compare the issuer with `SERVER_ORIGIN`, including the port. Register the bundle ID callback under `native_clients`, never as a SPA redirect or CORS origin. Verify the browser returns to the app and loads accounts. The workflow below covers browser SPAs and MCP.
 
 Follow Goodbase's ownership boundary from `AGENTS.md`: never hardcode product-specific OAuth clients or CORS origins into upstream `app/config/config.exs` or `app/config/dev.exs`; put custom overrides in `app/config/user_app.exs` or the web checkout’s `.env`.
 

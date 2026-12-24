@@ -21,7 +21,7 @@ up:
 port:
     @bash scripts/dev_port.sh
 
-# Configure workspace MCP clients explicitly (see docs/runtime-mcp-setup.md)
+# Configure workspace MCP clients explicitly (see docs/runtime/mcp-setup.md)
 [positional-arguments]
 mcp *args:
     @python3 -I scripts/setup_mcp.py "$@"
