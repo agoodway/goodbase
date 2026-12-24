@@ -31,7 +31,7 @@ To explore a feature with a coding agent, try [`gb-brainstorm`](.agents/skills/g
 
 ### First-party plugins (`agoodway/goodbase-plugin-*`)
 
-**In Development** — All eight plugins live in separate repositories. To enable a plugin, add it as a Mix dependency and register it with `config :goodbase, :extra_plugins`. See the [plugin guide](docs/extensibility/plugins.md) for host configuration.
+**In Development** — All eight plugins live in separate repositories. **These repositories are private**, so links to them return 404 and installing one needs access granted by agoodway. To enable a plugin, add it as a Mix dependency and register it with `config :goodbase, :extra_plugins`. See the [plugin guide](docs/extensibility/plugins.md) for host configuration.
 
 - `goodbase-plugin-crm` — Account-scoped contacts, companies, and vCard transfers.
 - `goodbase-plugin-chatgpt` — ChatGPT MCP app distribution and auditing helpers.

@@ -58,7 +58,7 @@ The [native example](../../app/apps/goodbase/test/fixtures/plugins/acme_native/l
 
 Back up existing databases before installing CRM, because the vCard migration `20261215140000` is irreversible. Keep one source of CRM code and one migration owner.
 
-Install [the CRM plugin](https://github.com/agoodway/goodbase-plugin-crm/blob/main/test/fixtures/package/README.md) as a Mix dependency. Follow its migration instructions before registering it through `:extra_plugins`. Keep import thresholds and free-mail domains in host configuration.
+Install [the CRM plugin](https://github.com/agoodway/goodbase-plugin-crm/blob/main/test/fixtures/package/README.md) as a Mix dependency. Its repository, like every `agoodway/goodbase-plugin-*` repository, is private, so you need access from agoodway to fetch it. Follow its migration instructions before registering it through `:extra_plugins`. Keep import thresholds and free-mail domains in host configuration.
 
 Drain old import consumers before switching builds, and keep the same database and queue. Run the `goodbase_crm:imports` workload on consumer nodes. Verify existing contacts, grants, operation IDs, and completion of pending imports. To roll back, stop the new build and restore the backup with the previous build. To remove CRM, drain jobs, remove admission, routes, and the dependency together, and rebuild. Keep public migration history and data for recovery.
 
