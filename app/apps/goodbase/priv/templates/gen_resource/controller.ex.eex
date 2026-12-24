@@ -22,7 +22,7 @@ defmodule <%= r.web %>.Api.<%= r.schema %>Controller do
 
   operation(:index,
     summary: "List <%= String.downcase(r.human_plural) %>",
-    parameters: [cursor: [in: :query, type: %Schema{type: :string, format: :uuid}, description: "Previous page's next_cursor"]],
+    parameters: [cursor: [in: :query, type: :string, description: "Previous page's next_cursor"]],
     "x-goodbase": %{kind: "query", resource: "<%= r.plural %>"},
     responses: [
       ok: {"The account's <%= String.downcase(r.human_plural) %>, newest first", "application/json", <%= r.schema %>ListResponse},

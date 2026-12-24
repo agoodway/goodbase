@@ -74,7 +74,7 @@ defmodule <%= r.module %>.MCP.<%= r.schema %>Tools do
       length(items) == 1 -> MCPResult.error("Record too large to return over MCP")
       true ->
         smaller = Enum.take(items, div(length(items), 2))
-        list_result(smaller, List.last(smaller).id)
+        list_result(smaller, <%= r.context_alias %>.cursor(List.last(smaller)))
     end
   end
 

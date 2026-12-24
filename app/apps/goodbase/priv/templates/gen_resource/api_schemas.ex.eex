@@ -72,7 +72,7 @@ defmodule <%= r.web %>.Schemas.<%= r.schema %>ListResponse do
     required: [:data],
     properties: %{
       data: %Schema{type: :array, items: <%= r.web %>.Schemas.<%= r.schema %>},
-      next_cursor: %Schema{type: :string, format: :uuid, nullable: true}
+      next_cursor: %Schema{type: :string, nullable: true}
     }
   })
 end

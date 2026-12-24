@@ -31,7 +31,22 @@ defmodule <%= r.context %>Test do
     assert <%= r.context_alias %>.list_<%= r.plural %>(scope).items == []
   end
 
-  test "pages through every record once" do
+  test "records an audit entry for each write" do
+    :telemetry_test.attach_event_handlers(self(), [[:goodbase, :audit, :logged]])
+    scope = member_scope()
+    account_id = scope.account.id
+
+    {:ok, row} = <%= r.context_alias %>.create_<%= r.singular %>(scope, @attrs)
+    {:ok, _} = <%= r.context_alias %>.update_<%= r.singular %>(scope, row.id, @update_attrs)
+    {:ok, _} = <%= r.context_alias %>.delete_<%= r.singular %>(scope, row.id)
+
+    for action <- ["<%= r.singular %>.created", "<%= r.singular %>.updated", "<%= r.singular %>.deleted"] do
+      assert_received {[:goodbase, :audit, :logged], _ref, _measurements,
+                       %{action: ^action, resource_type: "<%= r.singular %>", external_tenant_id: ^account_id}}
+    end
+  end
+
+  test "pages through every record once, even after a page's last record is deleted" do
     scope = member_scope()
     ids = for _ <- 1..51 do
       {:ok, row} = <%= r.context_alias %>.create_<%= r.singular %>(scope, @attrs)
@@ -40,6 +55,7 @@ defmodule <%= r.context %>Test do
 
     %{items: first, next_cursor: cursor} = <%= r.context_alias %>.list_<%= r.plural %>(scope)
     assert length(first) == 50
+    {:ok, _} = <%= r.context_alias %>.delete_<%= r.singular %>(scope, List.last(first).id)
     assert %{items: [last], next_cursor: nil} = <%= r.context_alias %>.list_<%= r.plural %>(scope, cursor)
     assert Enum.sort(ids) == Enum.sort(Enum.map([last | first], & &1.id))
   end
