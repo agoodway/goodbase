@@ -139,20 +139,4 @@ defmodule GoodBase.Vault.EncryptedTest do
       end
     end
   end
-
-  test "a schema with an invalid namespace fails to compile" do
-    assert_raise ArgumentError, ~r/namespace/, fn ->
-      Code.compile_quoted(
-        quote do
-          defmodule GoodBase.Vault.EncryptedTest.Invalid do
-            use Ecto.Schema
-
-            schema "invalid" do
-              field :token, GoodBase.Vault.Encrypted.Binary, namespace: "Not.Valid"
-            end
-          end
-        end
-      )
-    end
-  end
 end

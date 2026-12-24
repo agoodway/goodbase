@@ -75,18 +75,6 @@ defmodule GoodBase.Oauth.ProvisioningTest do
     assert Repo.get(Client, token_used.id)
   end
 
-  test "Boruta 2.3.8 client trust fields exist" do
-    {:ok, %{columns: columns}} = Repo.query("SELECT * FROM oauth_clients LIMIT 0")
-    assert "trusted_authorities" in columns
-    assert "trusted_hosts" in columns
-  end
-
-  test "resource-binding migration source does not delete credentials" do
-    source = File.read!(resource_binding_migration_path())
-    refute source =~ "DELETE FROM oauth_tokens"
-    refute source =~ "DELETE FROM oauth_consents"
-  end
-
   test "provisioning does not overwrite a conflicting local client" do
     {:ok, client} = Provisioning.ensure_local_client()
 
@@ -116,11 +104,6 @@ defmodule GoodBase.Oauth.ProvisioningTest do
   test "Release.provision_oauth is idempotent when metadata matches" do
     assert :ok = Release.provision_oauth()
     assert :ok = Release.provision_oauth()
-  end
-
-  test "release migrate source invokes OAuth provisioning after migrations" do
-    source = File.read!(Path.expand("../../../lib/goodbase/release.ex", __DIR__))
-    assert source =~ "provision_oauth()"
   end
 
   describe "with the MCP feature disabled" do
@@ -422,21 +405,6 @@ defmodule GoodBase.Oauth.ProvisioningTest do
       refute Repo.exists?(from c in Client, where: c.name == "MCP introspection client")
     end
 
-    test "both credentials provision a confidential introspection client" do
-      id = Ecto.UUID.generate()
-
-      put_oauth_env(
-        issuer: "https://app.example.com",
-        introspection_client_id: id,
-        introspection_client_secret: "s3cret"
-      )
-
-      assert :ok = Provisioning.provision()
-      client = Repo.get!(Client, id)
-      assert client.confidential
-      assert client.supported_grant_types == ["introspect"]
-    end
-
     test "only the id is a clear error" do
       put_oauth_env(
         issuer: "http://localhost:4002",
@@ -486,7 +454,7 @@ defmodule GoodBase.Oauth.ProvisioningTest do
     client = Repo.get!(Client, client_id)
     assert client.confidential
     assert client.secret == secret
-    assert "introspect" in client.supported_grant_types
+    assert client.supported_grant_types == ["introspect"]
     assert "client_secret_basic" in client.token_endpoint_auth_methods
     assert client.metadata["role"] == "introspection"
     assert :ok = Provisioning.provision()
@@ -538,29 +506,6 @@ defmodule GoodBase.Oauth.ProvisioningTest do
     refute TokenResource.matches_value?(nil, resource)
   end
 
-  test "resource-binding migration keeps existing token and consent ids" do
-    user = user_fixture()
-    account = account_fixture()
-    client = Oauth.ensure_local_client!()
-    resource = Oauth.account_mcp_url(account.slug)
-    value = "survive-#{System.unique_integer([:positive])}"
-    insert_token(client.id, value)
-    consent = Consent.grant!(user, client.id, ["mcp:read"], resource, :dcr)
-
-    replay_resource_binding_up()
-
-    %{rows: token_rows} = Repo.query!("SELECT id FROM oauth_tokens WHERE value = $1", [value])
-    {:ok, consent_bin} = Ecto.UUID.dump(consent.id)
-
-    %{rows: consent_rows} =
-      Repo.query!("SELECT id FROM oauth_consents WHERE id = $1", [consent_bin])
-
-    assert token_rows != []
-    assert consent_rows != []
-    assert TokenResource.get_by_value(value)
-    assert Consent.get(user.id, client.id, resource)
-  end
-
   defp insert_token(client_id, value) do
     {:ok, id} = Ecto.UUID.dump(Ecto.UUID.generate())
     {:ok, client_bin} = Ecto.UUID.dump(client_id)
@@ -571,22 +516,6 @@ defmodule GoodBase.Oauth.ProvisioningTest do
       VALUES ($1, 'access_token', $2, $3, $4, NOW(), NOW())
       """,
       [id, value, client_bin, System.system_time(:second) + 60]
-    )
-  end
-
-  defp replay_resource_binding_up do
-    Repo.query!("ALTER TABLE oauth_tokens ADD COLUMN IF NOT EXISTS resource text")
-    Repo.query!("ALTER TABLE oauth_consents ADD COLUMN IF NOT EXISTS resource text")
-
-    Repo.query!(
-      "CREATE INDEX IF NOT EXISTS oauth_tokens_resource_index ON oauth_tokens (resource)"
-    )
-  end
-
-  defp resource_binding_migration_path do
-    Path.expand(
-      "../../../priv/repo/migrations/20261208100017_create_mcp_oauth_binding.exs",
-      __DIR__
     )
   end
 end

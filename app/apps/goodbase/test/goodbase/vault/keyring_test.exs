@@ -68,7 +68,7 @@ defmodule GoodBase.Vault.KeyringTest do
 
   test "key_id/1 is the first 8 hex characters of the SHA-256" do
     assert Keyring.key_id(<<0::256>>) == "66687aad"
-    assert Keyring.key_id(key(1)) == kid(key(1))
+    assert Keyring.key_id("abc") == "ba7816bf"
   end
 
   test "derives the namespace key from GOODBASE_VAULT_KEY and its previous key" do

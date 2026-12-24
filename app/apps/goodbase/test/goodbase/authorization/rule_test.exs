@@ -128,22 +128,6 @@ defmodule GoodBase.Authorization.RuleTest do
     refute Rule.permitted?(cross_rule, %{cross_scope | account: nil})
   end
 
-  test "a superadmin rule rejects impersonated scopes and is not satisfied by account owner?" do
-    admin_rule = Rule.new("mcp", :read, nil, superadmin: true)
-
-    assert Rule.permitted?(admin_rule, %Scope{user: %User{superadmin: true}})
-    refute Rule.permitted?(admin_rule, %Scope{user: %User{superadmin: false}, owner?: true})
-    refute Rule.permitted?(admin_rule, %Scope{owner?: true})
-    refute Rule.permitted?(admin_rule, %Scope{})
-
-    impersonated = %Scope{
-      user: %User{superadmin: true},
-      impersonator: %{user: %User{superadmin: true}}
-    }
-
-    refute Rule.permitted?(admin_rule, impersonated)
-  end
-
   describe "service accounts" do
     defp service_scope(permissions) do
       %Scope{

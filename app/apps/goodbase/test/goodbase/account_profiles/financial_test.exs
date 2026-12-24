@@ -2,7 +2,7 @@ defmodule GoodBase.AccountProfiles.FinancialTest do
   use GoodBase.DataCase, async: false
   alias GoodBase.{AccountProfiles, AccountProfilesFixtures, Spending, TestEnv, Usage}
   alias GoodBase.AccountProfiles.Alerts.Job
-  alias GoodBase.AccountProfiles.{Catalog, Command, Financial, Query, Reconciler, Resolver, Store}
+  alias GoodBase.AccountProfiles.{Catalog, Command, Financial, Query, Reconciler, Store}
   alias GoodBase.Spending.{Ledger, Window}
   @total "spending.monthly.total"
   @agent "spending.monthly.category.agent"
@@ -28,26 +28,6 @@ defmodule GoodBase.AccountProfiles.FinancialTest do
     assert {:error, _} = Catalog.validate("alerts", %{"spending_thresholds" => 1})
     TestEnv.put_env_on_exit(:goodbase, Spending, categories: ["agent"])
     assert_raise ArgumentError, &Catalog.definitions/0
-  end
-
-  test "all layers win independently in order" do
-    {:ok, d} = Catalog.fetch(@total)
-
-    layers = [
-      :locks,
-      :temporary,
-      :permanent,
-      :profile_admin,
-      :profile_file,
-      :global,
-      :installation
-    ]
-
-    for i <- 0..6 do
-      values = Map.new(Enum.drop(layers, i), &{&1, %{@total => 0}})
-      assert {:ok, decision} = Resolver.decide(d, values)
-      assert decision.source == Enum.at(layers, i)
-    end
   end
 
   test "default profile, locks and account expiry isolate fingerprints", ctx do

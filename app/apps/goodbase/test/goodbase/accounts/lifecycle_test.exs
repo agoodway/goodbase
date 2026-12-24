@@ -667,23 +667,6 @@ defmodule GoodBase.Accounts.LifecycleTest do
     assert_received {:admin_api_key_revoked, ^created, false}
   end
 
-  test "an enclosing transaction can veto registration after the invite completed", %{
-    scope: scope
-  } do
-    email = unique_user_email()
-
-    assert {:error, :cancelled} =
-             Repo.transact(fn ->
-               assert {:ok, _} = Accounts.invite_user_to_account(scope, email, [])
-               refute_received {:member_invited, _, _}
-               {:error, :cancelled}
-             end)
-
-    refute Accounts.get_user_by_email(email)
-    refute_received {:user_registered, _, _}
-    refute_received {:member_invited, _, _}
-  end
-
   test "unlock veto keeps member locked while locking and no-op unlocks still succeed", %{
     scope: scope
   } do

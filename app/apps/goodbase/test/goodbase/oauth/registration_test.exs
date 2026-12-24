@@ -21,19 +21,12 @@ defmodule GoodBase.Oauth.RegistrationTest do
     refute "mcp:admin" in Oauth.scopes()
   end
 
-  test "the DCR allowlist is the upstream list plus extra_dcr_redirects" do
-    put_oauth_env(extra_dcr_redirects: ["https://my.example/cb"])
-    assert "https://my.example/cb" in Registration.redirect_allowlist()
-    assert "https://claude.ai/api/mcp/auth_callback" in Registration.redirect_allowlist()
-  end
-
-  test "an extra redirect is accepted for registration, an unlisted one is not" do
+  test "an extra redirect is accepted alongside the upstream list, while an unlisted one is not" do
     put_oauth_env(extra_dcr_redirects: ["https://my.example/cb"])
 
-    assert {:ok, _client} =
-             GoodBase.Oauth.register_dynamic_client(%{
-               "redirect_uris" => ["https://my.example/cb"]
-             })
+    for uri <- ["https://my.example/cb", "https://claude.ai/api/mcp/auth_callback"] do
+      assert {:ok, _client} = GoodBase.Oauth.register_dynamic_client(%{"redirect_uris" => [uri]})
+    end
 
     assert {:error, :invalid_redirect_uri, _} =
              GoodBase.Oauth.register_dynamic_client(%{

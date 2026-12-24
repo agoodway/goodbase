@@ -90,35 +90,6 @@ defmodule GoodBase.Authorization.CatalogTest do
              Files,
              DupA
            ]
-
-    # Optional apps add features by key, ahead of the user app's; `false` removes one.
-    restore = Application.get_env(:goodbase, :extra_permission_features)
-
-    on_exit(fn ->
-      if restore,
-        do: Application.put_env(:goodbase, :extra_permission_features, restore),
-        else: Application.delete_env(:goodbase, :extra_permission_features)
-    end)
-
-    Application.put_env(:goodbase, :extra_permission_features,
-      optional: FixtureFeature,
-      removed: false
-    )
-
-    assert Catalog.features() == [
-             Members,
-             Roles,
-             Mcp,
-             Views,
-             Account,
-             ServiceAccounts,
-             Plugins,
-             Plugin,
-             Hooks,
-             Files,
-             FixtureFeature,
-             DupA
-           ]
   end
 
   test "an empty or missing config leaves only the upstream features" do

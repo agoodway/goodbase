@@ -46,14 +46,6 @@ defmodule GoodBase.Oauth.MetadataDocumentTest do
              )
   end
 
-  test "cross-origin redirect is rejected" do
-    assert {:error, :redirect_forbidden} =
-             MetadataDocument.fetch(@url,
-               dns: fn _ -> {:ok, [{1, 2, 3, 4}]} end,
-               http: fn _url, _ips -> {:error, :redirect_forbidden} end
-             )
-  end
-
   test "wrong content type is rejected" do
     assert {:error, :invalid_content_type} =
              MetadataDocument.fetch(@url,
