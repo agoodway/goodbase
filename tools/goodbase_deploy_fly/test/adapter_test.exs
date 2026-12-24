@@ -1,7 +1,7 @@
 defmodule GoodBase.Deploy.Fly.AdapterTest do
   use ExUnit.Case, async: true
   alias GoodBase.Deploy.{Command, Runner}
-  alias GoodBase.Deploy.Fly.Adapter
+  alias GoodBase.Deploy.Fly.{Adapter, CLI}
   @manifest ~s({"schemaVersion":2})
   @digest "sha256:" <> Base.encode16(:crypto.hash(:sha256, @manifest), case: :lower)
   @image "registry.fly.io/demo@" <> @digest
@@ -77,7 +77,7 @@ defmodule GoodBase.Deploy.Fly.AdapterTest do
       {"fly", ["config", "show" | _]} ->
         ok(%{
           app: "demo",
-          kill_timeout: 300,
+          kill_timeout: Process.get(:kill_timeout, 300),
           deploy: %{release_command: Process.get(:cmd, "/app/bin/migrate")}
         })
 
@@ -190,6 +190,26 @@ defmodule GoodBase.Deploy.Fly.AdapterTest do
     Process.put(:outgoing_ms, 0)
     Process.put(:shutdown_exit, 1)
     assert {:error, :incompatible} = Adapter.preflight(t, r)
+  end
+
+  test "preflight reads the Go duration flyctl renders for kill_timeout", %{t: t, r: r} do
+    Process.put(:kill_timeout, "5m0s")
+    assert :ok = Adapter.preflight(t, r)
+    assert_received {"docker", ["run" | args]}
+    assert "GOODBASE_PROVIDER_CEILING_MS=300000" in args
+    Process.put(:kill_timeout, "6m0s")
+    assert {:error, :incompatible} = Adapter.preflight(t, r)
+  end
+
+  test "kill_timeout accepts integer seconds and whole-second Go durations" do
+    assert {:ok, 300} = CLI.kill_timeout_seconds("5m0s")
+    assert {:ok, 30} = CLI.kill_timeout_seconds("30s")
+    assert {:ok, 3723} = CLI.kill_timeout_seconds("1h2m3s")
+    assert {:ok, 300} = CLI.kill_timeout_seconds("5m")
+    assert {:ok, 45} = CLI.kill_timeout_seconds(45)
+
+    for bad <- ["", "1.5s", "300", "5s0m", "10ms", "-5s", nil, 5.0],
+        do: assert(:error = CLI.kill_timeout_seconds(bad), inspect(bad))
   end
 
   defp coordinator_release, do: Process.get(:release)

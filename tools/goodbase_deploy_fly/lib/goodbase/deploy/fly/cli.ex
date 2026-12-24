@@ -155,8 +155,9 @@ defmodule GoodBase.Deploy.Fly.CLI do
 
   def budget(t, image) do
     with {:ok, out} <- exec(t, "fly", ["config", "show", "--local", "--config", config(t)], 15000),
-         {:ok, %{"app" => app, "kill_timeout" => seconds} = conf}
-         when app == t.app and is_integer(seconds) and seconds in 1..300 <- JSON.decode(out),
+         {:ok, %{"app" => app, "kill_timeout" => timeout} = conf} when app == t.app <-
+           JSON.decode(out),
+         {:ok, seconds} when seconds in 1..300 <- kill_timeout_seconds(timeout),
          env = Map.get(conf, "env", %{}),
          flags =
            for(
@@ -182,6 +183,28 @@ defmodule GoodBase.Deploy.Fly.CLI do
       _ -> {:error, :incompatible}
     end
   end
+
+  @doc """
+  Reads `kill_timeout` from `fly config show`: integer seconds, or the Go
+  duration flyctl renders, such as `"5m0s"`. Fractional or unknown units fail.
+  """
+  def kill_timeout_seconds(seconds) when is_integer(seconds), do: {:ok, seconds}
+
+  def kill_timeout_seconds(duration) when is_binary(duration) do
+    case Regex.run(~r/\A(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?\z/, duration) do
+      [match | parts] when match != "" ->
+        [h, m, s] = Enum.map(parts ++ List.duplicate("", 3 - length(parts)), &to_int/1)
+        {:ok, h * 3600 + m * 60 + s}
+
+      _ ->
+        :error
+    end
+  end
+
+  def kill_timeout_seconds(_), do: :error
+
+  defp to_int(""), do: 0
+  defp to_int(digits), do: String.to_integer(digits)
 
   def plan(t, image) do
     args = [
