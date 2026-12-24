@@ -20,7 +20,8 @@ defmodule GoodBase.Settings.Catalog do
     GoodBase.Settings.Sources.RateLimit,
     GoodBase.Settings.Sources.Cache,
     GoodBase.Settings.Sources.Oauth,
-    GoodBase.Settings.Sources.Storage
+    GoodBase.Settings.Sources.Storage,
+    GoodBase.Settings.Sources.Setup
   ]
   @key_format ~r/\A[a-z][a-z0-9_]{0,62}:[a-z][a-z0-9_]{0,62}\z/
   @types [:boolean, :integer, :string, :float, :json, :textarea, :secret]

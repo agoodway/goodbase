@@ -13,6 +13,7 @@ defmodule GoodBase.Application do
   alias GoodBase.FeatureFlags.GroupCatalog, as: FeatureFlagsGroupCatalog
   alias GoodBase.FeatureFlags.Telemetry, as: FeatureFlagsTelemetry
   alias GoodBase.Oauth.{Lifetimes, ResourceCatalog, ScopeCatalog}
+  alias GoodBase.Setup.RecheckJob
 
   @impl true
   def start(_type, _args) do
@@ -22,7 +23,8 @@ defmodule GoodBase.Application do
     GoodBase.DebugLog.register(
       capture: [
         GoodBase.Templates.fallback_event(),
-        FeatureFlagsTelemetry.load_error_event()
+        FeatureFlagsTelemetry.load_error_event(),
+        RecheckJob.regressed_event()
       ]
     )
 

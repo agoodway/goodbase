@@ -149,6 +149,23 @@ if is_boolean(cache_enabled) do
   config :goodbase, :cache_enabled, cache_enabled
 end
 
+# Setup checklist background recheck. Setting the variable locks
+# setup:recheck_interval_minutes on /admin/settings.
+case System.get_env("GOODBASE_SETUP_RECHECK_MINUTES") do
+  value when value in [nil, ""] ->
+    :ok
+
+  value ->
+    case Integer.parse(value) do
+      {minutes, ""} when minutes in 0..1440 ->
+        config :goodbase, GoodBase.Setup, recheck_interval_minutes: minutes
+
+      _other ->
+        raise ArgumentError,
+              "GOODBASE_SETUP_RECHECK_MINUTES must be a whole number from 0 to 1440, got: #{inspect(value)}"
+    end
+end
+
 # Metrics
 telemetry_enabled = env_flag.("TELEMETRY_ENABLED")
 
@@ -499,7 +516,8 @@ if config_env() != :test do
       GoodBase.Spending.SweepJob,
       GoodBase.Spending.ReconcileJob,
       GoodBase.Spending.AlertJob,
-      GoodBase.PgFlow.PruneJob
+      GoodBase.PgFlow.PruneJob,
+      GoodBase.Setup.RecheckJob
     ],
     flows: [],
     max_concurrency: 10,
