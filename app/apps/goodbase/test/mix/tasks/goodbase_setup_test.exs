@@ -14,6 +14,8 @@ defmodule Mix.Tasks.Goodbase.SetupTest do
     def label, do: "Fake"
 
     def steps(_opts) do
+      if Application.get_env(:goodbase, :setup_task_test_crash), do: raise("endpoint not started")
+
       for {id, {status, extra}} <- Enum.sort(state()),
           do:
             struct!(
@@ -24,15 +26,19 @@ defmodule Mix.Tasks.Goodbase.SetupTest do
     end
 
     def run(_scope, step_id, _params) do
-      case state()[step_id] do
-        {_, extra} ->
-          if extra[:fails] do
-            {:error, :stripe_down}
-          else
-            Enum.each(Keyword.get(extra, :unlocks, []), &put(&1, {:todo, action: :auto}))
-            put(step_id, {:done, []})
-          end
+      {_, extra} = state()[step_id]
+
+      cond do
+        extra[:fails] -> {:error, :stripe_down}
+        extra[:exits] -> exit(:noproc)
+        true -> fix(step_id, extra)
       end
+    end
+
+    defp fix(step_id, extra) do
+      Enum.each(Keyword.get(extra, :unlocks, []), &put(&1, {:todo, action: :auto}))
+      if extra[:then_crash], do: Application.put_env(:goodbase, :setup_task_test_crash, true)
+      put(step_id, {:done, []})
     end
 
     def state, do: Application.get_env(:goodbase, :setup_task_test_state, %{})
@@ -66,6 +72,7 @@ defmodule Mix.Tasks.Goodbase.SetupTest do
       if strict, do: System.put_env("GOODBASE_SETUP_STRICT", strict)
       Logger.configure(level: level)
       Application.delete_env(:goodbase, :setup_task_test_state)
+      Application.delete_env(:goodbase, :setup_task_test_crash)
     end)
 
     %{admin: superadmin_fixture()}
@@ -156,6 +163,25 @@ defmodule Mix.Tasks.Goodbase.SetupTest do
       assert {1, output} = run_task(["--as", admin.email])
       assert output =~ "Fix failed for fake/a: stripe_down"
       assert output =~ "Fixed fake/b"
+    end
+
+    test "exit 1 when a check crashes after a fix, though no fix failed", %{admin: admin} do
+      steps(%{"a" => {:todo, action: :auto, then_crash: true}})
+
+      assert {1, %{"fixes" => [%{"step" => "a", "ok" => true}], "providers" => [provider]}} =
+               json(["--as", admin.email])
+
+      assert [%{"id" => "provider", "status" => "error", "detail" => detail}] = provider["steps"]
+      assert detail =~ "endpoint not started"
+
+      assert {0, _} = run_task(["--check"])
+    end
+
+    test "a fix that exits instead of raising is a failed fix", %{admin: admin} do
+      steps(%{"a" => {:todo, action: :auto, exits: true}})
+
+      assert {1, output} = run_task(["--as", admin.email])
+      assert output =~ "Fix failed for fake/a: crashed: {:exit, :noproc}"
     end
 
     test "pending steps without an :auto action exit 0, even under strict mode", %{admin: admin} do

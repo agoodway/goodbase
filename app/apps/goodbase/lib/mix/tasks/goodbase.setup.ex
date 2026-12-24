@@ -30,13 +30,16 @@ defmodule Mix.Tasks.Goodbase.Setup do
   | --- | --- | --- |
   | any | the report ran and no fix failed | 0 |
   | default | a fix returned an error or crashed | 1 |
+  | default | a check ended in `error`, such as a provider that crashed | 1 |
   | default | `--as` names a user who is not a superadmin | 1 |
   | `--check` | `GOODBASE_SETUP_STRICT=1` and a required step is pending | 1 |
   | `--check` | pending steps without `GOODBASE_SETUP_STRICT=1` | 0 |
   | any | `--only` names a provider that is not configured | 1 |
 
   A required step is pending when its status is `todo`, `blocked` or `error`.
-  Pending steps alone never fail the default mode.
+  `todo` and `blocked` steps alone never fail the default mode. An `error`
+  step does, because a check that crashed hides the `:auto` steps its fixes
+  would have run.
 
   ## JSON output
 

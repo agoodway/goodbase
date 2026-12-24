@@ -290,7 +290,9 @@ defmodule GoodBase.Release do
 
       bin/goodbase eval 'GoodBase.Release.setup!(as: "admin@example.com")'
 
-  Starts only the repo, the HTTP client and, for fixes, the vault.
+  Starts only what providers read: the repo, the HTTP client, the vault, and
+  each Phoenix endpoint of the release with `server: false`, so providers can
+  build URLs without serving HTTP.
   """
   @spec setup!(keyword()) :: no_return()
   def setup!(opts) do
@@ -299,12 +301,38 @@ defmodule GoodBase.Release do
 
     {:ok, {code, output}, _} =
       Ecto.Migrator.with_repo(Repo, fn _repo ->
-        unless opts[:check], do: start_vault()
+        start_vault()
+        start_url_endpoints()
         setup(opts)
       end)
 
     IO.puts(output)
     System.halt(code)
+  end
+
+  # Phoenix merges application config over start options, so `server: false`
+  # goes into the env. The release's running nodes keep serving HTTP.
+  defp start_url_endpoints do
+    {:ok, _} = Application.ensure_all_started(:phoenix)
+
+    for {app, _, _} <- Application.loaded_applications(),
+        {mod, config} <- Application.get_all_env(app),
+        phoenix_endpoint?(mod) and Keyword.keyword?(config) do
+      Application.put_env(app, mod, Keyword.put(config, :server, false))
+
+      case mod.start_link([]) do
+        {:ok, _pid} -> :ok
+        {:error, {:already_started, _pid}} -> :ok
+      end
+    end
+
+    :ok
+  end
+
+  defp phoenix_endpoint?(mod) do
+    is_atom(mod) and String.starts_with?(Atom.to_string(mod), "Elixir.") and
+      Code.ensure_loaded?(mod) and function_exported?(mod, :__sockets__, 0) and
+      function_exported?(mod, :url, 0)
   end
 
   @doc """
@@ -327,12 +355,7 @@ defmodule GoodBase.Release do
          {:ok, report, fixes} <- setup_pass(scope, only, check?, MapSet.new(), []) do
       pending = GoodBase.Setup.pending(report)
 
-      code =
-        cond do
-          Enum.any?(fixes, &match?({_, _, {:error, _}}, &1)) -> 1
-          check? and strict? and pending != [] -> 1
-          true -> 0
-        end
+      code = setup_code(report, pending, fixes, check?, strict?)
 
       result = Map.merge(result, %{report: report, pending: pending, fixes: fixes, error: nil})
       {code, render_setup(result, opts, scope)}
@@ -340,6 +363,20 @@ defmodule GoodBase.Release do
       {:error, message} ->
         result = Map.merge(result, %{report: [], pending: [], fixes: [], error: message})
         {1, render_setup(result, opts, nil)}
+    end
+  end
+
+  # A check that ended in :error, such as a crash, hides the :auto steps a
+  # fix run should have reached, so it fails the run outside --check.
+  defp setup_code(report, pending, fixes, check?, strict?) do
+    errored? =
+      Enum.any?(report, fn %{steps: steps} -> Enum.any?(steps, &(&1.status == :error)) end)
+
+    cond do
+      Enum.any?(fixes, &match?({_, _, {:error, _}}, &1)) -> 1
+      not check? and errored? -> 1
+      check? and strict? and pending != [] -> 1
+      true -> 0
     end
   end
 
@@ -390,6 +427,9 @@ defmodule GoodBase.Release do
     end
   rescue
     e -> {:error, "crashed: " <> String.slice(Exception.message(e), 0, 200)}
+  catch
+    kind, reason ->
+      {:error, "crashed: " <> inspect({kind, reason}, limit: 5, printable_limit: 200)}
   end
 
   defp fix_error(reason) when is_atom(reason), do: Atom.to_string(reason)
