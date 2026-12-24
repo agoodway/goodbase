@@ -6,6 +6,35 @@ defmodule GoodBase.Repo do
     otp_app: :goodbase,
     adapter: Ecto.Adapters.Postgres
 
+  alias GoodBase.Repo.RedactedLog
+
+  # Ecto logs a write's values before encrypting them; see GoodBase.Repo.RedactedLog.
+  # Ecto.Multi and the 1-arity forms call these.
+  defoverridable insert: 2,
+                 insert!: 2,
+                 update: 2,
+                 update!: 2,
+                 insert_or_update: 2,
+                 insert_or_update!: 2
+
+  @impl true
+  def insert(struct, opts), do: super(struct, RedactedLog.opts(__MODULE__, struct, opts))
+  @impl true
+  def insert!(struct, opts), do: super(struct, RedactedLog.opts(__MODULE__, struct, opts))
+  @impl true
+  def update(changeset, opts), do: super(changeset, RedactedLog.opts(__MODULE__, changeset, opts))
+  @impl true
+  def update!(changeset, opts),
+    do: super(changeset, RedactedLog.opts(__MODULE__, changeset, opts))
+
+  @impl true
+  def insert_or_update(changeset, opts),
+    do: super(changeset, RedactedLog.opts(__MODULE__, changeset, opts))
+
+  @impl true
+  def insert_or_update!(changeset, opts),
+    do: super(changeset, RedactedLog.opts(__MODULE__, changeset, opts))
+
   # Ecto routes both transaction/2 and transact/2 (including Multi) through
   # this function. Only the outer call owns the process-local callback list.
   @callbacks_key {__MODULE__, :after_commit}

@@ -13,12 +13,14 @@ defmodule GoodBase.Application do
   alias GoodBase.FeatureFlags.GroupCatalog, as: FeatureFlagsGroupCatalog
   alias GoodBase.FeatureFlags.Telemetry, as: FeatureFlagsTelemetry
   alias GoodBase.Oauth.{Lifetimes, ResourceCatalog, ScopeCatalog}
+  alias GoodBase.Repo.RedactedLog
   alias GoodBase.Setup.RecheckJob
 
   @impl true
   def start(_type, _args) do
     GoodBase.Hooks.validate!(&validate_domains!/1)
     GoodBase.Workloads.commit!(GoodBase.Plugins.catalog().selected_workloads)
+    RedactedLog.attach()
 
     GoodBase.DebugLog.register(
       capture: [
