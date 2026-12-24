@@ -9,6 +9,13 @@ defmodule GoodBase.Payments.Setup do
   Destination and stores its `whsec_` secret on the endpoint, and sends a
   test ping, so nobody pastes a signing secret by hand.
 
+  Stripe returns a destination's signing secret only in its create response
+  and has no API to read or roll it later. So after creating one, `run/3`
+  writes `metadata.goodbase_secret_check`, an HMAC of the destination id
+  keyed by the secret it stored. A destination whose check does not match the
+  endpoint's current secret, such as one another environment created, is
+  blocked until a superadmin deletes it in Stripe.
+
   `config :goodbase_payments, GoodBase.Payments.Setup,
   require_event_destination: false` makes the destination step optional, for
   local development that forwards events through the Stripe CLI.
@@ -29,6 +36,7 @@ defmodule GoodBase.Payments.Setup do
 
   @destinations_path "/v2/core/event_destinations"
   @permission_detail "Restricted key needs Event Destinations: Write"
+  @secret_check "goodbase_secret_check"
   @receiver_detail "The receiver answers 404: add `config :goodbase_web, " <>
                      ":webhook_receiver_plug, GoodBaseWeb.Webhooks.Inbound.Plug` " <>
                      "to app/config/user_app.exs and restart."
@@ -39,13 +47,14 @@ defmodule GoodBase.Payments.Setup do
   @impl true
   def steps(opts) do
     endpoint = stripe_endpoint()
+    destination = destination_step(endpoint, Keyword.get(opts, :remote, true))
 
     [
       stripe_key_step(),
       prices_step(),
       endpoint_step(endpoint),
-      destination_step(endpoint, Keyword.get(opts, :remote, true)),
-      first_event_step(endpoint)
+      destination,
+      first_event_step(endpoint, destination)
     ]
   end
 
@@ -63,7 +72,7 @@ defmodule GoodBase.Payments.Setup do
       url = Inbound.endpoint_url(endpoint)
 
       case find_destination(destinations, url) do
-        {:ok, destination} -> repair_destination(destination)
+        {:ok, destination} -> repair_destination(destination, endpoint)
         {:error, :no_event_destination} -> create_destination(scope, endpoint, url)
       end
     end
@@ -74,7 +83,7 @@ defmodule GoodBase.Payments.Setup do
          {:ok, destinations} <- list_destinations(),
          {:ok, destination} <- find_destination(destinations, Inbound.endpoint_url(endpoint)),
          {:ok, _} <- stripe(:post, "#{@destinations_path}/#{destination["id"]}/ping", %{}) do
-      :ok
+      :persistent_term.put({__MODULE__, :pinged, endpoint.id}, DateTime.utc_now(:second))
     end
   end
 
@@ -83,9 +92,7 @@ defmodule GoodBase.Payments.Setup do
   ## Steps
 
   defp stripe_key_step do
-    key = Keyword.get(Client.config(), :secret_key)
-
-    if is_binary(key) and String.trim(key) != "" do
+    if secret_key?() do
       %Step{id: "stripe_key", label: "Stripe secret key", status: :done}
     else
       %Step{
@@ -175,16 +182,18 @@ defmodule GoodBase.Payments.Setup do
         %{step | status: :todo, detail: "Create the Stripe inbound webhook endpoint first."}
 
       true ->
-        check_destination(step, Inbound.endpoint_url(endpoint))
+        check_destination(step, endpoint)
     end
   end
 
-  defp check_destination(step, url) do
+  defp check_destination(step, endpoint) do
+    url = Inbound.endpoint_url(endpoint)
+
     case list_destinations() do
       {:ok, destinations} ->
         case find_destination(destinations, url) do
           {:ok, destination} ->
-            destination_status(step, destination)
+            destination_status(step, destination, endpoint)
 
           {:error, _} ->
             %{step | status: :todo, detail: "No destination sends to #{url}", action: :auto}
@@ -201,7 +210,7 @@ defmodule GoodBase.Payments.Setup do
     end
   end
 
-  defp destination_status(step, destination) do
+  defp destination_status(step, destination, endpoint) do
     missing = missing_events(destination)
 
     cond do
@@ -212,6 +221,16 @@ defmodule GoodBase.Payments.Setup do
             detail:
               "Destination #{destination["id"]} sends snapshot payloads. " <>
                 "Delete it in Stripe Workbench, then fix this step."
+        }
+
+      not vouched?(destination, endpoint) ->
+        %{
+          step
+          | status: :blocked,
+            detail:
+              "Destination #{destination["id"]} signs with a secret this app did not store, " <>
+                "so every event would be rejected. Delete it in Stripe Workbench, " <>
+                "then click Fix it to create a fresh one."
         }
 
       missing != [] ->
@@ -235,7 +254,7 @@ defmodule GoodBase.Payments.Setup do
     end
   end
 
-  defp first_event_step(nil) do
+  defp first_event_step(nil, _destination) do
     %Step{
       id: "first_event",
       label: "First Stripe event received",
@@ -244,20 +263,37 @@ defmodule GoodBase.Payments.Setup do
     }
   end
 
-  defp first_event_step(%Endpoint{id: id}) do
-    processed? =
-      Repo.exists?(from e in Event, where: e.endpoint_id == ^id and e.status == :processed)
+  # The ping needs the key and a matching destination, so Fix it is offered
+  # only once the destination step is done.
+  defp first_event_step(%Endpoint{id: id}, destination) do
+    step = %Step{id: "first_event", label: "First Stripe event received", status: :todo}
 
-    if processed? do
-      %Step{id: "first_event", label: "First Stripe event received", status: :done}
-    else
-      %Step{
-        id: "first_event",
-        label: "First Stripe event received",
-        status: :todo,
-        detail: "No processed Stripe event yet. Send a test ping from the Event Destination.",
-        action: :auto
-      }
+    cond do
+      Repo.exists?(from e in Event, where: e.endpoint_id == ^id and e.status == :processed) ->
+        %{step | status: :done}
+
+      not secret_key?() ->
+        %{step | status: :blocked, detail: "Set STRIPE_SECRET_KEY first."}
+
+      destination.status != :done ->
+        %{
+          step
+          | detail: "Fix the Stripe Event Destination step first, or send an event yourself."
+        }
+
+      true ->
+        %{step | detail: waiting_detail(id), action: :auto}
+    end
+  end
+
+  defp waiting_detail(endpoint_id) do
+    case :persistent_term.get({__MODULE__, :pinged, endpoint_id}, nil) do
+      nil ->
+        "No processed Stripe event yet. Fix it sends a test ping from the Event Destination."
+
+      at ->
+        "Ping sent at #{Calendar.strftime(at, "%H:%M:%S")} UTC; waiting for it to arrive. " <>
+          "If it never does, check /admin/inbound-webhooks for rejected deliveries."
     end
   end
 
@@ -280,17 +316,21 @@ defmodule GoodBase.Payments.Setup do
            ),
          {:ok, secret} <- signing_secret(created),
          {:ok, _endpoint} <-
-           Inbound.rotate_secret(scope, endpoint.id, %{"secret" => secret, "overlap_hours" => 0}) do
+           Inbound.rotate_secret(scope, endpoint.id, %{"secret" => secret, "overlap_hours" => 0}),
+         {:ok, _} <-
+           stripe(:post, "#{@destinations_path}/#{created["id"]}", %{
+             "metadata" => %{@secret_check => secret_check(secret, created["id"])}
+           }) do
       :ok
     end
   end
 
-  defp repair_destination(destination) do
-    missing = missing_events(destination)
-
-    with :ok <- update_events(destination, missing),
-         :ok <- enable(destination) do
-      :ok
+  defp repair_destination(destination, endpoint) do
+    if vouched?(destination, endpoint) do
+      with :ok <- update_events(destination, missing_events(destination)),
+           do: enable(destination)
+    else
+      {:error, :unverified_destination}
     end
   end
 
@@ -333,6 +373,21 @@ defmodule GoodBase.Payments.Setup do
     end
   end
 
+  defp vouched?(destination, %Endpoint{secret: secret}) when is_binary(secret) do
+    check = get_in(destination, ["metadata", @secret_check])
+
+    is_binary(check) and
+      Plug.Crypto.secure_compare(check, secret_check(secret, destination["id"]))
+  end
+
+  defp vouched?(_destination, _endpoint), do: false
+
+  defp secret_check(secret, destination_id) do
+    :hmac
+    |> :crypto.mac(:sha256, secret, destination_id)
+    |> Base.encode16(case: :lower)
+  end
+
   defp missing_events(destination) do
     WebhookHandler.subscribed_event_types() -- List.wrap(destination["enabled_events"])
   end
@@ -365,6 +420,11 @@ defmodule GoodBase.Payments.Setup do
       nil -> {:error, :no_stripe_endpoint}
       endpoint -> {:ok, endpoint}
     end
+  end
+
+  defp secret_key? do
+    key = Keyword.get(Client.config(), :secret_key)
+    is_binary(key) and String.trim(key) != ""
   end
 
   defp require_event_destination? do

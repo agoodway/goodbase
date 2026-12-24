@@ -101,6 +101,12 @@ defmodule GoodBase.Payments.SetupTest do
     )
   end
 
+  # What the app writes after storing `secret` for destination `id`.
+  defp vouched(%{"id" => id} = destination, secret) do
+    check = :crypto.mac(:hmac, :sha256, secret, id) |> Base.encode16(case: :lower)
+    Map.put(destination, "metadata", %{"goodbase_secret_check" => check})
+  end
+
   defp step(id, opts \\ []) do
     Enum.find(PaymentsSetup.steps(opts), &(&1.id == id))
   end
@@ -122,8 +128,33 @@ defmodule GoodBase.Payments.SetupTest do
              "goodbase-event-destination-#{endpoint.id}"
            ]
 
+    assert_received {:stripe, "POST", "/v2/core/event_destinations/ed_new", update, _conn}
+    assert update == vouched(%{"id" => "ed_new"}, @stripe_secret) |> Map.delete("id")
+
     assert {:ok, %{secret: @stripe_secret}} = Inbound.reveal_secret(scope, endpoint.id)
     assert %Step{status: :done, action: nil} = step("event_destination")
+  end
+
+  test "an existing destination whose secret this app did not store is never done",
+       %{scope: scope, endpoint: endpoint, url: url} do
+    for existing <- [
+          destination(url, %{}),
+          vouched(destination(url, %{}), "whsec_" <> Base.encode64("another-environment"))
+        ] do
+      stub_stripe([existing])
+
+      assert %Step{status: :blocked, action: nil, detail: detail} = step("event_destination")
+      assert detail =~ "Delete it in Stripe Workbench, then click Fix it"
+      assert %Step{status: :todo, action: nil} = step("first_event")
+
+      assert {:error, :unknown_step} = Setup.run(scope, :payments, "event_destination", %{})
+
+      assert {:error, :unverified_destination} =
+               PaymentsSetup.run(scope, "event_destination", %{})
+
+      refute_received {:stripe, "POST", _path, _body, _conn}
+      assert {:ok, %{secret: @old_secret}} = Inbound.reveal_secret(scope, endpoint.id)
+    end
   end
 
   test "a second run against an existing destination makes no create call and keeps the secret",
@@ -132,6 +163,7 @@ defmodule GoodBase.Payments.SetupTest do
 
     assert :ok = PaymentsSetup.run(scope, "event_destination", %{})
     assert_received {:stripe, "POST", "/v2/core/event_destinations", _body, _conn}
+    assert_received {:stripe, "POST", "/v2/core/event_destinations/ed_new", _body, _conn}
     {:ok, before} = Inbound.reveal_secret(scope, endpoint.id)
 
     assert :ok = PaymentsSetup.run(scope, "event_destination", %{})
@@ -145,7 +177,10 @@ defmodule GoodBase.Payments.SetupTest do
   test "a destination missing one event type gets those events added",
        %{scope: scope, endpoint: endpoint, url: url} do
     [dropped | kept] = WebhookHandler.subscribed_event_types()
-    stub_stripe([destination(url, %{"enabled_events" => kept ++ ["v1.custom.kept"]})])
+
+    stub_stripe([
+      vouched(destination(url, %{"enabled_events" => kept ++ ["v1.custom.kept"]}), @old_secret)
+    ])
 
     assert %Step{status: :todo, action: :auto, detail: detail} = step("event_destination")
     assert detail =~ dropped
@@ -164,14 +199,46 @@ defmodule GoodBase.Payments.SetupTest do
        %{scope: scope, url: url} do
     stub_stripe([
       destination("https://elsewhere.example/hook", %{"id" => "ed_other"}),
-      destination(url, %{})
+      vouched(destination(url, %{}), @old_secret)
     ])
 
-    assert %Step{status: :todo, action: :auto} = step("first_event", remote: false)
+    assert %Step{status: :todo, action: :auto} = step("first_event")
     assert :ok = Setup.run(scope, :payments, "first_event", %{})
 
     assert_received {:stripe, "POST", "/v2/core/event_destinations/ed_existing/ping", _, _}
     refute_received {:stripe, "POST", "/v2/core/event_destinations/ed_other/ping", _, _}
+
+    # Stripe accepting the ping is not the event arriving.
+    assert %Step{status: :todo, detail: "Ping sent at " <> _} = step("first_event")
+  end
+
+  test "without a matching destination first_event offers no Fix it", %{scope: scope} do
+    stub_stripe([destination("https://elsewhere.example/hook", %{"id" => "ed_other"})])
+
+    assert %Step{status: :todo, action: nil, detail: detail} = step("first_event")
+    assert detail =~ "Event Destination"
+    assert {:error, :unknown_step} = Setup.run(scope, :payments, "first_event", %{})
+    refute_received {:stripe, "POST", _path, _body, _conn}
+  end
+
+  test "without a Stripe key no step offers a Fix it that would need the key" do
+    config = Application.get_env(:goodbase_payments, GoodBase.Payments.Stripe.Client, [])
+
+    put_env_on_exit(
+      :goodbase_payments,
+      GoodBase.Payments.Stripe.Client,
+      Keyword.delete(config, :secret_key)
+    )
+
+    Req.Test.stub(GoodBase.Payments.Stripe, fn _conn -> flunk("Stripe was called") end)
+
+    for remote <- [true, false] do
+      steps = PaymentsSetup.steps(remote: remote)
+      assert Enum.filter(steps, &(&1.action == :auto)) == []
+
+      assert %Step{status: :blocked, detail: "Set STRIPE_SECRET_KEY first."} =
+               Enum.find(steps, &(&1.id == "first_event"))
+    end
   end
 
   test "the webhook endpoint step is blocked while no receiver plug is configured" do
