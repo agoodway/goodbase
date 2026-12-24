@@ -5,7 +5,8 @@ defmodule GoodBase.SearchWeb.Components do
 
       import GoodBase.SearchWeb.Components
 
-  and merge the Search hooks in `assets/js/user_app.js` (see the README).
+  and merge the Search hooks in `assets/js/user_app.js` (see
+  `docs/features/search/README.md`).
 
     * `autocomplete/1` picks records of a `GoodBase.Search.Resource` for a
       form field. It needs no search handlers in the parent LiveView.

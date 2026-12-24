@@ -144,7 +144,7 @@ end
 
 # CDC (opt-in app): add `[include: [:goodbase_cdc]]` to `app/user_apps.exs`.
 # Capture stays disabled until config/user_app.exs sets `enabled: true` and
-# admits the plugin (see apps/goodbase_cdc/README.md).
+# admits the plugin (see docs/features/cdc/README.md).
 if app_enabled?.(:goodbase_cdc) do
   config :goodbase_cdc, ecto_repos: [GoodBase.Repo]
   config :goodbase_cdc, GoodBase.CDC, enabled: false
@@ -152,7 +152,7 @@ end
 
 # Payments (opt-in app): add `[include: [:goodbase_payments]]` to `app/user_apps.exs`.
 # Configure plans in `config/user_app.exs` and `STRIPE_SECRET_KEY` in the environment
-# (see apps/goodbase_payments/README.md).
+# (see docs/features/payments.md).
 if app_enabled?.(:goodbase_payments) do
   config :goodbase_payments, ecto_repos: [GoodBase.Repo]
 
@@ -400,8 +400,8 @@ config :goodbase_web, :account_on_mount, []
 
 # Analytics (apps/goodbase_analytics, optional): GoodAnalytics on GoodBase.Repo,
 # with its tables in the good_analytics schema. The hooks below add the
-# tracking plug, the browser client and its endpoint to every page. See the
-# README's "Analytics" section; config/runtime.exs sets api_key_secret.
+# tracking plug, the browser client and its endpoint to every page. See
+# docs/features/analytics.md; config/runtime.exs sets api_key_secret.
 # :account_on_mount records each account page view in the account's workspace.
 if app_enabled?.(:goodbase_analytics) do
   config :goodbase_analytics, ecto_repos: [GoodBase.Repo]
@@ -654,8 +654,8 @@ config :goodbase, GoodBase.Durex,
 
 # Webhooks (apps/goodbase_webhooks): to turn it on, put these lines in
 # config/user_app.exs with your own sources, mount the routes in your routers,
-# and set GOODBASE_VAULT_KEY in production. See the README's "Webhooks"
-# section.
+# and set GOODBASE_VAULT_KEY in production. See
+# docs/features/webhooks.md.
 # config :goodbase, :extra_permission_features, webhooks: GoodBase.Webhooks.Permissions
 # config :goodbase, :extra_notification_sources, webhooks: GoodBase.Webhooks.NotificationSource
 # config :goodbase_webhooks, GoodBase.Webhooks, sources: [MyApp.Webhooks.Orders]
@@ -715,8 +715,8 @@ config :goodbase, GoodBase.Durex,
 # in `app/user_apps.exs` (or delete `apps/goodbase_support`) if you do not need
 # support. In `:test`, upstream suites stay isolated and `goodbase_support`'s
 # own test helpers enable its registries and web hooks. Keyword-merged
-# `:extra_*` keys never clobber your own `features:` or `sources:`. See the
-# README's "Support" section.
+# `:extra_*` keys never clobber your own `features:` or `sources:`. See
+# docs/features/support.md.
 if app_enabled?.(:goodbase_support) and config_env() != :test do
   config :goodbase, :extra_permission_features, support: GoodBase.Support.Permissions
   config :goodbase, :extra_notification_sources, support: GoodBase.Support.Notifications

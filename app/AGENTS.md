@@ -90,7 +90,7 @@ If `apps/goodbase_issues` is enabled:
 
 ## Audit log
 
-`GoodBase.Audit` wraps `goodaudit_ex`. See the README's "Audit log" section for a worked example.
+`GoodBase.Audit` wraps `goodaudit_ex`. See [Audit log](../docs/core/platform-services.md#audit-log) for a worked example.
 
 - Record security- or business-relevant writes with `GoodBase.Audit.log(scope, "thing.verbed", {"thing", id}, metadata: %{...})` inside the transaction of the change, after the permission check passes. Never call `GoodauditEx.create_audit_log` directly (it bypasses the queue and retries).
 - Name actions `"<resource>.<past-tense verb>"` in lowercase. Use string keys in `metadata` and keep tokens, passwords, and secrets out.
@@ -99,7 +99,7 @@ If `apps/goodbase_issues` is enabled:
 
 ## Rate limiting
 
-`GoodBase.RateLimit` wraps Hammer with a PubSub-synced ETS store. See the README's "Rate limiting" section for a worked example.
+`GoodBase.RateLimit` wraps Hammer with a PubSub-synced ETS store. See [Rate limiting](../docs/core/distributed.md#rate-limiting) for a worked example.
 
 - Use `GoodBaseWeb.Plugs.RateLimit` on HTTP routes and `GoodBase.RateLimit.check/3` or `check_all/2` in LiveViews and contexts. Keep keys as strings so swapping to a Redis backend requires no caller changes.
 - Configure custom bucket defaults under `config :goodbase, GoodBase.RateLimit, buckets: [...]`. Superadmins can tune upstream buckets at `/admin/settings`.
@@ -118,7 +118,7 @@ An account is named in URLs by its slug, never its id.
 
 ## Account members and roles
 
-A membership (`AccountUser`) holds roles, and roles grant permissions. Every account is seeded with Owner, Admin, and Member; Owner is locked and holds the catalog (capped by `account_permissions` when an account uses `permission_mode: :custom`). Register your product's `GoodBase.Authorization.Feature` modules under `config :goodbase, GoodBase.Authorization, features: [...]` (list only your own modules; listing an upstream one raises). See the README's "Roles and permissions" section for a worked example.
+A membership (`AccountUser`) holds roles, and roles grant permissions. Every account is seeded with Owner, Admin, and Member; Owner is locked and holds the catalog (capped by `account_permissions` when an account uses `permission_mode: :custom`). Register your product's `GoodBase.Authorization.Feature` modules under `config :goodbase, GoodBase.Authorization, features: [...]` (list only your own modules; listing an upstream one raises). See [Roles and permissions](../docs/auth/authentication.md#roles-and-permissions) for a worked example.
 
 - Gate a LiveView with `on_mount {GoodBaseWeb.UserAuth, {:require_permission, "billing:view"}}` after `:load_account_context`. Gate UI controls with `GoodBase.Authorization.can?(@current_scope, name)` (display only).
 - Guard every write with `Authorization.permission_transaction/3`, or `change_permissions/3` for role, assignment, and ownership changes. Both re-check permissions against the database. Hiding a button does not stop a forged event.
@@ -128,7 +128,7 @@ A membership (`AccountUser`) holds roles, and roles grant permissions. Every acc
 
 ## Notifications
 
-Register your `GoodBase.Notifications.Source` modules under `config :goodbase, GoodBase.Notifications, sources: [...]` (do not list upstream's Members source). Each kind defines defaults for `in_app` (`:immediate | :off`) and `email` (`:immediate | :digest | :off`), overridable per member at notification settings. See the README's "Notifications" section for a worked example.
+Register your `GoodBase.Notifications.Source` modules under `config :goodbase, GoodBase.Notifications, sources: [...]` (do not list upstream's Members source). Each kind defines defaults for `in_app` (`:immediate | :off`) and `email` (`:immediate | :digest | :off`), overridable per member at notification settings. See [Notifications](../docs/features/notifications.md#notifications) for a worked example.
 
 - Send notifications with `GoodBase.Notifications.notify/4` inside the transaction of the change it reports. Pass candidate user ids; it drops the actor, non-members, users lacking the kind's `permission`, and users with both channels off. Never insert `notifications` rows directly.
 - Kind names are `"<source key>:<name>"` in lowercase, and each kind's `permission` must be in the permission catalog (validated at startup).
@@ -147,7 +147,7 @@ During impersonation (`GoodBase.Accounts.Impersonation`), `scope.user` (and `sco
 
 ## MCP tools
 
-An MCP endpoint serves each account at `/accounts/:account_slug/mcp` (and an optional superadmin endpoint at `/admin/mcp` when `config :goodbase, GoodBase.MCP, admin_server: ...` is set). See the README's "OAuth and MCP" section for a worked example.
+An MCP endpoint serves each account at `/accounts/:account_slug/mcp` (and an optional superadmin endpoint at `/admin/mcp` when `config :goodbase, GoodBase.MCP, admin_server: ...` is set). See [OAuth and MCP](../docs/mcp/overview.md) for a worked example.
 
 - Define tools in your app with `use GoodBase.MCP.Tools` (scaffold with `mix goodbase.gen.mcp_tool`). Register each tool component under its own key with `config :goodbase, :extra_mcp_components, "my_app.tool_name": MyApp.MCP.ToolNameTools` (the key is keyword-merged, so registrations from different files and environments add up instead of replacing each other; `key: false` removes one). Components registered this way also mount alongside a custom server (`use GoodBase.MCP.Server, components: [...]`) pointed to by `config :goodbase, GoodBase.MCP, server: MyApp.MCP.Server` (or `admin: true` for `admin_server:`). Never edit `GoodBase.MCP.*` or `GoodBaseWeb.MCP.*`.
 - Every tool must declare `access "tool_name", scope: :read | :write, permission: "feature:name" | nil` (or `superadmin: true` on an admin server). Use `permission: nil` only for tools any member may call. Service accounts may call a tool that has a permission, unless you add `service_account: false`. With `permission: nil` they are refused unless you add `service_account: true`. Values must be literals, and permissions must be in the catalog. Add `import_deps: [:goodbase]` to your app's `.formatter.exs` so `mix format` keeps `access` without parentheses.
@@ -155,7 +155,7 @@ An MCP endpoint serves each account at `/accounts/:account_slug/mcp` (and an opt
 - Guard writes with `Authorization.permission_transaction/3` inside the context function; `access` is the first gate, not the only one.
 - For MCP Apps views, declare a `ui://` resource with `mime_type "text/html;profile=mcp-app"`, its own `access "ui://...", scope: ..., permission: ...` rule, and a `read` returning `GoodBase.MCP.Result.view(uri, html, ui)`. Link a tool with `meta %{"ui" => %{"resourceUri" => "ui://..."}}` and return view-only data via `Result.ok(value, meta)` while keeping `value` meaningful for clients without a view. Do not declare tools or views inline in the server module.
 - Optional Agent Skills: set `config :goodbase, GoodBase.MCP, skills: {:my_app, "priv/skills"}`. Skills are served to any OAuth token or service account credential with `mcp:read` without a permission check, so keep account data out of them.
-- Test tools by POSTing `tools/call` to `/accounts/<slug>/mcp` with an OAuth bearer token or a service account API key (`mcp:read`/`mcp:write`); see the README's "Testing your server".
+- Test tools by POSTing `tools/call` to `/accounts/<slug>/mcp` with an OAuth bearer token or a service account API key (`mcp:read`/`mcp:write`); see [Testing your server](../docs/mcp/overview.md#testing-your-server).
 - In production, narrow `config :goodbase_web, GoodBaseWeb.ClientIP` (`headers:`, `trusted_proxies:`) to your deployment's proxy so DCR rate limiting keys on the real client IP.
 
 ## Change data capture
@@ -322,7 +322,7 @@ end
 
 ## JSON API
 
-`/api/v1` authenticates people with OAuth tokens, software with a service account's API keys or OAuth clients, and installation admins with admin API keys. It exposes an OpenAPI spec at `/api/v1/openapi` (Swagger UI at `/api/v1/docs`). See the README's "JSON API" section for a worked example.
+`/api/v1` authenticates people with OAuth tokens, software with a service account's API keys or OAuth clients, and installation admins with admin API keys. It exposes an OpenAPI spec at `/api/v1/openapi` (Swagger UI at `/api/v1/docs`). See [JSON API](../docs/clients/json-api.md) for a worked example.
 
 - Put your `/api/v1` routes in your own router (`use GoodBaseWeb.ApiRouter`, named by `config :goodbase_web, :api_router, MyAppWeb.ApiRouter`), never in `GoodBaseWeb.Router`.
 - Write paths in full (`scope "/api/v1", MyAppWeb.Api`) and pipe every route through `:api_authenticated` (do **not** pipe through `:api`; upstream already runs `:api` before forwarding).
@@ -348,7 +348,7 @@ Use [LiveFilter](https://hexdocs.pm/livefilter) for every filterable list; never
 
 ## Saved views
 
-For lists where members save named filter/column/sort presets, use `GoodBase.Views`. See the README's "Saved views" section for a worked example.
+For lists where members save named filter/column/sort presets, use `GoodBase.Views`. See [Saved views](../docs/core/platform-services.md#saved-views) for a worked example.
 
 - Define a page type with `use GoodBase.Views.Page` and register it under `config :goodbase, GoodBase.Views, pages: [...]` (never re-list upstream's Members page). Never rename a page key once persisted.
 - Use `filters/0` (with `GoodBase.Views.Param` matching LiveFilter params; `ilike` keeps `*` wildcards) as the allowlist for both URL params and saved views.
@@ -360,7 +360,7 @@ For lists where members save named filter/column/sort presets, use `GoodBase.Vie
 
 ## Templates
 
-User-editable Liquid (`Solid`) templates across `"email"`, `"sms"`, `"component"`, and custom kinds live in `GoodBase.Templates`, with superadmin overrides at `/admin/templates`. See the README's "Templates" section for worked examples.
+User-editable Liquid (`Solid`) templates across `"email"`, `"sms"`, `"component"`, and custom kinds live in `GoodBase.Templates`, with superadmin overrides at `/admin/templates`. See [Templates](../docs/core/platform-services.md#templates-email-sms-components-and-custom-kinds) for worked examples.
 
 - Never build an email body in Elixir. Register templates in a `GoodBase.Templates.Source` under `config :goodbase, GoodBase.Templates, sources: [...]` (and optional custom `GoodBase.Templates.Kind` modules under `kinds: [...]`). Never list upstream sources or kinds.
 - Send emails with `GoodBase.EmailTemplates.deliver/3` (or `render/2` when adding headers/footers), render SMS/other kinds with `GoodBase.Templates.render/3` or `render_part/4`, and render `"component"` templates in HEEx via `<.template_block key="..." variables={%{...}} />`.
@@ -389,7 +389,7 @@ Flags live in `feature_flags`, managed at `/admin/feature-flags` and via admin M
 
 ## App settings
 
-Installation-wide runtime settings live in `GoodBase.Settings`, editable by superadmins at `/admin/settings` without a deploy. See the README's "App settings" section for a worked example.
+Installation-wide runtime settings live in `GoodBase.Settings`, editable by superadmins at `/admin/settings` without a deploy. See [App settings](../docs/core/platform-services.md#app-settings) for a worked example.
 
 - Read settings with `GoodBase.Settings.get("source:name")` (ETS-backed, safe to call on every render). Resolution order: environment variable lock → superadmin override → app config → default.
 - Add product settings in a `GoodBase.Settings.Source` listed under `config :goodbase, GoodBase.Settings, sources: [...]` (never list upstream sources). Each `GoodBase.Settings.Setting` has type `:boolean`, `:integer`, or `:string` (optional `options:` for `<select>`, `allow_blank: true` for empty strings). Keys are `"<source key>:<name>"` and must never be renamed.
@@ -418,7 +418,7 @@ Installation-wide runtime settings live in `GoodBase.Settings`, editable by supe
 
 ## Distributed processes (Horde)
 
-`GoodBase.Horde` provides the shared distributed registry and dynamic supervisor. See the README's "Distributed processes (Horde)" section for a worked example.
+`GoodBase.Horde` provides the shared distributed registry and dynamic supervisor. See [Distributed processes (Horde)](../docs/core/distributed.md#distributed-processes-horde) for a worked example.
 
 - Name distributed processes with `GoodBase.Horde.via({:domain_tag, id})` (prefix keys with a domain tag to avoid collisions) and look them up with `GoodBase.Horde.whereis/1` or `lookup/1`.
 - Start workers with `GoodBase.Horde.start_child/1` or idempotent singletons/keyed workers with `GoodBase.Horde.ensure_started/2`.
@@ -427,7 +427,7 @@ Installation-wide runtime settings live in `GoodBase.Settings`, editable by supe
 
 ## Checkpointing GenServer state (Durex)
 
-`GoodBase.Durex` configures [Durex](https://github.com/agoodway/durex) against PostgreSQL so user-app GenServers and Horde workers persist and recover state across crashes and node migrations. See the README's "Checkpointing GenServer state (Durex)" section for a worked example.
+`GoodBase.Durex` configures [Durex](https://github.com/agoodway/durex) against PostgreSQL so user-app GenServers and Horde workers persist and recover state across crashes and node migrations. See [Checkpointing GenServer state (Durex)](../docs/core/distributed.md#checkpointing-genserver-state-durex) for a worked example.
 
 - Pass `store: GoodBase.Durex.Store` in `use Durex` so workers inherit the configured backend (`config :goodbase, GoodBase.Durex, store: ...`) and `:enabled` switch (`DUREX_ENABLED`).
 - Set `config :durex, :app_name, :my_app` in `config/user_app.exs` to namespace checkpoint keys. Place `use Durex` before any catch-all `handle_info/2` clause, and treat `:__durex__` as reserved in state maps.

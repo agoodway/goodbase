@@ -3,7 +3,7 @@ defmodule GoodBase.Webhooks do
   Webhooks: signed deliveries of a product's events to each account's
   endpoints, with retries, a delivery log and redelivery.
 
-  An optional upstream app. See "Webhooks" in the umbrella README for
+  An optional upstream app. See `docs/features/webhooks.md` for
   turning it on, declaring event types and emitting them.
 
   `emit/4` takes an account id and is called by product code inside its own
