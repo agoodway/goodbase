@@ -5,6 +5,7 @@ defmodule GoodBaseWeb.UserLive.ResendConfirmation do
   use GoodBaseWeb, :live_view
 
   alias GoodBase.Accounts
+  alias GoodBase.Mailer
   alias GoodBase.RateLimit
   alias GoodBaseWeb.ClientIP
 
@@ -24,7 +25,12 @@ defmodule GoodBaseWeb.UserLive.ResendConfirmation do
           You are running the local mail adapter. To see sent emails, visit <.text_link href="/dev/mailbox">the mailbox page</.text_link>.
         </.notice>
 
-        <.panel title="Your email" icon="hero-envelope">
+        <.notice :if={not @email_enabled?} id="confirmation-email-unavailable" kind="warning">
+          You can't get a confirmation email right now because this site can't send email.
+          Contact the site's administrator.
+        </.notice>
+
+        <.panel :if={@email_enabled?} title="Your email" icon="hero-envelope">
           <.form for={@form} id="resend_confirmation_form" phx-submit="send_confirmation">
             <.input
               field={@form[:email]}
@@ -50,12 +56,16 @@ defmodule GoodBaseWeb.UserLive.ResendConfirmation do
     {:ok,
      assign(socket,
        page_title: "Resend confirmation",
+       email_enabled?: Mailer.enabled?(),
        form: to_form(%{"email" => ""}, as: "user"),
        client_ip: ClientIP.from_socket(socket)
      )}
   end
 
   @impl true
+  def handle_event("send_confirmation", _, socket) when not socket.assigns.email_enabled?,
+    do: {:noreply, socket}
+
   def handle_event("send_confirmation", %{"user" => %{"email" => email}}, socket) do
     checks = [
       {:confirmation_ip, socket.assigns.client_ip},

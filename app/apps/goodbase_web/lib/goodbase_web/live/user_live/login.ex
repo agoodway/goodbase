@@ -7,6 +7,7 @@ defmodule GoodBaseWeb.UserLive.Login do
 
   alias GoodBase.Accounts
   alias GoodBase.Auth
+  alias GoodBase.Mailer
   alias GoodBase.RateLimit
   alias GoodBaseWeb.ClientIP
 
@@ -42,7 +43,20 @@ defmodule GoodBaseWeb.UserLive.Login do
           No login methods are currently available. Please contact an administrator.
         </.notice>
 
-        <.panel :if={@magic_link_enabled?} title="Email link" icon="hero-envelope">
+        <.notice
+          :if={@magic_link_enabled? and not @email_enabled?}
+          id="email-link-unavailable"
+          kind="warning"
+        >
+          You can't log in with an email link right now because this site can't send email.
+          Contact the site's administrator if you have no other way to log in.
+        </.notice>
+
+        <.panel
+          :if={@magic_link_enabled? and @email_enabled?}
+          title="Email link"
+          icon="hero-envelope"
+        >
           <.form
             :let={f}
             for={@form}
@@ -82,7 +96,7 @@ defmodule GoodBaseWeb.UserLive.Login do
               autocomplete="username"
               spellcheck="false"
               required
-              phx-mounted={if !@magic_link_enabled?, do: JS.focus()}
+              phx-mounted={if !(@magic_link_enabled? and @email_enabled?), do: JS.focus()}
             />
             <.input
               field={@form[:password]}
@@ -143,6 +157,7 @@ defmodule GoodBaseWeb.UserLive.Login do
        unconfirmed_email: unconfirmed_email,
        reauthenticating?: reauthenticating?,
        magic_link_enabled?: magic_link_enabled?,
+       email_enabled?: Mailer.enabled?(),
        password_enabled?: password_enabled?,
        self_registration_available?: self_registration_available?,
        link_methods: link_methods,
@@ -162,6 +177,9 @@ defmodule GoodBaseWeb.UserLive.Login do
       {:noreply, put_flash(socket, :error, "Password login is currently disabled.")}
     end
   end
+
+  def handle_event("submit_magic", _, socket) when not socket.assigns.email_enabled?,
+    do: {:noreply, socket}
 
   def handle_event("submit_magic", %{"user" => %{"email" => email}}, socket) do
     if Auth.magic_link_enabled?() do

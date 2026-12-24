@@ -1,13 +1,16 @@
 defmodule GoodBaseWeb.UserLive.Registration do
   @moduledoc """
   The registration page. Supports email-link registration when magic-link login
-  is enabled and email+password registration in password-only mode.
+  is enabled and email+password registration in password-only mode. Shows a
+  notice instead of the form when registering needs an email that
+  `GoodBase.Mailer` cannot send.
   """
   use GoodBaseWeb, :live_view
 
   alias GoodBase.Accounts
   alias GoodBase.Accounts.User
   alias GoodBase.Auth
+  alias GoodBase.Mailer
   alias GoodBase.RateLimit
   alias GoodBaseWeb.ClientIP
 
@@ -25,7 +28,12 @@ defmodule GoodBaseWeb.UserLive.Registration do
         </.header>
 
         <.registration_slot position={:above_form} form={@form} current_scope={@current_scope} />
+        <.notice :if={@email_unavailable?} id="registration-email-unavailable" kind="warning">
+          You can't sign up with email right now because this site can't send email.
+          Contact the site's administrator.
+        </.notice>
         <.panel
+          :if={not @email_unavailable?}
           title={if @password_mode?, do: "Account details", else: "Your email"}
           icon={if @password_mode?, do: "hero-lock-closed", else: "hero-envelope"}
         >
@@ -110,6 +118,7 @@ defmodule GoodBaseWeb.UserLive.Registration do
        |> assign(component_methods: components, link_methods: links)
        |> assign(:page_title, "Register")
        |> assign(:password_mode?, password_mode?)
+       |> assign(:email_unavailable?, email_unavailable?())
        |> assign(:trigger_submit, false)
        |> assign(:client_ip, ClientIP.from_socket(socket))
        |> assign_form(changeset)}
@@ -130,6 +139,9 @@ defmodule GoodBaseWeb.UserLive.Registration do
          |> put_flash(:error, "Registration is currently disabled.")
          |> push_navigate(to: ~p"/users/log-in")}
 
+      email_unavailable?() ->
+        {:noreply, assign(socket, :email_unavailable?, true)}
+
       Auth.magic_link_enabled?() ->
         with_registration_rate_limit(socket, user_params, fn ->
           register_with_magic_link(user_params, socket)
@@ -148,6 +160,10 @@ defmodule GoodBaseWeb.UserLive.Registration do
   def handle_event("validate", %{"user" => user_params}, socket) do
     changeset = registration_changeset(socket.assigns.password_mode?, user_params)
     {:noreply, assign_form(socket, Map.put(changeset, :action, :validate))}
+  end
+
+  defp email_unavailable? do
+    (Auth.magic_link_enabled?() or Auth.require_email_confirmation?()) and not Mailer.enabled?()
   end
 
   defp registration_changeset(true, attrs) do

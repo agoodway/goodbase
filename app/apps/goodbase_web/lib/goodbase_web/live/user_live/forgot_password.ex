@@ -7,6 +7,7 @@ defmodule GoodBaseWeb.UserLive.ForgotPassword do
 
   alias GoodBase.Accounts
   alias GoodBase.Auth
+  alias GoodBase.Mailer
   alias GoodBase.RateLimit
   alias GoodBaseWeb.ClientIP
 
@@ -18,7 +19,8 @@ defmodule GoodBaseWeb.UserLive.ForgotPassword do
         <.header>
           Forgot your password?
           <:subtitle>
-            We'll send a password reset link to your inbox. <.text_link navigate={~p"/users/log-in"}>Back to log in</.text_link>.
+            <span :if={@email_enabled?}>We'll send a password reset link to your inbox.</span>
+            <.text_link navigate={~p"/users/log-in"}>Back to log in</.text_link>.
           </:subtitle>
         </.header>
 
@@ -26,7 +28,12 @@ defmodule GoodBaseWeb.UserLive.ForgotPassword do
           You are running the local mail adapter. To see sent emails, visit <.text_link href="/dev/mailbox">the mailbox page</.text_link>.
         </.notice>
 
-        <.panel title="Reset password" icon="hero-key">
+        <.notice :if={not @email_enabled?} id="reset-email-unavailable" kind="warning">
+          You can't reset your password right now because this site can't send email.
+          Contact the site's administrator.
+        </.notice>
+
+        <.panel :if={@email_enabled?} title="Reset password" icon="hero-key">
           <.form for={@form} id="forgot_password_form" phx-submit="send_reset">
             <.input
               field={@form[:email]}
@@ -53,6 +60,7 @@ defmodule GoodBaseWeb.UserLive.ForgotPassword do
       {:ok,
        assign(socket,
          page_title: "Forgot password",
+         email_enabled?: Mailer.enabled?(),
          form: to_form(%{"email" => ""}, as: "user"),
          client_ip: ClientIP.from_socket(socket)
        )}
@@ -65,6 +73,9 @@ defmodule GoodBaseWeb.UserLive.ForgotPassword do
   end
 
   @impl true
+  def handle_event("send_reset", _, socket) when not socket.assigns.email_enabled?,
+    do: {:noreply, socket}
+
   def handle_event("send_reset", %{"user" => %{"email" => email}}, socket) do
     if Auth.password_enabled?() do
       send_password_reset(socket, email)
