@@ -121,8 +121,15 @@ defmodule GoodBase.SearchWebTest do
                |> Enum.map(&LazyHTML.text/1)
 
       refute html =~ "<b>"
-      assert [{false, ^text}] = Components.segments(text, [%{start: 1, end: 3}])
-      assert [{false, ^text}] = Components.segments(text, [%{start: 20, end: 40}])
+
+      for invalid <- [[%{start: 1, end: 3}], [%{start: 20, end: 40}]] do
+        unmarked =
+          render_component(&Components.highlight/1, text: text, matches: invalid)
+          |> LazyHTML.from_fragment()
+
+        assert LazyHTML.query(unmarked, "mark") |> Enum.to_list() == []
+        assert LazyHTML.text(unmarked) == text
+      end
     end
   end
 

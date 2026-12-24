@@ -423,11 +423,10 @@ defmodule GoodBase.SearchWeb.Components do
     """
   end
 
-  @doc false
-  def segments(nil, _matches), do: []
-  def segments(text, matches) when not is_list(matches) or matches == [], do: [{false, text}]
+  defp segments(nil, _matches), do: []
+  defp segments(text, matches) when not is_list(matches) or matches == [], do: [{false, text}]
 
-  def segments(text, matches) do
+  defp segments(text, matches) do
     size = byte_size(text)
 
     ranges =

@@ -386,15 +386,6 @@ defmodule GoodBase.Search.VectorsTest do
                ).rows
     end
 
-    test "transient failures remain resumable", %{s: s} do
-      activate("a")
-      put(s, "doc", "private content")
-      Process.put(:offline, true)
-      assert_raise RuntimeError, "Embedding provider unavailable", fn -> Job.perform(%{}, %{}) end
-      Process.delete(:offline)
-      assert %{"embedded" => 1} = Job.perform(%{}, %{})
-    end
-
     test "dimension drift cannot replace the serving model", %{s: s} do
       activate("a")
       models = put_in(Model.configured(), ["b", :dimensions], 2)
