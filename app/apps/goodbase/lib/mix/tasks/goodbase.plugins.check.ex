@@ -1,10 +1,16 @@
 defmodule Mix.Tasks.Goodbase.Plugins.Check do
-  @moduledoc "Validates plugin admission and committed migration history from the umbrella root."
+  @moduledoc """
+  Validates plugin admission and committed migration history from the umbrella root.
+
+  Loads runtime config first, so host settings in `config/user_app.runtime.exs`,
+  such as dashboard navigation, take part in conflict checks. In `prod` that
+  needs the same environment variables as `config/runtime.exs`.
+  """
   use Mix.Task
   alias GoodBase.Plugins.{Deployment, History}
   alias GoodBase.Repo
   @shortdoc "Validate plugins and print the release fingerprint"
-  @requirements ["compile"]
+  @requirements ["app.config"]
 
   @impl true
   def run([]), do: Mix.shell().info(plan!(nil, nil).fingerprint)
