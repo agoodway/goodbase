@@ -50,7 +50,7 @@ This is an Elixir umbrella built on Goodbase using the Phoenix web framework. Pu
 
 ## Brand and a user app's hooks
 
-- Configure your product's name, mark, and logo with `config :goodbase_web, :brand, name: "Acme", mark: "AC", logo: "/images/logo.svg"` (`GoodBaseWeb.Brand`). Never hardcode the product name in templates; call `GoodBaseWeb.Brand.name()` or render `<Layouts.brand_mark />`.
+- Configure your product's name, mark, and logo with `config :goodbase_web, :brand, name: "Acme", mark: "AC", logo: "/images/logo.svg"` (`GoodBaseWeb.Brand`). Put it, and the `:dashboard_nav`, `:admin_nav`, `:user_menu` and `:dashboard_top_bar` entries below, in `config/user_app.runtime.exs`: they are read only at runtime, and editing them in `config/user_app.exs` recompiles `goodbase_web`. Never hardcode the product name in templates; call `GoodBaseWeb.Brand.name()` or render `<Layouts.brand_mark />`.
 - Put your LiveView JS hooks in `apps/goodbase_web/assets/js/user_app.js`. For colocated hooks, export `{hooks}` from `"phoenix-colocated/<your_otp_app>"`; `app.js` registers them after upstream's.
 - Add items to the dashboard account menu (between Admin and Log out) with `config :goodbase_web, :user_menu, billing: [label: "Billing", icon: "hero-credit-card-mini", path: "/dashboard/accounts/:account_slug/billing", permission: "billing:view"]`. Items take the sidebar's options (`Notifications` and `Settings` are defaults; `key: false` removes one).
 - Add widgets to the dashboard top bar (left of the notification bell) with `config :goodbase_web, :dashboard_top_bar, plan_badge: {MyAppWeb.TopBar, :plan_badge}`. Each function component receives `current_scope` and `current_account` (`nil` outside an account); see `GoodBaseWeb.Layouts.top_bar_widgets/1`.

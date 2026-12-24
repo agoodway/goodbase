@@ -130,9 +130,18 @@ defmodule Mix.Tasks.Goodbase.Gen.AppTest do
     assert helper_src =~ "GoodBase.FeatureTags.configure_exclusions()"
 
     cfg_src = File.read!(user_app_cfg)
-    assert cfg_src =~ ~s(name: "Widgetly", mark: "WI")
     assert cfg_src =~ "config :goodbase, GoodBase.MCP, server: #{mod}.MCP.Server"
+    refute cfg_src =~ ":brand"
+    refute cfg_src =~ ":dashboard_nav"
     Code.string_to_quoted!(cfg_src)
+
+    runtime_cfg = Path.join([tmp_dir, "config", "user_app.runtime.exs"])
+
+    runtime = Config.Reader.read!(runtime_cfg, env: :prod, target: :host, imports: :disabled)
+    assert runtime[:goodbase_web][:brand] == [name: "Widgetly", mark: "WI"]
+
+    assert runtime[:goodbase_web][:dashboard_nav][:account][:items][String.to_atom(app)][:label] ==
+             "Widgetly"
 
     # Generated tests parse cleanly
     Code.string_to_quoted!(
@@ -210,16 +219,21 @@ defmodule Mix.Tasks.Goodbase.Gen.AppTest do
     end
   end
 
-  test "leaves existing config/user_app.exs untouched without --force", %{tmp_dir: tmp_dir} do
-    user_app_cfg = Path.join([tmp_dir, "config", "user_app.exs"])
-    File.write!(user_app_cfg, "# custom config\n")
+  test "leaves existing config files untouched without --force", %{tmp_dir: tmp_dir} do
+    for name <- ~w(user_app.exs user_app.runtime.exs) do
+      File.write!(Path.join([tmp_dir, "config", name]), "# custom config\n")
+    end
 
     File.cd!(tmp_dir, fn ->
       assert :ok = App.run(["demo_app"])
     end)
 
-    assert File.read!(user_app_cfg) == "# custom config\n"
-    assert_received {:mix_shell, :info, ["\nSkipped config/user_app.exs" <> _]}
+    for name <- ~w(user_app.exs user_app.runtime.exs) do
+      assert File.read!(Path.join([tmp_dir, "config", name])) == "# custom config\n"
+    end
+
+    assert_received {:mix_shell, :info, ["\nSkipped config/user_app.exs " <> _]}
+    assert_received {:mix_shell, :info, ["\nSkipped config/user_app.runtime.exs " <> _]}
   end
 
   test "validates app name, upstream names, existing dirs, and umbrella root", %{tmp_dir: tmp_dir} do

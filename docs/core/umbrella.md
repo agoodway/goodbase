@@ -73,6 +73,8 @@ Build your product as a separate app beside the upstream apps, as shown in [Gett
 * `config/user_app.{dev,test,prod}.exs`. `config/config.exs` imports each file after the matching environment file, so per-environment overrides such as `:cors_origins` in dev or test win over upstream environment defaults.
 * `config/user_app.runtime.exs`. `config/runtime.exs` evaluates this file at the end for runtime environment variables and production secrets. `mix release goodbase` and `app/Dockerfile` bundle it alongside `runtime.exs`, and `app/Dockerfile` also copies `config/user_app.prod.exs` during the build stage.
 
+Put settings that Goodbase reads only at runtime, such as `config :goodbase_web, :brand` and the `:dashboard_nav`, `:admin_nav`, `:user_menu` and `:dashboard_top_bar` entries, in `config/user_app.runtime.exs`. A change to `config/user_app.exs` recompiles every app whose settings it touches, so renaming one sidebar item there recompiles all of `goodbase_web` and the apps that depend on it, while the same edit in `config/user_app.runtime.exs` recompiles nothing. These settings still work in `config/user_app.exs`. Keep settings that are read at compile time, such as `:dashboard_home`, and settings a build check reads without runtime config, such as `:extra_mcp_components` for `mix goodbase.mcp.check_assets`, in `config/user_app.exs`. `mix goodbase.plugins.check` loads runtime config, so it still catches clashes between your sidebar items and a plugin's.
+
 Put the PgFlow and Seeds config examples below in `config/user_app.exs`.
 
 ### Background jobs (`GoodBase.PgFlow`) and seeds (`GoodBase.Seeds`)
