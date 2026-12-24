@@ -79,7 +79,6 @@ defmodule GoodBaseWeb.Admin.SetupLive do
 
   defp run_error(:unauthorized), do: "Only superadmins can run setup steps."
   defp run_error(:unknown_step), do: "That step can no longer be fixed automatically."
-  defp run_error(reason) when is_binary(reason), do: "Fix it failed: #{reason}"
   defp run_error(_reason), do: "Fix it failed."
 
   # Reads the interval setting, or its config path and default while the

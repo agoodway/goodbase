@@ -75,8 +75,54 @@ defmodule GoodBase.SetupTest do
              %{key: :fake, steps: [%Step{id: "ok", status: :done}]}
            ] = Setup.report()
 
-    assert raised =~ "boom"
+    refute raised =~ "boom"
+    assert raised =~ "RuntimeError"
     assert slept =~ "timed out"
+  end
+
+  test "a killed provider cannot bring down the caller" do
+    fake(fn _ -> Process.exit(self(), :kill) end)
+    assert [%{steps: [%Step{status: :error}]}] = Setup.report()
+  end
+
+  test "bad or repeated step data stays isolated to its provider when saving" do
+    for invalid <- [[step("a", :todo), step("a", :done)], [step("a", :typo)]] do
+      fake(invalid)
+      assert [%{steps: [%Step{status: :error}]}] = Setup.refresh()
+    end
+  end
+
+  test "the banner retains a remote provider failure until the next successful refresh" do
+    fake(fn opts ->
+      if opts[:remote], do: raise("failed"), else: [step("remote", :unknown)]
+    end)
+
+    Setup.refresh()
+    assert [{:fake, %Step{status: :error}}] = Setup.banner_pending()
+    fake([step("remote", :done)])
+    Setup.refresh()
+    assert [] = Setup.banner_pending()
+  end
+
+  test "a slower check cannot overwrite a newer refresh" do
+    parent = self()
+    Application.put_env(:goodbase, Setup, provider_timeout: 5000)
+
+    fake(fn _ ->
+      send(parent, {:checking, self()})
+
+      receive do
+        :finish -> [step("old", :todo)]
+      end
+    end)
+
+    first = Task.async(&Setup.refresh/0)
+    assert_receive {:checking, pid}
+    fake([step("new", :done)])
+    Setup.refresh()
+    send(pid, :finish)
+    Task.await(first)
+    assert %{report: [%{steps: [%Step{id: "new"}]}]} = Setup.cached()
   end
 
   test "report/1 passes remote: true by default and remote: false when asked" do
@@ -115,6 +161,36 @@ defmodule GoodBase.SetupTest do
     test "runs an :auto step as a superadmin", %{params: params} do
       assert :ok = Setup.run(Scope.for_user(superadmin_fixture()), :fake, "auto", params)
       assert_received {:ran, "auto"}
+    end
+
+    test "refuses stale Fix it clicks after a step is complete", %{params: params} do
+      fake([step("auto", :done, action: :auto)])
+
+      assert {:error, :unknown_step} =
+               Setup.run(Scope.for_user(superadmin_fixture()), :fake, "auto", params)
+
+      refute_received {:ran, _}
+    end
+
+    test "a demoted admin cannot run a fix from a stale socket", %{params: params} do
+      user = superadmin_fixture()
+      scope = Scope.for_user(user)
+      {:ok, _} = GoodBase.Accounts.set_superadmin(user, false)
+      assert {:error, :unauthorized} = Setup.run(scope, :fake, "auto", params)
+      refute_received {:ran, _}
+    end
+
+    test "the pre-fix check respects the provider timeout", %{params: params} do
+      fake(fn _ ->
+        receive do
+          :finish -> []
+        after
+          500 -> [step("auto", :todo, action: :auto)]
+        end
+      end)
+
+      assert {:error, _} = Setup.run(Scope.for_user(superadmin_fixture()), :fake, "auto", params)
+      refute_received {:ran, _}
     end
 
     test "refuses a scope that isn't a superadmin", %{params: params} do

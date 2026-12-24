@@ -457,18 +457,10 @@ defmodule GoodBase.Release do
   defp run_fix(scope, key, step_id) do
     case GoodBase.Setup.run(scope, key, step_id, %{}) do
       :ok -> :ok
-      {:error, reason} -> {:error, fix_error(reason)}
+      {:error, reason} when is_atom(reason) -> {:error, Atom.to_string(reason)}
+      {:error, _} -> {:error, "provider_failed"}
     end
-  rescue
-    e -> {:error, "crashed: " <> String.slice(Exception.message(e), 0, 200)}
-  catch
-    kind, reason ->
-      {:error, "crashed: " <> inspect({kind, reason}, limit: 5, printable_limit: 200)}
   end
-
-  defp fix_error(reason) when is_atom(reason), do: Atom.to_string(reason)
-  defp fix_error(reason) when is_binary(reason), do: String.slice(reason, 0, 200)
-  defp fix_error(reason), do: inspect(reason, limit: 5, printable_limit: 200)
 
   defp render_setup(result, opts, scope) do
     if opts[:json] do

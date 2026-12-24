@@ -14,7 +14,7 @@ defmodule GoodBase.Setup do
 
   import Ecto.Query
 
-  alias GoodBase.Accounts.Scope
+  alias GoodBase.Accounts.{Scope, User}
   alias GoodBase.Repo
   alias GoodBase.Setup.{Result, Step}
 
@@ -26,23 +26,35 @@ defmodule GoodBase.Setup do
   @doc "Runs every provider's checks. Pass `remote: false` to skip remote calls."
   @spec report(keyword()) :: report()
   def report(opts \\ []) do
-    opts = Keyword.put_new(opts, :remote, true)
-    providers = providers()
+    check(providers(), Keyword.put_new(opts, :remote, true))
+  end
+
+  defp check([], _opts), do: []
+
+  defp check(providers, opts) do
     timeout = timeout()
+    {:ok, supervisor} = Task.Supervisor.start_link()
 
-    tasks = Enum.map(providers, fn {_key, mod} -> Task.async(fn -> safe_steps(mod, opts) end) end)
+    try do
+      tasks =
+        for {_key, mod} <- providers,
+            do: Task.Supervisor.async_nolink(supervisor, fn -> safe_steps(mod, opts) end)
 
-    providers
-    |> Enum.zip(Task.yield_many(tasks, timeout: timeout, on_timeout: :kill_task))
-    |> Enum.map(fn {{key, mod}, {_task, result}} ->
-      steps =
-        case result do
-          {:ok, steps} -> steps
-          nil -> [error_step("Check timed out after #{timeout} ms")]
-        end
+      results = Task.yield_many(tasks, timeout: timeout, on_timeout: :kill_task)
 
-      %{key: key, label: safe_label(key, mod), steps: steps}
-    end)
+      Enum.zip_with(providers, results, fn {key, mod}, {_task, result} ->
+        steps =
+          case result do
+            {:ok, steps} -> steps
+            {:exit, _} -> [error_step("Check crashed")]
+            nil -> [error_step("Check timed out after #{timeout} ms")]
+          end
+
+        %{key: key, label: safe_label(key, mod), steps: steps}
+      end)
+    after
+      Supervisor.stop(supervisor)
+    end
   end
 
   @doc "Required steps whose status needs attention, tagged with their provider key."
@@ -63,16 +75,22 @@ defmodule GoodBase.Setup do
   def run(scope, provider_key, step_id, params) do
     with :ok <- authorize(scope),
          {:ok, mod} <- fetch_provider(provider_key),
-         :ok <- auto_step(mod, step_id) do
-      mod.run(scope, step_id, params)
+         :ok <- auto_step(provider_key, mod, step_id) do
+      run_provider(mod, scope, step_id, params)
     end
+  end
+
+  defp run_provider(mod, scope, step_id, params) do
+    mod.run(scope, step_id, params)
+  catch
+    _, _ -> {:error, :provider_failed}
   end
 
   @doc "Runs `report(remote: true)`, saves every step, and returns the report."
   @spec refresh() :: [map()]
   def refresh do
-    report = report(remote: true)
     now = DateTime.utc_now()
+    report = report(remote: true)
 
     rows =
       for %{key: key, steps: steps} <- report,
@@ -90,14 +108,16 @@ defmodule GoodBase.Setup do
       end
 
     Repo.transaction(fn ->
-      if rows != [] do
+      Repo.query!("LOCK TABLE setup_check_results IN SHARE ROW EXCLUSIVE MODE")
+
+      unless Repo.exists?(from r in Result, where: r.checked_at > ^now) do
         Repo.insert_all(Result, rows,
           on_conflict: {:replace_all_except, [:provider, :step_id]},
           conflict_target: [:provider, :step_id]
         )
-      end
 
-      Repo.delete_all(from r in Result, where: r.checked_at != ^now)
+        Repo.delete_all(from r in Result, where: r.checked_at != ^now)
+      end
     end)
 
     report
@@ -130,10 +150,18 @@ defmodule GoodBase.Setup do
 
     report(remote: false)
     |> Enum.map(fn %{key: key, steps: steps} = entry ->
-      %{entry | steps: Enum.map(steps, &merge_saved(&1, saved[{Atom.to_string(key), &1.id}]))}
+      provider = Atom.to_string(key)
+      merged = Enum.map(steps, &merge_saved(&1, saved[{provider, &1.id}]))
+      %{entry | steps: include_failure(merged, saved[{provider, "provider"}])}
     end)
     |> pending()
   end
+
+  defp include_failure(steps, %Result{status: :error, label: "Provider check"} = failure) do
+    if Enum.any?(steps, &(&1.id == failure.step_id)), do: steps, else: [to_step(failure) | steps]
+  end
+
+  defp include_failure(steps, _), do: steps
 
   defp merge_saved(%Step{status: :unknown} = step, %Result{} = row),
     do: %{step | status: row.status, detail: row.detail}
@@ -163,20 +191,28 @@ defmodule GoodBase.Setup do
   end
 
   defp safe_steps(mod, opts) do
-    case mod.steps(opts) do
-      steps when is_list(steps) ->
-        if Enum.all?(steps, &is_struct(&1, Step)),
-          do: steps,
-          else: [error_step("Check returned invalid steps")]
+    steps = mod.steps(opts)
 
-      _other ->
-        [error_step("Check returned invalid steps")]
+    if is_list(steps) and Enum.all?(steps, &valid_step?/1) and
+         Enum.uniq_by(steps, & &1.id) == steps do
+      steps
+    else
+      [error_step("Check returned invalid steps")]
     end
   rescue
-    e -> [error_step("Check crashed: #{Exception.message(e) |> String.slice(0, 200)}")]
+    e -> [error_step("Check crashed: #{inspect(e.__struct__)}")]
   catch
-    kind, reason -> [error_step("Check crashed: #{inspect({kind, reason}, limit: 5)}")]
+    _, _ -> [error_step("Check crashed")]
   end
+
+  defp valid_step?(%Step{} = step) do
+    is_binary(step.id) and is_binary(step.label) and is_boolean(step.required) and
+      (is_nil(step.detail) or is_binary(step.detail)) and
+      step.status in [:done, :todo, :blocked, :error, :unknown] and
+      (step.action in [nil, :auto] or match?({:link, path} when is_binary(path), step.action))
+  end
+
+  defp valid_step?(_), do: false
 
   defp safe_label(key, mod) do
     mod.label()
@@ -190,7 +226,10 @@ defmodule GoodBase.Setup do
     do: %Step{id: "provider", label: "Provider check", status: :error, detail: detail}
 
   defp authorize(scope) do
-    if Scope.superadmin?(scope), do: :ok, else: {:error, :unauthorized}
+    if Scope.superadmin?(scope) and
+         Repo.exists?(from u in User, where: u.id == ^scope.user.id and u.superadmin),
+       do: :ok,
+       else: {:error, :unauthorized}
   end
 
   defp fetch_provider(key) do
@@ -200,9 +239,14 @@ defmodule GoodBase.Setup do
     end
   end
 
-  defp auto_step(mod, step_id) do
-    if Enum.any?(safe_steps(mod, remote: true), &(&1.id == step_id and &1.action == :auto)),
-      do: :ok,
-      else: {:error, :unknown_step}
+  defp auto_step(key, mod, step_id) do
+    [%{steps: steps}] = check([{key, mod}], remote: true)
+
+    if Enum.any?(
+         steps,
+         &(&1.id == step_id and &1.action == :auto and &1.status in @pending_statuses)
+       ),
+       do: :ok,
+       else: {:error, :unknown_step}
   end
 end

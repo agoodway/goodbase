@@ -30,6 +30,7 @@ defmodule Mix.Tasks.Goodbase.SetupTest do
 
       cond do
         extra[:fails] -> {:error, :stripe_down}
+        extra[:sensitive] -> {:error, %{body: "sk_test_private"}}
         extra[:exits] -> exit(:noproc)
         true -> fix(step_id, extra)
       end
@@ -185,7 +186,8 @@ defmodule Mix.Tasks.Goodbase.SetupTest do
                json(["--as", admin.email])
 
       assert [%{"id" => "provider", "status" => "error", "detail" => detail}] = provider["steps"]
-      assert detail =~ "endpoint not started"
+      assert detail =~ "RuntimeError"
+      refute detail =~ "endpoint not started"
 
       assert {0, _} = run_task(["--check"])
     end
@@ -194,7 +196,13 @@ defmodule Mix.Tasks.Goodbase.SetupTest do
       steps(%{"a" => {:todo, action: :auto, exits: true}})
 
       assert {1, output} = run_task(["--as", admin.email])
-      assert output =~ "Fix failed for fake/a: crashed: {:exit, :noproc}"
+      assert output =~ "Fix failed for fake/a: provider_failed"
+    end
+
+    test "a provider error payload is not printed", %{admin: admin} do
+      steps(%{"a" => {:todo, action: :auto, sensitive: true}})
+      assert {1, output} = run_task(["--as", admin.email, "--json"])
+      refute output =~ "sk_test_private"
     end
 
     test "pending steps without an :auto action exit 0, even under strict mode", %{admin: admin} do

@@ -13,6 +13,8 @@ defmodule GoodBaseWeb.Admin.SetupLiveTest do
     def label, do: "Fake provider"
     def steps(opts), do: Application.fetch_env!(:goodbase, :setup_live_test_fake).(opts)
 
+    def run(_scope, "failure", _params), do: {:error, "private response body"}
+
     def run(_scope, "endpoint", _params) do
       Application.put_env(:goodbase, :setup_live_test_endpoint_done, true)
       :ok
@@ -104,6 +106,14 @@ defmodule GoodBaseWeb.Admin.SetupLiveTest do
 
     assert has_element?(view, "#setup-interval", "Background check every 15 minutes.")
     refute has_element?(view, "#setup-checked-at", "never")
+  end
+
+  test "Fix it keeps raw provider errors out of the flash", %{conn: conn} do
+    fake(fn _ -> [%Step{id: "failure", label: "Failing step", status: :todo, action: :auto}] end)
+    {:ok, view, _html} = live(conn, ~p"/admin/setup")
+    view |> element("#setup-run-fake-failure") |> render_click()
+    assert has_element?(view, "#flash-error", "Fix it failed")
+    refute has_element?(view, "#flash-error", "private response body")
   end
 
   test "Fix it runs the step and the reloaded row shows done", %{conn: conn} do
