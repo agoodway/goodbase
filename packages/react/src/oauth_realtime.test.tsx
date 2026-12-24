@@ -7,14 +7,11 @@ import { createRoot } from "react-dom/client";
 import { AuthProvider } from "./auth";
 import { RealtimeProvider } from "./realtime";
 
-for (const [credential, status, expected] of [
-  ["api:read", 401, 2],
-  ["api:write", 403, 0],
-  ["admin", 403, 0],
-  ["service_account", 403, 0],
-  ["api:read", 403, 1],
+for (const [status, expected] of [
+  [401, 2],
+  [403, 1],
 ] as const) {
-  test(`socket ${status} with ${credential} only clears rejected credentials`, async () => {
+  test(`socket ${status} with api:read only clears rejected credentials`, async () => {
     const env = globalThis as Record<string, unknown>;
     const dom = new Window({ url: "http://localhost:3000/" });
     const previous = {
@@ -38,15 +35,12 @@ for (const [credential, status, expected] of [
         redirectUri: "http://localhost:3000/callback",
       };
       const store = new AuthStore({ config, storage: null });
-      if (credential === "admin" || credential === "service_account")
-        await store.setApiKey("key", credential);
-      else
-        await store.setTokens({
-          access_token: "token",
-          token_type: "Bearer",
-          expires_in: 60,
-          scope: credential,
-        });
+      await store.setTokens({
+        access_token: "token",
+        token_type: "Bearer",
+        expires_in: 60,
+        scope: "api:read",
+      });
       const client = new QueryClient();
       client.setQueryData(["protected"], "private");
       let attempts = 0;

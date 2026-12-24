@@ -22,7 +22,7 @@ interface Batch {
 }
 const batches = new WeakMap<QueryClient, Map<string, Batch>>();
 
-export function bindPrefix(client: QueryClient, queryKey: QueryKey) {
+function bindPrefix(client: QueryClient, queryKey: QueryKey) {
   const pool = batches.get(client) ?? new Map<string, Batch>();
   batches.set(client, pool);
   const id = hashKey(queryKey);
