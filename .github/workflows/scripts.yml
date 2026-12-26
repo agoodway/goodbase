@@ -1,0 +1,47 @@
+name: Repository scripts
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  goodflows-scripts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: postgres://postgres@127.0.0.1:55432/goodbase_scripts
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: goodbase_scripts
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - '127.0.0.1:55432:5432'
+        options: >-
+          --health-cmd "pg_isready -U postgres -d goodbase_scripts"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: '27.3.4'
+          elixir-version: '1.19.4'
+      - uses: extractions/setup-just@v3
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - name: Prepare the plugin contract exporter
+        working-directory: app
+        run: |
+          mix deps.get --only dev --check-locked
+          mix ecto.migrate
+      - name: Install GoodFlows
+        run: bash scripts/install_goodflows.sh
+      - name: Test umbrella and repository scripts with GoodFlows
+        run: goodflows run scripts --reject-overrides --require-complete --require-passed test-scripts
