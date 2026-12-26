@@ -60,7 +60,7 @@ defmodule GoodBase.Umbrella.MixProject do
 
   def cli do
     [
-      preferred_envs: [check: :test, precommit: :test]
+      preferred_envs: [check: :test, "check.static": :test, precommit: :test]
     ]
   end
 
@@ -195,7 +195,8 @@ defmodule GoodBase.Umbrella.MixProject do
         ] ++ analytics_setup_tasks(),
       "ecto.setup": ["ecto.create", "ecto.migrate", "run apps/goodbase/priv/repo/seeds.exs"],
       "ecto.reset": ["ecto.drop", "ecto.setup"],
-      check:
+      check: ["check.static", "test"],
+      "check.static":
         [
           "compile --warnings-as-errors"
         ] ++
@@ -205,8 +206,7 @@ defmodule GoodBase.Umbrella.MixProject do
             "credo --strict",
             "doctor",
             &run_sobelow/1,
-            "dialyzer",
-            "test"
+            "dialyzer"
           ],
       precommit: ["check"],
       "ecto.migrate": ["goodbase.migrate"],
