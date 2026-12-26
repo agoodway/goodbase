@@ -336,16 +336,24 @@ defmodule GoodBase.Runtime.InspectionTest do
     owner = self()
 
     block = fn _ ->
-      send(owner, {:blocked, self(), Process.info(self(), :max_heap_size)})
+      send(owner, {:worker, self()})
+
+      receive do
+        {:heap_limit, ref} -> send(owner, {ref, Process.info(self(), :max_heap_size)})
+      end
+
       Process.sleep(:infinity)
     end
 
     caller = spawn(fn -> Inspection.handle(timed(%{ctx | whereis: block}), "health", %{}) end)
 
-    assert_receive {:blocked, worker,
-                    {:max_heap_size, %{size: 1_000_000, kill: true, error_logger: false}}}
-
+    assert_receive {:worker, worker}
     ref = Process.monitor(worker)
+
+    # The worker must process our monitor before the watcher can kill it.
+    send(worker, {:heap_limit, ref})
+    assert_receive {^ref, {:max_heap_size, %{size: 1_000_000, kill: true, error_logger: false}}}
+
     Process.exit(caller, :kill)
     assert_receive {:DOWN, ^ref, :process, ^worker, :killed}
   end
