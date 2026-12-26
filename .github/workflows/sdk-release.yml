@@ -58,6 +58,37 @@ jobs:
         working-directory: sdks/swift
         run: swift test
 
+  release-check-shadow:
+    if: inputs.mode == 'local-dry-run'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - run: bash scripts/install_goodflows.sh
+      - run: goodflows run release-check --reject-overrides --require-complete --require-passed install,typecheck,lint,codegen-test,generate,drift,packed,rust-test,package
+
+  swift-gate-shadow:
+    if: inputs.mode == 'local-dry-run'
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Approve pinned Apple OpenAPI plugin
+        run: |
+          mkdir -p ~/Library/org.swift.swiftpm/security
+          echo '[{"fingerprint":"fbf4512ebc69ccbca33aa3c5fa4393887e687b76","packageIdentity":"swift-openapi-generator","targetName":"OpenAPIGenerator"}]' > ~/Library/org.swift.swiftpm/security/plugins.json
+      - run: bash scripts/install_goodflows.sh
+      - run: goodflows run swift --reject-overrides --require-complete --require-passed test
+
   publish-ts:
     needs: [gates, swift-gate]
     if: inputs.mode == 'publish'
