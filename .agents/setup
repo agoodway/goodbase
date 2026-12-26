@@ -155,6 +155,7 @@ stop_postgres() {
 }
 
 step "apt packages" apt_packages
+step "goodflows" bash "$repo_root/scripts/install_goodflows.sh"
 step "elixir $ELIXIR_VERSION" install_elixir
 step "postgres" configure_postgres
 step "hex and rebar" mix_tools
