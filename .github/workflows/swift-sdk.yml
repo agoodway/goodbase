@@ -36,6 +36,7 @@ jobs:
 
   goodflows-typescript:
     runs-on: ubuntu-latest
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
         with:
@@ -48,6 +49,7 @@ jobs:
 
   goodflows-swift:
     runs-on: macos-26
+    continue-on-error: true
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4

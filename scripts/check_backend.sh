@@ -87,7 +87,4 @@ createdb "$db"
 owned_db=$db
 mix ecto.migrate --quiet
 mix do "${args[@]}" test --max-cases 2 "${seed[@]}" | tee "$build/results.log"
-grep -Eq '[1-9][0-9]* tests?, [0-9]+ failures?' "$build/results.log" || {
-  echo "No ExUnit results for $1" >&2
-  exit 1
-}
+python3 -B ../scripts/goodflows/compare_summaries.py "$build/results.log" "${args[@]}"

@@ -4,6 +4,8 @@
 node_modules/
 
 /.fallow/
+/.goodflows/
+/goodflows.local.toml
 
 /.amp/settings.json
 /.codex/config.toml

@@ -34,7 +34,7 @@ CODEGEN = {
     "install": "bun install --frozen-lockfile",
     "codegen-test": "bun test ./packages/api-client/codegen",
     "generate": "bun run --cwd packages/api-client generate",
-    "drift": "git diff --exit-code -- packages/api-client/src/generated",
+    "drift": "bash scripts/check_generated_client.sh",
 }
 QUALITY = {"typecheck": "bun run typecheck", "lint": "bun run lint"}
 COMMANDS = {
@@ -42,7 +42,8 @@ COMMANDS = {
         "fetch": "mix deps.get --only dev --check-locked",
         "snapshots": "bash scripts/check_openapi.sh",
     },
-    "scripts": {"test-scripts": "just test-scripts"},
+    "scripts": {"test-scripts": "(cd app && mix goodbase.openapi.export --scope plugin "
+                                "--plugin nonexistent.plugin /dev/null) && just test-scripts"},
     "rust": {**CARGO, "package": PACKAGE + " --no-verify", "cli": "just cli check"},
     "gpui": CARGO,
     "typescript": CODEGEN,
@@ -82,6 +83,7 @@ class Repository(GoodFlows):
         if not source.exists():
             source = ROOT / ".goodflows.toml"
         shutil.copyfile(source, self.config)
+        (self.root / "crates/goodbase-gpui").mkdir(parents=True)
         self.workflows = tomllib.loads(self.config.read_text())["workflows"]
 
     def test_every_mandatory_job_is_declared_and_required(self):
@@ -115,7 +117,7 @@ class Repository(GoodFlows):
                             self.assertIn("GOODBASE_APPS=" + UPSTREAM, "\n".join(commands))
                     # Require an actual command, not a diagnostic echo or a swallowed failure.
                     prefix = r"(?:\w+=\S+\s+)*(?:exec\s+)?"
-                    if directory:
+                    if directory and self.workflows[name].get("settings", {}).get("workdir") != directory:
                         prefix = rf"cd\s+(?:\./)?{directory}\s*(?:&&|\n)\s*" + prefix
                     self.assertTrue(any(re.fullmatch(prefix + re.escape(wanted), c.strip())
                                         for c in commands), f"expected {wanted!r}, found {commands}")
@@ -126,7 +128,7 @@ class Summaries(unittest.TestCase):
         directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
         serial, core, rest = (directory / file for file in ("serial", "core", "rest"))
         apps = sorted((ROOT / "app/apps").glob("*/mix.exs"))
-        logs = [f"==> {app.parent.name}\n{i} tests, 0 failures, 1 excluded\n"
+        logs = [f"==> {app.parent.name}\n{i} tests, 0 failures (23 excluded)\n"
                 for i, app in enumerate(apps, 1)]
         serial.write_text("".join(logs))
         core.write_text(logs[0])

@@ -1,0 +1,251 @@
+[settings]
+parallelism = 2
+fail_fast = false
+
+[workflows.ci]
+require_passed = ["backend", "contracts", "scripts", "packages", "typescript", "rust", "gpui"]
+
+[[workflows.ci.jobs]]
+name = "backend"
+workflow = "backend"
+
+[[workflows.ci.jobs]]
+name = "contracts"
+workflow = "contracts"
+depends_on = ["backend"]
+
+[[workflows.ci.jobs]]
+name = "scripts"
+workflow = "scripts"
+depends_on = ["contracts"]
+
+[[workflows.ci.jobs]]
+name = "packages"
+workflow = "packages"
+
+[[workflows.ci.jobs]]
+name = "typescript"
+workflow = "typescript"
+depends_on = ["packages"]
+
+[[workflows.ci.jobs]]
+name = "rust"
+workflow = "rust"
+
+[[workflows.ci.jobs]]
+name = "gpui"
+workflow = "gpui"
+depends_on = ["rust"]
+
+[workflows.backend]
+require_passed = ["lock-preflight", "prepare", "snapshot", "analysis", "core", "web", "optional", "lock-clean"]
+
+[[workflows.backend.jobs]]
+name = "lock-preflight"
+command = "bash scripts/check_backend.sh lock-preflight"
+
+[[workflows.backend.jobs]]
+name = "prepare"
+depends_on = ["lock-preflight"]
+command = "bash scripts/check_backend.sh prepare"
+
+[[workflows.backend.jobs]]
+name = "snapshot"
+depends_on = ["prepare"]
+command = "bash scripts/check_backend.sh snapshot"
+
+[[workflows.backend.jobs]]
+name = "analysis"
+depends_on = ["snapshot"]
+command = "bash scripts/check_backend.sh analysis"
+
+[[workflows.backend.jobs]]
+name = "core"
+depends_on = ["snapshot"]
+command = "bash scripts/check_backend.sh core"
+
+[[workflows.backend.jobs]]
+name = "web"
+depends_on = ["snapshot"]
+command = "bash scripts/check_backend.sh web"
+
+[[workflows.backend.jobs]]
+name = "optional"
+depends_on = ["snapshot"]
+command = "bash scripts/check_backend.sh optional"
+
+[[workflows.backend.jobs]]
+name = "lock-clean"
+depends_on = ["analysis", "core", "web", "optional"]
+command = "git diff --exit-code HEAD -- app/mix.lock"
+
+[workflows.contracts]
+require_passed = ["fetch", "snapshots"]
+
+[[workflows.contracts.jobs]]
+name = "fetch"
+command = "cd app && GOODBASE_APPS=goodbase,goodbase_web,goodbase_issues,goodbase_runtime,goodbase_support,goodbase_analytics,goodbase_webhooks,goodbase_realtime,goodbase_search mix deps.get --only dev --check-locked"
+
+[[workflows.contracts.jobs]]
+name = "snapshots"
+depends_on = ["fetch"]
+command = "bash scripts/check_openapi.sh"
+
+[workflows.scripts]
+require_passed = ["test-scripts"]
+
+[[workflows.scripts.jobs]]
+name = "test-scripts"
+# The unknown-plugin test expects a nonzero exit. Check that Mix can export first.
+command = "(cd app && mix goodbase.openapi.export --scope plugin --plugin nonexistent.plugin /dev/null) && just test-scripts"
+
+[workflows.rust]
+require_passed = ["fmt", "clippy", "test", "package", "cli"]
+
+[[workflows.rust.jobs]]
+name = "fmt"
+command = "cargo fmt --all --check"
+
+[[workflows.rust.jobs]]
+name = "clippy"
+depends_on = ["fmt"]
+command = "cargo clippy --workspace --locked --all-targets -- -D warnings"
+
+[[workflows.rust.jobs]]
+name = "test"
+depends_on = ["clippy"]
+command = "cargo test --workspace --locked"
+
+[[workflows.rust.jobs]]
+name = "package"
+depends_on = ["test"]
+command = "cargo package -p goodbase-client --locked --no-verify"
+
+[[workflows.rust.jobs]]
+name = "cli"
+depends_on = ["package"]
+command = "just cli check"
+
+[workflows.gpui]
+require_passed = ["fmt", "clippy", "test"]
+
+[workflows.gpui.settings]
+workdir = "crates/goodbase-gpui"
+
+[workflows.gpui.settings.env]
+CARGO_BUILD_JOBS = "2"
+CARGO_INCREMENTAL = "0"
+CARGO_PROFILE_DEV_DEBUG = "0"
+CARGO_PROFILE_TEST_DEBUG = "0"
+
+[[workflows.gpui.jobs]]
+name = "fmt"
+command = "cargo fmt --all --check"
+
+[[workflows.gpui.jobs]]
+name = "clippy"
+depends_on = ["fmt"]
+command = "cargo clippy --workspace --locked --all-targets -- -D warnings"
+
+[[workflows.gpui.jobs]]
+name = "test"
+depends_on = ["clippy"]
+command = "cargo test --workspace --locked"
+
+[workflows.typescript]
+require_passed = ["install", "codegen-test", "generate", "drift"]
+
+[[workflows.typescript.jobs]]
+name = "install"
+command = "bun install --frozen-lockfile"
+
+[[workflows.typescript.jobs]]
+name = "codegen-test"
+depends_on = ["install"]
+command = "bun test ./packages/api-client/codegen"
+
+[[workflows.typescript.jobs]]
+name = "generate"
+depends_on = ["codegen-test"]
+command = "bun run --cwd packages/api-client generate"
+
+[[workflows.typescript.jobs]]
+name = "drift"
+depends_on = ["generate"]
+command = "bash scripts/check_generated_client.sh"
+
+[workflows.packages]
+require_passed = ["install", "typecheck", "lint", "test"]
+
+[[workflows.packages.jobs]]
+name = "install"
+command = "bun install --frozen-lockfile"
+
+[[workflows.packages.jobs]]
+name = "typecheck"
+depends_on = ["install"]
+command = "bun run typecheck"
+
+[[workflows.packages.jobs]]
+name = "lint"
+depends_on = ["install"]
+command = "bun run lint"
+
+[[workflows.packages.jobs]]
+name = "test"
+depends_on = ["install"]
+command = "bun run test"
+
+[workflows.swift]
+require_passed = ["test"]
+
+[[workflows.swift.jobs]]
+name = "test"
+command = "cd sdks/swift && swift test"
+
+[workflows.release-check]
+require_passed = ["install", "typecheck", "lint", "codegen-test", "generate", "drift", "packed", "rust-test", "package"]
+
+[[workflows.release-check.jobs]]
+name = "install"
+command = "bun install --frozen-lockfile"
+
+[[workflows.release-check.jobs]]
+name = "typecheck"
+depends_on = ["install"]
+command = "bun run typecheck"
+
+[[workflows.release-check.jobs]]
+name = "lint"
+depends_on = ["typecheck"]
+command = "bun run lint"
+
+[[workflows.release-check.jobs]]
+name = "codegen-test"
+depends_on = ["lint"]
+command = "bun test ./packages/api-client/codegen"
+
+[[workflows.release-check.jobs]]
+name = "generate"
+depends_on = ["codegen-test"]
+command = "bun run --cwd packages/api-client generate"
+
+[[workflows.release-check.jobs]]
+name = "drift"
+depends_on = ["generate"]
+command = "bash scripts/check_generated_client.sh"
+
+[[workflows.release-check.jobs]]
+name = "packed"
+depends_on = ["drift"]
+command = "bash scripts/test_sdk_packages.sh"
+
+[[workflows.release-check.jobs]]
+name = "rust-test"
+depends_on = ["packed"]
+command = "cargo test --workspace --locked"
+
+[[workflows.release-check.jobs]]
+name = "package"
+depends_on = ["rust-test"]
+command = "cargo package -p goodbase-client --locked"

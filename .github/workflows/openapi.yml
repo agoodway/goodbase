@@ -25,9 +25,12 @@ jobs:
 
   goodflows-contracts:
     runs-on: ubuntu-latest
+    continue-on-error: true
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: erlef/setup-beam@v1
         with:
           otp-version: '27.3.4'

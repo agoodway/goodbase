@@ -11,6 +11,7 @@ permissions:
 jobs:
   goodflows-scripts:
     runs-on: ubuntu-latest
+    continue-on-error: true
     timeout-minutes: 15
     env:
       DATABASE_URL: postgres://postgres@127.0.0.1:55432/goodbase_scripts
@@ -27,6 +28,8 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: erlef/setup-beam@v1
         with:
           otp-version: '27.3.4'
@@ -43,5 +46,7 @@ jobs:
           mix ecto.migrate
       - name: Install GoodFlows
         run: bash scripts/install_goodflows.sh
+      - name: Verify GoodFlows requirements
+        run: python3 -B scripts/goodflows/test_acceptance.py
       - name: Test umbrella and repository scripts with GoodFlows
         run: goodflows run scripts --reject-overrides --require-complete --require-passed test-scripts

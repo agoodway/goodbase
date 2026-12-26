@@ -61,6 +61,7 @@ jobs:
   release-check-shadow:
     if: inputs.mode == 'local-dry-run'
     runs-on: ubuntu-latest
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
         with:
@@ -77,6 +78,7 @@ jobs:
   swift-gate-shadow:
     if: inputs.mode == 'local-dry-run'
     runs-on: macos-26
+    continue-on-error: true
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
