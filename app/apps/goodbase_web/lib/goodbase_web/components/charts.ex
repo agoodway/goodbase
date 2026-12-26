@@ -57,15 +57,18 @@ defmodule GoodBaseWeb.Components.Charts do
       <div class="ui-chart-axis" aria-hidden="true">
         <span :for={label <- @axis}>{label}</span>
       </div>
-      <table class="sr-only">
-        <caption>{@label}</caption>
-        <tbody>
-          <tr :for={point <- @points}>
-            <th scope="row">{point.label}</th>
-            <td>{@format.(point.value)}</td>
-          </tr>
-        </tbody>
-      </table>
+      <%!-- A table ignores the 1px size of sr-only, so a hidden one alone makes the page scroll. --%>
+      <div class="sr-only">
+        <table>
+          <caption>{@label}</caption>
+          <tbody>
+            <tr :for={point <- @points}>
+              <th scope="row">{point.label}</th>
+              <td>{@format.(point.value)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </figure>
     """
   end
