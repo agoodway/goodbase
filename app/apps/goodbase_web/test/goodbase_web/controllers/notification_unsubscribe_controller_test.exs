@@ -54,6 +54,27 @@ defmodule GoodBaseWeb.NotificationUnsubscribeControllerTest do
     assert email_pref(ctx.user, other_account, "fixture:ping").source == :default
   end
 
+  # LiveView reloads a page whose CSRF token isn't the session's, and the
+  # layout mounts a LiveView on this one.
+  test "the page's CSRF token is saved in the session, and POST needs none", ctx do
+    for method <- [:get, :post] do
+      conn =
+        build_conn()
+        |> put_private(:plug_skip_csrf_protection, false)
+        |> dispatch(@endpoint, method, ~p"/notifications/unsubscribe/#{ctx.token}")
+
+      [token] =
+        conn
+        |> html_response(200)
+        |> LazyHTML.from_document()
+        |> LazyHTML.query("meta[name=csrf-token]")
+        |> LazyHTML.attribute("content")
+
+      state = conn |> get_session("_csrf_token") |> Plug.CSRFProtection.dump_state_from_session()
+      assert Plug.CSRFProtection.valid_state_and_csrf_token?(state, token)
+    end
+  end
+
   test "a tampered token changes nothing", ctx do
     other = user_fixture()
     account_user_fixture(other, ctx.account)

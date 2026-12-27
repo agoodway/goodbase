@@ -25,19 +25,23 @@ defmodule GoodBaseWeb.Router do
   require GoodBaseWeb.ApiRouter
   GoodBaseWeb.ApiRouter.pipelines()
 
-  # The unsubscribe link in notification emails. :browser without CSRF
-  # protection: a mail client's one-click POST carries no CSRF token, and the
-  # signed token in the path is what authorizes it. .sobelow-skips holds
-  # Sobelow's CSRF finding for this pipeline by line number; after moving it,
-  # empty that file and run `mix sobelow --root apps/goodbase_web --config --mark-skip-all`.
+  # The unsubscribe link in notification emails. :browser without the CSRF
+  # check: a mail client's one-click POST carries no CSRF token, and the
+  # signed token in the path is what authorizes it. protect_from_forgery still
+  # saves the page's token in the session. Without it, LiveView refuses the
+  # layout's support widget and reloads the page over and over.
   pipeline :notification_unsubscribe do
     plug :accepts, ["html"]
     plug :fetch_session
     plug :fetch_live_flash
     plug :put_root_layout, html: {GoodBaseWeb.Layouts, :root}
+    plug :skip_csrf_check
+    plug :protect_from_forgery
     plug :put_secure_browser_headers
     plug :fetch_current_scope_for_user
   end
+
+  defp skip_csrf_check(conn, _opts), do: put_private(conn, :plug_skip_csrf_protection, true)
 
   # Public OAuth endpoints called by MCP clients, some from a browser.
   pipeline :oauth_public do
