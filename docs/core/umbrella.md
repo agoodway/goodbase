@@ -107,7 +107,15 @@ Each [workie](https://github.com/agoodway/workie) worktree gets its own dev and 
 
 `app/scripts/setup_branch_db.sh` writes `BRANCH_DB=my_change` to `app/.env.dev.local` and `app/.env.test.local`. It creates `goodbase_my_change_dev` as a copy of `goodbase_dev` and creates an empty `goodbase_my_change_test`. Before migrating each database, the script sets its default time zone to UTC, including on reruns. Restart any running dev server so new connections pick up the change. If another process such as the main dev server is connected to `goodbase_dev`, the template copy fails and the script creates an empty dev database and seeds it instead. The script also saves a `PORT` between 4100 and 4299, derived from the branch ID, in `app/.env.dev.local`. Existing values in those env files remain untouched, so rerunning setup is safe.
 
-`app/config/runtime.exs` reads `BRANCH_DB` after loading the env files. When `BRANCH_DB` is set, it picks the database name and ignores `DATABASE_URL`. The main checkout leaves `BRANCH_DB` unset and keeps `goodbase_dev` and `goodbase_test`. Test partitions append `MIX_TEST_PARTITION` as usual, such as `goodbase_my_change_test2`, and `app/scripts/cleanup_branch_db.sh` drops those partition databases too.
+`app/config/runtime.exs` reads `BRANCH_DB` after loading the env files. When `BRANCH_DB` is set, it picks the database name and ignores the `DATABASE_URL` from `.env.dev`. The main checkout leaves `BRANCH_DB` unset and keeps `goodbase_dev` and `goodbase_test`. Test partitions append `MIX_TEST_PARTITION` as usual, such as `goodbase_my_change_test2`, and `app/scripts/cleanup_branch_db.sh` drops those partition databases too.
+
+To point one dev command at another database, such as a scratch database for trying a migration, clear the saved `BRANCH_DB` for that command:
+
+```bash
+BRANCH_DB= DATABASE_URL=ecto://postgres:postgres@localhost/scratch mix ecto.migrate
+```
+
+Setting only `DATABASE_URL` in the shell while an env file saves `BRANCH_DB` stops a dev `mix` command, such as `mix ecto.drop`, before it reaches either database. The error names both databases and both ways out: unset `DATABASE_URL` to use the worktree's database, or add `BRANCH_DB=` to use the URL's. An empty `DATABASE_URL` counts as unset. Tests ignore `DATABASE_URL`.
 
 The branch ID strips the prefix before the first `/` and keeps up to 24 characters, so `feat/tags` and `fix/tags` share the same database names. For a worktree created outside workie, run `scripts/setup_branch_db.sh` from `app/`.
 

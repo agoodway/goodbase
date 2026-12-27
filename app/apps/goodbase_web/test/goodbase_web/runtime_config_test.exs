@@ -309,6 +309,63 @@ defmodule GoodBaseWeb.RuntimeConfigTest do
     end
   end
 
+  describe "a BRANCH_DB saved in an env file" do
+    setup %{runtime_config: runtime_config} do
+      root =
+        Path.join(System.tmp_dir!(), "goodbase_branch_db_#{System.unique_integer([:positive])}")
+
+      File.mkdir_p!(Path.join(root, "config"))
+      File.cp!(runtime_config, Path.join(root, "config/runtime.exs"))
+
+      File.write!(
+        Path.join(root, ".env.dev"),
+        "DATABASE_URL=ecto://postgres:postgres@localhost/goodbase_dev\n"
+      )
+
+      File.write!(Path.join(root, ".env.dev.local"), "BRANCH_DB=my_change\n")
+      File.write!(Path.join(root, ".env.test.local"), "BRANCH_DB=my_change\n")
+      Process.put(:isolated_runtime_config, Path.join(root, "config/runtime.exs"))
+      System.delete_env("BRANCH_DB")
+      on_exit(fn -> File.rm_rf!(root) end)
+    end
+
+    test "stops dev when the shell sets DATABASE_URL, naming both databases but no password" do
+      System.put_env("DATABASE_URL", "ecto://postgres:hunter2@db.local/scratch")
+
+      error = assert_raise ArgumentError, fn -> repo_config(:dev) end
+
+      assert error.message =~ ~s(the database "scratch" on db.local)
+      assert error.message =~ "BRANCH_DB=my_change in "
+      assert error.message =~ ".env.dev.local names goodbase_my_change_dev"
+      assert error.message =~ "unset DATABASE_URL to use goodbase_my_change_dev"
+      assert error.message =~ "BRANCH_DB= DATABASE_URL=..."
+      refute error.message =~ "hunter2"
+    end
+
+    test "uses the saved database when DATABASE_URL comes from a file or is empty" do
+      System.delete_env("DATABASE_URL")
+      repo = repo_config(:dev)
+      assert repo[:database] == "goodbase_my_change_dev"
+      refute Keyword.has_key?(repo, :url)
+
+      System.put_env("DATABASE_URL", "")
+      System.delete_env("BRANCH_DB")
+      assert repo_config(:dev)[:database] == "goodbase_my_change_dev"
+    end
+
+    test "an empty shell BRANCH_DB uses the shell's DATABASE_URL" do
+      System.put_env("BRANCH_DB", "")
+      System.put_env("DATABASE_URL", "ecto://postgres:postgres@localhost/scratch")
+      assert repo_config(:dev)[:url] == "ecto://postgres:postgres@localhost/scratch"
+    end
+
+    test "tests keep the saved test database whatever the shell's DATABASE_URL" do
+      System.put_env("DATABASE_URL", "ecto://postgres:postgres@localhost/scratch")
+      partition = System.get_env("MIX_TEST_PARTITION")
+      assert repo_config(:test)[:database] == "goodbase_my_change_test#{partition}"
+    end
+  end
+
   describe "debug log settings" do
     setup do
       System.delete_env("DEBUG_LOG_ENABLED")

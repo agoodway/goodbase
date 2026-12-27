@@ -15,27 +15,43 @@ runtime_history? = local_runtime? and System.get_env("GOODBASE_RUNTIME_HISTORY")
 
 # Load .env files for development and test. In production the deployment
 # platform sets the environment. Files are read from the umbrella root, and a
-# variable already set in the shell wins over every file.
-if config_env() in [:dev, :test] do
-  umbrella_root = Path.expand("..", __DIR__)
+# variable already set in the shell wins over every file. The files copy their
+# values into the system environment, so the database settings below compare
+# the shell's DATABASE_URL, read first, with the file that supplied BRANCH_DB.
+shell_database_url = System.get_env("DATABASE_URL")
 
-  env_vars =
-    [".env", ".env.local", ".env.#{config_env()}", ".env.#{config_env()}.local"]
-    |> Enum.map(&Path.join(umbrella_root, &1))
-    |> Enum.filter(&File.exists?/1)
-    |> Enum.reduce(%{}, fn file, acc ->
-      case Dotenvy.source(file) do
-        {:ok, vars} -> Map.merge(acc, vars)
-        _ -> acc
+branch_db_file =
+  if config_env() in [:dev, :test] do
+    umbrella_root = Path.expand("..", __DIR__)
+
+    sourced =
+      [".env", ".env.local", ".env.#{config_env()}", ".env.#{config_env()}.local"]
+      |> Enum.map(&Path.join(umbrella_root, &1))
+      |> Enum.filter(&File.exists?/1)
+      |> Enum.flat_map(fn file ->
+        case Dotenvy.source(file) do
+          {:ok, vars} -> [{file, vars}]
+          _ -> []
+        end
+      end)
+
+    branch_db_file =
+      if is_nil(System.get_env("BRANCH_DB")) do
+        sourced
+        |> Enum.filter(fn {_file, vars} -> Map.has_key?(vars, "BRANCH_DB") end)
+        |> List.last({nil, %{}})
+        |> elem(0)
       end
+
+    sourced
+    |> Enum.reduce(%{}, fn {_file, vars}, acc -> Map.merge(acc, vars) end)
+    |> Map.drop(~w(GOODBASE_RUNTIME GOODBASE_RUNTIME_HISTORY))
+    |> Enum.each(fn {key, value} ->
+      if is_nil(System.get_env(key)), do: System.put_env(key, value)
     end)
 
-  env_vars = Map.drop(env_vars, ~w(GOODBASE_RUNTIME GOODBASE_RUNTIME_HISTORY))
-
-  Enum.each(env_vars, fn {key, value} ->
-    if is_nil(System.get_env(key)), do: System.put_env(key, value)
-  end)
-end
+    branch_db_file
+  end
 
 config :goodbase, :workload_selector, System.get_env("GOODBASE_WORKLOADS")
 
@@ -93,6 +109,23 @@ if config_env() in [:dev, :test] do
     branch_db && config_env() == :test ->
       config :goodbase, GoodBase.Repo,
         database: "goodbase_#{branch_db}_test#{System.get_env("MIX_TEST_PARTITION")}"
+
+    # A saved BRANCH_DB would silently beat a DATABASE_URL set for one command,
+    # such as mix ecto.drop on a scratch database. Name the URL's database
+    # without its credentials.
+    branch_db && branch_db_file && shell_database_url not in [nil, ""] ->
+      url = URI.parse(shell_database_url)
+      url_db = String.trim_leading(url.path || "", "/")
+      file = Path.relative_to_cwd(branch_db_file)
+
+      raise ArgumentError, """
+      DATABASE_URL in the shell names the database #{inspect(url_db)} on #{url.host}, \
+      but BRANCH_DB=#{branch_db} in #{file} names goodbase_#{branch_db}_dev, and BRANCH_DB wins.
+      Nothing ran. Choose one:
+
+        * unset DATABASE_URL to use goodbase_#{branch_db}_dev
+        * set BRANCH_DB= for this command to use #{inspect(url_db)}: BRANCH_DB= DATABASE_URL=... mix ...
+      """
 
     # No :url here: Ecto lets a URL override :database.
     branch_db ->
