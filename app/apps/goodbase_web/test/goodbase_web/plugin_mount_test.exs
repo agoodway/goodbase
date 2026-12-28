@@ -5,7 +5,7 @@ defmodule GoodBaseWeb.PluginMountTest do
   import GoodBase.AuthorizationFixtures
   alias GoodBase.{Accounts, Hooks, Plugins, TestEnv}
   alias GoodBase.Accounts.Scope
-  alias GoodBase.Plugins.{Host, Registration}
+  alias GoodBase.Plugins.{Access, Host, Registration}
 
   alias GoodBaseWeb.AccountProfiles.AccountSpec
 
@@ -15,6 +15,7 @@ defmodule GoodBaseWeb.PluginMountTest do
     BrowserRouter,
     Layouts,
     PluginAdmin,
+    PluginHost,
     PluginMount,
     PluginNavigation
   }
@@ -314,14 +315,20 @@ defmodule GoodBaseWeb.PluginMountTest do
     scope = account_scope_fixture(user, account)
     path = "/dashboard/accounts/#{account.slug}/sample"
 
-    assert PluginNavigation.dashboard_nav([], scope, account)[:account][:items][:sample][:path] ==
-             @account
+    link = fn scope, account ->
+      nav = PluginNavigation.dashboard_nav([], PluginHost.member(scope, account))
+      nav[:account][:items][:sample]
+    end
 
-    refute PluginNavigation.dashboard_nav([], scope, account_fixture())[:account][:items][:sample]
+    assert link.(scope, account)[:path] == @account
+    refute link.(scope, account_fixture())
+    refute link.(%{scope | impersonator: %{user: user}}, account)
 
-    refute PluginNavigation.dashboard_nav([], %{scope | impersonator: %{user: user}}, account)[
-             :account
-           ][:items][:sample]
+    # Membership alone never shows a link to someone impersonating the member.
+    [row] = Registration.list(Plugins.current(), :navigation)
+    member = PluginHost.member(scope, account)
+    assert Access.visible?(member, row)
+    refute Access.visible?(put_in(member.scope.impersonator, %{user: user}), row)
 
     assert {:ok, view, _} = live(log_in_user(conn, user), path)
     GoodBase.Repo.delete!(scope.account_user)

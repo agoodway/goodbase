@@ -119,7 +119,8 @@ defmodule GoodBaseWeb.Dashboard do
     scope = assigns.current_scope
     account = assigns[:current_account]
     active = assigns[:active_nav]
-    menus = GoodBaseWeb.PluginHost.menus(scope, account)
+    member = GoodBaseWeb.PluginHost.member(scope, account)
+    menus = GoodBaseWeb.PluginHost.menus(member, account)
 
     %{
       builtin: assigns[:dashboard_renderer] == {__MODULE__, :default},
@@ -130,7 +131,7 @@ defmodule GoodBaseWeb.Dashboard do
           if account, do: switchable_accounts(scope), else: []
         end),
       active_nav: active,
-      navigation: navigation(scope, account, active, menus),
+      navigation: navigation(scope, account, active, member, menus),
       user_menu: Layouts.user_menu_items(scope, account) ++ Map.get(menus, :user_menu, []),
       admin_path: if(Scope.superadmin?(scope), do: Layouts.admin_home_path()),
       logout_path: ~p"/users/log-out",
@@ -141,14 +142,14 @@ defmodule GoodBaseWeb.Dashboard do
     }
   end
 
-  defp navigation(scope, account, active, menus) do
+  defp navigation(scope, account, active, member, menus) do
     extra =
       case Map.get(menus, :dashboard, []) do
         [] -> []
         links -> [{"plugin:pages", "Plugin pages", links}]
       end
 
-    for {key, label, items} <- Layouts.dashboard_nav_sections(scope, account) ++ extra do
+    for {key, label, items} <- Layouts.dashboard_nav_sections(scope, account, member) ++ extra do
       links =
         for {id, item} <- items,
             do:

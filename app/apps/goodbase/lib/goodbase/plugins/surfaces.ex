@@ -11,26 +11,46 @@ defmodule GoodBase.Plugins.Surfaces do
   alias GoodBase.Plugins.{Activation, ActivationCatalog, Store, SurfaceCatalog}
   @channels %{page: "page", api: "api", mcp: "mcp"}
 
-  @doc "Discovers active operations allowed for the refreshed membership and requested channel."
-  def visible(scope, slot) when slot in [:dashboard, :api, :mcp] do
-    channel = if slot == :dashboard, do: :page, else: slot
+  @typedoc "A current member with the plugins that are active for their account."
+  @type member :: %{scope: Scope.t(), entries: [{struct(), map()}]}
 
+  @doc """
+  Loads the member and the account's active plugins from the database, so one
+  render can check many links without more queries. Use it for display and drop
+  it afterwards. Pages and actions authorize themselves.
+  """
+  @spec member(term()) :: {:ok, member()} | {:error, term()}
+  def member(scope) do
     with {:ok, resolved} <- Authorization.authorize_member(scope),
          :ok <- same_member(scope, resolved),
          :ok <- Store.access(scope.account.id) do
-      fresh = Map.merge(scope, resolved)
-
-      results =
-        for {row, entry} <- active_entries(scope.account.id),
-            entry[:surface],
-            ops = allowed(fresh, row, entry.surface.operations, channel),
-            ops != [],
-            do: discovery(row, ops)
-
-      {:ok, Enum.sort_by(results, & &1.id)}
+      {:ok, %{scope: Map.merge(scope, resolved), entries: active_entries(scope.account.id)}}
     end
   rescue
     _ -> {:error, :unavailable}
+  end
+
+  @doc """
+  Discovers active operations allowed for the requested channel. Takes a scope,
+  or what `member/1` returned for it.
+  """
+  def visible(%{entries: entries, scope: scope}, slot) when slot in [:dashboard, :api, :mcp] do
+    channel = if slot == :dashboard, do: :page, else: slot
+
+    results =
+      for {row, entry} <- entries,
+          entry[:surface],
+          ops = allowed(scope, row, entry.surface.operations, channel),
+          ops != [],
+          do: discovery(row, ops)
+
+    {:ok, Enum.sort_by(results, & &1.id)}
+  rescue
+    _ -> {:error, :unavailable}
+  end
+
+  def visible(scope, slot) when slot in [:dashboard, :api, :mcp] do
+    with {:ok, member} <- member(scope), do: visible(member, slot)
   end
 
   def visible(_, _), do: {:error, :not_found}

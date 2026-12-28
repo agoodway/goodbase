@@ -863,11 +863,11 @@ defmodule GoodBaseWeb.Layouts do
   end
 
   # Sections as `{key, label, [{item_key, item}]}`, each item with its `:href`
-  # resolved, in config order.
-  def dashboard_nav_sections(scope, account) do
+  # resolved, in config order. `member` is `GoodBaseWeb.PluginHost.member/2`.
+  def dashboard_nav_sections(scope, account, member) do
     host = Application.get_env(:goodbase_web, :dashboard_nav, [])
     host = if Keyword.keyword?(host), do: host, else: keyword_entries(host)
-    nav = GoodBaseWeb.PluginNavigation.dashboard_nav(host, scope, account)
+    nav = GoodBaseWeb.PluginNavigation.dashboard_nav(host, member)
 
     sections =
       for {key, section} <- keyword_entries(nav),
@@ -876,7 +876,7 @@ defmodule GoodBaseWeb.Layouts do
           items != [],
           do: {key, section[:label], items}
 
-    sections ++ GoodBaseWeb.PluginNavigation.sections(scope, account)
+    sections ++ GoodBaseWeb.PluginNavigation.sections(member, account)
   end
 
   # The dashboard user menu's items between Admin and Log out, from

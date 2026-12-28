@@ -22,8 +22,12 @@ defmodule GoodBaseWeb.PluginNavigation do
       Map.has_key?(row.options, :section) and Map.has_key?(row.options, :item)
   end
 
-  @doc "Merge named defaults before the host resolves visibility and account paths."
-  def dashboard_nav(host, scope, account) do
+  @doc """
+  Merge named defaults before the host resolves visibility and account paths.
+  `member` comes from `GoodBaseWeb.PluginHost.member/2`. Without one, every
+  plugin default is hidden.
+  """
+  def dashboard_nav(host, member) do
     catalog = GoodBase.Plugins.current()
 
     defaults =
@@ -32,33 +36,25 @@ defmodule GoodBaseWeb.PluginNavigation do
       |> Enum.sort_by(&{&1.options.section, &1.plugin_id, &1.options[:order] || 0, &1.key})
       |> Enum.chunk_by(& &1.options.section)
       |> Enum.map(fn [row | _] = rows ->
-        items = for r <- rows, do: {r.options.item, default_item(r, scope, account)}
+        items = for r <- rows, do: {r.options.item, default_item(r, member)}
         {row.options.section, [label: row.options[:section_label] || row.plugin_id, items: items]}
       end)
 
     Keyword.merge(host, defaults, &merge/3)
   end
 
-  defp default_item(row, %{account: %{id: id}} = scope, %{id: id}) do
-    if visible?(row, scope),
-      do: item_options(row),
-      else: false
-  end
+  defp default_item(row, member),
+    do: if(visible?(row, member), do: item_options(row), else: false)
 
-  defp default_item(_, _, _), do: false
+  defp visible?(_, nil), do: false
 
-  defp visible?(row, scope) do
+  defp visible?(row, member) do
     hidden =
       row.options[:hide_while_impersonating] == true and
-        Scope.impersonating?(scope)
+        Scope.impersonating?(member.scope)
 
-    not hidden and match?({:ok, _}, authorize(row, scope))
+    not hidden and Access.visible?(member, row)
   end
-
-  defp authorize(%{options: %{permission: nil}} = row, scope),
-    do: GoodBaseWeb.PluginMount.membership(scope, row)
-
-  defp authorize(row, scope), do: Access.authorize(scope, row, row.options.permission)
 
   defp merge(_, _, false), do: false
 
@@ -71,12 +67,14 @@ defmodule GoodBaseWeb.PluginNavigation do
   defp merge(_, override, _), do: override
 
   @doc "Only expose destinations authorized for this account."
-  def sections(%{account: %{id: id}} = scope, %{id: id} = account) do
+  def sections(nil, _), do: []
+
+  def sections(member, account) do
     catalog = GoodBase.Plugins.current()
 
     Registration.list(catalog, :navigation)
     |> Enum.reject(&configurable?(catalog, &1))
-    |> Enum.filter(&visible?(&1, scope))
+    |> Enum.filter(&visible?(&1, member))
     |> Enum.sort_by(&{&1.plugin_id, &1.options[:section], &1.options[:order] || 0, &1.key})
     |> Enum.chunk_by(&{&1.plugin_id, &1.options[:section]})
     |> Enum.map(fn [row | _] = rows ->
@@ -84,8 +82,6 @@ defmodule GoodBaseWeb.PluginNavigation do
        Enum.map(rows, &item(&1, account))}
     end)
   end
-
-  def sections(_, _), do: []
 
   defp item(row, account) do
     opts = item_options(row)

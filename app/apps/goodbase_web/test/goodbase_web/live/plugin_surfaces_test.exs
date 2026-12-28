@@ -76,6 +76,8 @@ defmodule GoodBaseWeb.PluginSurfacesTest do
     def update(fun), do: Agent.update(__MODULE__, fun)
     def state, do: Agent.get(__MODULE__, & &1)
 
+    def visible(%{scope: scope}, slot), do: visible(scope, slot)
+
     def visible(scope, :dashboard) do
       s = state()
       if scope.account.id == s.account and s.allowed, do: {:ok, [s.page]}, else: {:error, :denied}

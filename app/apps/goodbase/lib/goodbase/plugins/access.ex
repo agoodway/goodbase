@@ -8,7 +8,8 @@ defmodule GoodBase.Plugins.Access do
   """
   alias GoodBase.Accounts.Scope
   alias GoodBase.{Authorization, Plugins}
-  alias GoodBase.Plugins.{Activation, Registration}
+  alias GoodBase.Authorization.Policy
+  alias GoodBase.Plugins.{Activation, Registration, Surfaces}
 
   @opaque ref :: {Scope.t(), Registration.t(), String.t(), String.t(), term()}
 
@@ -52,6 +53,36 @@ defmodule GoodBase.Plugins.Access do
 
   defp member_id(nil), do: nil
   defp member_id(%{id: id}), do: id
+
+  @doc """
+  Whether to show a link to `row`, by the rules of `authorize/3`, or of
+  membership when its permission is nil. Reads only `member`, from
+  `GoodBase.Plugins.Surfaces.member/1`, so it never replaces `authorize/3`.
+  """
+  @spec visible?(Surfaces.member(), Registration.t()) :: boolean()
+  def visible?(%{scope: scope, entries: entries}, %Registration{plugin_id: id} = row) do
+    plugin = Plugins.catalog().by_id[id]
+
+    row in plugin.registrations and
+      Enum.any?(entries, fn {binding, entry} ->
+        binding.plugin_id == id and row.capability in binding.capabilities and
+          row.capability in entry.capabilities
+      end) and permitted?(scope, plugin, row, row.options.permission)
+  rescue
+    _ -> false
+  end
+
+  defp permitted?(scope, plugin, _row, nil),
+    do: plugin.activation == :installation and not Scope.impersonating?(scope)
+
+  defp permitted?(scope, _plugin, row, permission) do
+    MapSet.member?(scope.permissions, permission) and
+      Policy.check(scope, permission, %{
+        plugin_id: row.plugin_id,
+        operation: row.capability,
+        channel: row.kind
+      }) == :ok
+  end
 
   @doc "Matches a binding invalidation against a pinned operation."
   @spec matches?(ref(), term(), term()) :: boolean()

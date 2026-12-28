@@ -5,7 +5,7 @@ defmodule GoodBaseWeb.PluginHost do
   alias GoodBase.Plugins.{Administration, Surfaces}
   alias GoodBaseWeb.PluginPresentation
 
-  @doc "Returns the pages visible to the current account member."
+  @doc "Returns the pages visible to the current account member. Takes a scope or `member/2`."
   def visible(scope), do: call(PluginPresentation, :visible, [scope, :dashboard])
 
   @doc "Loads an admitted page using its server-selected read operation."
@@ -85,11 +85,24 @@ defmodule GoodBaseWeb.PluginHost do
     end
   end
 
-  @doc "Groups authorized links by navigation slot in stable display order."
-  def menus(_, nil), do: %{}
+  @doc """
+  Loads what one render of the dashboard needs to decide which plugin links to
+  show, or nil when the scope isn't a current member of `account`.
+  """
+  def member(%{account: %{id: id}} = scope, %{id: id}) do
+    case Surfaces.member(scope) do
+      {:ok, member} -> member
+      _ -> nil
+    end
+  end
 
-  def menus(scope, account) do
-    with {:ok, pages} <- visible(scope) do
+  def member(_, _), do: nil
+
+  @doc "Groups authorized links by navigation slot in stable display order."
+  def menus(nil, _), do: %{}
+
+  def menus(member, account) do
+    with {:ok, pages} <- visible(member) do
       links =
         Enum.flat_map(pages, fn page -> Enum.map(page.menu, &link(account.slug, page, &1)) end)
 

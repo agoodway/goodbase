@@ -8,11 +8,12 @@ defmodule GoodBaseWeb.NativePluginTest do
   import Phoenix.ConnTest
   import Phoenix.LiveViewTest
   import GoodBase.AuthorizationFixtures
+  import GoodBase.QueryBudget
   import GoodBaseWeb.ConnCase, only: [log_in_user: 2]
   alias Ecto.Adapters.SQL.Sandbox
   alias GoodBase.{Hooks, Plugins, Repo, TestEnv}
-  alias GoodBase.Plugins.Administration
-  alias GoodBaseWeb.{Layouts, PluginMount}
+  alias GoodBase.Plugins.{Access, Administration, Registration}
+  alias GoodBaseWeb.{Dashboard, Layouts, PluginHost, PluginMount}
   @endpoint GoodBaseWeb.Endpoint
   @id "acme.native"
   def manifest,
@@ -29,6 +30,18 @@ defmodule GoodBaseWeb.NativePluginTest do
 
   def handle(_, _, _, _), do: :ok
   defdelegate registrations(), to: AcmeNative.Browser
+
+  # As an authorization policy, refuses the plugin's link.
+  def authorize(_, _, %{plugin_id: @id, channel: :navigation}), do: :deny
+  def authorize(_, _, _), do: :continue
+
+  defp unapproved(entries),
+    do: for({binding, entry} <- entries, do: {%{binding | capabilities: []}, entry})
+
+  defp acme_section(scope) do
+    member = PluginHost.member(scope, scope.account)
+    List.keyfind(Layouts.dashboard_nav_sections(scope, scope.account, member), :acme, 0)
+  end
 
   setup do
     Sandbox.mode(Repo, :auto)
@@ -90,12 +103,12 @@ defmodule GoodBaseWeb.NativePluginTest do
     path: path,
     attrs: attrs
   } do
-    refute List.keyfind(Layouts.dashboard_nav_sections(scope, scope.account), :acme, 0)
+    refute acme_section(scope)
     assert redirected_to(get(conn, path)) == "/dashboard"
     assert {:ok, _} = Administration.enable(scope, @id, attrs, 0)
 
     assert {:acme, "Acme", [native: item]} =
-             List.keyfind(Layouts.dashboard_nav_sections(scope, scope.account), :acme, 0)
+             acme_section(scope)
 
     assert item[:href] == path
     assert html_response(get(conn, path), 200) =~ "First item"
@@ -113,6 +126,38 @@ defmodule GoodBaseWeb.NativePluginTest do
     send(view.pid, {:binding_changed, scope.account.id, "other.plugin", 2})
     assert render(view) =~ "Count 1"
     assert {:error, {:redirect, %{to: "/dashboard"}}} = render_click(view, "count")
+  end
+
+  test "one lookup decides every plugin link in a render", %{scope: scope, attrs: attrs} do
+    assert {:ok, _} = Administration.enable(scope, @id, attrs, 0)
+    member = PluginHost.member(scope, scope.account)
+
+    sections =
+      assert_query_budget(0, fn ->
+        Layouts.dashboard_nav_sections(scope, scope.account, member)
+      end)
+
+    assert List.keymember?(sections, :acme, 0)
+
+    # A permission still shows the link while impersonating.
+    [row] = Registration.list(Plugins.current(), :navigation)
+    assert Access.visible?(put_in(member.scope.impersonator, %{user: scope.user}), row)
+
+    # Neither an unapproved capability nor a missing permission does.
+    refute Access.visible?(update_in(member.entries, &unapproved/1), row)
+    refute Access.visible?(put_in(member.scope.permissions, MapSet.new()), row)
+
+    # The account twice, the membership, its roles, the bindings and the plugin.
+    assigns = %{current_scope: scope, current_account: scope.account, dashboard_accounts: []}
+    context = assert_query_budget(6, fn -> Dashboard.context(assigns) end)
+    assert List.keymember?(context.navigation, :acme, 0)
+  end
+
+  test "a policy that refuses a plugin's link hides it", %{scope: scope, attrs: attrs} do
+    assert {:ok, _} = Administration.enable(scope, @id, attrs, 0)
+    assert acme_section(scope)
+    TestEnv.put_env_on_exit(:goodbase, :extra_authorization_policies, acme: __MODULE__)
+    refute acme_section(scope)
   end
 
   test "async results cannot reach a replaced activation", ctx do
@@ -142,7 +187,7 @@ defmodule GoodBaseWeb.NativePluginTest do
     assert {:ok, view, _} = live(conn, path)
     assert {:ok, _} = GoodBase.Authorization.set_account_permissions(scope.account, :custom, [])
     assert_redirect(view, "/dashboard", 2000)
-    refute List.keyfind(Layouts.dashboard_nav_sections(scope, scope.account), :acme, 0)
+    refute acme_section(scope)
     assert redirected_to(get(conn, path)) == "/dashboard"
   end
 
