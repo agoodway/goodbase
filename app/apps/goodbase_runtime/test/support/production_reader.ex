@@ -1,28 +1,53 @@
 defmodule GoodBase.Runtime.ProductionReader do
-  @moduledoc "A member's OAuth access token and the connection it authenticates, for production reads."
+  @moduledoc """
+  An approved superadmin login and the connection it authenticates, for
+  production reads. The superadmin need not belong to the account.
+  """
 
   import GoodBase.AccountsFixtures, only: [oauth_access_fixture: 2]
   alias GoodBase.Accounts.{Account, Scope, User}
-  alias GoodBase.{Authorization, Repo}
+  alias GoodBase.{Accounts, Repo}
   alias GoodBase.Oauth.GrantLifecycle
+  alias GoodBase.Runtime.Production.Storage.Approval
   alias GoodBaseWeb.Plugs.ApiAuth
   alias Plug.Conn
 
   @doc """
-  Issues a token and returns `%{token, row, client, grant, conn}`.
+  Makes the user a superadmin, issues a token, approves its login for the
+  account and returns `%{token, row, client, grant, conn}`.
 
   Takes the options of `oauth_access_fixture/2`. The scope defaults to exactly
   `api:read`.
   """
   @spec reader(User.t(), Account.t(), keyword()) :: map()
   def reader(user, account, opts \\ []) do
+    {:ok, user} = Accounts.set_superadmin(Repo.get!(User, user.id), true)
     access = oauth_access_fixture(user, Keyword.put_new(opts, :scopes, ["api:read"]))
-    Map.put(access, :conn, connect(access.token, user, account))
+    approve(access, account)
+    Map.put(access, :conn, connect(access.token, account))
+  end
+
+  @doc "Approves a login directly, from `at` for `seconds`. Replaces an earlier approval."
+  @spec approve(map(), Account.t(), DateTime.t(), pos_integer()) :: Approval.t()
+  def approve(%{grant: grant}, account, at \\ DateTime.utc_now(), seconds \\ 3_600) do
+    at = DateTime.truncate(at, :second)
+
+    Repo.insert!(
+      %Approval{
+        grant_id: grant.id,
+        account_id: account.id,
+        approved_by: grant.user_id,
+        approved_at: at,
+        expires_at: DateTime.add(at, seconds)
+      },
+      on_conflict: :replace_all,
+      conflict_target: [:grant_id, :account_id]
+    )
   end
 
   @doc "The connection as ApiAuth and the account selection of ApiAccess leave it."
-  @spec connect(String.t(), User.t(), Account.t(), Conn.t()) :: Conn.t()
-  def connect(token, user, account, conn \\ Plug.Test.conn(:get, "/")) do
+  @spec connect(String.t(), Account.t(), Conn.t()) :: Conn.t()
+  def connect(token, account, conn \\ Plug.Test.conn(:get, "/")) do
     conn =
       conn
       |> Conn.put_req_header("authorization", "Bearer " <> token)
@@ -30,12 +55,7 @@ defmodule GoodBase.Runtime.ProductionReader do
       |> ApiAuth.call(:require_api_auth)
 
     false = conn.halted
-    {:ok, scope} = Authorization.load_scope(Scope.for_user(user), account)
-
-    conn
-    |> Conn.assign(:current_account, account)
-    |> Conn.assign(:current_account_user, scope.account_user)
-    |> Conn.assign(:current_scope, scope)
+    Conn.assign(conn, :current_account, account)
   end
 
   @doc "Disconnects the reader's OAuth client, as a person does in their settings."

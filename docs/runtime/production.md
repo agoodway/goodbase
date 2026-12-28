@@ -15,15 +15,14 @@ returns an opaque 404.
    tokens, authorization headers, and cursor keys out of logs.
 3. Separate the database logins. Test permissions with the deployed roles
    before enabling collection. A database owner bypasses ordinary grant checks.
-4. Choose who may read. A reader is a confirmed member who signed in with
-   OAuth and holds an access token with only the `api:read` scope. Every reader
-   needs `runtime:inspect` in the account, and incident reads also need
-   `runtime:incidents`. The endpoint refuses service account keys and admin API
-   keys. See [Allow a reader](#allow-a-reader).
+4. Decide who is a superadmin. Only superadmins can read examples, nodes and
+   incidents. Membership and roles in the recorded account make no difference,
+   and its owner has no access. See [Give access](#give-access).
 
 The running application needs its usual account access, schema usage, access to
-Runtime's node, quota, incident, and link tables, and permission to append to
-the ledger. To verify a reader, it also reads the sign-in and account tables.
+Runtime's approval, node, quota, incident, and link tables, and permission to
+append to the ledger. To verify a reader, it also reads the sign-in and account
+tables.
 The following grants show the policy boundary. Replace the role names and check
 inherited grants, table ownership, and existing defaults.
 
@@ -38,8 +37,10 @@ GRANT SELECT, INSERT, UPDATE (generation, digest, enabled)
   ON runtime_policy_pins TO runtime_operator;
 GRANT INSERT ON runtime_ingress_denials TO runtime_app;
 GRANT INSERT ON runtime_access_events TO runtime_app, runtime_operator;
-GRANT SELECT, INSERT, UPDATE, DELETE ON runtime_nodes, runtime_quotas,
-  runtime_incidents, runtime_incident_links TO runtime_app;
+GRANT SELECT (at, operation, deployment, account_id, gap_codes, count)
+  ON runtime_access_events TO runtime_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON runtime_approvals, runtime_nodes,
+  runtime_quotas, runtime_incidents, runtime_incident_links TO runtime_app;
 ```
 
 PostgreSQL requires an updatable column to take a shared row lock. The
@@ -60,50 +61,62 @@ for totals. Those samples are best-effort and stay separate from the 1 GiB
 ledger. After API authentication and rate limiting, dispatch requires a durable
 attempt row, and evidence delivery requires a committed terminal event.
 
-## Allow a reader
+## Give access
 
-The policy identifies each reader by the ID of their OAuth grant. Each sign-in
-creates one grant.
+The deployment configuration decides what Runtime records. It names no readers.
+A superadmin gives access while the application runs, without a restart.
 
-1. The reader signs in with a named CLI environment:
+A superadmin needs no approval to open examples in the browser. Open the unit
+at `/admin/units`, choose an account under "Slow and failed examples", and
+select **Find examples**. The panel says when Runtime is off, when the account
+has no examples, and when events were skipped and why. The reason comes from
+the ledger columns granted to the application role above. Without that grant,
+the panel only says that examples were dropped.
+
+An agent or the CLI reads through an approved login:
+
+1. A superadmin signs in with a named CLI environment and read-only scope:
 
    ```sh
-   goodbase login --env prod --url https://shop.example.com --scopes api:read --account acme
+   goodbase login --env prod --url https://shop.example.com --scopes api:read
    ```
 
-   The command prints the grant ID. `goodbase me --env prod` prints it again,
-   and `GET /api/v1/me` returns it as `data.credential.grant_id`.
-2. The operator adds that ID to `readers` for the account, raises
-   `policy_version`, provisions the policy, and restarts the application with
-   that configuration.
-3. Access ends at `until` or when the access token expires, whichever comes
-   first. `until` can be at most one hour after `issued_at` for an agent and
-   eight hours for a human.
+2. A superadmin opens `/admin/runtime`, finds that login by its owner and
+   sign-in time, selects **Approve** and names one recorded account. They may
+   approve their own login. The login's owner doesn't need to belong to the
+   account.
+3. The login can read that account for one hour. Approving it again starts a new
+   hour. A second account needs its own approval.
 
-The grant ID stays the same when the CLI renews its token. Signing in again
-creates a new ID that the server refuses until the operator lists it. Signing
-out, revoking the client, or losing the membership or permission ends access
-at once, even if the policy still lists the grant.
+The page lists only live logins of superadmins with exactly `api:read`, so
+other logins can't be approved. **Revoke** ends access early. Access also ends
+when the login signs out or its client is disconnected, when its access token
+expires and isn't renewed, and when its owner stops being a superadmin. Runtime
+checks all of this before each read and again before it returns anything. A
+login keeps its approval when the CLI renews its token. A new sign-in needs its
+own approval.
 
-The same grant ID may appear under several accounts when the reader is a member
-of each. It must be unique within one account. Collection does not depend on
-readers. Each account has a separate lease.
+An approval opens only the Runtime reads described here. It gives the login no
+other access to the account.
+
+The ledger records who approved or revoked each login, and every read with the
+superadmin's user ID. If Runtime can't write that entry, the approval or the
+read fails. Service account keys and admin API keys are always refused.
+
+Anyone who takes over a superadmin's account can approve a login. Protect those
+accounts, and use the [emergency switch](#provision-rotate-and-revoke) if one
+is lost.
 
 ## Configure one deployment
 
 Put protected deployment configuration in `app/config/user_app.runtime.exs`.
-The release includes this file. Supply fixed UTC timestamps and identical
-policy inputs to the provisioning process and each application boot. Reading
-the clock during configuration would change the policy digest. The grant ID is
-not a secret. Never put an access token in the policy.
+The release includes this file. Supply identical policy inputs to the
+provisioning process and each application boot. Never put a token in the policy.
 
 ```elixir
 import Config
 
 if config_env() == :prod and System.get_env("GB_OBSERVE") == "1" do
-  {:ok, issued, 0} = DateTime.from_iso8601(System.fetch_env!("GB_READER_FROM"))
-  {:ok, until, 0} = DateTime.from_iso8601(System.fetch_env!("GB_READER_UNTIL"))
-
   config :goodbase_runtime, GoodBase.Runtime.Production,
     enabled: true,
     deployment: "shop-prod",
@@ -111,10 +124,6 @@ if config_env() == :prod and System.get_env("GB_OBSERVE") == "1" do
     accounts: [
       %{
         id: System.fetch_env!("GB_ACCOUNT_ID"),
-        readers: [
-          %{grant_id: System.fetch_env!("GB_READER_GRANT_ID"), actor: :agent,
-            rights: [:history, :incidents], issued_at: issued, until: until}
-        ],
         aliases: %{{"GoodBaseWeb.AccountSettingsLive", "save"} => "settings.save"},
         rules: [
           %{id: "save-v1", kind: :slow_liveview, action: "settings.save",
@@ -178,16 +187,16 @@ configuration. Restart after fixing a failed boot prerequisite as well.
 
 ## Investigate
 
-Use the named CLI environment from [Allow a reader](#allow-a-reader) with an
-HTTPS origin. The account comes from `login --account`. Remove
-`default_account` from the CLI config and unset URL, account, API key, OAuth
-client ID and secret, header, timeout, and config overrides. The CLI trusts
-only public certificate authorities for these reads. Choose `incident`,
-`investigation`, or `verification` as the reason. In Bash, set the IDs from
-the earlier list results.
+Use the named CLI environment from [Give access](#give-access) with an HTTPS
+origin. Name the account with `--account`, or leave it out to use the one from
+`login --account`. Remove `default_account` from the CLI config and unset URL,
+account, API key, OAuth client ID and secret, header, timeout, and config
+overrides. The CLI trusts only public certificate authorities for these reads.
+Choose `incident`, `investigation`, or `verification` as the reason. In Bash,
+set the IDs from the earlier list results.
 
 ```bash
-flags=(--production --env prod --deployment shop-prod --reason investigation --json)
+flags=(--production --env prod --account acme --deployment shop-prod --reason investigation --json)
 goodbase runtime nodes "${flags[@]}"
 goodbase runtime observations --node "$NODE" --action settings.save "${flags[@]}"
 goodbase runtime observation "$OBSERVATION" --node "$NODE" "${flags[@]}"
@@ -205,8 +214,8 @@ supports reverse lookup. Every request requires
 | Status | Meaning |
 | --- | --- |
 | 400 | The account header is missing, a parameter or header is invalid, or a cursor expired or no longer fits. Cursors expire after 60 seconds and bind to the access token, so start the list again after a renewal. |
-| 401 | The token is unknown, expired, or revoked. Renew an expired token to keep its grant ID. If the grant has ended, sign in again and have the operator list the new grant ID. |
-| 403 | The caller used a service account or admin key, used a token with other scopes, lacks a required permission, or holds a grant the policy does not allow. |
+| 401 | The token is unknown, expired, or revoked. Renew an expired token to keep its grant ID. If the login has ended, sign in again and have a superadmin approve the new one. |
+| 403 | The caller isn't a superadmin, used a service account or admin key, used a token with other scopes, or has no current approval for this account. A request the application doesn't see as HTTPS also gets an empty 403, before any other check. |
 | 404 | The account, observation, or incident is unknown, or Runtime is not published. |
 | 409 | The node runs an incompatible Runtime version. |
 | 429 | The caller reached a read limit. |

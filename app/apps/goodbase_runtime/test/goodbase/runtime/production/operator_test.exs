@@ -24,7 +24,7 @@ defmodule GoodBase.Runtime.Production.OperatorTest do
       enabled: true,
       deployment: deployment,
       policy_version: 7,
-      accounts: [%{id: id, readers: [], rules: []}]
+      accounts: [%{id: id, rules: []}]
     ]
 
     %{options: options, deployment: deployment, id: id}

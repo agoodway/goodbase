@@ -62,13 +62,16 @@
   --json            Write one JSON result, including errors
   --help, -h        Show this help without reading API credentials
 
-Production reads require all four options on every request
+Production reads require these four options on every request
   --production --env NAME --deployment NAME --reason REASON
-  Use incident, investigation or verification for REASON. Sign in to
-  a named HTTPS environment first, with no default_account in the config:
-    {bin} login --env NAME --url URL --scopes api:read --account SLUG
-  Other scopes and API keys are refused. An operator must allow the grant ID
-  that login prints. Signing in again makes a new one.
+  Use incident, investigation or verification for REASON. Sign in as a
+  superadmin to a named HTTPS environment first, with no default_account in
+  the config:
+    {bin} login --env NAME --url URL --scopes api:read
+  Other scopes and API keys are refused, and only public certificate
+  authorities are trusted. A superadmin then approves that login for one
+  account on /admin/runtime, for an hour at a time. Name the account with
+  --account SLUG. Signing in again needs a new approval.
   URL, credential, header and local target overrides are rejected.
 
   nodes [--limit N]

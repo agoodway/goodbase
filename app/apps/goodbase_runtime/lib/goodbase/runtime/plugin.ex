@@ -26,7 +26,6 @@ defmodule GoodBase.Runtime.Plugin do
   def registrations do
     [
       row(:runtime, %{scope: :node, startup: :required, supervisor: Runtime.Application}),
-      row(:permission_feature, %{module: Runtime.Production.Access.Permissions}),
       %{
         kind: :api_router,
         key: "runtime",

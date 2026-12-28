@@ -955,9 +955,6 @@ if app_enabled?.(:goodbase_runtime) do
     config :goodbase_runtime, :extra_runtime_incident_sinks, local: GoodBase.Issues.IncidentSink
   end
 
-  config :goodbase, :extra_permission_features,
-    runtime: GoodBase.Runtime.Production.Access.Permissions
-
   config :goodbase_web, :extra_api_routers, runtime: GoodBase.RuntimeWeb.ApiRouter
   config :goodbase_web, :pre_parser_plugs, runtime: {GoodBase.RuntimeWeb.Ingress, []}
 end

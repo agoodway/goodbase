@@ -7,7 +7,7 @@ defmodule GoodBase.Runtime.Production.AuditTest do
   alias Ecto.Adapters.SQL.Sandbox
   alias GoodBase.{Accounts, RateLimit, Repo}
   alias GoodBase.Accounts.User
-  alias GoodBase.Runtime.Production.Access.{Gate, Permissions}
+  alias GoodBase.Runtime.Production.Access.Gate
   alias GoodBase.Runtime.Production.{Audit, Fields, Policy, TenantGrant}
   alias GoodBase.Runtime.Production.Audit.{Ingress, Maintenance, Store}
   alias GoodBase.Runtime.Production.Storage.AccessEvent
@@ -339,36 +339,19 @@ defmodule GoodBase.Runtime.Production.AuditTest do
 
   describe "through the integrated read gate" do
     setup %{scenario: scenario} do
-      previous = Application.fetch_env(:goodbase, :extra_permission_features)
-      features = Application.get_env(:goodbase, :extra_permission_features, [])
-
-      Application.put_env(
-        :goodbase,
-        :extra_permission_features,
-        Keyword.put(features, :runtime, Permissions)
-      )
-
-      on_exit(fn ->
-        case previous do
-          :error -> Application.delete_env(:goodbase, :extra_permission_features)
-          {:ok, value} -> Application.put_env(:goodbase, :extra_permission_features, value)
-        end
-      end)
-
       {:ok, user} =
         Accounts.register_user(%{email: "audit#{System.unique_integer([:positive])}@example.com"})
 
       user = user |> User.confirm_changeset() |> Repo.update!()
       {:ok, account} = Accounts.create_account_with_owner(%{name: "Audit"}, user)
-      member = Accounts.get_account_user(user, account)
       access = ProductionReader.reader(user, account)
+      ProductionReader.approve(access, account, scenario.origin)
 
       template = List.last(scenario.policy[:accounts])
-      reader = %{hd(template.readers) | grant_id: access.grant.id}
-      tenant = %{template | id: account.id, readers: [reader]}
+      tenant = %{template | id: account.id}
       {:ok, policy} = Policy.parse(Keyword.put(scenario.policy, :accounts, [tenant]))
 
-      conn = ProductionReader.connect(access.token, user, account, ingress(:incident))
+      conn = ProductionReader.connect(access.token, account, ingress(:incident))
 
       request = %{
         deployment: policy.deployment,
@@ -385,7 +368,7 @@ defmodule GoodBase.Runtime.Production.AuditTest do
         request: request,
         sources: sources,
         access: access,
-        member: member
+        user: user
       }
     end
 
@@ -402,7 +385,7 @@ defmodule GoodBase.Runtime.Production.AuditTest do
       minimal(attempt)
       assert event.request_id == attempt.request_id
       assert event.actor == :agent
-      assert event.member_id == c.member.id
+      assert event.user_id == c.user.id
       assert event.grant_id == c.access.grant.id
       assert event.deployment == c.policy.deployment
       assert event.generation == c.policy.generation

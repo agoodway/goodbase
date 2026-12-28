@@ -250,7 +250,7 @@ defmodule GoodBase.Runtime.Production.CollectorBreakerTest do
   defp socket(p) do
     account = %Account{id: p.account_id, status: :active}
     user = %User{id: p.grant_id, confirmed_at: ~N[2026-01-01 00:00:00]}
-    member = %AccountUser{id: p.member_id, user_id: user.id, account_id: account.id}
+    member = %AccountUser{id: p.user_id, user_id: user.id, account_id: account.id}
     scope = %Scope{account: account, user: user, account_user: member}
 
     %Socket{

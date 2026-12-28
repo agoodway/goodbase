@@ -51,7 +51,7 @@ fn domain_flag(op: &str, flag: &str) -> bool {
             | ("observations" | "incidents", "--action" | "--cursor")
             | ("incidents", "--occurrence")
             | ("nodes" | "observations" | "incidents", "--limit")
-    ) || (is_production(op) && matches!(flag, "--env" | "--deployment" | "--reason"))
+    ) || (is_production(op) && matches!(flag, "--env" | "--account" | "--deployment" | "--reason"))
 }
 
 fn separate_value(flag: &str, value: &str) -> bool {

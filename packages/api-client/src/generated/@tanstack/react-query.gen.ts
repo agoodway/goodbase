@@ -333,7 +333,7 @@ export const goodBaseRuntimeWebProductionControllerObservationsQueryKey = (optio
 /**
  * List recent observations on one node
  *
- * Requires HTTPS and a member's OAuth access token with exactly api:read, whose grant the operator has listed, and runtime:inspect. Service accounts and admin API keys are refused. Incident access also requires runtime:incidents.
+ * Requires HTTPS and a superadmin's OAuth access token with exactly api:read, whose login a superadmin has approved for this account. Everyone else is refused, including the account's owner, service accounts and admin API keys.
  */
 export const goodBaseRuntimeWebProductionControllerObservationsOptions = (options: Options<GoodBaseRuntimeWebProductionControllerObservationsData>) => queryOptions<GoodBaseRuntimeWebProductionControllerObservationsResponse, DefaultError, GoodBaseRuntimeWebProductionControllerObservationsResponse, ReturnType<typeof goodBaseRuntimeWebProductionControllerObservationsQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
@@ -353,7 +353,7 @@ export const goodBaseRuntimeWebProductionControllerObservationsInfiniteQueryKey 
 /**
  * List recent observations on one node
  *
- * Requires HTTPS and a member's OAuth access token with exactly api:read, whose grant the operator has listed, and runtime:inspect. Service accounts and admin API keys are refused. Incident access also requires runtime:incidents.
+ * Requires HTTPS and a superadmin's OAuth access token with exactly api:read, whose login a superadmin has approved for this account. Everyone else is refused, including the account's owner, service accounts and admin API keys.
  */
 export const goodBaseRuntimeWebProductionControllerObservationsInfiniteOptions = (options: Options<GoodBaseRuntimeWebProductionControllerObservationsData>) => {
     const opts = infiniteQueryOptions<GoodBaseRuntimeWebProductionControllerObservationsResponse, DefaultError, InfiniteData<GoodBaseRuntimeWebProductionControllerObservationsResponse>, QueryKey<Options<GoodBaseRuntimeWebProductionControllerObservationsData>>, string | Pick<QueryKey<Options<GoodBaseRuntimeWebProductionControllerObservationsData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
@@ -647,7 +647,7 @@ export const goodBaseRuntimeWebProductionControllerObservationQueryKey = (option
 /**
  * Read one sealed observation
  *
- * Requires HTTPS and a member's OAuth access token with exactly api:read, whose grant the operator has listed, and runtime:inspect. Service accounts and admin API keys are refused. Incident access also requires runtime:incidents.
+ * Requires HTTPS and a superadmin's OAuth access token with exactly api:read, whose login a superadmin has approved for this account. Everyone else is refused, including the account's owner, service accounts and admin API keys.
  */
 export const goodBaseRuntimeWebProductionControllerObservationOptions = (options: Options<GoodBaseRuntimeWebProductionControllerObservationData>) => queryOptions<GoodBaseRuntimeWebProductionControllerObservationResponse, DefaultError, GoodBaseRuntimeWebProductionControllerObservationResponse, ReturnType<typeof goodBaseRuntimeWebProductionControllerObservationQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
@@ -877,7 +877,7 @@ export const goodBaseRuntimeWebProductionControllerIncidentsQueryKey = (options:
 /**
  * List sealed production incidents
  *
- * Requires HTTPS and a member's OAuth access token with exactly api:read, whose grant the operator has listed, and runtime:inspect. Service accounts and admin API keys are refused. Incident access also requires runtime:incidents.
+ * Requires HTTPS and a superadmin's OAuth access token with exactly api:read, whose login a superadmin has approved for this account. Everyone else is refused, including the account's owner, service accounts and admin API keys.
  */
 export const goodBaseRuntimeWebProductionControllerIncidentsOptions = (options: Options<GoodBaseRuntimeWebProductionControllerIncidentsData>) => queryOptions<GoodBaseRuntimeWebProductionControllerIncidentsResponse, DefaultError, GoodBaseRuntimeWebProductionControllerIncidentsResponse, ReturnType<typeof goodBaseRuntimeWebProductionControllerIncidentsQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
@@ -897,7 +897,7 @@ export const goodBaseRuntimeWebProductionControllerIncidentsInfiniteQueryKey = (
 /**
  * List sealed production incidents
  *
- * Requires HTTPS and a member's OAuth access token with exactly api:read, whose grant the operator has listed, and runtime:inspect. Service accounts and admin API keys are refused. Incident access also requires runtime:incidents.
+ * Requires HTTPS and a superadmin's OAuth access token with exactly api:read, whose login a superadmin has approved for this account. Everyone else is refused, including the account's owner, service accounts and admin API keys.
  */
 export const goodBaseRuntimeWebProductionControllerIncidentsInfiniteOptions = (options: Options<GoodBaseRuntimeWebProductionControllerIncidentsData>) => {
     const opts = infiniteQueryOptions<GoodBaseRuntimeWebProductionControllerIncidentsResponse, DefaultError, InfiniteData<GoodBaseRuntimeWebProductionControllerIncidentsResponse>, QueryKey<Options<GoodBaseRuntimeWebProductionControllerIncidentsData>>, string | Pick<QueryKey<Options<GoodBaseRuntimeWebProductionControllerIncidentsData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
@@ -985,7 +985,7 @@ export const goodBaseRuntimeWebProductionControllerNodesQueryKey = (options: Opt
 /**
  * List reachable Runtime nodes
  *
- * Requires HTTPS and a member's OAuth access token with exactly api:read, whose grant the operator has listed, and runtime:inspect. Service accounts and admin API keys are refused. Incident access also requires runtime:incidents.
+ * Requires HTTPS and a superadmin's OAuth access token with exactly api:read, whose login a superadmin has approved for this account. Everyone else is refused, including the account's owner, service accounts and admin API keys.
  */
 export const goodBaseRuntimeWebProductionControllerNodesOptions = (options: Options<GoodBaseRuntimeWebProductionControllerNodesData>) => queryOptions<GoodBaseRuntimeWebProductionControllerNodesResponse, DefaultError, GoodBaseRuntimeWebProductionControllerNodesResponse, ReturnType<typeof goodBaseRuntimeWebProductionControllerNodesQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
@@ -1766,7 +1766,7 @@ export const goodBaseRuntimeWebProductionControllerIncidentQueryKey = (options: 
 /**
  * Read one sealed incident
  *
- * Requires HTTPS and a member's OAuth access token with exactly api:read, whose grant the operator has listed, and runtime:inspect. Service accounts and admin API keys are refused. Incident access also requires runtime:incidents.
+ * Requires HTTPS and a superadmin's OAuth access token with exactly api:read, whose login a superadmin has approved for this account. Everyone else is refused, including the account's owner, service accounts and admin API keys.
  */
 export const goodBaseRuntimeWebProductionControllerIncidentOptions = (options: Options<GoodBaseRuntimeWebProductionControllerIncidentData>) => queryOptions<GoodBaseRuntimeWebProductionControllerIncidentResponse, DefaultError, GoodBaseRuntimeWebProductionControllerIncidentResponse, ReturnType<typeof goodBaseRuntimeWebProductionControllerIncidentQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {

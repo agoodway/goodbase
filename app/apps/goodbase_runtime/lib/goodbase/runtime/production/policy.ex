@@ -2,7 +2,8 @@ defmodule GoodBase.Runtime.Production.Policy do
   @moduledoc """
   Closed v1 operator policy. The positive policy_version is the deployment generation.
   Parsing is independent of activation. TLS, storage, audit and lease readiness remain
-  separate release gates. The digest covers normalized limits, readers and ordered rules.
+  separate release gates. The policy decides what is recorded, never who may read it.
+  The digest covers normalized limits, aliases and ordered rules.
   """
 
   alias GoodBase.Runtime.Production.Fields
@@ -114,7 +115,7 @@ defmodule GoodBase.Runtime.Production.Policy do
 
   def account(_, _, _), do: :error
 
-  @doc "Return the configured tenant IDs to bind on this boot, without reader details."
+  @doc "Return the configured tenant IDs to bind on this boot, in one deployment."
   @spec account_ids(t()) :: [binary()]
   def account_ids(%__MODULE__{accounts: accounts}), do: Map.keys(accounts)
 
@@ -136,28 +137,13 @@ defmodule GoodBase.Runtime.Production.Policy do
 
   defp valid_accounts?(_), do: false
 
-  defp valid_account?(%{id: id, readers: readers, rules: rules} = account)
-       when is_list(readers) and length(rules) <= 8 do
-    closed?(account, [:id, :readers, :rules, :aliases]) and
+  defp valid_account?(%{id: id, rules: rules} = account) when length(rules) <= 8 do
+    closed?(account, [:id, :rules, :aliases]) and
       Projection.aliases?(Map.get(account, :aliases, %{})) and
-      Fields.uuid?(id) and not List.improper?(readers) and Enum.all?(readers, &valid_reader?/1) and
-      unique?(readers, :grant_id) and Enum.all?(rules, &valid_rule?/1) and unique?(rules, :id)
+      Fields.uuid?(id) and Enum.all?(rules, &valid_rule?/1) and unique?(rules, :id)
   end
 
   defp valid_account?(_), do: false
-
-  defp valid_reader?(
-         %{grant_id: grant, actor: actor, rights: rights, issued_at: start, until: stop} = reader
-       )
-       when map_size(reader) == 5 and actor in [:human, :agent] do
-    max_seconds = if actor == :agent, do: 3_600, else: 28_800
-
-    Fields.uuid?(grant) and rights in [[:history], [:history, :incidents], [:incidents, :history]] and
-      Fields.utc?(start) and Fields.utc?(stop) and
-      DateTime.diff(stop, start, :microsecond) in 1..(max_seconds * 1_000_000)
-  end
-
-  defp valid_reader?(_), do: false
 
   defp valid_rule?(%{kind: :slow_liveview, id: id, action: action} = rule) do
     closed?(rule, [:kind, :id, :action, :threshold_ms, :link]) and
@@ -181,7 +167,7 @@ defmodule GoodBase.Runtime.Production.Policy do
         rule -> Map.put_new(rule, :link, :off)
       end)
 
-    %{account | readers: Map.new(account.readers, &{&1.grant_id, &1}), rules: rules}
+    %{account | rules: rules}
   end
 
   defp unique?(items, key), do: Enum.uniq_by(items, &Map.fetch!(&1, key)) == items

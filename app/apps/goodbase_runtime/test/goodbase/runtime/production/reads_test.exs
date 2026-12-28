@@ -2,35 +2,18 @@ defmodule GoodBase.Runtime.Production.ReadsTest do
   use ExUnit.Case, async: false
 
   import Ecto.Query, only: [from: 2]
+  import GoodBase.TestEnv, only: [put_env_on_exit: 3]
 
   alias Ecto.Adapters.SQL.Sandbox
   alias GoodBase.{Accounts, Repo}
-  alias GoodBase.Accounts.User
+  alias GoodBase.Accounts.{Scope, User}
   alias GoodBase.Runtime.Observation.Emitter.Context
-  alias GoodBase.Runtime.Production.Access.{Lease, Permissions}
+  alias GoodBase.Runtime.Production.Access.{Approvals, Lease}
   alias GoodBase.Runtime.Production.{Audit, History, Policy, Reads}
   alias GoodBase.Runtime.Production.Directory.{Registration, Storage}
   alias GoodBase.Runtime.Production.Reads.Cursor
   alias GoodBase.Runtime.Production.Storage.{AccessEvent, NodeRegistration, PolicyPin, Quota}
   alias GoodBase.Runtime.ProductionReader
-
-  setup_all do
-    previous = Application.fetch_env(:goodbase, :extra_permission_features)
-    features = Application.get_env(:goodbase, :extra_permission_features, [])
-
-    Application.put_env(
-      :goodbase,
-      :extra_permission_features,
-      Keyword.put(features, :runtime, Permissions)
-    )
-
-    on_exit(fn ->
-      case previous do
-        {:ok, value} -> Application.put_env(:goodbase, :extra_permission_features, value)
-        :error -> Application.delete_env(:goodbase, :extra_permission_features)
-      end
-    end)
-  end
 
   setup tags do
     owner = Sandbox.start_owner!(Repo, shared: true)
@@ -38,17 +21,18 @@ defmodule GoodBase.Runtime.Production.ReadsTest do
     a = tenant()
     b = if tags[:shared_grant], do: tenant(a), else: tenant()
 
-    {:ok, policy} =
-      Policy.parse(
-        enabled: true,
-        policy_version: 1,
-        deployment: "test",
-        accounts: [a.config, b.config],
-        limits: Map.get(tags, :limits, %{})
-      )
+    config = [
+      enabled: true,
+      policy_version: 1,
+      deployment: "test",
+      accounts: [a.config, b.config],
+      limits: Map.get(tags, :limits, %{})
+    ]
+
+    {:ok, policy} = Policy.parse(config)
 
     Repo.insert!(struct!(PolicyPin, Policy.pin(policy)))
-    %{a: a, b: b, policy: policy}
+    %{a: a, b: b, policy: policy, config: config}
   end
 
   defp tenant do
@@ -59,22 +43,16 @@ defmodule GoodBase.Runtime.Production.ReadsTest do
   end
 
   defp tenant(%{user: user, access: access}) do
-    tenant(user, &%{access | conn: ProductionReader.connect(access.token, user, &1)})
+    tenant(user, fn account ->
+      ProductionReader.approve(access, account)
+      %{access | conn: ProductionReader.connect(access.token, account)}
+    end)
   end
 
   defp tenant(user, connect) do
     n = System.unique_integer([:positive])
     {:ok, account} = Accounts.create_account_with_owner(%{name: "History #{n}"}, user)
-    now = DateTime.utc_now(:second)
     access = connect.(account)
-
-    reader = %{
-      grant_id: access.grant.id,
-      actor: :human,
-      rights: [:history, :incidents],
-      issued_at: now,
-      until: DateTime.add(now, 3600)
-    }
 
     %{
       conn: access.conn,
@@ -82,7 +60,7 @@ defmodule GoodBase.Runtime.Production.ReadsTest do
       user: user,
       account: account,
       access: access,
-      config: %{id: account.id, readers: [reader], rules: []}
+      config: %{id: account.id, rules: []}
     }
   end
 
@@ -378,7 +356,7 @@ defmodule GoodBase.Runtime.Production.ReadsTest do
 
   @tag :shared_grant
   @tag limits: %{grant_reads_per_minute: 1}
-  test "one grant listed under two accounts has a quota and an audit trail in each", c do
+  test "one login approved for two accounts has a quota and an audit trail in each", c do
     grant = c.a.access.grant.id
     assert c.b.access.grant.id == grant
     boot = boot(c)
@@ -398,10 +376,12 @@ defmodule GoodBase.Runtime.Production.ReadsTest do
   end
 
   @tag :shared_grant
-  test "a shared grant ends in one account with the membership and in both when revoked", c do
+  test "a login ends in one account with its approval and in both when signed out", c do
     boot = boot(c)
     for tenant <- [c.a, c.b], do: assert({:ok, :partial, _} = read(boot, tenant, :nodes))
-    Repo.delete!(Accounts.get_account_user(c.a.user, c.a.account))
+    scope = Scope.for_user(Repo.get!(User, c.a.user.id))
+    put_env_on_exit(:goodbase_runtime, GoodBase.Runtime.Production, c.config)
+    {:ok, _} = Approvals.revoke(scope, c.a.access.grant.id, c.a.id)
     assert {:error, :forbidden} = read(boot, c.a, :nodes)
     assert {:ok, :partial, _} = read(boot, c.b, :nodes)
     assert :ok = ProductionReader.revoke(c.a.access)

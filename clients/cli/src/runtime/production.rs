@@ -23,10 +23,10 @@ pub(super) fn run(operation: &str, args: &[String]) -> Result<Reply, Failure> {
 fn run_with(
     operation: &str,
     args: &[String],
-    resolve: impl FnOnce(&str) -> Result<Target, &'static str>,
+    resolve: impl FnOnce(&str, Option<&str>) -> Result<Target, &'static str>,
 ) -> Result<Reply, Failure> {
     let read = Read::parse(operation, args).ok_or(Failure::Invalid)?;
-    let target = resolve(read.env);
+    let target = resolve(read.env, read.account);
     // Renewing an expired sign-in is not part of the read: cutting it off at
     // the deadline could lose the new tokens.
     let started = Instant::now();
@@ -127,12 +127,14 @@ fn scope(op: &str) -> &'static str {
 pub(super) fn error(operation: &str, code: &'static str, started: Instant) -> Reply {
     let message = match code {
         "configuration" => {
-            "Sign in to one HTTPS environment with --scopes api:read and --account, without overrides or an account default."
+            "Sign in to one HTTPS environment with --scopes api:read, without overrides or an account default. Name the account with --account."
         }
         "unauthenticated" => {
-            "Production authentication failed. Run login --scopes api:read --account SLUG with the same --env. A new sign-in has a new grant ID, which an operator must allow."
+            "Production authentication failed. Run login --scopes api:read with the same --env. A new sign-in has a new grant ID, which a superadmin must approve."
         }
-        "forbidden" => "Production access denied.",
+        "forbidden" => {
+            "Production access denied. Only a superadmin's sign-in can read, and a superadmin must approve it for this account within the last hour."
+        }
         "not_found" => "Production resource unavailable.",
         "incompatible_version" => "Incompatible production Runtime version.",
         "rate_limited" => "Production read limit reached.",

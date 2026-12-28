@@ -3,12 +3,12 @@ defmodule GoodBase.Runtime.Production.Access.GateTest do
 
   import GoodBase.AccountsFixtures
   alias Ecto.Adapters.SQL.Sandbox
-  alias GoodBase.{Accounts, Authorization, Oauth, Repo, TestEnv}
-  alias GoodBase.Accounts.User
-  alias GoodBase.Authorization.Catalog
-  alias GoodBase.Runtime.Production.Access.{Collection, Gate, Permissions}
+  alias GoodBase.{Accounts, Oauth, Repo, TestEnv}
+  alias GoodBase.Accounts.{Scope, User}
+  alias GoodBase.Runtime.Production.Access.{Collection, Gate, Page}
   alias GoodBase.Runtime.Production.Policy
   alias GoodBase.Runtime.Production.Reads.Principal
+  alias GoodBase.Runtime.Production.Storage.Approval
   alias GoodBase.Runtime.ProductionReader
   alias GoodBaseWeb.Plugs.ApiAuth
   alias Plug.Conn
@@ -16,22 +16,6 @@ defmodule GoodBase.Runtime.Production.Access.GateTest do
   setup_all do
     {scenario, []} =
       Code.eval_file("../../../../fixtures/production/scenario_helper.exs", __DIR__)
-
-    previous = Application.fetch_env(:goodbase, :extra_permission_features)
-    features = Application.get_env(:goodbase, :extra_permission_features, [])
-
-    Application.put_env(
-      :goodbase,
-      :extra_permission_features,
-      Keyword.put(features, :runtime, Permissions)
-    )
-
-    on_exit(fn ->
-      case previous do
-        {:ok, value} -> Application.put_env(:goodbase, :extra_permission_features, value)
-        :error -> Application.delete_env(:goodbase, :extra_permission_features)
-      end
-    end)
 
     %{scenario: scenario}
   end
@@ -42,8 +26,7 @@ defmodule GoodBase.Runtime.Production.Access.GateTest do
     n = System.unique_integer([:positive])
     {:ok, user} = Accounts.register_user(%{email: "runtime#{n}@example.com"})
     user = user |> User.confirm_changeset() |> Repo.update!()
-    {:ok, account} = Accounts.create_account_with_owner(%{name: "Runtime #{n}"}, user)
-    member = Accounts.get_account_user(user, account)
+    {:ok, account} = Accounts.create_account_with_owner(%{name: "Runtime #{n}"}, user_fixture())
 
     request = %{
       deployment: scenario.policy[:deployment],
@@ -54,7 +37,6 @@ defmodule GoodBase.Runtime.Production.Access.GateTest do
 
     context = %{
       account: account,
-      member: member,
       user: user,
       request: request,
       scenario: scenario
@@ -65,13 +47,13 @@ defmodule GoodBase.Runtime.Production.Access.GateTest do
 
   defp reader_context(c, opts \\ []) do
     access = ProductionReader.reader(c.user, c.account, opts)
+    ProductionReader.approve(access, c.account, c.scenario.origin)
     c |> Map.merge(%{access: access, conn: access.conn}) |> allow()
   end
 
-  defp allow(c, rights \\ [:history, :incidents]) do
+  defp allow(c) do
     account = List.last(c.scenario.policy[:accounts])
-    reader = %{hd(account.readers) | grant_id: c.access.grant.id, rights: rights}
-    account = %{account | id: c.account.id, readers: [reader]}
+    account = %{account | id: c.account.id}
     {:ok, policy} = Policy.parse(Keyword.put(c.scenario.policy, :accounts, [account]))
     now = c.scenario.now
 
@@ -95,10 +77,8 @@ defmodule GoodBase.Runtime.Production.Access.GateTest do
     refute_received :dispatched
   end
 
-  test "real ApiAuth token yields only the configured identity and grant for the five reads", c do
-    assert :ok = Catalog.validate!()
-    assert Permissions.key() == "runtime"
-    assert Enum.all?(Permissions.permissions(), &(&1.default_roles == []))
+  test "an approved superadmin login reads an account it does not belong to", c do
+    refute Accounts.get_account_user(c.user, c.account)
 
     for operation <- [:nodes, :observations, :observation, :incidents, :incident] do
       boot = if operation in [:observations, :observation], do: c.scenario.trigger.runtime_id
@@ -107,7 +87,7 @@ defmodule GoodBase.Runtime.Production.Access.GateTest do
       expected =
         Map.merge(request, %{
           account_id: c.account.id,
-          member_id: c.member.id,
+          user_id: c.user.id,
           grant_id: c.access.grant.id,
           grant_generation: 1,
           token_expires_at: DateTime.from_unix!(c.access.row.expires_at)
@@ -126,16 +106,17 @@ defmodule GoodBase.Runtime.Production.Access.GateTest do
     end
   end
 
-  test "unlisted grants, other scopes and swapped tokens cannot dispatch", c do
-    unlisted = reader_context(c)
-    denied(%{c | conn: unlisted.conn})
+  test "unapproved logins, other scopes and swapped tokens cannot dispatch", c do
+    other = reader_context(c)
+    unapprove(other)
+    denied(other)
 
     for scopes <- [["api:write"], ["api:read", "api:write"]],
         do: denied(reader_context(c, scopes: scopes))
 
     denied(%{c | conn: Conn.delete_req_header(c.conn, "authorization")})
 
-    for header <- ["Bearer " <> unlisted.access.token, "Basic " <> c.access.token, "Bearer "],
+    for header <- ["Bearer " <> other.access.token, "Basic " <> c.access.token, "Bearer "],
         do: denied(%{c | conn: Conn.put_req_header(c.conn, "authorization", header)})
 
     for resource <- [Oauth.account_mcp_url(c.account.slug), Oauth.admin_mcp_url()] do
@@ -154,26 +135,16 @@ defmodule GoodBase.Runtime.Production.Access.GateTest do
     denied(%{c | conn: %{c.conn | req_headers: twice}})
   end
 
-  test "a listed grant reads only the account it is listed under", c do
-    {:ok, other} = Accounts.create_account_with_owner(%{name: "Second"}, c.user)
-    denied(%{c | conn: ProductionReader.connect(c.access.token, c.user, other)})
-    assert {:ok, :complete, :evidence} = read(c)
-  end
-
-  test "one grant listed under two accounts gets only the selected listing", c do
+  test "an approval opens only the account it names", c do
     {:ok, other} = Accounts.create_account_with_owner(%{name: "Second"}, c.user)
     template = List.last(c.scenario.policy[:accounts])
-    reader = %{hd(template.readers) | grant_id: c.access.grant.id}
-    soon = DateTime.add(c.scenario.now, 5)
-
-    listings = [
-      %{template | id: c.account.id, readers: [%{reader | rights: [:history, :incidents]}]},
-      %{template | id: other.id, readers: [%{reader | rights: [:history], until: soon}]}
-    ]
-
-    {:ok, policy} = Policy.parse(Keyword.put(c.scenario.policy, :accounts, listings))
+    accounts = for %{id: id} <- [c.account, other], do: %{template | id: id}
+    {:ok, policy} = Policy.parse(Keyword.put(c.scenario.policy, :accounts, accounts))
     first = %{c | policy: policy, sources: %{c.sources | pin: fn -> Policy.pin(policy) end}}
-    second = %{first | conn: ProductionReader.connect(c.access.token, c.user, other)}
+    second = %{first | conn: ProductionReader.connect(c.access.token, other)}
+    denied(second)
+
+    ProductionReader.approve(c.access, other, c.scenario.origin, 15)
 
     for {reader, account} <- [{first, c.account}, {second, other}] do
       assert {:ok, :complete, grant} = read(reader, &{:ok, :complete, &1})
@@ -181,24 +152,21 @@ defmodule GoodBase.Runtime.Production.Access.GateTest do
       assert grant.binding.grant_id == c.access.grant.id
     end
 
-    incidents = &%{&1 | request: %{c.request | operation: :incidents}}
-    assert {:ok, :complete, :evidence} = read(incidents.(first))
-    denied(incidents.(second))
-
-    later = fn c -> put_in(c.sources.now, fn -> soon end) end
+    later = fn c -> put_in(c.sources.now, fn -> DateTime.add(c.scenario.origin, 15) end) end
     assert {:ok, :complete, :evidence} = read(later.(first))
     denied(later.(second))
   end
 
-  test "re-authorizing yields a grant that stays denied until it is listed", c do
+  test "re-authorizing yields a login that stays denied until it is approved", c do
     again = reader_context(c, client: c.access.client)
+    unapprove(again)
     refute again.access.grant.id == c.access.grant.id
-    denied(%{c | conn: again.conn})
+    denied(again)
+    ProductionReader.approve(again.access, c.account, c.scenario.origin)
     assert {:ok, :complete, :evidence} = read(again)
   end
 
   test "rejects service accounts, admin keys, sessions and conflicting identities", c do
-    {:ok, _} = Accounts.set_superadmin(c.user, true)
     {_, admin} = admin_api_key_fixture(Repo.get!(User, c.user.id), cross_account: true)
     service = service_account_api_key_fixture(c.account, permissions: ["files:view"])
     service_oauth = service_account_access_token_fixture(c.account, permissions: ["files:view"])
@@ -234,7 +202,7 @@ defmodule GoodBase.Runtime.Production.Access.GateTest do
           current_admin_api_key: %{},
           current_user: %{c.user | id: Ecto.UUID.generate()},
           current_account: %{c.account | id: Ecto.UUID.generate()},
-          current_account_user: %{c.member | id: Ecto.UUID.generate()}
+          current_account_user: %{}
         ] do
       denied(%{c | conn: Conn.assign(c.conn, field, value)})
     end
@@ -247,70 +215,79 @@ defmodule GoodBase.Runtime.Production.Access.GateTest do
           %{service_credential: %{}},
           %{execution: %{}},
           %{admin_api_key: %{cross_account: true}},
-          %{account_user: nil},
+          %{account: c.account},
+          %{account_user: %{}},
           %{user: %{c.user | id: Ecto.UUID.generate()}}
         ] do
       denied(%{c | conn: Conn.assign(c.conn, :current_scope, Map.merge(scope, attrs))})
     end
   end
 
-  @tag capture_log: true
-  test "even a superadmin owner needs both operator rights and fresh account permissions", c do
-    {:ok, _} = Accounts.set_superadmin(c.user, true)
-    incident = put_in(c.request.operation, :incident)
-    denied(allow(incident, [:history]))
-
-    {:ok, _} =
-      Authorization.set_account_permissions(c.account, :custom, [
-        "runtime:inspect"
-      ])
-
-    assert {:ok, :complete, :evidence} = read(c)
-    denied(incident)
-
-    {:ok, _} =
-      Authorization.set_account_permissions(c.account, :custom, ["runtime:incidents"])
-
-    denied(c)
-    denied(incident)
-  end
-
-  test "a member cannot borrow the owner scope or its loaded permissions", c do
-    {:ok, user} =
-      Accounts.register_user(%{email: "member#{System.unique_integer([:positive])}@example.com"})
-
-    user = user |> User.confirm_changeset() |> Repo.update!()
-    {:ok, member} = Accounts.create_account_user(%{account_id: c.account.id, user_id: user.id})
-
-    :ok =
-      Authorization.assign_initial_roles(member, [
-        Authorization.template_role(c.account.id, "member")
-      ])
-
-    other = reader_context(%{c | user: user, member: member})
+  test "the account's owner cannot read, even with an approval row and a superadmin's scope", c do
+    owner = user_fixture()
+    {:ok, account} = Accounts.create_account_with_owner(%{name: "Owned"}, owner)
+    other = reader_context(%{c | user: owner, account: account})
+    assert {:ok, :complete, :evidence} = read(other)
+    {:ok, _} = Accounts.set_superadmin(Repo.get!(User, owner.id), false)
     denied(other)
     denied(%{other | conn: Conn.assign(other.conn, :current_scope, c.conn.assigns.current_scope)})
-    forged = %{other.conn.assigns.current_scope | owner?: true, permissions: Catalog.names()}
+    forged = %{other.conn.assigns.current_scope | user: %{owner | superadmin: true}}
     denied(%{other | conn: Conn.assign(other.conn, :current_scope, forged)})
   end
 
-  @tag capture_log: true
-  test "incident permission loss between dispatch and delivery suppresses the result", c do
-    assert {:error, :forbidden} =
-             read(put_in(c.request.operation, :incident), fn _ ->
-               {:ok, _} =
-                 Authorization.set_account_permissions(c.account, :custom, [
-                   "runtime:inspect"
-                 ])
+  describe "a superadmin on a page" do
+    setup c do
+      scope = Scope.for_user(Repo.get!(User, c.user.id))
+      page = %{Page.open(scope, c.account.id) | opened_at: c.scenario.origin}
+      unapprove(c)
+      Map.merge(c, %{scope: scope, conn: page, request: %{c.request | operation: :incident}})
+    end
 
-               {:ok, :complete, :secret}
-             end)
+    test "reads retained evidence of any recorded account without an approval", c do
+      for operation <- [:incidents, :incident] do
+        assert {:ok, :complete, grant} =
+                 read(put_in(c.request.operation, operation), &{:ok, :complete, &1})
 
-    assert_received {:audit, :forbidden, %{actor: :agent}}
-    assert {:ok, :complete, :evidence} = read(c)
+        assert %{actor: :human, binding: binding} = grant
+        assert binding.account_id == c.account.id
+        assert binding.user_id == c.user.id
+        assert is_nil(binding.grant_id)
+        assert :error = Principal.resolve(binding)
+      end
+
+      denied(put_in(c.request.operation, :nodes))
+      live = %{operation: :observations, runtime_id: c.scenario.trigger.runtime_id}
+      denied(%{c | request: Map.merge(c.request, live)})
+    end
+
+    test "lasts one minute", c do
+      at = &put_in(c.sources.now, fn -> DateTime.add(c.scenario.origin, &1) end)
+      assert {:ok, :complete, :evidence} = read(at.(59))
+      denied(at.(60))
+    end
+
+    test "refuses everyone else and accounts that are not recorded", c do
+      ordinary = Scope.for_user(user_fixture())
+      denied(put_in(c.conn.scope, ordinary))
+      denied(put_in(c.conn.scope, %{ordinary | user: %{ordinary.user | superadmin: true}}))
+      denied(put_in(c.conn.scope, %{c.scope | impersonator: ordinary.user}))
+      denied(put_in(c.conn.scope, %{c.scope | admin_api_key: %{cross_account: true}}))
+      {:ok, other} = Accounts.create_account_with_owner(%{name: "Unrecorded"}, c.user)
+      denied(put_in(c.conn.account_id, other.id))
+    end
+
+    test "ends when its user stops being a superadmin during the read", c do
+      assert {:error, :forbidden} =
+               read(c, fn _ ->
+                 {:ok, _} = Accounts.set_superadmin(Repo.get!(User, c.user.id), false)
+                 {:ok, :complete, :secret}
+               end)
+
+      assert_received {:audit, :forbidden, %{actor: :human}}
+    end
   end
 
-  test "agent grant expiry during dispatch blocks delivery", c do
+  test "an approval that expires during dispatch blocks delivery", c do
     now = c.scenario.now
     sources = %{c.sources | now: fn -> Process.get(:now, now) end}
 
@@ -343,14 +320,15 @@ defmodule GoodBase.Runtime.Production.Access.GateTest do
   end
 
   for {subject, attrs} <- [
-        member: [locked_at: DateTime.utc_now()],
+        demoted_user: [superadmin: false],
         user: [confirmed_at: nil],
         account: [status: :suspended]
       ] do
     test "fresh #{subject} check suppresses in-flight data", c do
       assert {:error, :forbidden} =
                read(c, fn _ ->
-                 c[unquote(subject)]
+                 c[unquote(if subject == :account, do: :account, else: :user)]
+                 |> Repo.reload!()
                  |> Ecto.Changeset.change(unquote(Macro.escape(attrs)))
                  |> Repo.update!()
 
@@ -381,8 +359,13 @@ defmodule GoodBase.Runtime.Production.Access.GateTest do
     end
   end
 
-  test "a removed member loses access at once", c do
-    Repo.delete!(c.member)
+  test "revoking the approval suppresses in-flight data and later reads", c do
+    assert {:error, :forbidden} =
+             read(c, fn _ ->
+               unapprove(c)
+               {:ok, :complete, :secret}
+             end)
+
     denied(c)
   end
 
@@ -392,24 +375,13 @@ defmodule GoodBase.Runtime.Production.Access.GateTest do
     denied(c)
   end
 
-  test "the access token's own expiry ends the grant before the operator window", c do
+  test "the access token's own expiry ends the read before the approval", c do
     now = DateTime.utc_now(:second)
     access = ProductionReader.reader(c.user, c.account, expires_in: 60)
-    c = allow(%{c | access: access, conn: access.conn})
+    ProductionReader.approve(access, c.account, now)
+    c = %{c | conn: access.conn}
     expiry = DateTime.from_unix!(access.row.expires_at)
-    [reader] = List.last(c.scenario.policy[:accounts]).readers
-
-    reader = %{
-      reader
-      | grant_id: access.grant.id,
-        issued_at: now,
-        until: DateTime.add(now, 3600)
-    }
-
-    account = %{id: c.account.id, readers: [reader], rules: []}
-    {:ok, policy} = Policy.parse(Keyword.put(c.scenario.policy, :accounts, [account]))
-    sources = %{c.sources | pin: fn -> Policy.pin(policy) end, now: fn -> now end}
-    c = %{c | policy: policy, sources: sources}
+    c = put_in(c.sources.now, fn -> now end)
 
     assert {:ok, :complete, ^expiry} = read(c, &{:ok, :complete, &1.expires_at})
     denied(put_in(c.sources.now, fn -> expiry end))
@@ -420,15 +392,16 @@ defmodule GoodBase.Runtime.Production.Access.GateTest do
     assert {:ok, principal} = Principal.resolve(binding)
     assert principal.expires_at == binding.token_expires_at
     assert principal.grant_id == c.access.grant.id
-    assert principal.inspect and principal.incidents
+    assert principal.user_id == c.user.id
     stranger = user_fixture()
+    {:ok, _} = Accounts.set_superadmin(stranger, true)
     foreign = ProductionReader.reader(c.user, c.account).grant
 
     for changed <- [
           %{grant_id: Ecto.UUID.generate()},
           %{grant_generation: 2},
           %{account_id: Ecto.UUID.generate()},
-          %{member_id: Ecto.UUID.generate()},
+          %{user_id: stranger.id},
           %{token_expires_at: nil}
         ],
         do: assert(:error = Principal.resolve(Map.merge(binding, changed)))
@@ -441,10 +414,10 @@ defmodule GoodBase.Runtime.Production.Access.GateTest do
       fn c -> ProductionReader.advance(c.access) end,
       fn c -> update(c.access.grant, scopes: ["api:read", "api:write"]) end,
       fn c -> update(c.access.row, expires_at: 0) end,
-      fn c -> update(c.member, locked_at: DateTime.utc_now()) end,
+      fn c -> {:ok, _} = Accounts.set_superadmin(Repo.get!(User, c.user.id), false) end,
       fn c -> update(c.user, confirmed_at: nil) end,
       fn c -> update(c.account, status: :suspended) end,
-      fn c -> Repo.delete!(c.member) end
+      fn c -> unapprove(c) end
     ]
 
     for change <- changes do
@@ -478,6 +451,9 @@ defmodule GoodBase.Runtime.Production.Access.GateTest do
   end
 
   defp update(struct, attrs), do: Repo.update!(Ecto.Changeset.change(struct, attrs))
+
+  defp unapprove(%{access: %{grant: grant}, account: account}),
+    do: Repo.delete!(Repo.get_by!(Approval, grant_id: grant.id, account_id: account.id))
 
   test "pin loss, expiry and operator mismatch fail closed", c do
     denied(put_in(c.request.deployment, "other"))

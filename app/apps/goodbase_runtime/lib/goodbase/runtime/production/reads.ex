@@ -1,7 +1,7 @@
 defmodule GoodBase.Runtime.Production.Reads do
   @moduledoc """
   Trusted production read composition. Start once per boot, after History.
-  Only the ingress process sees the authenticated conn. No handler sends bytes.
+  Only the ingress process sees the authenticated caller. No handler sends bytes.
   RELEASE renews each bound account with heartbeat/3 every Directory.heartbeat_ms/0.
   """
   use GenServer
@@ -33,8 +33,8 @@ defmodule GoodBase.Runtime.Production.Reads do
   end
 
   @doc "Run a single authenticated read, including both ledger commits and final authorization."
-  @spec read(pid(), Plug.Conn.t(), Gate.request(), map()) :: Gate.result()
-  def read(server, conn, request, args) do
+  @spec read(pid(), Gate.caller(), Gate.request(), map()) :: Gate.result()
+  def read(server, caller, request, args) do
     start = System.monotonic_time(:millisecond)
     state = GenServer.call(server, :config, 100)
     sources = %{pin: state.pin, now: state.now}
@@ -43,7 +43,7 @@ defmodule GoodBase.Runtime.Production.Reads do
 
     result =
       try do
-        Audit.read(state.policy, conn, request, sources, fn grant, id ->
+        Audit.read(state.policy, caller, request, sources, fn grant, id ->
           with :ok <- GenServer.call(server, {:checkout, ref}, 100),
                {:ok, slot} <- Admission.acquire(grant, state.limits) do
             Process.put(ref, slot)

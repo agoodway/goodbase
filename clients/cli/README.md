@@ -103,7 +103,7 @@ The CLI uses the server's shared local client when there is one. Otherwise it re
 
 Tokens are stored in the config file and sent only to the server that issued them. An expired one is renewed under a lock on `<config file>.lock`, so commands that run at once do not use the same refresh token twice. The lock file stays in place. Signing in again revokes the earlier sign-in and gives a new grant ID.
 
-Production Runtime reads need a sign-in with `--scopes api:read` and `--account`. An operator allows its grant ID, which `login` and `me` print. See the [operator guide](../../docs/runtime/production.md).
+Production Runtime reads need a superadmin's sign-in with `--scopes api:read`, which a superadmin approves for one account at a time. Name the account with `--account`, even one the superadmin doesn't belong to. Without it, the reads use the account from `login`. See the [operator guide](../../docs/runtime/production.md).
 
 ### OAuth clients
 

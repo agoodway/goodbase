@@ -21,7 +21,7 @@ fn args(flags: &str) -> Vec<String> {
 #[test]
 fn validates_before_credential_resolution() {
     let check = |op: &str, args: &[String]| {
-        run_with(op, args, |_| panic!("unexpected credential resolution"))
+        run_with(op, args, |_, _| panic!("unexpected credential resolution"))
     };
     for required in [
         "--production",
@@ -43,7 +43,8 @@ fn validates_before_credential_resolution() {
         ("nodes", "--env=other"),
         ("nodes", "--config personal"),
         ("nodes", "--url=https://other"),
-        ("nodes", "--account=other"),
+        ("nodes", "--account=../other"),
+        ("nodes", "--account a --account b"),
         ("nodes", "--api-key other"),
         ("nodes", "--header=Authorization:other"),
         ("nodes", "--header X-Runtime-Deployment:other"),
@@ -90,9 +91,9 @@ fn validates_before_credential_resolution() {
 
 #[test]
 fn configuration_failure_uses_the_production_scope() {
-    let argv = args(&format!("{FLAGS} --node={NODE}"));
-    let result = run_with("observations", &argv, |name| {
-        assert_eq!(name, "prod");
+    let argv = args(&format!("{FLAGS} --node={NODE} --account shop"));
+    let result = run_with("observations", &argv, |name, account| {
+        assert_eq!((name, account), ("prod", Some("shop")));
         Err("configuration")
     })
     .unwrap();
@@ -142,13 +143,13 @@ fn one_named_environment_without_overrides() {
     let good = "https://example.invalid:443/";
     let select = |cfg| Target::select("prod", |_| false, || Some(("config".into(), cfg)));
     let chosen: StoredLogin = select(stored(good)).unwrap();
-    let target = Target::new(&chosen, "fake_fixture").unwrap();
+    let target = Target::new(&chosen, "fake_fixture", "tenant").unwrap();
     assert_eq!(target.origin, "https://example.invalid:443");
     assert_eq!(target.account, "tenant");
     assert!(target.auth.is_sensitive());
     assert_eq!(target.auth, "Bearer fake_fixture");
-    assert!(Target::new(&chosen, "fake\r\nAccount: other").is_none());
-    assert!(Target::new(&chosen, &"a".repeat(513)).is_none());
+    assert!(Target::new(&chosen, "fake\r\nAccount: other", "tenant").is_none());
+    assert!(Target::new(&chosen, &"a".repeat(513), "tenant").is_none());
     for origin in [
         "http://example.invalid",
         "https://user@example.invalid",
@@ -180,7 +181,7 @@ fn one_named_environment_without_overrides() {
 }
 
 #[test]
-fn only_a_read_only_sign_in_bound_to_an_account_is_used() {
+fn only_a_read_only_sign_in_is_used() {
     let refused = |change: fn(&mut Environment)| {
         let mut cfg = stored("https://example.invalid");
         change(&mut cfg.environments.as_mut().unwrap()[0]);
@@ -203,13 +204,28 @@ fn only_a_read_only_sign_in_bound_to_an_account_is_used() {
             "{scopes:?}"
         );
     }
-    assert!(refused(|env| env.oauth.as_mut().unwrap().account = None));
-    assert!(refused(|env| {
-        env.oauth.as_mut().unwrap().account = Some("a\r\nX: y".into())
-    }));
     assert!(refused(|env| {
         env.oauth.as_mut().unwrap().base_url = "https://elsewhere.invalid".into()
     }));
+}
+
+#[test]
+fn a_named_account_replaces_the_one_from_the_sign_in() {
+    let chosen = |own: Option<&str>, named| {
+        let mut cfg = stored("https://example.invalid");
+        let env = &mut cfg.environments.as_mut().unwrap()[0];
+        env.oauth.as_mut().unwrap().account = own.map(str::to_owned);
+        let login = Target::select("prod", |_| false, || Some(("config".into(), cfg))).unwrap();
+        Target::account(&login, named).map(str::to_owned)
+    };
+    assert_eq!(chosen(Some("tenant"), None).as_deref(), Some("tenant"));
+    assert_eq!(
+        chosen(Some("tenant"), Some("shop")).as_deref(),
+        Some("shop")
+    );
+    assert_eq!(chosen(None, Some("shop")).as_deref(), Some("shop"));
+    assert_eq!(chosen(None, None), None);
+    assert_eq!(chosen(Some("a\r\nX: y"), None), None);
 }
 
 fn envelope(op: &str, data: Value) -> Value {
@@ -552,7 +568,11 @@ fn timing_sums_require_the_entire_observed_population() {
 #[test]
 fn a_rejected_sign_in_says_how_to_sign_in_again() {
     let reply = error("nodes", "unauthenticated", Instant::now());
-    assert!(reply.human.contains("login --scopes api:read --account"));
+    assert!(
+        reply
+            .human
+            .contains("login --scopes api:read with the same --env")
+    );
     assert_eq!(reply.envelope["error"]["message"], reply.human);
 }
 
@@ -611,7 +631,7 @@ fn renew(answer: Option<(u16, Value)>) -> (Result<Target, &'static str>, String)
     cfg.save_at(&path).unwrap();
     let agent = config(DEADLINE).https_only(false).build().new_agent();
     let http = crate::oauth::Http::new(agent, Default::default());
-    let target = Target::sign_in(&http, &expired);
+    let target = Target::sign_in(&http, &expired, "shop");
     handler.join().unwrap();
     let saved = Config::load_at(&path).unwrap();
     let login = saved.get("prod").unwrap().oauth.as_ref().unwrap();
@@ -627,7 +647,7 @@ fn an_expired_sign_in_is_renewed_before_a_read() {
     let (target, refresh) = renew(Some((200, tokens)));
     let target = target.unwrap_or_else(|code| panic!("{code}"));
     assert_eq!(target.auth, "Bearer access_new");
-    assert_eq!(target.account, "tenant");
+    assert_eq!(target.account, "shop");
     assert_eq!(refresh, "refresh_new");
     for (answer, code) in [
         (

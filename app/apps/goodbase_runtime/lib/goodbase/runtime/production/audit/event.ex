@@ -26,7 +26,7 @@ defmodule GoodBase.Runtime.Production.Audit.Event do
         |> Map.merge(scope(grant))
         |> Map.merge(%{
           grant_id: reader.grant_id,
-          member_id: reader.member_id,
+          user_id: reader.user_id,
           purpose: reader.reason,
           elapsed_us: System.monotonic_time(:microsecond) - started
         })
@@ -80,6 +80,22 @@ defmodule GoodBase.Runtime.Production.Audit.Event do
       request_id: request_id(),
       disposition: :complete,
       operation: if(enabled, do: :policy_activated, else: :policy_disabled)
+    }
+  end
+
+  @doc "Record which superadmin approved or revoked a login for one account."
+  def login(event, %{deployment: deployment, generation: generation}, approval, user_id)
+      when event in [:login_approved, :login_revoked] do
+    %{
+      actor: :human,
+      deployment: deployment,
+      generation: generation,
+      account_id: approval.account_id,
+      grant_id: approval.grant_id,
+      user_id: user_id,
+      request_id: request_id(),
+      operation: event,
+      disposition: :complete
     }
   end
 

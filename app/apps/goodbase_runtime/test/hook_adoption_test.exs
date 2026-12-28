@@ -1,18 +1,10 @@
 defmodule GoodBase.Runtime.HookAdoptionTest do
   use ExUnit.Case, async: false
-  import GoodBase.TestEnv
   alias GoodBase.Authorization.Catalog
-  alias GoodBase.Runtime.Production.Access.Permissions
   alias GoodBase.RuntimeWeb.{ApiRouter, Ingress}
   alias GoodBaseWeb.Plugs.EndpointPlugs
 
-  defmodule Neighbor do
-    def key, do: "neighbor"
-    def name, do: "Downstream"
-    def permissions, do: []
-  end
-
-  test "production ingress, both permissions and the optional Issues bridge follow app selection" do
+  test "production ingress and the optional Issues bridge follow app selection" do
     assert [{Ingress, []}] ==
              Enum.filter(
                EndpointPlugs.configured_plugs(),
@@ -31,15 +23,6 @@ defmodule GoodBase.Runtime.HookAdoptionTest do
       assert sinks == []
     end
 
-    key = :extra_permission_features
-    put_env_on_exit(:goodbase, key, Application.fetch_env!(:goodbase, key))
-    merge_keyword_env(:goodbase, key, downstream: Neighbor)
-    assert Enum.count(Catalog.features(), &(&1 == Permissions)) == 1
-    assert "runtime:inspect" in Catalog.names()
-    assert "runtime:incidents" in Catalog.names()
-    merge_keyword_env(:goodbase, key, runtime: false)
-    refute "runtime:inspect" in Catalog.names()
-    refute "runtime:incidents" in Catalog.names()
-    assert Neighbor in Catalog.features()
+    refute Enum.any?(Catalog.names(), &String.starts_with?(&1, "runtime:"))
   end
 end

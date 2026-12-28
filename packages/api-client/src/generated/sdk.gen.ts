@@ -169,7 +169,7 @@ export const goodBaseWebApiV1ServiceAccountControllerSuspend = <ThrowOnError ext
 /**
  * List recent observations on one node
  *
- * Requires HTTPS and a member's OAuth access token with exactly api:read, whose grant the operator has listed, and runtime:inspect. Service accounts and admin API keys are refused. Incident access also requires runtime:incidents.
+ * Requires HTTPS and a superadmin's OAuth access token with exactly api:read, whose login a superadmin has approved for this account. Everyone else is refused, including the account's owner, service accounts and admin API keys.
  */
 export const goodBaseRuntimeWebProductionControllerObservations = <ThrowOnError extends boolean = false>(options: Options<GoodBaseRuntimeWebProductionControllerObservationsData, ThrowOnError>): RequestResult<GoodBaseRuntimeWebProductionControllerObservationsResponses, GoodBaseRuntimeWebProductionControllerObservationsErrors, ThrowOnError> => (options.client ?? client).get<GoodBaseRuntimeWebProductionControllerObservationsResponses, GoodBaseRuntimeWebProductionControllerObservationsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -308,7 +308,7 @@ export const goodBaseWebApiV1ServiceAccountControllerRevokeCredential = <ThrowOn
 /**
  * Read one sealed observation
  *
- * Requires HTTPS and a member's OAuth access token with exactly api:read, whose grant the operator has listed, and runtime:inspect. Service accounts and admin API keys are refused. Incident access also requires runtime:incidents.
+ * Requires HTTPS and a superadmin's OAuth access token with exactly api:read, whose login a superadmin has approved for this account. Everyone else is refused, including the account's owner, service accounts and admin API keys.
  */
 export const goodBaseRuntimeWebProductionControllerObservation = <ThrowOnError extends boolean = false>(options: Options<GoodBaseRuntimeWebProductionControllerObservationData, ThrowOnError>): RequestResult<GoodBaseRuntimeWebProductionControllerObservationResponses, GoodBaseRuntimeWebProductionControllerObservationErrors, ThrowOnError> => (options.client ?? client).get<GoodBaseRuntimeWebProductionControllerObservationResponses, GoodBaseRuntimeWebProductionControllerObservationErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -458,7 +458,7 @@ export const goodBaseWebApiV1ServiceAccountControllerResume = <ThrowOnError exte
 /**
  * List sealed production incidents
  *
- * Requires HTTPS and a member's OAuth access token with exactly api:read, whose grant the operator has listed, and runtime:inspect. Service accounts and admin API keys are refused. Incident access also requires runtime:incidents.
+ * Requires HTTPS and a superadmin's OAuth access token with exactly api:read, whose login a superadmin has approved for this account. Everyone else is refused, including the account's owner, service accounts and admin API keys.
  */
 export const goodBaseRuntimeWebProductionControllerIncidents = <ThrowOnError extends boolean = false>(options: Options<GoodBaseRuntimeWebProductionControllerIncidentsData, ThrowOnError>): RequestResult<GoodBaseRuntimeWebProductionControllerIncidentsResponses, GoodBaseRuntimeWebProductionControllerIncidentsErrors, ThrowOnError> => (options.client ?? client).get<GoodBaseRuntimeWebProductionControllerIncidentsResponses, GoodBaseRuntimeWebProductionControllerIncidentsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -509,7 +509,7 @@ export const queryAccountProfiles = <ThrowOnError extends boolean = false>(optio
 /**
  * List reachable Runtime nodes
  *
- * Requires HTTPS and a member's OAuth access token with exactly api:read, whose grant the operator has listed, and runtime:inspect. Service accounts and admin API keys are refused. Incident access also requires runtime:incidents.
+ * Requires HTTPS and a superadmin's OAuth access token with exactly api:read, whose login a superadmin has approved for this account. Everyone else is refused, including the account's owner, service accounts and admin API keys.
  */
 export const goodBaseRuntimeWebProductionControllerNodes = <ThrowOnError extends boolean = false>(options: Options<GoodBaseRuntimeWebProductionControllerNodesData, ThrowOnError>): RequestResult<GoodBaseRuntimeWebProductionControllerNodesResponses, GoodBaseRuntimeWebProductionControllerNodesErrors, ThrowOnError> => (options.client ?? client).get<GoodBaseRuntimeWebProductionControllerNodesResponses, GoodBaseRuntimeWebProductionControllerNodesErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -951,7 +951,7 @@ export const updateAdminSettings = <ThrowOnError extends boolean = false>(option
 /**
  * Read one sealed incident
  *
- * Requires HTTPS and a member's OAuth access token with exactly api:read, whose grant the operator has listed, and runtime:inspect. Service accounts and admin API keys are refused. Incident access also requires runtime:incidents.
+ * Requires HTTPS and a superadmin's OAuth access token with exactly api:read, whose login a superadmin has approved for this account. Everyone else is refused, including the account's owner, service accounts and admin API keys.
  */
 export const goodBaseRuntimeWebProductionControllerIncident = <ThrowOnError extends boolean = false>(options: Options<GoodBaseRuntimeWebProductionControllerIncidentData, ThrowOnError>): RequestResult<GoodBaseRuntimeWebProductionControllerIncidentResponses, GoodBaseRuntimeWebProductionControllerIncidentErrors, ThrowOnError> => (options.client ?? client).get<GoodBaseRuntimeWebProductionControllerIncidentResponses, GoodBaseRuntimeWebProductionControllerIncidentErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

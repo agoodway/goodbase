@@ -37,13 +37,7 @@ defmodule GoodBase.Runtime.Production.IncidentServiceTest do
 
     accounts =
       for account <- [a, b] do
-        [r] = account.readers
-
-        %{
-          account
-          | readers: [%{r | issued_at: DateTime.add(now, -60), until: DateTime.add(now, 600)}],
-            rules: [rule, %{rule | id: "update", action: "update", link: :off}]
-        }
+        %{account | rules: [rule, %{rule | id: "update", action: "update", link: :off}]}
       end
 
     {:ok, policy} =
@@ -92,7 +86,9 @@ defmodule GoodBase.Runtime.Production.IncidentServiceTest do
     [other, p] = f.principals
 
     grant = fn principal, op ->
-      principal = %{principal | expires_at: DateTime.add(now, 600)}
+      until = DateTime.add(now, 600)
+      window = %{issued_at: DateTime.add(now, -60), until: until}
+      principal = %{principal | expires_at: until, window: window}
 
       reader =
         TenantGrant.bind(
@@ -458,7 +454,7 @@ defmodule GoodBase.Runtime.Production.IncidentServiceTest do
 
     for grant <- [
           put_in(c.list, [:policy, :generation], 99),
-          put_in(c.list, [:binding, :member_id], Ecto.UUID.generate())
+          put_in(c.list, [:binding, :user_id], Ecto.UUID.generate())
         ] do
       assert {:error, :invalid_request} = Cursor.open(key, grant, args, now)
     end

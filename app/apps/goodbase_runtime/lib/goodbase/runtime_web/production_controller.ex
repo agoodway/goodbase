@@ -9,11 +9,11 @@ defmodule GoodBase.RuntimeWeb.ProductionController do
 
   tags(["Runtime"])
 
-  access(:nodes, scope: :read, permission: "runtime:inspect", service_account: false)
-  access(:observations, scope: :read, permission: "runtime:inspect", service_account: false)
-  access(:observation, scope: :read, permission: "runtime:inspect", service_account: false)
-  access(:incidents, scope: :read, permission: "runtime:incidents", service_account: false)
-  access(:incident, scope: :read, permission: "runtime:incidents", service_account: false)
+  access(:nodes, scope: :read, superadmin_login: true)
+  access(:observations, scope: :read, superadmin_login: true)
+  access(:observation, scope: :read, superadmin_login: true)
+  access(:incidents, scope: :read, superadmin_login: true)
+  access(:incident, scope: :read, superadmin_login: true)
 
   operation(:nodes, Schemas.operation(:nodes, "List reachable Runtime nodes"))
 

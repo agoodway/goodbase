@@ -3,7 +3,10 @@ defmodule GoodBase.Runtime.Production.StorageTest do
 
   alias Ecto.Adapters.SQL.Sandbox
   alias GoodBase.{Release, Repo}
+  alias GoodBase.Runtime.Observation.Emitter.Context
   alias GoodBase.Runtime.Production.{Ledger, Policy, TenantGrant}
+
+  alias GoodBase.Runtime.Observation.Emitter.Context
 
   alias GoodBase.Runtime.Production.Storage.{
     AccessEvent,
@@ -281,15 +284,37 @@ defmodule GoodBase.Runtime.Production.StorageTest do
       generation: c.pin.generation,
       deployment: c.pin.deployment,
       account_id: c.b.account_id,
-      member_id: c.b.member_id,
+      user_id: c.b.user_id,
       grant_id: c.b.grant_id,
       incident_id: c.incident.id,
       gap_codes: ["event_limit"],
       bytes: 512
     }
 
-    reject_insert(%{reader | member_id: nil})
+    reject_insert(%{reader | user_id: nil})
+    reject_insert(%{reader | grant_id: nil})
     Repo.insert!(reader)
+    Repo.insert!(%{reader | request_id: Context.id("req_"), actor: :human, grant_id: nil})
+
+    login = %{
+      reader
+      | request_id: Context.id("req_"),
+        actor: :human,
+        operation: :login_approved,
+        disposition: :complete,
+        purpose: nil,
+        incident_id: nil,
+        gap_codes: nil,
+        bytes: nil
+    }
+
+    for bad <- [%{user_id: nil}, %{grant_id: nil}, %{account_id: nil}, %{actor: :agent}],
+        do: reject_insert(Map.merge(login, bad))
+
+    reject_insert(%{login | purpose: :investigation})
+    reject_insert(%{login | disposition: :partial})
+    Repo.insert!(login)
+    Repo.insert!(%{login | request_id: Context.id("req_"), operation: :login_revoked})
 
     system = %{
       reader
@@ -297,7 +322,7 @@ defmodule GoodBase.Runtime.Production.StorageTest do
         operation: :sealed,
         disposition: :complete,
         rule_id: c.trigger.rule_id,
-        member_id: nil,
+        user_id: nil,
         grant_id: nil,
         purpose: nil
     }

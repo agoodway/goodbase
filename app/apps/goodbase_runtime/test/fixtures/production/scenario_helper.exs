@@ -8,28 +8,10 @@
     accounts: [
       %{
         id: "00000000-0000-4000-8000-000000000001",
-        readers: [
-          %{
-            grant_id: "00000000-0000-4000-8001-000000000001",
-            actor: :human,
-            issued_at: ~U[2026-12-13 15:00:00Z],
-            until: ~U[2026-12-13 23:00:00Z],
-            rights: [:history, :incidents]
-          }
-        ],
         rules: []
       },
       %{
         id: "00000000-0000-4000-8000-000000000002",
-        readers: [
-          %{
-            grant_id: "00000000-0000-4000-8001-000000000002",
-            actor: :agent,
-            issued_at: ~U[2026-12-13 15:00:00Z],
-            until: ~U[2026-12-13 16:00:00Z],
-            rights: [:history, :incidents]
-          }
-        ],
         rules: [
           %{
             id: "save-v1",
@@ -44,36 +26,34 @@
   ],
   principals: [
     %{
-      kind: :oauth_api_grant,
+      kind: :superadmin_login,
       account_id: "00000000-0000-4000-8000-000000000001",
       grant_id: "00000000-0000-4000-8001-000000000001",
       grant_generation: 1,
-      member_id: "00000000-0000-4000-8002-000000000001",
+      user_id: "00000000-0000-4000-8002-000000000001",
       account_active: true,
-      member_active: true,
       confirmed: true,
+      superadmin: true,
       status: :active,
       impersonating: false,
       scopes: ["api:read"],
       expires_at: ~U[2026-12-14 15:00:00Z],
-      inspect: true,
-      incidents: true
+      window: %{issued_at: ~U[2026-12-13 15:00:00Z], until: ~U[2026-12-13 16:00:00Z]}
     },
     %{
-      kind: :oauth_api_grant,
+      kind: :superadmin_login,
       account_id: "00000000-0000-4000-8000-000000000002",
       grant_id: "00000000-0000-4000-8001-000000000002",
       grant_generation: 1,
-      member_id: "00000000-0000-4000-8002-000000000002",
+      user_id: "00000000-0000-4000-8002-000000000002",
       account_active: true,
-      member_active: true,
       confirmed: true,
+      superadmin: true,
       status: :active,
       impersonating: false,
       scopes: ["api:read"],
       expires_at: ~U[2026-12-14 15:00:00Z],
-      inspect: true,
-      incidents: true
+      window: %{issued_at: ~U[2026-12-13 15:00:00Z], until: ~U[2026-12-13 16:00:00Z]}
     }
   ],
   revocation: %{status: :revoked},

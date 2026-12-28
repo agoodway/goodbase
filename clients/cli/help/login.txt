@@ -26,8 +26,8 @@ Behavior:
   - The sign-in is used instead of the environment's API key.
     {PREFIX}_API_KEY and {PREFIX}_CLIENT_ID still win over both
   - If --url changes the environment's URL, its stored API key is removed
-  - The grant ID that is printed identifies this sign-in to an operator who
-    allows production Runtime reads. Signing in again makes a new one
+  - The grant ID that is printed identifies this sign-in when a superadmin
+    approves it for production Runtime reads. Signing in again makes a new one
 
 Exit Codes:
   0    Signed in

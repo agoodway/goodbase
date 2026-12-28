@@ -67,54 +67,16 @@ defmodule GoodBase.Runtime.Production.ContractTest do
     assert :error = Policy.account(lower, c.active, c.a.account_id)
   end
 
-  test "operator identities, rights and grant durations are closed", c do
-    [a, b] = c.config[:accounts]
-    [human] = a.readers
-    [agent] = b.readers
+  test "accounts are closed and name no readers", c do
+    [a, _] = c.config[:accounts]
 
     for accounts <- [
           [a, a],
           [%{a | id: "*"}],
           [Map.put(a, :extra, true)],
-          [%{a | readers: [human, human]}]
+          [Map.put(a, :readers, [])]
         ] do
       assert {:error, :invalid_policy} = Policy.parse(Keyword.put(c.config, :accounts, accounts))
-    end
-
-    for reader <- [human, agent],
-        invalid <- [
-          %{reader | until: DateTime.add(reader.until, 1, :microsecond)},
-          %{reader | until: reader.issued_at},
-          %{reader | issued_at: nil},
-          %{reader | actor: :owner},
-          %{reader | rights: [:incidents]},
-          %{reader | rights: [:history, :history]},
-          %{reader | grant_id: "*"},
-          Map.put(reader, :token, "canary")
-        ] do
-      assert {:error, :invalid_policy} =
-               Policy.parse(Keyword.put(c.config, :accounts, [%{a | readers: [invalid]}]))
-    end
-  end
-
-  test "one grant listed under two accounts keeps each listing's rights, actor and window", c do
-    [a, b] = c.config[:accounts]
-    [first] = a.readers
-
-    second = %{
-      first
-      | actor: :agent,
-        rights: [:history],
-        until: DateTime.add(first.issued_at, 60)
-    }
-
-    accounts = [%{a | readers: [first]}, %{b | readers: [second]}]
-    assert {:ok, policy} = Policy.parse(Keyword.put(c.config, :accounts, accounts))
-    refute first == second
-
-    for {account, listing} <- [{a, first}, {b, second}] do
-      assert {:ok, %{readers: readers}} = Policy.account(policy, Policy.pin(policy), account.id)
-      assert readers == %{first.grant_id => listing}
     end
   end
 
@@ -144,7 +106,7 @@ defmodule GoodBase.Runtime.Production.ContractTest do
 
   test "missing, mixed, unverified or excessive authority fails closed", c do
     req = request(c.a, :incident)
-    assert {:ok, %{actor: :human}} = read(c, req, c.a)
+    assert {:ok, %{actor: :agent}} = read(c, req, c.a)
 
     for field <- Map.keys(c.a),
         do: assert({:error, :forbidden} == read(c, req, Map.delete(c.a, field)))
@@ -159,10 +121,11 @@ defmodule GoodBase.Runtime.Production.ContractTest do
           kind: :admin,
           impersonating: true,
           account_active: false,
-          member_active: false,
+          superadmin: false,
           confirmed: false,
-          inspect: false,
-          incidents: false,
+          kind: :superadmin_page,
+          window: %{c.a.window | issued_at: DateTime.add(c.now, 1)},
+          window: %{c.a.window | until: c.now},
           status: :revoked,
           scopes: [],
           scopes: ["api:write"],
@@ -172,7 +135,7 @@ defmodule GoodBase.Runtime.Production.ContractTest do
           account_id: c.b.account_id,
           grant_id: c.b.grant_id,
           grant_generation: 2,
-          member_id: c.b.member_id,
+          user_id: c.b.user_id,
           extra: "canary"
         ] do
       assert {:error, :forbidden} = read(c, req, Map.put(c.a, field, value))
@@ -189,7 +152,7 @@ defmodule GoodBase.Runtime.Production.ContractTest do
     end
   end
 
-  test "an access token ends the read grant before the operator window does", c do
+  test "an access token ends the read grant before the approval does", c do
     expiry = DateTime.add(c.now, 5)
     principal = %{c.a | expires_at: expiry}
     req = request(principal, :nodes)
@@ -198,23 +161,31 @@ defmodule GoodBase.Runtime.Production.ContractTest do
     assert {:error, :forbidden} = read(c, %{req | token_expires_at: c.a.expires_at}, principal)
 
     later = %{c.a | expires_at: ~U[2026-12-15 00:00:00Z]}
-    until = ~U[2026-12-13 23:00:00Z]
+    until = c.a.window.until
     assert {:ok, %{expires_at: ^until}} = read(c, request(later, :nodes), later)
   end
 
-  test "history needs inspect, incident list and reverse lookup additionally need both rights",
-       c do
-    [a, _] = c.config[:accounts]
-    [reader] = a.readers
-    config = Keyword.put(c.config, :accounts, [%{a | readers: [%{reader | rights: [:history]}]}])
-    {:ok, policy} = Policy.parse(config)
-    restricted = %{c | policy: policy, active: Policy.pin(policy)}
-    assert {:ok, _} = read(restricted, request(c.a, :nodes), %{c.a | incidents: false})
-    assert {:ok, _} = read(restricted, request(c.a, :observations, c.first.runtime_id), c.a)
+  test "a page reads retained evidence and never a live node", c do
+    page = %{
+      c.a
+      | kind: :superadmin_page,
+        grant_id: nil,
+        grant_generation: nil,
+        scopes: [],
+        expires_at: c.a.window.until
+    }
 
-    for op <- [:incidents, :incident] do
-      assert {:error, :forbidden} = read(restricted, request(c.a, op), c.a)
-      assert {:error, :forbidden} = read(c, request(c.a, op), %{c.a | incidents: false})
+    for op <- [:incidents, :incident],
+        do: assert({:ok, %{actor: :human}} = read(c, request(page, op), page))
+
+    assert {:error, :forbidden} = read(c, request(page, :nodes), page)
+
+    for op <- [:observations, :observation],
+        do: assert({:error, :forbidden} = read(c, request(page, op, c.first.runtime_id), page))
+
+    for borrowed <- [%{grant_id: c.a.grant_id}, %{grant_generation: 1}, %{scopes: ["api:read"]}] do
+      changed = Map.merge(page, borrowed)
+      assert {:error, :forbidden} = read(c, request(changed, :incident), changed)
     end
   end
 
@@ -222,7 +193,7 @@ defmodule GoodBase.Runtime.Production.ContractTest do
     req = request(c.b, :incident)
     assert {:ok, %{actor: :agent}} = read(c, req, c.b)
     assert {:error, :forbidden} = read(c, req, Map.merge(c.b, c.revocation))
-    assert {:error, :forbidden} = read(c, req, %{c.b | member_active: false})
+    assert {:error, :forbidden} = read(c, req, %{c.b | superadmin: false})
     assert {:error, :forbidden} = read(%{c | now: ~U[2026-12-13 16:00:00Z]}, req, c.b)
     assert {:error, :forbidden} = read(%{c | now: DateTime.add(c.origin, -1)}, req, c.b)
     status = %{account_id: c.b.account_id, active: true}

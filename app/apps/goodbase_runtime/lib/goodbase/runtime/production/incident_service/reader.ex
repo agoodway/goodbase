@@ -34,11 +34,9 @@ defmodule GoodBase.Runtime.Production.IncidentService.Reader do
   defp allowed?(ctx, %{actor: actor, binding: %{runtime_id: nil} = b, policy: pin} = grant, now)
        when actor in [:human, :agent] do
     with true <- pin == ctx.pin and b.deployment == pin.deployment,
-         {:ok, account} <- Policy.account(ctx.policy, pin, b.account_id),
-         %{actor: ^actor, rights: rights} = reader <- account.readers[b.grant_id] do
-      :incidents in rights and grant.issued_at == reader.issued_at and
-        not DateTime.before?(now, grant.issued_at) and DateTime.before?(now, reader.until) and
-        DateTime.before?(now, grant.expires_at) and ctx.sources.pin.() == pin
+         {:ok, _} <- Policy.account(ctx.policy, pin, b.account_id) do
+      not DateTime.before?(now, grant.issued_at) and DateTime.before?(now, grant.expires_at) and
+        ctx.sources.pin.() == pin
     else
       _ -> false
     end

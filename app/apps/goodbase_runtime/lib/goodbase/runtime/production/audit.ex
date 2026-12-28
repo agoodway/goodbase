@@ -41,6 +41,11 @@ defmodule GoodBase.Runtime.Production.Audit do
   @spec policy(%{deployment: binary(), generation: pos_integer(), enabled: boolean()}) :: result()
   def policy(pin), do: persist(fn -> Event.policy(pin) end)
 
+  @doc "Record an approval or revocation in the transaction that makes it."
+  @spec login(:login_approved | :login_revoked, Policy.pin(), struct(), binary()) :: result()
+  def login(event, pin, approval, user_id),
+    do: persist(fn -> Event.login(event, pin, approval, user_id) end)
+
   @doc "Persist a bounded per-rule, per-reason minute total in the caller's transaction."
   @spec drops(TenantGrant.grant(), atom(), pos_integer()) :: result()
   def drops(grant, reason, count), do: persist(fn -> Event.drops(grant, reason, count) end)
@@ -74,20 +79,24 @@ defmodule GoodBase.Runtime.Production.Audit do
   gap_codes (closed atoms), and the verified detail ID for detail operations.
   No response data is passed to the ledger.
   """
-  @spec read(Policy.t(), Plug.Conn.t(), Gate.request(), map(), function()) :: Gate.result()
-  def read(policy, conn, request, sources, work) do
-    audit = Map.get_lazy(conn.private, :runtime_audit, fn -> new(request.operation) end)
+  @spec read(Policy.t(), Gate.caller(), Gate.request(), map(), function()) :: Gate.result()
+  def read(policy, caller, request, sources, work) do
+    audit =
+      case caller do
+        %Plug.Conn{private: %{runtime_audit: audit}} -> audit
+        _ -> new(request.operation)
+      end
 
     cond do
       audit.operation != request.operation -> {:error, :invalid_request}
       expired?(audit) -> {:error, :deadline}
-      true -> run(audit, policy, conn, request, sources, work)
+      true -> run(audit, policy, caller, request, sources, work)
     end
   end
 
-  defp run(audit, policy, conn, request, sources, work) do
+  defp run(audit, policy, caller, request, sources, work) do
     sources = Map.put(sources, :ledger, callback(audit))
-    result = Gate.read(policy, conn, request, sources, &project(work, &1, audit))
+    result = Gate.read(policy, caller, request, sources, &project(work, &1, audit))
     release(audit, result)
   end
 

@@ -2,10 +2,10 @@ defmodule GoodBase.Runtime.Production.LinksTest do
   use ExUnit.Case, async: false
   import Ecto.Query
   alias Ecto.Adapters.SQL.Sandbox
-  alias GoodBase.{Accounts, Repo, TestEnv}
+  alias GoodBase.{Accounts, Repo}
   alias GoodBase.Accounts.{Account, User}
   alias GoodBase.Runtime.Observation.Emitter.Context
-  alias GoodBase.Runtime.Production.Access.{Lease, Permissions}
+  alias GoodBase.Runtime.Production.Access.Lease
   alias GoodBase.Runtime.Production.{Audit, Incidents, Links, Policy}
   alias GoodBase.Runtime.Production.Links.Delivery
   alias GoodBase.Runtime.Production.Storage.{IncidentLink, PolicyPin}
@@ -50,31 +50,20 @@ defmodule GoodBase.Runtime.Production.LinksTest do
     owner = Sandbox.start_owner!(Repo, shared: true)
     on_exit(fn -> Sandbox.stop_owner(owner) end)
     Process.register(self(), __MODULE__)
-    features = Application.get_env(:goodbase, :extra_permission_features, [])
-
-    TestEnv.put_env_on_exit(
-      :goodbase,
-      :extra_permission_features,
-      Keyword.put(features, :runtime, Permissions)
-    )
-
     {f, []} = Code.eval_file("../../../fixtures/production/scenario_helper.exs", __DIR__)
     n = System.unique_integer([:positive])
     {:ok, user} = Accounts.register_user(%{email: "link#{n}@example.com"})
     user = user |> User.confirm_changeset() |> Repo.update!()
     {:ok, account} = Accounts.create_account_with_owner(%{name: "Link #{n}"}, user)
-    now = DateTime.utc_now(:second)
     access = ProductionReader.reader(user, account)
 
     [_, b] = f.policy[:accounts]
-    [r] = b.readers
-    reader = %{r | grant_id: access.grant.id, issued_at: now, until: DateTime.add(now, 600)}
     rules = b.rules ++ [%{id: "fail", kind: :liveview_exception, link: :existing}]
     other = Repo.insert!(%Account{name: "Other", slug: "other-#{n}"})
 
     accounts = [
-      %{id: account.id, readers: [reader], rules: rules},
-      %{id: other.id, readers: [], rules: rules}
+      %{id: account.id, rules: rules},
+      %{id: other.id, rules: rules}
     ]
 
     {:ok, policy} =

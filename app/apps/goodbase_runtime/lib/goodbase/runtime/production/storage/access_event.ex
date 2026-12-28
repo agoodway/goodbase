@@ -19,6 +19,8 @@ defmodule GoodBase.Runtime.Production.Storage.AccessEvent do
         :observation,
         :incidents,
         :incident,
+        :login_approved,
+        :login_revoked,
         :policy_activated,
         :policy_disabled,
         :reserved,
@@ -70,7 +72,7 @@ defmodule GoodBase.Runtime.Production.Storage.AccessEvent do
     field(:generation, :integer)
     field(:actor, Ecto.Enum, values: [:human, :agent, :system])
     field(:grant_id, Ecto.UUID)
-    field(:member_id, Ecto.UUID)
+    field(:user_id, Ecto.UUID)
     field(:rule_id, :string)
     field(:purpose, Ecto.Enum, values: [:incident, :investigation, :verification])
     field(:runtime_id, :string)

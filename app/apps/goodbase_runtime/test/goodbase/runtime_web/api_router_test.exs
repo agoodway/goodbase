@@ -7,7 +7,7 @@ defmodule GoodBase.RuntimeWeb.ApiRouterTest do
   import Plug.Conn
   import OpenApiSpex.TestAssertions, only: [assert_schema: 3]
   alias Ecto.Adapters.SQL.Sandbox
-  alias GoodBase.{Accounts, Authorization, RateLimit, Repo}
+  alias GoodBase.{Accounts, RateLimit, Repo}
   alias GoodBase.Accounts.{Scope, User}
   alias GoodBase.Oauth.GrantLifecycle
   alias GoodBase.Runtime.Observation.Emitter.Context
@@ -15,7 +15,8 @@ defmodule GoodBase.RuntimeWeb.ApiRouterTest do
   alias GoodBase.Runtime.Production.{Audit, Fields, History, IncidentService, Policy, Reads}
   alias GoodBase.Runtime.Production.Audit.Admission
   alias GoodBase.Runtime.Production.Directory.Storage
-  alias GoodBase.Runtime.Production.Storage.{AccessEvent, PolicyPin}
+  alias GoodBase.Runtime.Production.Storage.{AccessEvent, Approval, PolicyPin}
+  alias GoodBase.Runtime.ProductionReader
   alias GoodBaseWeb.{ApiSpec, Endpoint}
 
   @prefix "/api/v1/runtime/production"
@@ -40,6 +41,10 @@ defmodule GoodBase.RuntimeWeb.ApiRouterTest do
     else
       conn
     end
+  end
+
+  defp api(token, path) do
+    %{request("", token) | request_path: "/api/v1/" <> path, path_info: ["api", "v1", path]}
   end
 
   defp unknown_token, do: Base.encode16(:crypto.strong_rand_bytes(32))
@@ -122,12 +127,10 @@ defmodule GoodBase.RuntimeWeb.ApiRouterTest do
     upstream = paths.(:upstream)
     assert length(upstream) == 5
 
-    for {path, item} <- upstream do
-      permission =
-        if String.contains?(path, "/incidents"), do: "runtime:incidents", else: "runtime:inspect"
-
+    for {_, item} <- upstream do
       assert item.get.extensions["x-access"] == %{
-               "permission" => permission,
+               "superadmin_login" => true,
+               "permission" => nil,
                "scope" => "api:read"
              }
 
@@ -270,8 +273,8 @@ defmodule GoodBase.RuntimeWeb.ApiRouterTest do
         Keyword.merge(config, enabled: true, buckets: [api: [window_seconds: 60, limit: 1]])
       )
 
-      me = %{request("", c.token) | request_path: "/api/v1/me", path_info: ~w(api v1 me)}
-      assert %{status: 200} = Endpoint.call(me, Endpoint.init([]))
+      accounts = c.token |> api("accounts") |> delete_req_header("x-goodbase-account")
+      assert %{status: 200} = Endpoint.call(accounts, Endpoint.init([]))
       result = call(request("/nodes", c.token))
       assert result.status == 429
       assert [_] = get_resp_header(result, "retry-after")
@@ -313,7 +316,7 @@ defmodule GoodBase.RuntimeWeb.ApiRouterTest do
       assert_sample("forbidden")
     end
 
-    test "valid credentials outside the operator grant and a stale policy release no data", c do
+    test "an unapproved superadmin login and a stale policy release no data", c do
       other = oauth_access_token_fixture(c.user, scopes: ["api:read"])
 
       assert %{status: 403} = call(request("/nodes", other))
@@ -324,7 +327,7 @@ defmodule GoodBase.RuntimeWeb.ApiRouterTest do
       assert Jason.decode!(result.resp_body) == %{"error" => %{"code" => "policy_unavailable"}}
     end
 
-    test "the account header is required and must name an account of the caller", c do
+    test "the account header is required and must name an approved account", c do
       nodes = request("/nodes", c.token)
       missing = call(delete_req_header(nodes, "x-goodbase-account"))
       assert missing.status == 400
@@ -334,9 +337,31 @@ defmodule GoodBase.RuntimeWeb.ApiRouterTest do
 
       {:ok, foreign} = Accounts.create_account_with_owner(%{name: "Foreign"}, user_fixture())
       {:ok, second} = Accounts.create_account_with_owner(%{name: "Second"}, c.user)
-      assert %{status: 404} = call(put_req_header(nodes, "x-goodbase-account", foreign.slug))
-      assert %{status: 403} = call(put_req_header(nodes, "x-goodbase-account", second.slug))
+      assert %{status: 404} = call(put_req_header(nodes, "x-goodbase-account", "missing"))
+
+      for other <- [foreign, second] do
+        result = call(put_req_header(nodes, "x-goodbase-account", other.slug))
+        assert result.status == 403
+      end
+
       assert [_] = read("/nodes", c.token)["nodes"]
+    end
+
+    test "the account's owner is refused, and learns nothing about other accounts", c do
+      owner = oauth_access_token_fixture(c.owner, scopes: ["api:read"])
+      answer = call(request("/nodes", owner))
+      assert answer.status == 403
+
+      unknown = call(put_req_header(request("/nodes", owner), "x-goodbase-account", "missing"))
+      assert {unknown.status, unknown.resp_body} == {answer.status, answer.resp_body}
+    end
+
+    test "an approved login gets nothing else from the account", c do
+      assert [_] = read("/nodes", c.token)["nodes"]
+
+      owner = oauth_access_token_fixture(c.owner, scopes: ["api:read"])
+      assert %{status: 200} = Endpoint.call(api(owner, "me"), Endpoint.init([]))
+      assert %{status: 404} = Endpoint.call(api(c.token, "me"), Endpoint.init([]))
     end
 
     test "service accounts and admin keys are refused", c do
@@ -361,9 +386,9 @@ defmodule GoodBase.RuntimeWeb.ApiRouterTest do
           expired_token: 401,
           unconfirmed_user: 401,
           suspended_account: 404,
-          locked_member: 404,
-          removed_member: 404,
-          lost_permission: 403
+          lost_superadmin: 403,
+          revoked_approval: 403,
+          expired_approval: 403
         ] do
       test "access ends with #{status} after: #{loss}", c do
         assert [_] = read("/nodes", c.token)["nodes"]
@@ -374,7 +399,7 @@ defmodule GoodBase.RuntimeWeb.ApiRouterTest do
       end
     end
 
-    test "a token with more than read access is refused even when its grant is listed", c do
+    test "a token with more than read access is refused even when its login is approved", c do
       both = ["api:read", "api:write"]
       update(c.access.grant, scopes: both)
       update(c.access.row, scope: Enum.join(both, " "))
@@ -402,7 +427,7 @@ defmodule GoodBase.RuntimeWeb.ApiRouterTest do
 
     test "a database failure while the account is selected answers 503 and is recorded", c do
       # An empty temporary table hides the real one from this connection only.
-      Repo.query!("CREATE TEMP TABLE account_users ()")
+      Repo.query!("CREATE TEMP TABLE accounts ()")
       Repo.query!("DISCARD PLANS")
       result = call(request("/nodes", c.token))
       assert result.status == 503
@@ -486,13 +511,14 @@ defmodule GoodBase.RuntimeWeb.ApiRouterTest do
   defp lose(:expired_token, c), do: update(c.access.row, expires_at: 0)
   defp lose(:unconfirmed_user, c), do: update(c.user, confirmed_at: nil)
   defp lose(:suspended_account, c), do: update(c.account, status: :suspended)
-  defp lose(:locked_member, c), do: update(member(c), locked_at: DateTime.utc_now())
-  defp lose(:removed_member, c), do: Repo.delete!(member(c))
+  defp lose(:lost_superadmin, c), do: {:ok, _} = Accounts.set_superadmin(c.user, false)
 
-  defp lose(:lost_permission, c),
-    do: {:ok, _} = Authorization.set_account_permissions(c.account, :custom, ["files:view"])
+  defp lose(:revoked_approval, c),
+    do: Repo.delete!(Repo.get_by!(Approval, grant_id: c.access.grant.id))
 
-  defp member(c), do: Accounts.get_account_user(c.user, c.account)
+  defp lose(:expired_approval, c),
+    do: ProductionReader.approve(c.access, c.account, DateTime.add(DateTime.utc_now(), -60), 60)
+
   defp update(struct, attrs), do: Repo.update!(Ecto.Changeset.change(struct, attrs))
 
   defp assert_sample(reason) do
@@ -519,20 +545,11 @@ defmodule GoodBase.RuntimeWeb.ApiRouterTest do
 
   defp boot(_) do
     n = System.unique_integer([:positive])
-    {:ok, user} = Accounts.register_user(%{email: "api#{n}@example.com"})
-    user = user |> User.confirm_changeset() |> Repo.update!()
-    {:ok, account} = Accounts.create_account_with_owner(%{name: "API #{n}"}, user)
+    owner = user_fixture()
+    {:ok, account} = Accounts.create_account_with_owner(%{name: "API #{n}"}, owner)
     Process.put(:slug, account.slug)
-    now = DateTime.utc_now(:second)
-    access = oauth_access_fixture(user, scopes: ["api:read"])
-
-    reader = %{
-      grant_id: access.grant.id,
-      actor: :human,
-      rights: [:history, :incidents],
-      issued_at: now,
-      until: DateTime.add(now, 600)
-    }
+    access = ProductionReader.reader(user_fixture(), account)
+    user = Repo.get!(User, access.grant.user_id)
 
     rule = %{id: "save-v1", kind: :slow_liveview, action: "save", threshold_ms: 750, link: :off}
 
@@ -541,7 +558,7 @@ defmodule GoodBase.RuntimeWeb.ApiRouterTest do
         enabled: true,
         deployment: "test",
         policy_version: 1,
-        accounts: [%{id: account.id, readers: [reader], rules: [rule]}]
+        accounts: [%{id: account.id, rules: [rule]}]
       )
 
     Repo.insert!(struct!(PolicyPin, Policy.pin(policy)))
@@ -570,6 +587,7 @@ defmodule GoodBase.RuntimeWeb.ApiRouterTest do
     %{
       token: access.token,
       user: user,
+      owner: owner,
       account: account,
       access: access,
       node: node,

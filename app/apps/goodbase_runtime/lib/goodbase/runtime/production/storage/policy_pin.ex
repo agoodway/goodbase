@@ -1,5 +1,5 @@
 defmodule GoodBase.Runtime.Production.Storage.PolicyPin do
-  @moduledoc "Operator-provisioned deployment generation. No reader grants are persisted."
+  @moduledoc "Operator-provisioned deployment generation."
   use Ecto.Schema
   import Ecto.Query
 

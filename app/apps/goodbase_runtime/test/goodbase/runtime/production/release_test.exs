@@ -13,7 +13,7 @@ defmodule GoodBase.Runtime.Production.ReleaseTest do
     session = SettingsSave.connect(context)
     rule = %{kind: :slow_liveview, id: "save", action: "settings.save", threshold_ms: 250}
     aliases = %{{"GoodBaseWeb.AccountSettingsLive", "save"} => "settings.save"}
-    tenant = %{id: session.account.id, rules: [rule], readers: [], aliases: aliases}
+    tenant = %{id: session.account.id, rules: [rule], aliases: aliases}
 
     policy = [
       enabled: true,

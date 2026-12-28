@@ -11,29 +11,28 @@ defmodule GoodBase.Runtime.Production.TenantGrant do
   @type reader :: %{
           deployment: binary(),
           account_id: binary(),
-          grant_id: binary(),
-          grant_generation: pos_integer(),
+          grant_id: binary() | nil,
+          grant_generation: pos_integer() | nil,
           token_expires_at: DateTime.t(),
-          member_id: binary(),
+          user_id: binary(),
           operation: :nodes | :observations | :observation | :incidents | :incident,
           reason: :incident | :investigation | :verification,
           runtime_id: binary() | nil
         }
   @type principal :: %{
-          kind: :oauth_api_grant,
+          kind: :superadmin_login | :superadmin_page,
           account_id: binary(),
-          member_id: binary(),
-          grant_id: binary(),
-          grant_generation: pos_integer(),
+          user_id: binary(),
+          grant_id: binary() | nil,
+          grant_generation: pos_integer() | nil,
           account_active: true,
-          member_active: true,
           confirmed: true,
+          superadmin: true,
           status: :active,
           impersonating: false,
           scopes: [binary()],
           expires_at: DateTime.t(),
-          inspect: true,
-          incidents: boolean()
+          window: %{issued_at: DateTime.t(), until: DateTime.t()}
         }
   @type trigger :: %{
           deployment: binary(),
@@ -63,27 +62,32 @@ defmodule GoodBase.Runtime.Production.TenantGrant do
   @spec bind(map(), principal()) :: map()
   def bind(request, principal) do
     request
-    |> Map.merge(Map.take(principal, [:account_id, :member_id, :grant_id, :grant_generation]))
+    |> Map.merge(Map.take(principal, [:account_id, :user_id, :grant_id, :grant_generation]))
     |> Map.put(:token_expires_at, principal.expires_at)
   end
 
-  @doc "Intersects the bound identity, OAuth grant, member permissions and operator rights."
+  @doc """
+  Intersects the bound superadmin, their approval window and the recorded accounts.
+
+  An approved login may use every read. A page may read only retained evidence,
+  because no live read is dispatched without a login to recheck.
+  """
   @spec read(Policy.t(), Policy.pin(), reader(), principal(), DateTime.t()) ::
           {:ok, grant()} | {:error, :forbidden}
   def read(policy, active, request, principal, now) do
     with true <- bound?(request, principal),
-         {:ok, account} <- Policy.account(policy, active, request.account_id),
+         {:ok, _} <- Policy.account(policy, active, request.account_id),
          true <- request.deployment == active.deployment,
-         {:ok, reader} <- Map.fetch(account.readers, request.grant_id),
-         true <- current?(reader, principal.expires_at, now),
-         true <- permitted?(request, reader, principal) do
+         %{window: window} = principal,
+         true <- current?(window, principal.expires_at, now),
+         true <- permitted?(request, principal.kind) do
       {:ok,
        %{
          binding: request,
-         actor: reader.actor,
+         actor: if(principal.kind == :superadmin_page, do: :human, else: :agent),
          policy: active,
-         issued_at: reader.issued_at,
-         expires_at: Enum.min([reader.until, principal.expires_at], DateTime)
+         issued_at: window.issued_at,
+         expires_at: Enum.min([window.until, principal.expires_at], DateTime)
        }}
     else
       _ -> {:error, :forbidden}
@@ -96,52 +100,61 @@ defmodule GoodBase.Runtime.Production.TenantGrant do
            grant_id: grant,
            grant_generation: generation,
            token_expires_at: expiry,
-           member_id: member,
+           user_id: user,
            deployment: _,
            runtime_id: _,
            operation: _,
            reason: reason
          } = request,
          %{
-           kind: :oauth_api_grant,
            account_id: account,
            grant_id: grant,
            grant_generation: generation,
-           member_id: member,
+           user_id: user,
            account_active: true,
-           member_active: true,
            confirmed: true,
+           superadmin: true,
            status: :active,
            impersonating: false,
-           scopes: ["api:read"],
            expires_at: expiry,
-           inspect: true,
-           incidents: incidents
+           window: _
          } = principal
        )
-       when map_size(request) == 9 and map_size(principal) == 14 and is_boolean(incidents) do
-    Fields.uuid?(member) and is_integer(generation) and generation > 0 and
+       when map_size(request) == 9 and map_size(principal) == 13 do
+    Fields.uuid?(user) and credential?(principal) and
       reason in [:incident, :investigation, :verification]
   end
 
   defp bound?(_, _), do: false
 
-  defp current?(reader, expiry, now) do
-    Fields.utc?(now) and Fields.utc?(expiry) and DateTime.compare(reader.issued_at, now) != :gt and
-      DateTime.before?(now, reader.until) and DateTime.before?(now, expiry)
+  defp credential?(%{
+         kind: :superadmin_login,
+         grant_id: grant,
+         grant_generation: generation,
+         scopes: ["api:read"]
+       }),
+       do: Fields.uuid?(grant) and is_integer(generation) and generation > 0
+
+  defp credential?(%{kind: :superadmin_page, grant_id: nil, grant_generation: nil, scopes: []}),
+    do: true
+
+  defp credential?(_), do: false
+
+  defp current?(window, expiry, now) do
+    Fields.utc?(now) and Fields.utc?(expiry) and DateTime.compare(window.issued_at, now) != :gt and
+      DateTime.before?(now, window.until) and DateTime.before?(now, expiry)
   end
 
-  defp permitted?(%{operation: :nodes, runtime_id: nil}, _, _), do: true
+  defp permitted?(%{operation: :nodes, runtime_id: nil}, :superadmin_login), do: true
 
-  defp permitted?(%{operation: op, runtime_id: id}, _, _)
+  defp permitted?(%{operation: op, runtime_id: id}, :superadmin_login)
        when op in [:observations, :observation],
        do: Fields.id?(id, "ri_")
 
-  defp permitted?(%{operation: op, runtime_id: nil}, reader, principal)
-       when op in [:incidents, :incident],
-       do: principal.incidents and :incidents in reader.rights
+  defp permitted?(%{operation: op, runtime_id: nil}, _) when op in [:incidents, :incident],
+    do: true
 
-  defp permitted?(_, _, _), do: false
+  defp permitted?(_, _), do: false
 
   @doc """
   Confines a matched rule to its exact trigger and allowed link. CAPTURE owns

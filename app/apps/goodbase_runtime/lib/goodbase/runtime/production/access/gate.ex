@@ -6,9 +6,11 @@ defmodule GoodBase.Runtime.Production.Access.Gate do
   also cover pre-auth halts. Only a committed attempt can enter dispatch.
   """
 
-  alias GoodBase.Runtime.Production.Access.Principal
+  alias GoodBase.Runtime.Production.Access.{Page, Principal}
   alias GoodBase.Runtime.Production.{Fields, Ledger, Policy, TenantGrant}
 
+  @typedoc "An authenticated API connection, or a superadmin on an admin page."
+  @type caller :: Plug.Conn.t() | Page.t()
   @type request :: %{
           deployment: binary(),
           operation: atom(),
@@ -29,12 +31,12 @@ defmodule GoodBase.Runtime.Production.Access.Gate do
   never the request, bearer or payload. Recheck after work and again if the
   terminal commit took place while authority was being revoked.
   """
-  @spec read(Policy.t(), Plug.Conn.t(), request(), sources(), (TenantGrant.grant() ->
-                                                                 result()
-                                                                 | {:ok, atom(), term(), map()})) ::
+  @spec read(Policy.t(), caller(), request(), sources(), (TenantGrant.grant() ->
+                                                            result()
+                                                            | {:ok, atom(), term(), map()})) ::
           result()
-  def read(policy, conn, request, sources, work) do
-    resolve = fn -> grant(policy, conn, request, sources) end
+  def read(policy, caller, request, sources, work) do
+    resolve = fn -> grant(policy, caller, request, sources) end
 
     with :ok <- commit(sources, :attempt, nil) do
       case resolve.() do
@@ -46,12 +48,12 @@ defmodule GoodBase.Runtime.Production.Access.Gate do
 
   defp grant(
          policy,
-         conn,
+         caller,
          %{deployment: _, operation: _, reason: _, runtime_id: _} = request,
          sources
        )
        when map_size(request) == 4 do
-    with {:ok, principal} <- Principal.resolve(conn),
+    with {:ok, principal} <- Principal.resolve(caller),
          active when is_map(active) <- sources.pin.(),
          true <- active === Policy.pin(policy),
          now <- sources.now.(),

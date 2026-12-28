@@ -13,7 +13,8 @@ defmodule GoodBase.Runtime.Production.Reads.Admission do
         reader = grant.binding
         deployment = Map.take(reader, [:deployment])
         tenant = Map.put(deployment, :account_id, reader.account_id)
-        grant_scope = Map.put(tenant, :grant_id, reader.grant_id)
+        # Each login has its own budget, and so does each superadmin on a page.
+        grant_scope = Map.put(tenant, :grant_id, reader.grant_id || reader.user_id)
         query = lock(PolicyPin.binding_for(reader.deployment), "FOR SHARE")
 
         if Repo.one(query, log: false, telemetry_event: nil) !== grant.policy,

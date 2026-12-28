@@ -148,7 +148,7 @@ defmodule GoodBase.RuntimeWeb.Schemas do
     [
       summary: summary,
       description:
-        "Requires HTTPS and a member's OAuth access token with exactly api:read, whose grant the operator has listed, and runtime:inspect. Service accounts and admin API keys are refused. Incident access also requires runtime:incidents.",
+        "Requires HTTPS and a superadmin's OAuth access token with exactly api:read, whose login a superadmin has approved for this account. Everyone else is refused, including the account's owner, service accounts and admin API keys.",
       parameters: @headers ++ parameters(name),
       responses: [
         ok: {"Production read", "application/json", Response},

@@ -3649,7 +3649,7 @@
     }
   },
   "info": {
-    "description": "## Authentication\n\nEvery endpoint needs a Bearer credential, sent as `Authorization: Bearer <token>`:\n\n- **OAuth 2.1 access tokens** (PKCE, resource `<issuer>/api/v1`) act as the\n  signed-in user across all accounts they belong to. User-scoped operations\n  (`user_scoped: true`) reject `X-Goodbase-Account`; account-scoped operations\n  require `X-Goodbase-Account: <slug>`.\n- **Service account API keys** act as one service account in one account, for\n  scripts and servers. People who may manage service accounts create them in the\n  account's dashboard. They call only operations marked `service_account: true`\n  and must not send `X-Goodbase-Account`.\n- **Service account access tokens** do the same until they expire, which is\n  soon: see `expires_in`. The service account's OAuth client gets them from\n  `/oauth/token` with the `client_credentials` grant and resource\n  `<issuer>/api/v1`.\n- **Admin API keys** are created by superadmins at `/admin/api-keys` without an\n  account membership. They call `superadmin: true` operations directly. When\n  minted with cross-account access, an admin key may also call account operations\n  marked `cross_account: true` by passing `X-Goodbase-Account: <slug>`.\n\nEach operation lists what it needs under `x-access`:\n\n- `scope`: the credential must hold it. `api:read` and `api:write` are\n  separate; a credential may hold either or both. Missing scope returns\n  403 with `WWW-Authenticate: Bearer error=\"insufficient_scope\"`.\n- `permission`: the user's roles in the account must grant it, or the service\n  account must hold it. With no `permission`, any member can call it. A caller\n  without it gets 403.\n- `service_account`: when `true`, a service account may call this operation.\n  Otherwise it gets 403.\n- `user_scoped`: when `true`, the operation acts on the authenticated user\n  without selecting an account, and `X-Goodbase-Account` is not allowed.\n- `superadmin`: when `true`, the caller must be a superadmin and\n  `X-Goodbase-Account` is not allowed.\n- `cross_account`: when `true`, a cross-account admin API key may call\n  this operation with `X-Goodbase-Account: <slug>`.\n",
+    "description": "## Authentication\n\nEvery endpoint needs a Bearer credential, sent as `Authorization: Bearer <token>`:\n\n- **OAuth 2.1 access tokens** (PKCE, resource `<issuer>/api/v1`) act as the\n  signed-in user across all accounts they belong to. User-scoped operations\n  (`user_scoped: true`) reject `X-Goodbase-Account`; account-scoped operations\n  require `X-Goodbase-Account: <slug>`.\n- **Service account API keys** act as one service account in one account, for\n  scripts and servers. People who may manage service accounts create them in the\n  account's dashboard. They call only operations marked `service_account: true`\n  and must not send `X-Goodbase-Account`.\n- **Service account access tokens** do the same until they expire, which is\n  soon: see `expires_in`. The service account's OAuth client gets them from\n  `/oauth/token` with the `client_credentials` grant and resource\n  `<issuer>/api/v1`.\n- **Admin API keys** are created by superadmins at `/admin/api-keys` without an\n  account membership. They call `superadmin: true` operations directly. When\n  minted with cross-account access, an admin key may also call account operations\n  marked `cross_account: true` by passing `X-Goodbase-Account: <slug>`.\n\nEach operation lists what it needs under `x-access`:\n\n- `scope`: the credential must hold it. `api:read` and `api:write` are\n  separate; a credential may hold either or both. Missing scope returns\n  403 with `WWW-Authenticate: Bearer error=\"insufficient_scope\"`.\n- `permission`: the user's roles in the account must grant it, or the service\n  account must hold it. With no `permission`, any member can call it. A caller\n  without it gets 403.\n- `service_account`: when `true`, a service account may call this operation.\n  Otherwise it gets 403.\n- `user_scoped`: when `true`, the operation acts on the authenticated user\n  without selecting an account, and `X-Goodbase-Account` is not allowed.\n- `superadmin`: when `true`, the caller must be a superadmin and\n  `X-Goodbase-Account` is not allowed.\n- `superadmin_login`: when `true`, only a superadmin's OAuth access token may\n  call this operation. `X-Goodbase-Account` may name any active account.\n- `cross_account`: when `true`, a cross-account admin API key may call\n  this operation with `X-Goodbase-Account: <slug>`.\n",
     "title": "GoodBase API",
     "version": "1.0.0"
   },
@@ -5227,7 +5227,7 @@
     "/api/v1/runtime/production/nodes/{node}/observations": {
       "get": {
         "callbacks": {},
-        "description": "Requires HTTPS and a member's OAuth access token with exactly api:read, whose grant the operator has listed, and runtime:inspect. Service accounts and admin API keys are refused. Incident access also requires runtime:incidents.",
+        "description": "Requires HTTPS and a superadmin's OAuth access token with exactly api:read, whose login a superadmin has approved for this account. Everyone else is refused, including the account's owner, service accounts and admin API keys.",
         "operationId": "GoodBase.RuntimeWeb.ProductionController.observations",
         "parameters": [
           {
@@ -5354,8 +5354,8 @@
           "Runtime"
         ],
         "x-access": {
-          "permission": "runtime:inspect",
-          "scope": "api:read"
+          "scope": "api:read",
+          "superadmin_login": true
         }
       }
     },
@@ -6613,7 +6613,7 @@
     "/api/v1/runtime/production/nodes/{node}/observations/{id}": {
       "get": {
         "callbacks": {},
-        "description": "Requires HTTPS and a member's OAuth access token with exactly api:read, whose grant the operator has listed, and runtime:inspect. Service accounts and admin API keys are refused. Incident access also requires runtime:incidents.",
+        "description": "Requires HTTPS and a superadmin's OAuth access token with exactly api:read, whose login a superadmin has approved for this account. Everyone else is refused, including the account's owner, service accounts and admin API keys.",
         "operationId": "GoodBase.RuntimeWeb.ProductionController.observation",
         "parameters": [
           {
@@ -6715,8 +6715,8 @@
           "Runtime"
         ],
         "x-access": {
-          "permission": "runtime:inspect",
-          "scope": "api:read"
+          "scope": "api:read",
+          "superadmin_login": true
         }
       }
     },
@@ -8183,7 +8183,7 @@
     "/api/v1/runtime/production/incidents": {
       "get": {
         "callbacks": {},
-        "description": "Requires HTTPS and a member's OAuth access token with exactly api:read, whose grant the operator has listed, and runtime:inspect. Service accounts and admin API keys are refused. Incident access also requires runtime:incidents.",
+        "description": "Requires HTTPS and a superadmin's OAuth access token with exactly api:read, whose login a superadmin has approved for this account. Everyone else is refused, including the account's owner, service accounts and admin API keys.",
         "operationId": "GoodBase.RuntimeWeb.ProductionController.incidents",
         "parameters": [
           {
@@ -8310,8 +8310,8 @@
           "Runtime"
         ],
         "x-access": {
-          "permission": "runtime:incidents",
-          "scope": "api:read"
+          "scope": "api:read",
+          "superadmin_login": true
         }
       }
     },
@@ -8765,7 +8765,7 @@
     "/api/v1/runtime/production/nodes": {
       "get": {
         "callbacks": {},
-        "description": "Requires HTTPS and a member's OAuth access token with exactly api:read, whose grant the operator has listed, and runtime:inspect. Service accounts and admin API keys are refused. Incident access also requires runtime:incidents.",
+        "description": "Requires HTTPS and a superadmin's OAuth access token with exactly api:read, whose login a superadmin has approved for this account. Everyone else is refused, including the account's owner, service accounts and admin API keys.",
         "operationId": "GoodBase.RuntimeWeb.ProductionController.nodes",
         "parameters": [
           {
@@ -8859,8 +8859,8 @@
           "Runtime"
         ],
         "x-access": {
-          "permission": "runtime:inspect",
-          "scope": "api:read"
+          "scope": "api:read",
+          "superadmin_login": true
         }
       }
     },
@@ -12087,7 +12087,7 @@
     "/api/v1/runtime/production/incidents/{id}": {
       "get": {
         "callbacks": {},
-        "description": "Requires HTTPS and a member's OAuth access token with exactly api:read, whose grant the operator has listed, and runtime:inspect. Service accounts and admin API keys are refused. Incident access also requires runtime:incidents.",
+        "description": "Requires HTTPS and a superadmin's OAuth access token with exactly api:read, whose login a superadmin has approved for this account. Everyone else is refused, including the account's owner, service accounts and admin API keys.",
         "operationId": "GoodBase.RuntimeWeb.ProductionController.incident",
         "parameters": [
           {
@@ -12179,8 +12179,8 @@
           "Runtime"
         ],
         "x-access": {
-          "permission": "runtime:incidents",
-          "scope": "api:read"
+          "scope": "api:read",
+          "superadmin_login": true
         }
       }
     },

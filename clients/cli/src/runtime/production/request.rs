@@ -38,6 +38,7 @@ pub(super) fn uuid(s: &str) -> bool {
 pub(super) struct Read<'a> {
     pub operation: &'a str,
     pub env: &'a str,
+    pub account: Option<&'a str>,
     pub deployment: &'a str,
     pub reason: &'a str,
     pub node: Option<&'a str>,
@@ -57,6 +58,10 @@ impl<'a> Read<'a> {
         let id = args.id;
         let mut flags = args.flags.into_iter().collect::<HashMap<_, _>>();
         let env = flags.remove("--env").filter(|s| label(s))?;
+        let account = flags.remove("--account");
+        if account.is_some_and(|s| !label(s)) {
+            return None;
+        }
         let deployment = flags.remove("--deployment").filter(|s| label(s))?;
         let reason = flags
             .remove("--reason")
@@ -108,6 +113,7 @@ impl<'a> Read<'a> {
         flags.is_empty().then_some(Self {
             operation,
             env,
+            account,
             deployment,
             reason,
             node,
@@ -127,7 +133,7 @@ pub(super) struct Target {
 }
 
 impl Target {
-    pub fn load(name: &str) -> Result<Self, &'static str> {
+    pub fn load(name: &str, account: Option<&str>) -> Result<Self, &'static str> {
         let stored = Self::select(
             name,
             |suffix| std::env::var_os(format!("{}_{suffix}", crate::APP.env_prefix)).is_some(),
@@ -138,26 +144,39 @@ impl Target {
             },
         )
         .ok_or("configuration")?;
+        let account = Self::account(&stored, account).ok_or("configuration")?;
         let http = oauth::Http::new(
             super::config(crate::client::OAUTH_TIMEOUT)
                 .build()
                 .new_agent(),
             Default::default(),
         );
-        Self::sign_in(&http, &stored)
+        Self::sign_in(&http, &stored, account)
     }
 
-    pub(super) fn sign_in(http: &oauth::Http, stored: &StoredLogin) -> Result<Self, &'static str> {
+    /// The account to read: the one named on the command, or the sign-in's own.
+    /// A superadmin may read an account that signing in to it would refuse.
+    pub(super) fn account<'a>(stored: &'a StoredLogin, named: Option<&'a str>) -> Option<&'a str> {
+        named
+            .or(stored.login.account.as_deref())
+            .filter(|s| label(s))
+    }
+
+    pub(super) fn sign_in(
+        http: &oauth::Http,
+        stored: &StoredLogin,
+        account: &str,
+    ) -> Result<Self, &'static str> {
         let token =
             oauth::access_token(http, stored, &stored.login.base_url).map_err(|why| match why {
                 Unusable::SignIn(_) => "unauthenticated",
                 Unusable::Failed(_) => "transport_error",
             })?;
-        Self::new(stored, &token).ok_or("configuration")
+        Self::new(stored, &token, account).ok_or("configuration")
     }
 
     /// The sign-in for production reads: a person's, with `api:read` alone,
-    /// bound to one account, in one environment that nothing overrides.
+    /// in one environment that nothing overrides.
     pub(super) fn select(
         name: &str,
         overridden: impl Fn(&str) -> bool,
@@ -200,10 +219,7 @@ impl Target {
             return None;
         }
         let login = env.oauth?;
-        if login.base_url != origin
-            || login.scopes != ["api:read"]
-            || !login.account.as_deref().is_some_and(label)
-        {
+        if login.base_url != origin || login.scopes != ["api:read"] {
             return None;
         }
         Some(StoredLogin {
@@ -213,7 +229,7 @@ impl Target {
         })
     }
 
-    pub(super) fn new(stored: &StoredLogin, access_token: &str) -> Option<Self> {
+    pub(super) fn new(stored: &StoredLogin, access_token: &str, account: &str) -> Option<Self> {
         if access_token.len() > 512 || !token(access_token) {
             return None;
         }
@@ -221,7 +237,7 @@ impl Target {
         auth.set_sensitive(true);
         Some(Self {
             origin: stored.login.base_url.clone(),
-            account: HeaderValue::from_str(stored.login.account.as_deref()?).ok()?,
+            account: HeaderValue::from_str(account).ok()?,
             auth,
         })
     }

@@ -18,8 +18,8 @@ Behavior:
   - Works with a sign-in ('{bin} login') or a service account's key or
     OAuth client
   - A quick way to check that the URL and credential are right
-  - The grant ID identifies a sign-in to an operator who allows production
-    Runtime reads. It stays the same until you sign in again
+  - The grant ID identifies a sign-in when a superadmin approves it for
+    production Runtime reads. It stays the same until you sign in again
 
 Exit Codes:
   0    Success
