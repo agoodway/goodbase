@@ -41,7 +41,7 @@ jobs:
           echo "dc61b3ac6b8c9ca874c0cc4c57b2409791a64c5540404ca5f5367360babc313a  $bin" | sha256sum -c -
           chmod +x "$bin"
       - run: >-
-          goodflows run backend --reject-overrides --require-complete
+          goodflows run backend --output stream --reject-overrides --require-complete
           --require-passed lock-preflight,prepare,snapshot,analysis,core,web,optional,lock-clean
         env:
           GOODFLOWS_URL: https://app.goodflows.dev
