@@ -251,6 +251,8 @@ defmodule GoodBaseWeb.Admin.DebugLogLiveTest do
       |> element("#filter-value-form-correlation")
       |> render_change(%{"filter" => %{"correlation" => "req-1"}})
 
+      # The bar changes the URL from a message to the page, so wait for the page.
+      render(view)
       assert_patch(view, "/admin/debug-log?correlation=eq.req-1")
       assert has_element?(view, row(match))
       refute has_element?(view, row(other))
@@ -265,6 +267,7 @@ defmodule GoodBaseWeb.Admin.DebugLogLiveTest do
 
       view |> element(~s|#debug-log-filters button[phx-click="clear_all"]|) |> render_click()
 
+      render(view)
       assert_patch(view, "/admin/debug-log")
       assert has_element?(view, row(other))
     end

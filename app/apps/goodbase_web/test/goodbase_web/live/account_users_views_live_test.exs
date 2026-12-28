@@ -80,6 +80,8 @@ defmodule GoodBaseWeb.AccountUsersViewsLiveTest do
       |> render_change(%{"filter" => %{"email" => "ada"}})
 
       filtered = %{"edited" => "1", "email" => "ilike.*ada*"}
+      # The bar changes the URL from a message to the page, so wait for the page.
+      render(view)
       assert_patch(view, path <> "?" <> URI.encode_query(filtered))
       assert has_element?(view, "#members-view-bar-modified")
 
