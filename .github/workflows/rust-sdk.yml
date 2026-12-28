@@ -92,3 +92,7 @@ jobs:
         run: bash scripts/install_goodflows.sh
       - name: Check crates/goodbase-gpui with GoodFlows
         run: goodflows run gpui --reject-overrides --require-complete --require-passed fmt,clippy,test
+        env:
+          GOODFLOWS_URL: https://app.goodflows.dev
+          GOODFLOWS_PROJECT: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'agoodway/goodbase' && 'goodbase' || '' }}
+          GOODFLOWS_CACHE_KEY: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'agoodway/goodbase' && secrets.GOODFLOWS_CACHE_KEY || '' }}

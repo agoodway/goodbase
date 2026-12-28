@@ -2,21 +2,21 @@
 # Run with bash. Outside Actions, put $HOME/.local/bin first on PATH in the calling shell.
 set -euo pipefail
 
-version=0.18.0
+version=0.20.0
 platform="$(uname -s)-$(uname -m)"
 case "$platform" in
   Linux-aarch64|Linux-arm64)
     target=aarch64-unknown-linux-gnu
-    digest=107b0770e8161e7a4b44008ae8967ba4d90424d45b78133837907428840fdb42 ;;
+    digest=1ec5290ec94853875afefc43c4ccf74aa73bd3604019b8cee023cc85f95d1536 ;;
   Linux-x86_64)
     target=x86_64-unknown-linux-gnu
-    digest=da1ba36f85c83aa620ef73c1b8399a3ac68511f0ef0dcdf529485dec708cba2a ;;
+    digest=f1d1298445755ea0d0ee160e4e55e97ab3467efb87ef78497f3787ca2901258c ;;
   Darwin-arm64|Darwin-aarch64)
     target=aarch64-apple-darwin
-    digest=a7ff9b9bd0a0faf8bee2f65b53b8da5a52e2a99d7318dac972067f08f5efcb70 ;;
+    digest=bff095c56eee0f89fc4e3dcd6ea762a94b2388b93a293d3adc4853cefbd07628 ;;
   Darwin-x86_64)
     target=x86_64-apple-darwin
-    digest=2b82aa5878fc22d803180e287a78062bd704536d647542bc782d6fbe42fb75fe ;;
+    digest=f167e7bd39d044868ee39b49f9e56b5fb19668814d238c53f814209c5fdc7fcc ;;
   *) echo "Unsupported GoodFlows platform: $platform" >&2; exit 1 ;;
 esac
 

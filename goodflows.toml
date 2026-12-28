@@ -2,6 +2,14 @@
 parallelism = 2
 fail_fast = false
 
+[reporting]
+project_env = "GOODFLOWS_PROJECT"
+history = false
+
+[cache]
+remote = "goodflows"
+scope = "env.GITHUB_REF_NAME"
+
 [workflows.ci]
 require_passed = ["backend", "contracts", "scripts", "packages", "typescript", "rust", "gpui"]
 
@@ -58,6 +66,13 @@ command = "bash scripts/check_backend.sh snapshot"
 name = "analysis"
 depends_on = ["snapshot"]
 command = "bash scripts/check_backend.sh analysis"
+
+[[workflows.backend.jobs.caches]]
+name = "plts"
+paths = ["app/priv/plts"]
+key.files = ["app/mix.lock", "app/mix.exs", "app/apps/*/mix.exs"]
+key.values = ["needs.snapshot.outputs.otp", "needs.snapshot.outputs.elixir", "'all-test'"]
+fallback = false
 
 [[workflows.backend.jobs]]
 name = "core"
@@ -140,12 +155,23 @@ CARGO_PROFILE_TEST_DEBUG = "0"
 
 [[workflows.gpui.jobs]]
 name = "fmt"
-command = "cargo fmt --all --check"
+outputs = { rust = "steps.toolchain.outputs.rust" }
+steps = [
+  { id = "fmt", command = "cargo fmt --all --check" },
+  { id = "toolchain", command = '''rust=$(rustc --version) && printf '{"rust":"%s"}\n' "$rust" > "$GOODFLOWS_OUTPUT"''' },
+]
 
 [[workflows.gpui.jobs]]
 name = "clippy"
 depends_on = ["fmt"]
 command = "cargo clippy --workspace --locked --all-targets -- -D warnings"
+
+[[workflows.gpui.jobs.caches]]
+name = "gpui-target"
+paths = ["target"]
+key.files = ["Cargo.lock", "Cargo.toml"]
+key.values = ["needs.fmt.outputs.rust", "'debug0-incremental0'"]
+fallback = false
 
 [[workflows.gpui.jobs]]
 name = "test"

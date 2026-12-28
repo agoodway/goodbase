@@ -10,7 +10,7 @@ goodflows validate --reject-overrides
 goodflows run backend --reject-overrides --require-complete
 ```
 
-Check that the executable reports 0.18.0. Version 0.17.0 cannot read `require_passed`. Refresh existing runner images before using this config. To roll back, revert the callers and config before downgrading the CLI.
+Check that the executable reports 0.20.0. Refresh older runner images with the installer above. To keep writing caches for older clients, set `GOODFLOWS_CACHE_COMPRESSION=gzip` instead of downgrading.
 
 ## Choose the smallest workflow that covers the change
 
@@ -34,9 +34,25 @@ Upstream CI rejects overrides. In a downstream repository, commit shared changes
 
 Each workflow requires its own substantive jobs. The caller's `--require-passed` list adds requirements only at the root. Preserve the CLI exit code. Use `--jobs`, `--failed` or `--no-require-passed` only for diagnosis, never with `--require-complete`.
 
+## Share build caches without uploading run history
+
+GoodFlows restores `app/priv/plts` before backend analysis and `crates/goodbase-gpui/target` before Clippy. Both jobs still run on hits. The keys include the platform, toolchain, build settings and dependency manifests. A changed key rebuilds rather than falling back to an older archive. The CLI reads gzip and Zstandard and writes Zstandard by default.
+
+For a trusted Goodbase checkout, supply `GOODFLOWS_CACHE_KEY` through your secret store, then run:
+
+```sh
+export GOODFLOWS_PROJECT=goodbase
+export GOODFLOWS_URL=https://app.goodflows.dev
+goodflows run gpui --reject-overrides --require-complete
+```
+
+Use a read-only cache key on developer machines. The CLI falls back to `GOODFLOWS_API_KEY` if there is no cache key. Keep both credentials out of untrusted checkouts. Without a project, URL or key, local caching still works. Existing build trees take precedence over local archives, then remote archives. A clean checkout with an empty local store reports `exact, remote` on a matching entry.
+
+Only pushes to `agoodway/goodbase` main pass the GitHub secret `GOODFLOWS_CACHE_KEY` to the two cache-enabled steps. Use a main-scoped key. GoodFlows write keys expire within 24 hours and need rotation. A read-only key can reuse caches populated by a trusted writer. GitHub uses the ref name as the scope; elsewhere the CLI uses the Git branch and can also read the project's default branch.
+
 ## Reporting is opt-in
 
-The upstream config has no upload destination. To enable reporting in a downstream repository, add this to `goodflows.repo.toml`:
+`[reporting]` identifies the cache project, but `history = false` disables run uploads. To enable reporting in a downstream repository, add this to `goodflows.repo.toml`:
 
 ```toml
 [reporting]
@@ -44,6 +60,6 @@ project_env = "GOODFLOWS_PROJECT"
 history = true
 ```
 
-Keep `GOODFLOWS_PROJECT`, `GOODFLOWS_URL`, `GOODFLOWS_API_KEY` and publishing secrets out of PR, fork and shadow runs. Check the environment after shell initialization. `--no-history` controls local history only.
+Keep reporting and publishing credentials out of PR, fork and shadow runs. Check the environment after shell initialization. `--no-history` controls local history only.
 
 For a trusted downstream run, set the project slug and server origin in trusted runner settings and supply a scoped key through the secret store. Use `--require-reporting` only if receipt is mandatory. Missing reporting prerequisites then exit 2, and an unacknowledged root or child exits 1. Use `goodflows last` to inspect execution before retrying delivery with `goodflows reports upload <run-directory>`.

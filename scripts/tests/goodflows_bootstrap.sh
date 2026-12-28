@@ -56,7 +56,7 @@ platform() {
   local status=0
   install_cli OS="$1" ARCH="$2" XDG_CACHE_HOME="$home/$3" || status=$?
   [[ $status == 42 ]]
-  [[ $(tail -1 "$home/downloads") == "https://github.com/agoodway/goodflows/releases/download/v0.18.0/goodflows-v0.18.0-$3.tar.gz" ]]
+  [[ $(tail -1 "$home/downloads") == "https://github.com/agoodway/goodflows/releases/download/v0.20.0/goodflows-v0.20.0-$3.tar.gz" ]]
   echo "Verified $3"
 }
 platform Linux x86_64 x86_64-unknown-linux-gnu

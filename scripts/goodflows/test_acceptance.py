@@ -67,7 +67,7 @@ class GoodFlows(unittest.TestCase):
         self.env = {"HOME": self.directory, "PATH": "/usr/bin:/bin", "TMPDIR": self.directory,
                     "GIT_CEILING_DIRECTORIES": str(self.root.parent)}
         self.config = self.root / "goodflows.toml"
-        self.assertEqual(self.invoke("--version").strip(), "goodflows 0.18.0")
+        self.assertEqual(self.invoke("--version").strip(), "goodflows 0.20.0")
 
     def invoke(self, *args, code=0):
         result = subprocess.run([CLI, *args], cwd=self.root, env=self.env, text=True,

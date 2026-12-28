@@ -31,6 +31,11 @@ case ${1:-} in
       for app <- apps do
         if Path.wildcard("apps/#{app}/test/**/*_test.exs") == [],
           do: raise("no tests for #{app}")
+      end
+      if output = System.get_env("GOODFLOWS_OUTPUT") do
+        otp = Path.join([to_string(:code.root_dir()), "releases", System.otp_release(), "OTP_VERSION"])
+        versions = %{otp: String.trim(File.read!(otp)), elixir: System.version()}
+        File.write!(output, JSON.encode!(versions))
       end'
     exit 0
     ;;

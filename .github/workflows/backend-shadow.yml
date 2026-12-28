@@ -34,3 +34,7 @@ jobs:
       - run: >-
           goodflows run backend --reject-overrides --require-complete
           --require-passed lock-preflight,prepare,snapshot,analysis,core,web,optional,lock-clean
+        env:
+          GOODFLOWS_URL: https://app.goodflows.dev
+          GOODFLOWS_PROJECT: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'agoodway/goodbase' && 'goodbase' || '' }}
+          GOODFLOWS_CACHE_KEY: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'agoodway/goodbase' && secrets.GOODFLOWS_CACHE_KEY || '' }}
