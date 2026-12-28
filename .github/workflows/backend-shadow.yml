@@ -31,6 +31,15 @@ jobs:
           otp-version: '27.3.4'
           elixir-version: '1.19.4'
       - run: bash scripts/install_goodflows.sh
+      # The Mix installer limits TLS depth to two, shorter than GitHub's chain.
+      - name: Install verified Tailwind CLI for Mix
+        run: |
+          version=4.3.3
+          bin="app/_build/tailwind-linux-x64-$version"
+          curl -fsSL --retry 3 --create-dirs -o "$bin" \
+            "https://github.com/tailwindlabs/tailwindcss/releases/download/v$version/tailwindcss-linux-x64"
+          echo "dc61b3ac6b8c9ca874c0cc4c57b2409791a64c5540404ca5f5367360babc313a  $bin" | sha256sum -c -
+          chmod +x "$bin"
       - run: >-
           goodflows run backend --reject-overrides --require-complete
           --require-passed lock-preflight,prepare,snapshot,analysis,core,web,optional,lock-clean
