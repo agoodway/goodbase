@@ -136,6 +136,20 @@
         "title": "RetrievalResponse",
         "type": "object"
       },
+      "AdminFeatureFlagUpdateRequest": {
+        "properties": {
+          "description": {
+            "maxLength": 500,
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "description"
+        ],
+        "title": "AdminFeatureFlagUpdateRequest",
+        "type": "object"
+      },
       "ServiceAccountResponse": {
         "properties": {
           "data": {
@@ -317,6 +331,39 @@
           "data"
         ],
         "title": "StoredFileResponse",
+        "type": "object"
+      },
+      "AdminFeatureFlagGroupListResponse": {
+        "properties": {
+          "data": {
+            "items": {
+              "properties": {
+                "description": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "key": {
+                  "type": "string"
+                },
+                "label": {
+                  "nullable": true,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "key",
+                "label",
+                "description"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "AdminFeatureFlagGroupListResponse",
         "type": "object"
       },
       "ResourceListResponse": {
@@ -1271,6 +1318,51 @@
         "title": "StoredFile",
         "type": "object"
       },
+      "AdminFeatureFlagEvaluationResponse": {
+        "properties": {
+          "data": {
+            "properties": {
+              "account_slug": {
+                "nullable": true,
+                "type": "string"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "flag_name": {
+                "type": "string"
+              },
+              "reason": {
+                "description": "What decided: `missing`, `default`, `global`, or `user_override:`, `account_override:`, `group:`, `rollout:` or `rollout_excluded:` with details",
+                "type": "string"
+              },
+              "score": {
+                "description": "The target's place in an account or user rollout, 0 to 9999",
+                "nullable": true,
+                "type": "integer"
+              },
+              "user_email": {
+                "nullable": true,
+                "type": "string"
+              }
+            },
+            "required": [
+              "flag_name",
+              "enabled",
+              "reason",
+              "score",
+              "account_slug",
+              "user_email"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "AdminFeatureFlagEvaluationResponse",
+        "type": "object"
+      },
       "SearchResult": {
         "properties": {
           "badge": {
@@ -1568,6 +1660,34 @@
         "title": "FileUrlResponse",
         "type": "object"
       },
+      "AdminFeatureFlagCreateRequest": {
+        "example": {
+          "description": "The redesigned checkout",
+          "name": "new_checkout"
+        },
+        "properties": {
+          "description": {
+            "description": "Without one, the description the product declares, if any",
+            "maxLength": 500,
+            "nullable": true,
+            "type": "string"
+          },
+          "enabled": {
+            "default": false,
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 60,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "AdminFeatureFlagCreateRequest",
+        "type": "object"
+      },
       "AccountSettingsUpdateRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1782,6 +1902,211 @@
           "data"
         ],
         "title": "ServiceAccountCredentialListResponse",
+        "type": "object"
+      },
+      "AdminFeatureFlag": {
+        "properties": {
+          "account_allow_count": {
+            "type": "integer"
+          },
+          "account_count": {
+            "description": "Accounts with an override",
+            "type": "integer"
+          },
+          "account_deny_count": {
+            "type": "integer"
+          },
+          "accounts": {
+            "items": {
+              "properties": {
+                "enabled": {
+                  "description": "Whether the override forces the flag on or off",
+                  "type": "boolean"
+                },
+                "id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "slug": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "slug",
+                "status",
+                "enabled"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "description": {
+            "nullable": true,
+            "type": "string"
+          },
+          "enabled": {
+            "description": "Whether it is on for everyone",
+            "type": "boolean"
+          },
+          "group_count": {
+            "description": "Groups with an override",
+            "type": "integer"
+          },
+          "groups": {
+            "items": {
+              "properties": {
+                "enabled": {
+                  "description": "Whether the override forces the flag on or off",
+                  "type": "boolean"
+                },
+                "key": {
+                  "type": "string"
+                },
+                "label": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "registered": {
+                  "description": "Whether the product still declares the group",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "key",
+                "label",
+                "enabled",
+                "registered"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "rollout": {
+            "properties": {
+              "basis_points": {
+                "nullable": true,
+                "type": "integer"
+              },
+              "percentage": {
+                "nullable": true,
+                "type": "number"
+              },
+              "type": {
+                "enum": [
+                  "none",
+                  "accounts",
+                  "users",
+                  "time"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "basis_points",
+              "percentage"
+            ],
+            "type": "object"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "user_count": {
+            "description": "Users with an override",
+            "type": "integer"
+          },
+          "users": {
+            "items": {
+              "properties": {
+                "email": {
+                  "type": "string"
+                },
+                "enabled": {
+                  "description": "Whether the override forces the flag on or off",
+                  "type": "boolean"
+                },
+                "id": {
+                  "format": "uuid",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "email",
+                "enabled"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "enabled",
+          "id",
+          "name",
+          "description",
+          "users",
+          "accounts",
+          "updated_at",
+          "account_count",
+          "inserted_at",
+          "rollout",
+          "account_allow_count",
+          "account_deny_count",
+          "user_count",
+          "group_count",
+          "groups"
+        ],
+        "title": "AdminFeatureFlag",
+        "type": "object"
+      },
+      "AdminFeatureFlagRolloutRequest": {
+        "example": {
+          "percentage": 25,
+          "type": "accounts"
+        },
+        "properties": {
+          "percentage": {
+            "description": "Required unless `type` is `none`",
+            "maximum": 99.99,
+            "minimum": 0.01,
+            "type": "number"
+          },
+          "type": {
+            "description": "`none` clears the rollout. `time` picks at random on every check",
+            "enum": [
+              "none",
+              "accounts",
+              "users",
+              "time"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "AdminFeatureFlagRolloutRequest",
         "type": "object"
       },
       "SearchResource": {
@@ -2072,6 +2397,18 @@
           "q"
         ],
         "title": "RetrievalRequest",
+        "type": "object"
+      },
+      "AdminFeatureFlagEnabledRequest": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "AdminFeatureFlagEnabledRequest",
         "type": "object"
       },
       "AdminSettingsUpdateResponse": {
@@ -2873,6 +3210,18 @@
         ],
         "title": "SearchResponse"
       },
+      "AdminFeatureFlagResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AdminFeatureFlag"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "AdminFeatureFlagResponse",
+        "type": "object"
+      },
       "StoredFileListResponse": {
         "properties": {
           "data": {
@@ -3000,6 +3349,21 @@
         "title": "FilePresignRequest",
         "type": "object"
       },
+      "AdminFeatureFlagListResponse": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AdminFeatureFlagEntry"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "AdminFeatureFlagListResponse",
+        "type": "object"
+      },
       "ServiceAccountCredentialResponse": {
         "properties": {
           "data": {
@@ -3031,6 +3395,124 @@
           "purpose"
         ],
         "title": "ServiceAccountCreateRequest",
+        "type": "object"
+      },
+      "AdminFeatureFlagEntry": {
+        "properties": {
+          "account_allow_count": {
+            "type": "integer"
+          },
+          "account_count": {
+            "description": "Accounts with an override",
+            "type": "integer"
+          },
+          "account_deny_count": {
+            "type": "integer"
+          },
+          "description": {
+            "nullable": true,
+            "type": "string"
+          },
+          "enabled": {
+            "description": "Whether it is on for everyone",
+            "type": "boolean"
+          },
+          "group_count": {
+            "description": "Groups with an override",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner": {
+            "nullable": true,
+            "type": "string"
+          },
+          "rollout": {
+            "properties": {
+              "basis_points": {
+                "nullable": true,
+                "type": "integer"
+              },
+              "percentage": {
+                "nullable": true,
+                "type": "number"
+              },
+              "type": {
+                "enum": [
+                  "none",
+                  "accounts",
+                  "users",
+                  "time"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "basis_points",
+              "percentage"
+            ],
+            "type": "object"
+          },
+          "source": {
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "description": "Whether the product declares the flag, someone created it, or both, and whether its sunset date has passed",
+            "enum": [
+              "configured",
+              "unconfigured",
+              "unregistered",
+              "past_sunset"
+            ],
+            "type": "string"
+          },
+          "sunset_on": {
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "user_count": {
+            "description": "Users with an override",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled",
+          "id",
+          "name",
+          "owner",
+          "status",
+          "description",
+          "source",
+          "updated_at",
+          "account_count",
+          "inserted_at",
+          "rollout",
+          "account_allow_count",
+          "account_deny_count",
+          "user_count",
+          "group_count",
+          "sunset_on"
+        ],
+        "title": "AdminFeatureFlagEntry",
         "type": "object"
       },
       "NotificationDigestResponse": {
@@ -3567,6 +4049,109 @@
         ],
         "x-access": {
           "scope": "api:read"
+        }
+      }
+    },
+    "/api/v1/admin/feature-flags/{name}/evaluation": {
+      "get": {
+        "callbacks": {},
+        "description": "Whether the flag is on for an account, a user, or a user in an account, and why. Without either, for the installation. A flag that does not exist is off, with the reason `missing`.",
+        "operationId": "evaluateAdminFeatureFlag",
+        "parameters": [
+          {
+            "description": "Flag name",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Account slug",
+            "in": "query",
+            "name": "account",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "User email",
+            "in": "query",
+            "name": "user",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminFeatureFlagEvaluationResponse"
+                }
+              }
+            },
+            "description": "The answer"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "An account header was sent"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not an admin API key with the scope"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "No such account or user"
+          }
+        },
+        "summary": "Evaluate a feature flag",
+        "tags": [
+          "Feature flags"
+        ],
+        "x-access": {
+          "scope": "api:read",
+          "superadmin": true
+        },
+        "x-goodbase": {
+          "cache": {
+            "persist": false
+          },
+          "kind": "query",
+          "resource": "admin_feature_flags"
         }
       }
     },
@@ -5069,6 +5654,111 @@
         }
       }
     },
+    "/api/v1/admin/feature-flags/{name}/enabled": {
+      "put": {
+        "callbacks": {},
+        "description": "Keeps its overrides and rollout, which still apply while it is off.",
+        "operationId": "setAdminFeatureFlagEnabled",
+        "parameters": [
+          {
+            "description": "Flag name",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminFeatureFlagEnabledRequest"
+              }
+            }
+          },
+          "description": "State",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminFeatureFlagResponse"
+                }
+              }
+            },
+            "description": "The flag"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "An account header was sent"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not an admin API key with the scope"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such flag"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "An invalid field"
+          }
+        },
+        "summary": "Switch a feature flag on or off for everyone",
+        "tags": [
+          "Feature flags"
+        ],
+        "x-access": {
+          "scope": "api:write",
+          "superadmin": true
+        },
+        "x-goodbase": {
+          "invalidates": [
+            "admin_feature_flags"
+          ],
+          "kind": "mutation"
+        }
+      }
+    },
     "/api/v1/account/usage": {
       "get": {
         "callbacks": {},
@@ -5312,6 +6002,110 @@
           },
           "kind": "query",
           "resource": "search"
+        }
+      }
+    },
+    "/api/v1/admin/feature-flags/{name}/rollout": {
+      "put": {
+        "callbacks": {},
+        "operationId": "setAdminFeatureFlagRollout",
+        "parameters": [
+          {
+            "description": "Flag name",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminFeatureFlagRolloutRequest"
+              }
+            }
+          },
+          "description": "Rollout",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminFeatureFlagResponse"
+                }
+              }
+            },
+            "description": "The flag"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "An account header was sent"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not an admin API key with the scope"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such flag"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "An invalid field"
+          }
+        },
+        "summary": "Set or clear a feature flag's percentage rollout",
+        "tags": [
+          "Feature flags"
+        ],
+        "x-access": {
+          "scope": "api:write",
+          "superadmin": true
+        },
+        "x-goodbase": {
+          "invalidates": [
+            "admin_feature_flags"
+          ],
+          "kind": "mutation"
         }
       }
     },
@@ -6205,6 +6999,210 @@
             "persist": false
           },
           "kind": "action"
+        }
+      }
+    },
+    "/api/v1/admin/feature-flags/{name}/users/{email}": {
+      "delete": {
+        "callbacks": {},
+        "operationId": "clearAdminFeatureFlagUser",
+        "parameters": [
+          {
+            "description": "Flag name",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "User email",
+            "in": "path",
+            "name": "email",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminFeatureFlagResponse"
+                }
+              }
+            },
+            "description": "The flag with its overrides"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "An account header was sent"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not an admin API key with the scope"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such flag, account or user"
+          }
+        },
+        "summary": "Clear a user's override of a feature flag",
+        "tags": [
+          "Feature flags"
+        ],
+        "x-access": {
+          "scope": "api:write",
+          "superadmin": true
+        },
+        "x-goodbase": {
+          "invalidates": [
+            "admin_feature_flags"
+          ],
+          "kind": "mutation"
+        }
+      },
+      "put": {
+        "callbacks": {},
+        "description": "Wins over the overrides of the user's account and groups.",
+        "operationId": "setAdminFeatureFlagUser",
+        "parameters": [
+          {
+            "description": "Flag name",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "User email",
+            "in": "path",
+            "name": "email",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminFeatureFlagEnabledRequest"
+              }
+            }
+          },
+          "description": "State",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminFeatureFlagResponse"
+                }
+              }
+            },
+            "description": "The flag with its overrides"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "An account header was sent"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not an admin API key with the scope"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such flag, account or user"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "An invalid state or an unknown group"
+          }
+        },
+        "summary": "Force a feature flag on or off for a user",
+        "tags": [
+          "Feature flags"
+        ],
+        "x-access": {
+          "scope": "api:write",
+          "superadmin": true
+        },
+        "x-goodbase": {
+          "invalidates": [
+            "admin_feature_flags"
+          ],
+          "kind": "mutation"
         }
       }
     },
@@ -8335,6 +9333,210 @@
         }
       }
     },
+    "/api/v1/admin/feature-flags/{name}/groups/{key}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Also for a group the product no longer declares.",
+        "operationId": "clearAdminFeatureFlagGroup",
+        "parameters": [
+          {
+            "description": "Flag name",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Group key",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminFeatureFlagResponse"
+                }
+              }
+            },
+            "description": "The flag with its overrides"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "An account header was sent"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not an admin API key with the scope"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such flag, account or user"
+          }
+        },
+        "summary": "Clear a group's override of a feature flag",
+        "tags": [
+          "Feature flags"
+        ],
+        "x-access": {
+          "scope": "api:write",
+          "superadmin": true
+        },
+        "x-goodbase": {
+          "invalidates": [
+            "admin_feature_flags"
+          ],
+          "kind": "mutation"
+        }
+      },
+      "put": {
+        "callbacks": {},
+        "operationId": "setAdminFeatureFlagGroup",
+        "parameters": [
+          {
+            "description": "Flag name",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Group key",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminFeatureFlagEnabledRequest"
+              }
+            }
+          },
+          "description": "State",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminFeatureFlagResponse"
+                }
+              }
+            },
+            "description": "The flag with its overrides"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "An account header was sent"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not an admin API key with the scope"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such flag, account or user"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "An invalid state or an unknown group"
+          }
+        },
+        "summary": "Force a feature flag on or off for a group",
+        "tags": [
+          "Feature flags"
+        ],
+        "x-access": {
+          "scope": "api:write",
+          "superadmin": true
+        },
+        "x-goodbase": {
+          "invalidates": [
+            "admin_feature_flags"
+          ],
+          "kind": "mutation"
+        }
+      }
+    },
     "/api/v1/notification-kinds": {
       "get": {
         "callbacks": {},
@@ -8602,6 +9804,209 @@
             "persist": false
           },
           "kind": "action"
+        }
+      }
+    },
+    "/api/v1/admin/feature-flags/{name}/accounts/{slug}": {
+      "delete": {
+        "callbacks": {},
+        "operationId": "clearAdminFeatureFlagAccount",
+        "parameters": [
+          {
+            "description": "Flag name",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Account slug",
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminFeatureFlagResponse"
+                }
+              }
+            },
+            "description": "The flag with its overrides"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "An account header was sent"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not an admin API key with the scope"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such flag, account or user"
+          }
+        },
+        "summary": "Clear an account's override of a feature flag",
+        "tags": [
+          "Feature flags"
+        ],
+        "x-access": {
+          "scope": "api:write",
+          "superadmin": true
+        },
+        "x-goodbase": {
+          "invalidates": [
+            "admin_feature_flags"
+          ],
+          "kind": "mutation"
+        }
+      },
+      "put": {
+        "callbacks": {},
+        "operationId": "setAdminFeatureFlagAccount",
+        "parameters": [
+          {
+            "description": "Flag name",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Account slug",
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminFeatureFlagEnabledRequest"
+              }
+            }
+          },
+          "description": "State",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminFeatureFlagResponse"
+                }
+              }
+            },
+            "description": "The flag with its overrides"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "An account header was sent"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not an admin API key with the scope"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such flag, account or user"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "An invalid state or an unknown group"
+          }
+        },
+        "summary": "Force a feature flag on or off for an account",
+        "tags": [
+          "Feature flags"
+        ],
+        "x-access": {
+          "scope": "api:write",
+          "superadmin": true
+        },
+        "x-goodbase": {
+          "invalidates": [
+            "admin_feature_flags"
+          ],
+          "kind": "mutation"
         }
       }
     },
@@ -9285,6 +10690,415 @@
         }
       }
     },
+    "/api/v1/admin/feature-flags": {
+      "get": {
+        "callbacks": {},
+        "description": "Every flag in name order, with those a product declares but nobody has created yet: their `status` is `unconfigured` and their `id` null.",
+        "operationId": "listAdminFeatureFlags",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminFeatureFlagListResponse"
+                }
+              }
+            },
+            "description": "Flags"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "An account header was sent"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not an admin API key with the scope"
+          }
+        },
+        "summary": "List feature flags",
+        "tags": [
+          "Feature flags"
+        ],
+        "x-access": {
+          "scope": "api:read",
+          "superadmin": true
+        },
+        "x-goodbase": {
+          "cache": {
+            "persist": false
+          },
+          "kind": "query",
+          "resource": "admin_feature_flags"
+        }
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Off unless `enabled` is true. The name cannot change later.",
+        "operationId": "createAdminFeatureFlag",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminFeatureFlagCreateRequest"
+              }
+            }
+          },
+          "description": "New flag",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminFeatureFlagResponse"
+                }
+              }
+            },
+            "description": "The flag"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "An account header was sent"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not an admin API key with the scope"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "An invalid field"
+          }
+        },
+        "summary": "Create a feature flag",
+        "tags": [
+          "Feature flags"
+        ],
+        "x-access": {
+          "scope": "api:write",
+          "superadmin": true
+        },
+        "x-goodbase": {
+          "invalidates": [
+            "admin_feature_flags"
+          ],
+          "kind": "mutation"
+        }
+      }
+    },
+    "/api/v1/admin/feature-flags/{name}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Deletes the flag and all its overrides. Code that checks it sees it off.",
+        "operationId": "deleteAdminFeatureFlag",
+        "parameters": [
+          {
+            "description": "Flag name",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "An account header was sent"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not an admin API key with the scope"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such flag"
+          }
+        },
+        "summary": "Delete a feature flag",
+        "tags": [
+          "Feature flags"
+        ],
+        "x-access": {
+          "scope": "api:write",
+          "superadmin": true
+        },
+        "x-goodbase": {
+          "invalidates": [
+            "admin_feature_flags"
+          ],
+          "kind": "mutation"
+        }
+      },
+      "get": {
+        "callbacks": {},
+        "operationId": "getAdminFeatureFlag",
+        "parameters": [
+          {
+            "description": "Flag name",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminFeatureFlagResponse"
+                }
+              }
+            },
+            "description": "The flag"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "An account header was sent"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not an admin API key with the scope"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such flag"
+          }
+        },
+        "summary": "Get a feature flag with its overrides",
+        "tags": [
+          "Feature flags"
+        ],
+        "x-access": {
+          "scope": "api:read",
+          "superadmin": true
+        },
+        "x-goodbase": {
+          "cache": {
+            "persist": false
+          },
+          "kind": "query",
+          "resource": "admin_feature_flags"
+        }
+      },
+      "patch": {
+        "callbacks": {},
+        "operationId": "updateAdminFeatureFlag",
+        "parameters": [
+          {
+            "description": "Flag name",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminFeatureFlagUpdateRequest"
+              }
+            }
+          },
+          "description": "Changes",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminFeatureFlagResponse"
+                }
+              }
+            },
+            "description": "The flag"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "An account header was sent"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not an admin API key with the scope"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such flag"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "An invalid field"
+          }
+        },
+        "summary": "Change a feature flag's description",
+        "tags": [
+          "Feature flags"
+        ],
+        "x-access": {
+          "scope": "api:write",
+          "superadmin": true
+        },
+        "x-goodbase": {
+          "invalidates": [
+            "admin_feature_flags"
+          ],
+          "kind": "mutation"
+        }
+      }
+    },
     "/api/v1/files": {
       "get": {
         "callbacks": {},
@@ -9739,6 +11553,70 @@
         ],
         "x-access": {
           "scope": "api:write"
+        }
+      }
+    },
+    "/api/v1/admin/feature-flag-groups": {
+      "get": {
+        "callbacks": {},
+        "operationId": "listAdminFeatureFlagGroups",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminFeatureFlagGroupListResponse"
+                }
+              }
+            },
+            "description": "Groups"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "An account header was sent"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not an admin API key with the scope"
+          }
+        },
+        "summary": "List the groups a feature flag can target",
+        "tags": [
+          "Feature flags"
+        ],
+        "x-access": {
+          "scope": "api:read",
+          "superadmin": true
+        },
+        "x-goodbase": {
+          "cache": {
+            "persist": false
+          },
+          "kind": "query",
+          "resource": "admin_feature_flag_groups"
         }
       }
     },

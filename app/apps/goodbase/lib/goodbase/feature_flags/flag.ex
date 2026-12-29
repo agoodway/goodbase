@@ -10,6 +10,8 @@ defmodule GoodBase.FeatureFlags.Flag do
   use Ecto.Schema
   import Ecto.Changeset
 
+  alias GoodBase.StorableText
+
   @type t :: %__MODULE__{}
 
   @primary_key {:id, :binary_id, autogenerate: true}
@@ -40,7 +42,7 @@ defmodule GoodBase.FeatureFlags.Flag do
     |> validate_format(:name, ~r/\A[a-z][a-z0-9_]*\z/,
       message: "use a-z, 0-9 and _, starting with a letter"
     )
-    |> validate_length(:description, max: 500)
+    |> StorableText.validate(:description, 500)
     |> unique_constraint(:name)
   end
 
@@ -49,7 +51,7 @@ defmodule GoodBase.FeatureFlags.Flag do
   def update_changeset(flag, attrs) do
     flag
     |> cast(attrs, [:description])
-    |> validate_length(:description, max: 500)
+    |> StorableText.validate(:description, 500)
   end
 
   @doc "Casts and validates a flag's percentage rollout (`rollout_type` and `rollout_basis_points`)."

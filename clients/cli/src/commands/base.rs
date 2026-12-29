@@ -95,6 +95,63 @@ pub const RESOURCES: &[Resource] = &[
         ],
     },
     Resource {
+        name: "feature-flags",
+        summary: "Inspect and change feature flags with an admin key",
+        default: "list",
+        help: include_str!("../../help/feature-flags.txt"),
+        operations: &[
+            op("list", Get, "/admin/feature-flags")
+                .superadmin()
+                .view(admin::flags),
+            op("get", Get, "/admin/feature-flags/{name}")
+                .superadmin()
+                .view(admin::flag),
+            op("groups", Get, "/admin/feature-flag-groups")
+                .superadmin()
+                .view(admin::flag_groups),
+            op("evaluate", Get, "/admin/feature-flags/{name}/evaluation")
+                .superadmin()
+                .flags(admin::EVALUATE_FLAGS)
+                .handler(admin::evaluate_flag),
+            op("create", Post, "/admin/feature-flags")
+                .superadmin()
+                .arguments(1)
+                .flags(admin::CREATE_FLAGS)
+                .handler(admin::create_flag),
+            op("update", Patch, "/admin/feature-flags/{name}")
+                .superadmin()
+                .flags(admin::UPDATE_FLAGS)
+                .handler(admin::update_flag),
+            op("enable", Put, "/admin/feature-flags/{name}/enabled")
+                .superadmin()
+                .handler(admin::enable_flag),
+            op("disable", Put, "/admin/feature-flags/{name}/enabled")
+                .superadmin()
+                .handler(admin::disable_flag),
+            op("rollout", Put, "/admin/feature-flags/{name}/rollout")
+                .superadmin()
+                .arguments(2)
+                .handler(admin::rollout_flag),
+            op("override", Put, "/admin/feature-flags/{name}")
+                .superadmin()
+                .arguments(1)
+                .flags(admin::OVERRIDE_FLAGS)
+                .routes(&[
+                    (Put, "/admin/feature-flags/{name}/accounts/{slug}"),
+                    (Delete, "/admin/feature-flags/{name}/accounts/{slug}"),
+                    (Put, "/admin/feature-flags/{name}/users/{email}"),
+                    (Delete, "/admin/feature-flags/{name}/users/{email}"),
+                    (Put, "/admin/feature-flags/{name}/groups/{key}"),
+                    (Delete, "/admin/feature-flags/{name}/groups/{key}"),
+                ])
+                .handler(admin::override_flag),
+            op("delete", Delete, "/admin/feature-flags/{name}")
+                .superadmin()
+                .flags(admin::DELETE_FLAGS)
+                .handler(admin::delete_flag),
+        ],
+    },
+    Resource {
         name: "settings",
         summary: "Read and change installation settings with an admin key",
         default: "list",

@@ -3,8 +3,8 @@
 import { type DefaultError, type InfiniteData, infiniteQueryOptions, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { applyAccountProfileChange, getAccountOpenApi, getAccountProfile, getAccountUsage, getAdminSetting, getAdminUser, goodBaseRuntimeWebProductionControllerIncident, goodBaseRuntimeWebProductionControllerIncidents, goodBaseRuntimeWebProductionControllerNodes, goodBaseRuntimeWebProductionControllerObservation, goodBaseRuntimeWebProductionControllerObservations, goodBaseSearchWebApiSearchControllerResolve, goodBaseSearchWebApiSearchControllerResources, goodBaseSearchWebApiSearchControllerRetrieve, goodBaseSearchWebApiSearchControllerSearch, goodBaseSearchWebApiSearchControllerSimilar, goodBaseSearchWebApiSearchControllerSuggest, goodBaseWebApiV1AccountControllerIndex, goodBaseWebApiV1AccountSettingsControllerShow, goodBaseWebApiV1AccountSettingsControllerUpdate, goodBaseWebApiV1FileControllerConfirm, goodBaseWebApiV1FileControllerCreate, goodBaseWebApiV1FileControllerDelete, goodBaseWebApiV1FileControllerIndex, goodBaseWebApiV1FileControllerPresign, goodBaseWebApiV1FileControllerShow, goodBaseWebApiV1FileControllerUrl, goodBaseWebApiV1MeControllerShow, goodBaseWebApiV1NotificationControllerIndex, goodBaseWebApiV1NotificationControllerRead, goodBaseWebApiV1NotificationDigestControllerShow, goodBaseWebApiV1NotificationDigestControllerUpdate, goodBaseWebApiV1NotificationKindControllerIndex, goodBaseWebApiV1NotificationPreferenceControllerShow, goodBaseWebApiV1NotificationPreferenceControllerUpdate, goodBaseWebApiV1PluginControllerIndex, goodBaseWebApiV1PluginControllerInstalled, goodBaseWebApiV1PluginControllerRead, goodBaseWebApiV1PluginControllerRun, goodBaseWebApiV1PluginControllerShow, goodBaseWebApiV1PluginControllerUpdate, goodBaseWebApiV1PreferencesControllerShow, goodBaseWebApiV1PreferencesControllerUpdate, goodBaseWebApiV1ServiceAccountControllerCreate, goodBaseWebApiV1ServiceAccountControllerCreateCredential, goodBaseWebApiV1ServiceAccountControllerCredentials, goodBaseWebApiV1ServiceAccountControllerIndex, goodBaseWebApiV1ServiceAccountControllerResume, goodBaseWebApiV1ServiceAccountControllerRevoke, goodBaseWebApiV1ServiceAccountControllerRevokeCredential, goodBaseWebApiV1ServiceAccountControllerShow, goodBaseWebApiV1ServiceAccountControllerSuspend, goodBaseWebApiV1ServiceAccountControllerUpdate, goodBaseWebApiV1ServiceAccountControllerUpdatePermissions, goodBaseWebApiV1SocketTokenControllerCreate, listAdminSettings, listAdminUsers, type Options, previewAccountProfileChange, queryAccountProfiles, registerPushDevice, unregisterPushDevice, updateAdminSettings } from '../sdk.gen';
-import type { ApplyAccountProfileChangeData, ApplyAccountProfileChangeError, ApplyAccountProfileChangeResponse, GetAccountOpenApiData, GetAccountProfileData, GetAccountProfileError, GetAccountProfileResponse, GetAccountUsageData, GetAccountUsageError, GetAccountUsageResponse, GetAdminSettingData, GetAdminUserData, GoodBaseRuntimeWebProductionControllerIncidentData, GoodBaseRuntimeWebProductionControllerIncidentsData, GoodBaseRuntimeWebProductionControllerIncidentsResponse, GoodBaseRuntimeWebProductionControllerNodesData, GoodBaseRuntimeWebProductionControllerObservationData, GoodBaseRuntimeWebProductionControllerObservationsData, GoodBaseRuntimeWebProductionControllerObservationsResponse, GoodBaseSearchWebApiSearchControllerResolveData, GoodBaseSearchWebApiSearchControllerResolveError, GoodBaseSearchWebApiSearchControllerResolveResponse, GoodBaseSearchWebApiSearchControllerResourcesData, GoodBaseSearchWebApiSearchControllerRetrieveData, GoodBaseSearchWebApiSearchControllerRetrieveError, GoodBaseSearchWebApiSearchControllerRetrieveResponse, GoodBaseSearchWebApiSearchControllerSearchData, GoodBaseSearchWebApiSearchControllerSearchError, GoodBaseSearchWebApiSearchControllerSearchResponse, GoodBaseSearchWebApiSearchControllerSimilarData, GoodBaseSearchWebApiSearchControllerSimilarError, GoodBaseSearchWebApiSearchControllerSimilarResponse, GoodBaseSearchWebApiSearchControllerSuggestData, GoodBaseSearchWebApiSearchControllerSuggestError, GoodBaseSearchWebApiSearchControllerSuggestResponse, GoodBaseWebApiV1AccountControllerIndexData, GoodBaseWebApiV1AccountSettingsControllerShowData, GoodBaseWebApiV1AccountSettingsControllerUpdateData, GoodBaseWebApiV1AccountSettingsControllerUpdateError, GoodBaseWebApiV1AccountSettingsControllerUpdateResponse, GoodBaseWebApiV1FileControllerConfirmData, GoodBaseWebApiV1FileControllerConfirmError, GoodBaseWebApiV1FileControllerConfirmResponse, GoodBaseWebApiV1FileControllerCreateData, GoodBaseWebApiV1FileControllerCreateError, GoodBaseWebApiV1FileControllerCreateResponse, GoodBaseWebApiV1FileControllerDeleteData, GoodBaseWebApiV1FileControllerDeleteError, GoodBaseWebApiV1FileControllerDeleteResponse, GoodBaseWebApiV1FileControllerIndexData, GoodBaseWebApiV1FileControllerIndexError, GoodBaseWebApiV1FileControllerIndexResponse, GoodBaseWebApiV1FileControllerPresignData, GoodBaseWebApiV1FileControllerPresignError, GoodBaseWebApiV1FileControllerPresignResponse, GoodBaseWebApiV1FileControllerShowData, GoodBaseWebApiV1FileControllerUrlData, GoodBaseWebApiV1MeControllerShowData, GoodBaseWebApiV1NotificationControllerIndexData, GoodBaseWebApiV1NotificationControllerIndexError, GoodBaseWebApiV1NotificationControllerIndexResponse, GoodBaseWebApiV1NotificationControllerReadData, GoodBaseWebApiV1NotificationControllerReadError, GoodBaseWebApiV1NotificationControllerReadResponse, GoodBaseWebApiV1NotificationDigestControllerShowData, GoodBaseWebApiV1NotificationDigestControllerUpdateData, GoodBaseWebApiV1NotificationDigestControllerUpdateError, GoodBaseWebApiV1NotificationDigestControllerUpdateResponse, GoodBaseWebApiV1NotificationKindControllerIndexData, GoodBaseWebApiV1NotificationPreferenceControllerShowData, GoodBaseWebApiV1NotificationPreferenceControllerUpdateData, GoodBaseWebApiV1NotificationPreferenceControllerUpdateError, GoodBaseWebApiV1NotificationPreferenceControllerUpdateResponse, GoodBaseWebApiV1PluginControllerIndexData, GoodBaseWebApiV1PluginControllerInstalledData, GoodBaseWebApiV1PluginControllerReadData, GoodBaseWebApiV1PluginControllerRunData, GoodBaseWebApiV1PluginControllerRunError, GoodBaseWebApiV1PluginControllerRunResponse, GoodBaseWebApiV1PluginControllerShowData, GoodBaseWebApiV1PluginControllerUpdateData, GoodBaseWebApiV1PluginControllerUpdateError, GoodBaseWebApiV1PluginControllerUpdateResponse, GoodBaseWebApiV1PreferencesControllerShowData, GoodBaseWebApiV1PreferencesControllerUpdateData, GoodBaseWebApiV1PreferencesControllerUpdateError, GoodBaseWebApiV1PreferencesControllerUpdateResponse, GoodBaseWebApiV1ServiceAccountControllerCreateCredentialData, GoodBaseWebApiV1ServiceAccountControllerCreateCredentialError, GoodBaseWebApiV1ServiceAccountControllerCreateCredentialResponse, GoodBaseWebApiV1ServiceAccountControllerCreateData, GoodBaseWebApiV1ServiceAccountControllerCreateError, GoodBaseWebApiV1ServiceAccountControllerCreateResponse, GoodBaseWebApiV1ServiceAccountControllerCredentialsData, GoodBaseWebApiV1ServiceAccountControllerIndexData, GoodBaseWebApiV1ServiceAccountControllerIndexError, GoodBaseWebApiV1ServiceAccountControllerIndexResponse, GoodBaseWebApiV1ServiceAccountControllerResumeData, GoodBaseWebApiV1ServiceAccountControllerResumeError, GoodBaseWebApiV1ServiceAccountControllerResumeResponse, GoodBaseWebApiV1ServiceAccountControllerRevokeCredentialData, GoodBaseWebApiV1ServiceAccountControllerRevokeCredentialError, GoodBaseWebApiV1ServiceAccountControllerRevokeCredentialResponse, GoodBaseWebApiV1ServiceAccountControllerRevokeData, GoodBaseWebApiV1ServiceAccountControllerRevokeError, GoodBaseWebApiV1ServiceAccountControllerRevokeResponse, GoodBaseWebApiV1ServiceAccountControllerShowData, GoodBaseWebApiV1ServiceAccountControllerSuspendData, GoodBaseWebApiV1ServiceAccountControllerSuspendError, GoodBaseWebApiV1ServiceAccountControllerSuspendResponse, GoodBaseWebApiV1ServiceAccountControllerUpdateData, GoodBaseWebApiV1ServiceAccountControllerUpdateError, GoodBaseWebApiV1ServiceAccountControllerUpdatePermissionsData, GoodBaseWebApiV1ServiceAccountControllerUpdatePermissionsError, GoodBaseWebApiV1ServiceAccountControllerUpdatePermissionsResponse, GoodBaseWebApiV1ServiceAccountControllerUpdateResponse, GoodBaseWebApiV1SocketTokenControllerCreateData, GoodBaseWebApiV1SocketTokenControllerCreateError, GoodBaseWebApiV1SocketTokenControllerCreateResponse, ListAdminSettingsData, ListAdminUsersData, ListAdminUsersError, ListAdminUsersResponse, PreviewAccountProfileChangeData, PreviewAccountProfileChangeError, PreviewAccountProfileChangeResponse, QueryAccountProfilesData, QueryAccountProfilesError, QueryAccountProfilesResponse, RegisterPushDeviceData, RegisterPushDeviceError, RegisterPushDeviceResponse, UnregisterPushDeviceData, UnregisterPushDeviceError, UnregisterPushDeviceResponse, UpdateAdminSettingsData, UpdateAdminSettingsError, UpdateAdminSettingsResponse } from '../types.gen';
+import { applyAccountProfileChange, clearAdminFeatureFlagAccount, clearAdminFeatureFlagGroup, clearAdminFeatureFlagUser, createAdminFeatureFlag, deleteAdminFeatureFlag, evaluateAdminFeatureFlag, getAccountOpenApi, getAccountProfile, getAccountUsage, getAdminFeatureFlag, getAdminSetting, getAdminUser, goodBaseRuntimeWebProductionControllerIncident, goodBaseRuntimeWebProductionControllerIncidents, goodBaseRuntimeWebProductionControllerNodes, goodBaseRuntimeWebProductionControllerObservation, goodBaseRuntimeWebProductionControllerObservations, goodBaseSearchWebApiSearchControllerResolve, goodBaseSearchWebApiSearchControllerResources, goodBaseSearchWebApiSearchControllerRetrieve, goodBaseSearchWebApiSearchControllerSearch, goodBaseSearchWebApiSearchControllerSimilar, goodBaseSearchWebApiSearchControllerSuggest, goodBaseWebApiV1AccountControllerIndex, goodBaseWebApiV1AccountSettingsControllerShow, goodBaseWebApiV1AccountSettingsControllerUpdate, goodBaseWebApiV1FileControllerConfirm, goodBaseWebApiV1FileControllerCreate, goodBaseWebApiV1FileControllerDelete, goodBaseWebApiV1FileControllerIndex, goodBaseWebApiV1FileControllerPresign, goodBaseWebApiV1FileControllerShow, goodBaseWebApiV1FileControllerUrl, goodBaseWebApiV1MeControllerShow, goodBaseWebApiV1NotificationControllerIndex, goodBaseWebApiV1NotificationControllerRead, goodBaseWebApiV1NotificationDigestControllerShow, goodBaseWebApiV1NotificationDigestControllerUpdate, goodBaseWebApiV1NotificationKindControllerIndex, goodBaseWebApiV1NotificationPreferenceControllerShow, goodBaseWebApiV1NotificationPreferenceControllerUpdate, goodBaseWebApiV1PluginControllerIndex, goodBaseWebApiV1PluginControllerInstalled, goodBaseWebApiV1PluginControllerRead, goodBaseWebApiV1PluginControllerRun, goodBaseWebApiV1PluginControllerShow, goodBaseWebApiV1PluginControllerUpdate, goodBaseWebApiV1PreferencesControllerShow, goodBaseWebApiV1PreferencesControllerUpdate, goodBaseWebApiV1ServiceAccountControllerCreate, goodBaseWebApiV1ServiceAccountControllerCreateCredential, goodBaseWebApiV1ServiceAccountControllerCredentials, goodBaseWebApiV1ServiceAccountControllerIndex, goodBaseWebApiV1ServiceAccountControllerResume, goodBaseWebApiV1ServiceAccountControllerRevoke, goodBaseWebApiV1ServiceAccountControllerRevokeCredential, goodBaseWebApiV1ServiceAccountControllerShow, goodBaseWebApiV1ServiceAccountControllerSuspend, goodBaseWebApiV1ServiceAccountControllerUpdate, goodBaseWebApiV1ServiceAccountControllerUpdatePermissions, goodBaseWebApiV1SocketTokenControllerCreate, listAdminFeatureFlagGroups, listAdminFeatureFlags, listAdminSettings, listAdminUsers, type Options, previewAccountProfileChange, queryAccountProfiles, registerPushDevice, setAdminFeatureFlagAccount, setAdminFeatureFlagEnabled, setAdminFeatureFlagGroup, setAdminFeatureFlagRollout, setAdminFeatureFlagUser, unregisterPushDevice, updateAdminFeatureFlag, updateAdminSettings } from '../sdk.gen';
+import type { ApplyAccountProfileChangeData, ApplyAccountProfileChangeError, ApplyAccountProfileChangeResponse, ClearAdminFeatureFlagAccountData, ClearAdminFeatureFlagAccountError, ClearAdminFeatureFlagAccountResponse, ClearAdminFeatureFlagGroupData, ClearAdminFeatureFlagGroupError, ClearAdminFeatureFlagGroupResponse, ClearAdminFeatureFlagUserData, ClearAdminFeatureFlagUserError, ClearAdminFeatureFlagUserResponse, CreateAdminFeatureFlagData, CreateAdminFeatureFlagError, CreateAdminFeatureFlagResponse, DeleteAdminFeatureFlagData, DeleteAdminFeatureFlagError, DeleteAdminFeatureFlagResponse, EvaluateAdminFeatureFlagData, GetAccountOpenApiData, GetAccountProfileData, GetAccountProfileError, GetAccountProfileResponse, GetAccountUsageData, GetAccountUsageError, GetAccountUsageResponse, GetAdminFeatureFlagData, GetAdminSettingData, GetAdminUserData, GoodBaseRuntimeWebProductionControllerIncidentData, GoodBaseRuntimeWebProductionControllerIncidentsData, GoodBaseRuntimeWebProductionControllerIncidentsResponse, GoodBaseRuntimeWebProductionControllerNodesData, GoodBaseRuntimeWebProductionControllerObservationData, GoodBaseRuntimeWebProductionControllerObservationsData, GoodBaseRuntimeWebProductionControllerObservationsResponse, GoodBaseSearchWebApiSearchControllerResolveData, GoodBaseSearchWebApiSearchControllerResolveError, GoodBaseSearchWebApiSearchControllerResolveResponse, GoodBaseSearchWebApiSearchControllerResourcesData, GoodBaseSearchWebApiSearchControllerRetrieveData, GoodBaseSearchWebApiSearchControllerRetrieveError, GoodBaseSearchWebApiSearchControllerRetrieveResponse, GoodBaseSearchWebApiSearchControllerSearchData, GoodBaseSearchWebApiSearchControllerSearchError, GoodBaseSearchWebApiSearchControllerSearchResponse, GoodBaseSearchWebApiSearchControllerSimilarData, GoodBaseSearchWebApiSearchControllerSimilarError, GoodBaseSearchWebApiSearchControllerSimilarResponse, GoodBaseSearchWebApiSearchControllerSuggestData, GoodBaseSearchWebApiSearchControllerSuggestError, GoodBaseSearchWebApiSearchControllerSuggestResponse, GoodBaseWebApiV1AccountControllerIndexData, GoodBaseWebApiV1AccountSettingsControllerShowData, GoodBaseWebApiV1AccountSettingsControllerUpdateData, GoodBaseWebApiV1AccountSettingsControllerUpdateError, GoodBaseWebApiV1AccountSettingsControllerUpdateResponse, GoodBaseWebApiV1FileControllerConfirmData, GoodBaseWebApiV1FileControllerConfirmError, GoodBaseWebApiV1FileControllerConfirmResponse, GoodBaseWebApiV1FileControllerCreateData, GoodBaseWebApiV1FileControllerCreateError, GoodBaseWebApiV1FileControllerCreateResponse, GoodBaseWebApiV1FileControllerDeleteData, GoodBaseWebApiV1FileControllerDeleteError, GoodBaseWebApiV1FileControllerDeleteResponse, GoodBaseWebApiV1FileControllerIndexData, GoodBaseWebApiV1FileControllerIndexError, GoodBaseWebApiV1FileControllerIndexResponse, GoodBaseWebApiV1FileControllerPresignData, GoodBaseWebApiV1FileControllerPresignError, GoodBaseWebApiV1FileControllerPresignResponse, GoodBaseWebApiV1FileControllerShowData, GoodBaseWebApiV1FileControllerUrlData, GoodBaseWebApiV1MeControllerShowData, GoodBaseWebApiV1NotificationControllerIndexData, GoodBaseWebApiV1NotificationControllerIndexError, GoodBaseWebApiV1NotificationControllerIndexResponse, GoodBaseWebApiV1NotificationControllerReadData, GoodBaseWebApiV1NotificationControllerReadError, GoodBaseWebApiV1NotificationControllerReadResponse, GoodBaseWebApiV1NotificationDigestControllerShowData, GoodBaseWebApiV1NotificationDigestControllerUpdateData, GoodBaseWebApiV1NotificationDigestControllerUpdateError, GoodBaseWebApiV1NotificationDigestControllerUpdateResponse, GoodBaseWebApiV1NotificationKindControllerIndexData, GoodBaseWebApiV1NotificationPreferenceControllerShowData, GoodBaseWebApiV1NotificationPreferenceControllerUpdateData, GoodBaseWebApiV1NotificationPreferenceControllerUpdateError, GoodBaseWebApiV1NotificationPreferenceControllerUpdateResponse, GoodBaseWebApiV1PluginControllerIndexData, GoodBaseWebApiV1PluginControllerInstalledData, GoodBaseWebApiV1PluginControllerReadData, GoodBaseWebApiV1PluginControllerRunData, GoodBaseWebApiV1PluginControllerRunError, GoodBaseWebApiV1PluginControllerRunResponse, GoodBaseWebApiV1PluginControllerShowData, GoodBaseWebApiV1PluginControllerUpdateData, GoodBaseWebApiV1PluginControllerUpdateError, GoodBaseWebApiV1PluginControllerUpdateResponse, GoodBaseWebApiV1PreferencesControllerShowData, GoodBaseWebApiV1PreferencesControllerUpdateData, GoodBaseWebApiV1PreferencesControllerUpdateError, GoodBaseWebApiV1PreferencesControllerUpdateResponse, GoodBaseWebApiV1ServiceAccountControllerCreateCredentialData, GoodBaseWebApiV1ServiceAccountControllerCreateCredentialError, GoodBaseWebApiV1ServiceAccountControllerCreateCredentialResponse, GoodBaseWebApiV1ServiceAccountControllerCreateData, GoodBaseWebApiV1ServiceAccountControllerCreateError, GoodBaseWebApiV1ServiceAccountControllerCreateResponse, GoodBaseWebApiV1ServiceAccountControllerCredentialsData, GoodBaseWebApiV1ServiceAccountControllerIndexData, GoodBaseWebApiV1ServiceAccountControllerIndexError, GoodBaseWebApiV1ServiceAccountControllerIndexResponse, GoodBaseWebApiV1ServiceAccountControllerResumeData, GoodBaseWebApiV1ServiceAccountControllerResumeError, GoodBaseWebApiV1ServiceAccountControllerResumeResponse, GoodBaseWebApiV1ServiceAccountControllerRevokeCredentialData, GoodBaseWebApiV1ServiceAccountControllerRevokeCredentialError, GoodBaseWebApiV1ServiceAccountControllerRevokeCredentialResponse, GoodBaseWebApiV1ServiceAccountControllerRevokeData, GoodBaseWebApiV1ServiceAccountControllerRevokeError, GoodBaseWebApiV1ServiceAccountControllerRevokeResponse, GoodBaseWebApiV1ServiceAccountControllerShowData, GoodBaseWebApiV1ServiceAccountControllerSuspendData, GoodBaseWebApiV1ServiceAccountControllerSuspendError, GoodBaseWebApiV1ServiceAccountControllerSuspendResponse, GoodBaseWebApiV1ServiceAccountControllerUpdateData, GoodBaseWebApiV1ServiceAccountControllerUpdateError, GoodBaseWebApiV1ServiceAccountControllerUpdatePermissionsData, GoodBaseWebApiV1ServiceAccountControllerUpdatePermissionsError, GoodBaseWebApiV1ServiceAccountControllerUpdatePermissionsResponse, GoodBaseWebApiV1ServiceAccountControllerUpdateResponse, GoodBaseWebApiV1SocketTokenControllerCreateData, GoodBaseWebApiV1SocketTokenControllerCreateError, GoodBaseWebApiV1SocketTokenControllerCreateResponse, ListAdminFeatureFlagGroupsData, ListAdminFeatureFlagsData, ListAdminSettingsData, ListAdminUsersData, ListAdminUsersError, ListAdminUsersResponse, PreviewAccountProfileChangeData, PreviewAccountProfileChangeError, PreviewAccountProfileChangeResponse, QueryAccountProfilesData, QueryAccountProfilesError, QueryAccountProfilesResponse, RegisterPushDeviceData, RegisterPushDeviceError, RegisterPushDeviceResponse, SetAdminFeatureFlagAccountData, SetAdminFeatureFlagAccountError, SetAdminFeatureFlagAccountResponse, SetAdminFeatureFlagEnabledData, SetAdminFeatureFlagEnabledError, SetAdminFeatureFlagEnabledResponse, SetAdminFeatureFlagGroupData, SetAdminFeatureFlagGroupError, SetAdminFeatureFlagGroupResponse, SetAdminFeatureFlagRolloutData, SetAdminFeatureFlagRolloutError, SetAdminFeatureFlagRolloutResponse, SetAdminFeatureFlagUserData, SetAdminFeatureFlagUserError, SetAdminFeatureFlagUserResponse, UnregisterPushDeviceData, UnregisterPushDeviceError, UnregisterPushDeviceResponse, UpdateAdminFeatureFlagData, UpdateAdminFeatureFlagError, UpdateAdminFeatureFlagResponse, UpdateAdminSettingsData, UpdateAdminSettingsError, UpdateAdminSettingsResponse } from '../types.gen';
 
 /**
  * Retrieve cited passages without generating an answer
@@ -182,6 +182,28 @@ export const goodBaseSearchWebApiSearchControllerResourcesOptions = (options?: O
             return data;
         },
         queryKey: goodBaseSearchWebApiSearchControllerResourcesQueryKey(options)
+    });
+};
+
+export const evaluateAdminFeatureFlagQueryKey = (options: Options<EvaluateAdminFeatureFlagData>) => createQueryKey('evaluateAdminFeatureFlag', options);
+
+/**
+ * Evaluate a feature flag
+ *
+ * Whether the flag is on for an account, a user, or a user in an account, and why. Without either, for the installation. A flag that does not exist is off, with the reason `missing`.
+ */
+export const evaluateAdminFeatureFlagOptions = (options: Options<EvaluateAdminFeatureFlagData>) => {
+    return queryOptions({
+        queryFn: async ({ queryKey, signal }) => {
+            const { data } = await evaluateAdminFeatureFlag({
+                ...options,
+                ...queryKey[0],
+                signal,
+                throwOnError: true
+            });
+            return data;
+        },
+        queryKey: evaluateAdminFeatureFlagQueryKey(options)
     });
 };
 
@@ -490,6 +512,25 @@ export const goodBaseWebApiV1MeControllerShowOptions = (options?: Options<GoodBa
     });
 };
 
+/**
+ * Switch a feature flag on or off for everyone
+ *
+ * Keeps its overrides and rollout, which still apply while it is off.
+ */
+export const setAdminFeatureFlagEnabledMutation = (options?: Partial<Options<SetAdminFeatureFlagEnabledData>>): UseMutationOptions<SetAdminFeatureFlagEnabledResponse, SetAdminFeatureFlagEnabledError, Options<SetAdminFeatureFlagEnabledData>> => {
+    const mutationOptions: UseMutationOptions<SetAdminFeatureFlagEnabledResponse, SetAdminFeatureFlagEnabledError, Options<SetAdminFeatureFlagEnabledData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await setAdminFeatureFlagEnabled({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
 export const getAccountUsageQueryKey = (options?: Options<GetAccountUsageData>) => createQueryKey('getAccountUsage', options);
 
 /**
@@ -557,6 +598,23 @@ export const goodBaseSearchWebApiSearchControllerSearchMutation = (options?: Par
     const mutationOptions: UseMutationOptions<GoodBaseSearchWebApiSearchControllerSearchResponse, GoodBaseSearchWebApiSearchControllerSearchError, Options<GoodBaseSearchWebApiSearchControllerSearchData>> = {
         mutationFn: async (fnOptions) => {
             const { data } = await goodBaseSearchWebApiSearchControllerSearch({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Set or clear a feature flag's percentage rollout
+ */
+export const setAdminFeatureFlagRolloutMutation = (options?: Partial<Options<SetAdminFeatureFlagRolloutData>>): UseMutationOptions<SetAdminFeatureFlagRolloutResponse, SetAdminFeatureFlagRolloutError, Options<SetAdminFeatureFlagRolloutData>> => {
+    const mutationOptions: UseMutationOptions<SetAdminFeatureFlagRolloutResponse, SetAdminFeatureFlagRolloutError, Options<SetAdminFeatureFlagRolloutData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await setAdminFeatureFlagRollout({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -699,6 +757,42 @@ export const registerPushDeviceMutation = (options?: Partial<Options<RegisterPus
     const mutationOptions: UseMutationOptions<RegisterPushDeviceResponse, RegisterPushDeviceError, Options<RegisterPushDeviceData>> = {
         mutationFn: async (fnOptions) => {
             const { data } = await registerPushDevice({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Clear a user's override of a feature flag
+ */
+export const clearAdminFeatureFlagUserMutation = (options?: Partial<Options<ClearAdminFeatureFlagUserData>>): UseMutationOptions<ClearAdminFeatureFlagUserResponse, ClearAdminFeatureFlagUserError, Options<ClearAdminFeatureFlagUserData>> => {
+    const mutationOptions: UseMutationOptions<ClearAdminFeatureFlagUserResponse, ClearAdminFeatureFlagUserError, Options<ClearAdminFeatureFlagUserData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await clearAdminFeatureFlagUser({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Force a feature flag on or off for a user
+ *
+ * Wins over the overrides of the user's account and groups.
+ */
+export const setAdminFeatureFlagUserMutation = (options?: Partial<Options<SetAdminFeatureFlagUserData>>): UseMutationOptions<SetAdminFeatureFlagUserResponse, SetAdminFeatureFlagUserError, Options<SetAdminFeatureFlagUserData>> => {
+    const mutationOptions: UseMutationOptions<SetAdminFeatureFlagUserResponse, SetAdminFeatureFlagUserError, Options<SetAdminFeatureFlagUserData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await setAdminFeatureFlagUser({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -1078,6 +1172,42 @@ export const goodBaseWebApiV1ServiceAccountControllerCreateMutation = (options?:
     return mutationOptions;
 };
 
+/**
+ * Clear a group's override of a feature flag
+ *
+ * Also for a group the product no longer declares.
+ */
+export const clearAdminFeatureFlagGroupMutation = (options?: Partial<Options<ClearAdminFeatureFlagGroupData>>): UseMutationOptions<ClearAdminFeatureFlagGroupResponse, ClearAdminFeatureFlagGroupError, Options<ClearAdminFeatureFlagGroupData>> => {
+    const mutationOptions: UseMutationOptions<ClearAdminFeatureFlagGroupResponse, ClearAdminFeatureFlagGroupError, Options<ClearAdminFeatureFlagGroupData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await clearAdminFeatureFlagGroup({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Force a feature flag on or off for a group
+ */
+export const setAdminFeatureFlagGroupMutation = (options?: Partial<Options<SetAdminFeatureFlagGroupData>>): UseMutationOptions<SetAdminFeatureFlagGroupResponse, SetAdminFeatureFlagGroupError, Options<SetAdminFeatureFlagGroupData>> => {
+    const mutationOptions: UseMutationOptions<SetAdminFeatureFlagGroupResponse, SetAdminFeatureFlagGroupError, Options<SetAdminFeatureFlagGroupData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await setAdminFeatureFlagGroup({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
 export const goodBaseWebApiV1NotificationKindControllerIndexQueryKey = (options?: Options<GoodBaseWebApiV1NotificationKindControllerIndexData>) => createQueryKey('goodBaseWebApiV1NotificationKindControllerIndex', options);
 
 /**
@@ -1131,6 +1261,40 @@ export const goodBaseWebApiV1ServiceAccountControllerCreateCredentialMutation = 
     const mutationOptions: UseMutationOptions<GoodBaseWebApiV1ServiceAccountControllerCreateCredentialResponse, GoodBaseWebApiV1ServiceAccountControllerCreateCredentialError, Options<GoodBaseWebApiV1ServiceAccountControllerCreateCredentialData>> = {
         mutationFn: async (fnOptions) => {
             const { data } = await goodBaseWebApiV1ServiceAccountControllerCreateCredential({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Clear an account's override of a feature flag
+ */
+export const clearAdminFeatureFlagAccountMutation = (options?: Partial<Options<ClearAdminFeatureFlagAccountData>>): UseMutationOptions<ClearAdminFeatureFlagAccountResponse, ClearAdminFeatureFlagAccountError, Options<ClearAdminFeatureFlagAccountData>> => {
+    const mutationOptions: UseMutationOptions<ClearAdminFeatureFlagAccountResponse, ClearAdminFeatureFlagAccountError, Options<ClearAdminFeatureFlagAccountData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await clearAdminFeatureFlagAccount({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Force a feature flag on or off for an account
+ */
+export const setAdminFeatureFlagAccountMutation = (options?: Partial<Options<SetAdminFeatureFlagAccountData>>): UseMutationOptions<SetAdminFeatureFlagAccountResponse, SetAdminFeatureFlagAccountError, Options<SetAdminFeatureFlagAccountData>> => {
+    const mutationOptions: UseMutationOptions<SetAdminFeatureFlagAccountResponse, SetAdminFeatureFlagAccountError, Options<SetAdminFeatureFlagAccountData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await setAdminFeatureFlagAccount({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -1311,6 +1475,103 @@ export const goodBaseWebApiV1ServiceAccountControllerRevokeMutation = (options?:
     return mutationOptions;
 };
 
+export const listAdminFeatureFlagsQueryKey = (options?: Options<ListAdminFeatureFlagsData>) => createQueryKey('listAdminFeatureFlags', options);
+
+/**
+ * List feature flags
+ *
+ * Every flag in name order, with those a product declares but nobody has created yet: their `status` is `unconfigured` and their `id` null.
+ */
+export const listAdminFeatureFlagsOptions = (options?: Options<ListAdminFeatureFlagsData>) => {
+    return queryOptions({
+        queryFn: async ({ queryKey, signal }) => {
+            const { data } = await listAdminFeatureFlags({
+                ...options,
+                ...queryKey[0],
+                signal,
+                throwOnError: true
+            });
+            return data;
+        },
+        queryKey: listAdminFeatureFlagsQueryKey(options)
+    });
+};
+
+/**
+ * Create a feature flag
+ *
+ * Off unless `enabled` is true. The name cannot change later.
+ */
+export const createAdminFeatureFlagMutation = (options?: Partial<Options<CreateAdminFeatureFlagData>>): UseMutationOptions<CreateAdminFeatureFlagResponse, CreateAdminFeatureFlagError, Options<CreateAdminFeatureFlagData>> => {
+    const mutationOptions: UseMutationOptions<CreateAdminFeatureFlagResponse, CreateAdminFeatureFlagError, Options<CreateAdminFeatureFlagData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await createAdminFeatureFlag({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Delete a feature flag
+ *
+ * Deletes the flag and all its overrides. Code that checks it sees it off.
+ */
+export const deleteAdminFeatureFlagMutation = (options?: Partial<Options<DeleteAdminFeatureFlagData>>): UseMutationOptions<DeleteAdminFeatureFlagResponse, DeleteAdminFeatureFlagError, Options<DeleteAdminFeatureFlagData>> => {
+    const mutationOptions: UseMutationOptions<DeleteAdminFeatureFlagResponse, DeleteAdminFeatureFlagError, Options<DeleteAdminFeatureFlagData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await deleteAdminFeatureFlag({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const getAdminFeatureFlagQueryKey = (options: Options<GetAdminFeatureFlagData>) => createQueryKey('getAdminFeatureFlag', options);
+
+/**
+ * Get a feature flag with its overrides
+ */
+export const getAdminFeatureFlagOptions = (options: Options<GetAdminFeatureFlagData>) => {
+    return queryOptions({
+        queryFn: async ({ queryKey, signal }) => {
+            const { data } = await getAdminFeatureFlag({
+                ...options,
+                ...queryKey[0],
+                signal,
+                throwOnError: true
+            });
+            return data;
+        },
+        queryKey: getAdminFeatureFlagQueryKey(options)
+    });
+};
+
+/**
+ * Change a feature flag's description
+ */
+export const updateAdminFeatureFlagMutation = (options?: Partial<Options<UpdateAdminFeatureFlagData>>): UseMutationOptions<UpdateAdminFeatureFlagResponse, UpdateAdminFeatureFlagError, Options<UpdateAdminFeatureFlagData>> => {
+    const mutationOptions: UseMutationOptions<UpdateAdminFeatureFlagResponse, UpdateAdminFeatureFlagError, Options<UpdateAdminFeatureFlagData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await updateAdminFeatureFlag({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
 export const goodBaseWebApiV1FileControllerIndexQueryKey = (options?: Options<GoodBaseWebApiV1FileControllerIndexData>) => createQueryKey('goodBaseWebApiV1FileControllerIndex', options);
 
 /**
@@ -1441,6 +1702,26 @@ export const goodBaseWebApiV1NotificationDigestControllerUpdateMutation = (optio
         }
     };
     return mutationOptions;
+};
+
+export const listAdminFeatureFlagGroupsQueryKey = (options?: Options<ListAdminFeatureFlagGroupsData>) => createQueryKey('listAdminFeatureFlagGroups', options);
+
+/**
+ * List the groups a feature flag can target
+ */
+export const listAdminFeatureFlagGroupsOptions = (options?: Options<ListAdminFeatureFlagGroupsData>) => {
+    return queryOptions({
+        queryFn: async ({ queryKey, signal }) => {
+            const { data } = await listAdminFeatureFlagGroups({
+                ...options,
+                ...queryKey[0],
+                signal,
+                throwOnError: true
+            });
+            return data;
+        },
+        queryKey: listAdminFeatureFlagGroupsQueryKey(options)
+    });
 };
 
 /**

@@ -1,0 +1,47 @@
+{bin} feature-flags — Installation-wide feature flags (superadmin only).
+
+Usage:
+  {bin} feature-flags list
+  {bin} feature-flags get <flag>
+  {bin} feature-flags groups
+  {bin} feature-flags evaluate <flag> [--for-account <slug>] [--for-user <email>]
+  {bin} feature-flags create <flag> [--description <text>] [--enabled]
+  {bin} feature-flags update <flag> --description <text>
+  {bin} feature-flags enable <flag>
+  {bin} feature-flags disable <flag>
+  {bin} feature-flags rollout <flag> <accounts|users|time> <percent>
+  {bin} feature-flags rollout <flag> none
+  {bin} feature-flags override <flag> <on|off|clear> --for-account <slug>
+  {bin} feature-flags override <flag> <on|off|clear> --for-user <email>
+  {bin} feature-flags override <flag> <on|off|clear> --for-group <key>
+  {bin} feature-flags delete <flag> --confirm <flag>
+
+Subcommands:
+  list      Every flag, with those the product declares but nobody created yet
+            (default if no subcommand given)
+  get       One flag with its overrides
+  groups    The groups a flag can target
+  evaluate  Whether the flag is on for an account, a user or both, and why
+  create    Create a flag, off unless --enabled is given. Its name is final
+  update    Change its description
+  enable    Switch it on for everyone. Overrides that force it off still win
+  disable   Switch it off for everyone. Overrides and the rollout still apply
+  rollout   Turn it on for a share of accounts or users, from 0.01 to 99.99
+            percent. time picks at random on every check. none clears it
+  override  Force it on or off for one target, or clear that. A user wins over
+            an account, and an account over a group
+  delete    Delete the flag and all its overrides. Code sees it as off
+
+list, get, groups and evaluate need an admin API key (sk_adm_) with api:read,
+the others one with api:write. A '{bin} login' sign-in is refused. Changes are
+recorded in the audit log.
+
+Options:
+  --json        Print the API response unchanged
+  --env <name>  Use a named environment
+
+Examples:
+  {bin} feature-flags create new_checkout --description "Redesigned checkout"
+  {bin} feature-flags override new_checkout on --for-account acme-corp
+  {bin} feature-flags rollout new_checkout accounts 25
+  {bin} feature-flags evaluate new_checkout --for-user alice@example.com

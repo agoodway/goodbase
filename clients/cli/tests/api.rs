@@ -939,6 +939,7 @@ fn account_flag_rejects_invalid_values_and_disallowed_commands() {
         &["inbound-webhook-endpoints", "list", "--account", "acme"][..],
         &["inbound-webhook-events", "list", "--account", "acme"][..],
         &["users", "list", "--account", "acme"][..],
+        &["feature-flags", "enable", "f", "--account", "acme"][..],
         &["settings", "set", "a:b", "1", "--account", "acme"][..],
     ] {
         let out = cli(&TempDir::new().unwrap(), disallowed, &vars, "");
@@ -1508,5 +1509,178 @@ fn missing_arguments_are_named_before_a_request_is_sent() {
         let out = cli(&TempDir::new().unwrap(), args, &vars, "");
         assert_eq!(out.status.code(), Some(1), "{args:?}");
         assert!(stderr(&out).contains(message), "{}", stderr(&out));
+    }
+}
+
+const FLAG: &str = r#"{"data":{"name":"checkout","description":"New","enabled":false,"rollout":{"type":"accounts","basis_points":1250,"percentage":12.5},"accounts":[{"slug":"acme","enabled":false}],"users":[{"email":"a@example.com","enabled":true}],"groups":[]}}"#;
+
+#[test]
+fn feature_flag_changes_send_one_request_each() {
+    for (args, line, body) in [
+        (
+            &["create", "checkout", "--description", "New"][..],
+            "POST /api/v1/admin/feature-flags ",
+            r#"{"description":"New","enabled":false,"name":"checkout"}"#,
+        ),
+        (
+            &["create", "checkout", "--enabled"],
+            "POST /api/v1/admin/feature-flags ",
+            r#"{"enabled":true,"name":"checkout"}"#,
+        ),
+        (
+            &["update", "checkout", "--description", ""],
+            "PATCH /api/v1/admin/feature-flags/checkout ",
+            r#"{"description":""}"#,
+        ),
+        (
+            &["enable", "checkout"],
+            "PUT /api/v1/admin/feature-flags/checkout/enabled ",
+            r#"{"enabled":true}"#,
+        ),
+        (
+            &["disable", "checkout"],
+            "PUT /api/v1/admin/feature-flags/checkout/enabled ",
+            r#"{"enabled":false}"#,
+        ),
+        (
+            &["rollout", "checkout", "accounts", "12.5%"],
+            "PUT /api/v1/admin/feature-flags/checkout/rollout ",
+            r#"{"percentage":12.5,"type":"accounts"}"#,
+        ),
+        (
+            &["rollout", "checkout", "none"],
+            "PUT /api/v1/admin/feature-flags/checkout/rollout ",
+            r#"{"type":"none"}"#,
+        ),
+        (
+            &["override", "checkout", "on", "--for-user", "a@example.com"],
+            "PUT /api/v1/admin/feature-flags/checkout/users/a%40example%2Ecom ",
+            r#"{"enabled":true}"#,
+        ),
+        (
+            &["override", "checkout", "off", "--for-account", "acme"],
+            "PUT /api/v1/admin/feature-flags/checkout/accounts/acme ",
+            r#"{"enabled":false}"#,
+        ),
+        (
+            &["override", "checkout", "clear", "--for-group", "beta"],
+            "DELETE /api/v1/admin/feature-flags/checkout/groups/beta ",
+            "",
+        ),
+    ] {
+        let args = [&["feature-flags"], args].concat();
+        let (out, request) = run(&args, 200, JSON, FLAG);
+        assert!(out.status.success(), "{args:?}: {}", stderr(&out));
+        assert!(request.starts_with(line), "{request}");
+        assert_eq!(request.split_once("\r\n\r\n").unwrap().1, body, "{args:?}");
+        assert_eq!(
+            stdout(&out),
+            "\
+Flag:         checkout
+Description:  New
+For everyone: off
+Rollout:      12.5% of accounts
+
+OVERRIDE  FOR            STATE
+user      a@example.com  on
+account   acme           off
+"
+        );
+    }
+}
+
+#[test]
+fn feature_flags_are_listed_and_evaluated() {
+    let list = r#"{"data":[{"name":"checkout","description":null,"enabled":true,"rollout":{"type":"users","percentage":25.0},"account_count":2,"user_count":1,"group_count":0,"status":"configured"}]}"#;
+    let (out, request) = run(&["feature-flags"], 200, JSON, list);
+    assert!(request.starts_with("GET /api/v1/admin/feature-flags "));
+    assert_eq!(
+        stdout(&out),
+        "\
+FLAG      STATE  ROLLOUT       OVERRIDES  STATUS      DESCRIPTION
+checkout  on     25% of users  3          configured  -
+"
+    );
+    let answer = r#"{"data":{"flag_name":"checkout","enabled":true,"reason":"rollout:users:5000","score":12,"account_slug":null,"user_email":"a@example.com"}}"#;
+    let (out, request) = run(
+        &[
+            "feature-flags",
+            "evaluate",
+            "checkout",
+            "--for-user",
+            "a+b@example.com",
+            "--for-account",
+            "acme",
+        ],
+        200,
+        JSON,
+        answer,
+    );
+    assert!(
+        request.starts_with(
+            "GET /api/v1/admin/feature-flags/checkout/evaluation?account=acme&user=a%2Bb%40example%2Ecom "
+        ),
+        "{request}"
+    );
+    assert!(
+        stdout(&out).contains("State:         on\n"),
+        "{}",
+        stdout(&out)
+    );
+    assert!(stdout(&out).contains("Rollout score: 12\n"));
+}
+
+#[test]
+fn a_flag_is_deleted_only_when_its_name_is_repeated() {
+    let args = [
+        "feature-flags",
+        "delete",
+        "checkout",
+        "--confirm",
+        "checkout",
+    ];
+    let (out, request) = run(&args, 204, JSON, "");
+    assert!(request.starts_with("DELETE /api/v1/admin/feature-flags/checkout "));
+    assert_eq!(stdout(&out), "Deleted checkout.\n");
+
+    let vars = [("URL", "http://127.0.0.1:9"), ("API_KEY", "sk_fixture")];
+    for (args, message) in [
+        (&["delete", "checkout"][..], "--confirm is required."),
+        (
+            &["delete", "checkout", "--confirm", "chekout"],
+            "--confirm checkout",
+        ),
+        (&["override", "checkout", "on"], "Name one target"),
+        (
+            &[
+                "override",
+                "checkout",
+                "on",
+                "--for-user",
+                "a@b",
+                "--for-group",
+                "g",
+            ],
+            "Name one target",
+        ),
+        (
+            &["override", "checkout", "maybe", "--for-group", "g"],
+            "Unknown state: maybe",
+        ),
+        (&["rollout", "checkout", "users"], "percent required."),
+        (
+            &["rollout", "checkout", "none", "5"],
+            "none takes no percentage",
+        ),
+        (
+            &["rollout", "checkout", "users", "lots"],
+            "Not a percentage: lots",
+        ),
+        (&["create"], "name required."),
+    ] {
+        let args = [&["feature-flags"], args].concat();
+        let out = cli(&TempDir::new().unwrap(), &args, &vars, "");
+        assert_eq!(out.status.code(), Some(1), "{args:?}");
+        assert!(stderr(&out).contains(message), "{args:?}: {}", stderr(&out));
     }
 }

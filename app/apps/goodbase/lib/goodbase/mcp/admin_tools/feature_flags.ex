@@ -29,11 +29,10 @@ defmodule GoodBase.MCP.AdminTools.FeatureFlags do
 
   use GoodBase.MCP.Tools
 
-  alias GoodBase.Accounts
+  alias GoodBase.{Accounts, AdminJSON}
   alias GoodBase.Accounts.{Account, Scope, User}
-  alias GoodBase.Authorization
   alias GoodBase.FeatureFlags
-  alias GoodBase.FeatureFlags.{Catalog, Definition, Flag, GroupCatalog, Rollout}
+  alias GoodBase.FeatureFlags.{Catalog, Flag, GroupCatalog, Rollout}
   alias GoodBase.MCP.{Context, Result}
 
   access "list_feature_flags", scope: :read, superadmin: true
@@ -54,7 +53,7 @@ defmodule GoodBase.MCP.AdminTools.FeatureFlags do
         flags =
           FeatureFlags.list_catalog_entries()
           |> maybe_filter_unconfigured(include_unconfigured?)
-          |> Enum.map(&catalog_entry_summary/1)
+          |> Enum.map(&AdminJSON.flag_entry/1)
 
         Result.ok(%{flags: flags})
       end)
@@ -72,7 +71,7 @@ defmodule GoodBase.MCP.AdminTools.FeatureFlags do
     run(fn args, state ->
       with_superadmin(state, fn _scope ->
         case resolve_flag(args) do
-          {:ok, flag} -> Result.ok(%{flag: flag_detail(flag)})
+          {:ok, flag} -> Result.ok(%{flag: AdminJSON.flag(flag)})
           error -> format_error(error)
         end
       end)
@@ -88,13 +87,7 @@ defmodule GoodBase.MCP.AdminTools.FeatureFlags do
     run(fn _args, state ->
       with_superadmin(state, fn _scope ->
         groups =
-          Enum.map(GroupCatalog.list(), fn group ->
-            %{
-              key: group.key,
-              label: group.label,
-              description: group.description
-            }
-          end)
+          Enum.map(GroupCatalog.list(), &AdminJSON.flag_group/1)
 
         Result.ok(%{groups: groups})
       end)
@@ -123,17 +116,7 @@ defmodule GoodBase.MCP.AdminTools.FeatureFlags do
         with {:ok, flag_name} <- resolve_flag_name(args),
              {:ok, account} <- resolve_optional_account(args[:account_slug]),
              {:ok, user} <- resolve_optional_user(args[:user_email]) do
-          target = build_eval_scope(account, user)
-          %{enabled?: enabled?, reason: reason} = evaluate_name(flag_name, target)
-
-          Result.ok(%{
-            flag_name: flag_name,
-            enabled: enabled?,
-            reason: format_reason(reason),
-            score: extract_score(reason),
-            account_slug: account && account.slug,
-            user_email: user && user.email
-          })
+          Result.ok(AdminJSON.flag_evaluation(flag_name, account, user))
         else
           error -> format_error(error)
         end
@@ -165,12 +148,12 @@ defmodule GoodBase.MCP.AdminTools.FeatureFlags do
       with_superadmin(state, fn scope ->
         attrs = %{
           name: args.name,
-          description: resolve_create_description(args.name, args[:description]),
+          description: Catalog.description(args.name, args[:description]),
           enabled: args.enabled
         }
 
         case FeatureFlags.create_flag(scope, attrs) do
-          {:ok, flag} -> Result.ok(%{flag: flag_detail(flag)})
+          {:ok, flag} -> Result.ok(%{flag: AdminJSON.flag(flag)})
           error -> format_error(error)
         end
       end)
@@ -196,7 +179,7 @@ defmodule GoodBase.MCP.AdminTools.FeatureFlags do
         with {:ok, flag} <- resolve_flag(args),
              {:ok, updated} <-
                FeatureFlags.update_flag(scope, flag, %{description: description}) do
-          Result.ok(%{flag: flag_detail(updated)})
+          Result.ok(%{flag: AdminJSON.flag(updated)})
         else
           error -> format_error(error)
         end
@@ -222,7 +205,7 @@ defmodule GoodBase.MCP.AdminTools.FeatureFlags do
       with_superadmin(state, fn scope ->
         with {:ok, flag} <- resolve_flag(args),
              {:ok, updated} <- FeatureFlags.set_enabled(scope, flag, enabled) do
-          Result.ok(%{flag: flag_detail(updated)})
+          Result.ok(%{flag: AdminJSON.flag(updated)})
         else
           error -> format_error(error)
         end
@@ -257,7 +240,7 @@ defmodule GoodBase.MCP.AdminTools.FeatureFlags do
              {:ok, rollout_type} <- parse_rollout_type(raw_type),
              {:ok, basis_points} <- parse_rollout_percentage(rollout_type, args[:percentage]),
              {:ok, updated} <- FeatureFlags.set_rollout(scope, flag, rollout_type, basis_points) do
-          Result.ok(%{flag: flag_detail(updated)})
+          Result.ok(%{flag: AdminJSON.flag(updated)})
         else
           error -> format_error(error)
         end
@@ -333,7 +316,7 @@ defmodule GoodBase.MCP.AdminTools.FeatureFlags do
         with {:ok, flag} <- resolve_flag(args),
              {:ok, account} <- fetch_account(slug),
              :ok <- FeatureFlags.remove_account(scope, flag, account.id) do
-          Result.ok(%{flag: flag_detail(flag)})
+          Result.ok(%{flag: AdminJSON.flag(flag)})
         else
           error -> format_error(error)
         end
@@ -367,7 +350,7 @@ defmodule GoodBase.MCP.AdminTools.FeatureFlags do
         with {:ok, flag} <- resolve_flag(args),
              {:ok, user} <- fetch_user(email),
              {:ok, _user} <- FeatureFlags.set_user_override(scope, flag, user, enabled) do
-          Result.ok(%{flag: flag_detail(flag)})
+          Result.ok(%{flag: AdminJSON.flag(flag)})
         else
           error -> format_error(error)
         end
@@ -396,7 +379,7 @@ defmodule GoodBase.MCP.AdminTools.FeatureFlags do
         with {:ok, flag} <- resolve_flag(args),
              {:ok, user} <- fetch_user(email),
              :ok <- FeatureFlags.remove_user_override(scope, flag, user.id) do
-          Result.ok(%{flag: flag_detail(flag)})
+          Result.ok(%{flag: AdminJSON.flag(flag)})
         else
           error -> format_error(error)
         end
@@ -429,7 +412,7 @@ defmodule GoodBase.MCP.AdminTools.FeatureFlags do
 
         with {:ok, flag} <- resolve_flag(args),
              {:ok, _link} <- FeatureFlags.set_group_override(scope, flag, key, enabled) do
-          Result.ok(%{flag: flag_detail(flag)})
+          Result.ok(%{flag: AdminJSON.flag(flag)})
         else
           error -> format_error(error)
         end
@@ -458,7 +441,7 @@ defmodule GoodBase.MCP.AdminTools.FeatureFlags do
 
         with {:ok, flag} <- resolve_flag(args),
              :ok <- FeatureFlags.remove_group_override(scope, flag, safe_key) do
-          Result.ok(%{flag: flag_detail(flag)})
+          Result.ok(%{flag: AdminJSON.flag(flag)})
         else
           error -> format_error(error)
         end
@@ -482,7 +465,7 @@ defmodule GoodBase.MCP.AdminTools.FeatureFlags do
     with {:ok, flag} <- resolve_flag(args),
          {:ok, account} <- fetch_account(slug),
          {:ok, _account} <- FeatureFlags.set_account_override(scope, flag, account, enabled) do
-      Result.ok(%{flag: flag_detail(flag)})
+      Result.ok(%{flag: AdminJSON.flag(flag)})
     else
       error -> format_error(error)
     end
@@ -523,25 +506,6 @@ defmodule GoodBase.MCP.AdminTools.FeatureFlags do
     case present_string(raw_email) do
       nil -> {:ok, nil}
       email -> fetch_user(email)
-    end
-  end
-
-  defp build_eval_scope(nil, nil), do: nil
-  defp build_eval_scope(%Account{} = account, nil), do: %Scope{account: account}
-  defp build_eval_scope(nil, %User{} = user), do: Scope.for_user(user)
-
-  defp build_eval_scope(%Account{} = account, %User{} = user) do
-    case Authorization.load_scope(Scope.for_user(user), account) do
-      {:ok, %Scope{} = scope} -> scope
-      {:error, :unauthorized} -> %Scope{user: user, account: account}
-    end
-  end
-
-  defp evaluate_name(flag_name, target) do
-    if String.contains?(flag_name, <<0>>) do
-      %{enabled?: false, reason: :missing}
-    else
-      FeatureFlags.evaluate(flag_name, target)
     end
   end
 
@@ -599,150 +563,6 @@ defmodule GoodBase.MCP.AdminTools.FeatureFlags do
   defp maybe_filter_unconfigured(entries, false) do
     Enum.reject(entries, &is_nil(&1.flag))
   end
-
-  defp resolve_create_description(name, raw_description) do
-    case present_string(raw_description) do
-      nil -> catalog_description(name) || raw_description
-      _present -> raw_description
-    end
-  end
-
-  defp catalog_description(name) when is_binary(name) do
-    case Catalog.fetch(String.trim(name)) do
-      {:ok, %Definition{description: description}} when is_binary(description) -> description
-      _other -> nil
-    end
-  end
-
-  defp catalog_description(_name), do: nil
-
-  defp catalog_entry_summary(%{flag: %Flag{} = flag} = entry) do
-    flag
-    |> flag_summary()
-    |> Map.merge(lifecycle_fields(entry))
-  end
-
-  defp catalog_entry_summary(%{flag: nil, name: name, definition: definition} = entry) do
-    %{
-      id: nil,
-      name: name,
-      description: definition && definition.description,
-      enabled: false,
-      rollout: %{type: "none", basis_points: nil, percentage: nil},
-      account_count: 0,
-      account_allow_count: 0,
-      account_deny_count: 0,
-      user_count: 0,
-      group_count: 0,
-      inserted_at: nil,
-      updated_at: nil
-    }
-    |> Map.merge(lifecycle_fields(entry))
-  end
-
-  defp lifecycle_fields(%{status: status, definition: definition}) do
-    %{
-      status: Atom.to_string(status),
-      owner: definition && definition.owner,
-      sunset_on: format_date(definition && definition.sunset_on),
-      source: format_source(definition && definition.source)
-    }
-  end
-
-  defp format_date(%Date{} = date), do: Date.to_iso8601(date)
-  defp format_date(_other), do: nil
-
-  defp format_source(source) when is_binary(source), do: source
-  defp format_source(source) when is_atom(source) and not is_nil(source), do: inspect(source)
-  defp format_source(_other), do: nil
-
-  defp flag_summary(%Flag{} = flag) do
-    %{
-      id: flag.id,
-      name: flag.name,
-      description: flag.description,
-      enabled: flag.enabled,
-      rollout: rollout_map(flag),
-      account_count: flag.account_count,
-      account_allow_count: flag.account_allow_count,
-      account_deny_count: flag.account_deny_count,
-      user_count: flag.user_count,
-      group_count: flag.group_count,
-      inserted_at: flag.inserted_at,
-      updated_at: flag.updated_at
-    }
-  end
-
-  defp flag_detail(%Flag{} = flag) do
-    account_overrides = FeatureFlags.list_flag_account_overrides(flag)
-    user_overrides = FeatureFlags.list_flag_user_overrides(flag)
-    group_overrides = FeatureFlags.list_flag_group_overrides(flag)
-    allow_count = Enum.count(account_overrides, & &1.enabled)
-    deny_count = length(account_overrides) - allow_count
-
-    flag
-    |> flag_summary()
-    |> Map.merge(%{
-      account_count: length(account_overrides),
-      account_allow_count: allow_count,
-      account_deny_count: deny_count,
-      user_count: length(user_overrides),
-      group_count: length(group_overrides),
-      accounts: Enum.map(account_overrides, &account_override_map/1),
-      users: Enum.map(user_overrides, &user_override_map/1),
-      groups: Enum.map(group_overrides, &group_override_map/1)
-    })
-  end
-
-  defp rollout_map(%Flag{rollout_type: type, rollout_basis_points: bp}) do
-    %{
-      type: Atom.to_string(type || :none),
-      basis_points: bp,
-      percentage: bp && bp / 100
-    }
-  end
-
-  defp account_override_map(%{account: %Account{} = account, enabled: enabled}) do
-    %{
-      id: account.id,
-      name: account.name,
-      slug: account.slug,
-      status: account.status,
-      enabled: enabled
-    }
-  end
-
-  defp user_override_map(%{user: %User{} = user, enabled: enabled}) do
-    %{
-      id: user.id,
-      email: user.email,
-      enabled: enabled
-    }
-  end
-
-  defp group_override_map(%{group_key: key, group: group, enabled: enabled}) do
-    %{
-      key: key,
-      label: group && group.label,
-      enabled: enabled,
-      registered: not is_nil(group)
-    }
-  end
-
-  defp format_reason(:global), do: "global"
-  defp format_reason(:default), do: "default"
-  defp format_reason(:missing), do: "missing"
-  defp format_reason({:user_override, enabled}), do: "user_override:#{enabled}"
-  defp format_reason({:account_override, enabled}), do: "account_override:#{enabled}"
-  defp format_reason({:group, key, enabled}), do: "group:#{key}:#{enabled}"
-  defp format_reason({:rollout, type, bp, _opts}), do: "rollout:#{type}:#{bp}"
-  defp format_reason({:rollout_excluded, type, bp, _opts}), do: "rollout_excluded:#{type}:#{bp}"
-  defp format_reason({:rollout, type, bp}), do: "rollout:#{type}:#{bp}"
-  defp format_reason({:rollout_excluded, type, bp}), do: "rollout_excluded:#{type}:#{bp}"
-
-  defp extract_score({:rollout, _type, _bp, score: score}), do: score
-  defp extract_score({:rollout_excluded, _type, _bp, score: score}), do: score
-  defp extract_score(_reason), do: nil
 
   defp format_error({:error, :missing_identifier}),
     do: Result.error("Provide either id or name")

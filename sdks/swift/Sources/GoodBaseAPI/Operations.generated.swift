@@ -279,6 +279,16 @@ public struct SuperadminOperations: Sendable {
                         transport: transport, middlewares: middlewares + [scope])
     }
 
+    public func evaluateAdminFeatureFlag(_ input: Operations.evaluateAdminFeatureFlag.Input) throws -> QueryOptions<Components.Schemas.AdminFeatureFlagEvaluationResponse> {
+        let key = scope.key("admin_feature_flags", .string(Operations.evaluateAdminFeatureFlag.id),
+            try scope.argument(input.path.name),
+            try scope.argument(input.query.account),
+            try scope.argument(input.query.user))
+        return QueryOptions(key: key, meta: ["persist": false]) { _ in
+            try await client.evaluateAdminFeatureFlag(input).ok.body.json
+        }
+    }
+
     @MainActor
     public func applyAccountProfileChange(_ input: Operations.applyAccountProfileChange.Input) async throws -> Components.Schemas.AccountProfileResult {
         try await client.applyAccountProfileChange(input).ok.body.json
@@ -310,6 +320,34 @@ public struct SuperadminOperations: Sendable {
     }
 
     @MainActor
+    public func setAdminFeatureFlagEnabled(_ input: Operations.setAdminFeatureFlagEnabled.Input, cache: any QueryInvalidating) async throws -> Components.Schemas.AdminFeatureFlagResponse {
+        let result = try await client.setAdminFeatureFlagEnabled(input).ok.body.json
+        await cache.invalidate(scope.key("admin_feature_flags"))
+        return result
+    }
+
+    @MainActor
+    public func setAdminFeatureFlagRollout(_ input: Operations.setAdminFeatureFlagRollout.Input, cache: any QueryInvalidating) async throws -> Components.Schemas.AdminFeatureFlagResponse {
+        let result = try await client.setAdminFeatureFlagRollout(input).ok.body.json
+        await cache.invalidate(scope.key("admin_feature_flags"))
+        return result
+    }
+
+    @MainActor
+    public func clearAdminFeatureFlagUser(_ input: Operations.clearAdminFeatureFlagUser.Input, cache: any QueryInvalidating) async throws -> Components.Schemas.AdminFeatureFlagResponse {
+        let result = try await client.clearAdminFeatureFlagUser(input).ok.body.json
+        await cache.invalidate(scope.key("admin_feature_flags"))
+        return result
+    }
+
+    @MainActor
+    public func setAdminFeatureFlagUser(_ input: Operations.setAdminFeatureFlagUser.Input, cache: any QueryInvalidating) async throws -> Components.Schemas.AdminFeatureFlagResponse {
+        let result = try await client.setAdminFeatureFlagUser(input).ok.body.json
+        await cache.invalidate(scope.key("admin_feature_flags"))
+        return result
+    }
+
+    @MainActor
     public func queryAccountProfiles(_ input: Operations.queryAccountProfiles.Input) async throws -> Components.Schemas.AccountProfilePage {
         try await client.queryAccountProfiles(input).ok.body.json
     }
@@ -319,6 +357,76 @@ public struct SuperadminOperations: Sendable {
             try scope.argument(input.path.idOrEmail))
         return QueryOptions(key: key, meta: ["persist": false]) { _ in
             try await client.getAdminUser(input).ok.body.json
+        }
+    }
+
+    @MainActor
+    public func clearAdminFeatureFlagGroup(_ input: Operations.clearAdminFeatureFlagGroup.Input, cache: any QueryInvalidating) async throws -> Components.Schemas.AdminFeatureFlagResponse {
+        let result = try await client.clearAdminFeatureFlagGroup(input).ok.body.json
+        await cache.invalidate(scope.key("admin_feature_flags"))
+        return result
+    }
+
+    @MainActor
+    public func setAdminFeatureFlagGroup(_ input: Operations.setAdminFeatureFlagGroup.Input, cache: any QueryInvalidating) async throws -> Components.Schemas.AdminFeatureFlagResponse {
+        let result = try await client.setAdminFeatureFlagGroup(input).ok.body.json
+        await cache.invalidate(scope.key("admin_feature_flags"))
+        return result
+    }
+
+    @MainActor
+    public func clearAdminFeatureFlagAccount(_ input: Operations.clearAdminFeatureFlagAccount.Input, cache: any QueryInvalidating) async throws -> Components.Schemas.AdminFeatureFlagResponse {
+        let result = try await client.clearAdminFeatureFlagAccount(input).ok.body.json
+        await cache.invalidate(scope.key("admin_feature_flags"))
+        return result
+    }
+
+    @MainActor
+    public func setAdminFeatureFlagAccount(_ input: Operations.setAdminFeatureFlagAccount.Input, cache: any QueryInvalidating) async throws -> Components.Schemas.AdminFeatureFlagResponse {
+        let result = try await client.setAdminFeatureFlagAccount(input).ok.body.json
+        await cache.invalidate(scope.key("admin_feature_flags"))
+        return result
+    }
+
+    public func listAdminFeatureFlags(_ input: Operations.listAdminFeatureFlags.Input) -> QueryOptions<Components.Schemas.AdminFeatureFlagListResponse> {
+        let key = scope.key("admin_feature_flags", .string(Operations.listAdminFeatureFlags.id))
+        return QueryOptions(key: key, meta: ["persist": false]) { _ in
+            try await client.listAdminFeatureFlags(input).ok.body.json
+        }
+    }
+
+    @MainActor
+    public func createAdminFeatureFlag(_ input: Operations.createAdminFeatureFlag.Input, cache: any QueryInvalidating) async throws -> Components.Schemas.AdminFeatureFlagResponse {
+        let result = try await client.createAdminFeatureFlag(input).created.body.json
+        await cache.invalidate(scope.key("admin_feature_flags"))
+        return result
+    }
+
+    @MainActor
+    public func deleteAdminFeatureFlag(_ input: Operations.deleteAdminFeatureFlag.Input, cache: any QueryInvalidating) async throws -> Void {
+        _ = try await client.deleteAdminFeatureFlag(input).noContent
+        await cache.invalidate(scope.key("admin_feature_flags"))
+    }
+
+    public func getAdminFeatureFlag(_ input: Operations.getAdminFeatureFlag.Input) throws -> QueryOptions<Components.Schemas.AdminFeatureFlagResponse> {
+        let key = scope.key("admin_feature_flags", .string(Operations.getAdminFeatureFlag.id),
+            try scope.argument(input.path.name))
+        return QueryOptions(key: key, meta: ["persist": false]) { _ in
+            try await client.getAdminFeatureFlag(input).ok.body.json
+        }
+    }
+
+    @MainActor
+    public func updateAdminFeatureFlag(_ input: Operations.updateAdminFeatureFlag.Input, cache: any QueryInvalidating) async throws -> Components.Schemas.AdminFeatureFlagResponse {
+        let result = try await client.updateAdminFeatureFlag(input).ok.body.json
+        await cache.invalidate(scope.key("admin_feature_flags"))
+        return result
+    }
+
+    public func listAdminFeatureFlagGroups(_ input: Operations.listAdminFeatureFlagGroups.Input) -> QueryOptions<Components.Schemas.AdminFeatureFlagGroupListResponse> {
+        let key = scope.key("admin_feature_flag_groups", .string(Operations.listAdminFeatureFlagGroups.id))
+        return QueryOptions(key: key, meta: ["persist": false]) { _ in
+            try await client.listAdminFeatureFlagGroups(input).ok.body.json
         }
     }
 

@@ -255,6 +255,36 @@ defmodule GoodBaseWeb.Router do
     post "/admin/account-profiles/apply", AccountProfiles.AdminController, :apply
     get "/admin/users", Admin.UserController, :index
     get "/admin/users/:id_or_email", Admin.UserController, :show
+    get "/admin/feature-flags", Admin.FeatureFlagController, :index
+    post "/admin/feature-flags", Admin.FeatureFlagController, :create
+    get "/admin/feature-flags/:name", Admin.FeatureFlagController, :show
+    patch "/admin/feature-flags/:name", Admin.FeatureFlagController, :update
+    delete "/admin/feature-flags/:name", Admin.FeatureFlagController, :delete
+    put "/admin/feature-flags/:name/enabled", Admin.FeatureFlagController, :set_enabled
+    put "/admin/feature-flags/:name/rollout", Admin.FeatureFlagController, :set_rollout
+    get "/admin/feature-flags/:name/evaluation", Admin.FeatureFlagController, :evaluate
+
+    put "/admin/feature-flags/:name/accounts/:slug",
+        Admin.FeatureFlagOverrideController,
+        :set_account
+
+    delete "/admin/feature-flags/:name/accounts/:slug",
+           Admin.FeatureFlagOverrideController,
+           :clear_account
+
+    put "/admin/feature-flags/:name/users/:email", Admin.FeatureFlagOverrideController, :set_user
+
+    delete "/admin/feature-flags/:name/users/:email",
+           Admin.FeatureFlagOverrideController,
+           :clear_user
+
+    put "/admin/feature-flags/:name/groups/:key", Admin.FeatureFlagOverrideController, :set_group
+
+    delete "/admin/feature-flags/:name/groups/:key",
+           Admin.FeatureFlagOverrideController,
+           :clear_group
+
+    get "/admin/feature-flag-groups", Admin.FeatureFlagController, :groups
     get "/admin/settings", Admin.SettingController, :index
     patch "/admin/settings", Admin.SettingController, :update
     get "/admin/settings/:key", Admin.SettingController, :show

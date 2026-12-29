@@ -2,7 +2,7 @@
 
 import type { Client, Options as Options2, TDataShape } from './client';
 import { client } from './client.gen';
-import type { ApplyAccountProfileChangeData, ApplyAccountProfileChangeErrors, ApplyAccountProfileChangeResponses, GetAccountOpenApiData, GetAccountOpenApiErrors, GetAccountOpenApiResponses, GetAccountProfileData, GetAccountProfileErrors, GetAccountProfileResponses, GetAccountUsageData, GetAccountUsageErrors, GetAccountUsageResponses, GetAdminSettingData, GetAdminSettingErrors, GetAdminSettingResponses, GetAdminUserData, GetAdminUserErrors, GetAdminUserResponses, GoodBaseRuntimeWebProductionControllerIncidentData, GoodBaseRuntimeWebProductionControllerIncidentErrors, GoodBaseRuntimeWebProductionControllerIncidentResponses, GoodBaseRuntimeWebProductionControllerIncidentsData, GoodBaseRuntimeWebProductionControllerIncidentsErrors, GoodBaseRuntimeWebProductionControllerIncidentsResponses, GoodBaseRuntimeWebProductionControllerNodesData, GoodBaseRuntimeWebProductionControllerNodesErrors, GoodBaseRuntimeWebProductionControllerNodesResponses, GoodBaseRuntimeWebProductionControllerObservationData, GoodBaseRuntimeWebProductionControllerObservationErrors, GoodBaseRuntimeWebProductionControllerObservationResponses, GoodBaseRuntimeWebProductionControllerObservationsData, GoodBaseRuntimeWebProductionControllerObservationsErrors, GoodBaseRuntimeWebProductionControllerObservationsResponses, GoodBaseSearchWebApiSearchControllerResolveData, GoodBaseSearchWebApiSearchControllerResolveErrors, GoodBaseSearchWebApiSearchControllerResolveResponses, GoodBaseSearchWebApiSearchControllerResourcesData, GoodBaseSearchWebApiSearchControllerResourcesErrors, GoodBaseSearchWebApiSearchControllerResourcesResponses, GoodBaseSearchWebApiSearchControllerRetrieveData, GoodBaseSearchWebApiSearchControllerRetrieveErrors, GoodBaseSearchWebApiSearchControllerRetrieveResponses, GoodBaseSearchWebApiSearchControllerSearchData, GoodBaseSearchWebApiSearchControllerSearchErrors, GoodBaseSearchWebApiSearchControllerSearchResponses, GoodBaseSearchWebApiSearchControllerSimilarData, GoodBaseSearchWebApiSearchControllerSimilarErrors, GoodBaseSearchWebApiSearchControllerSimilarResponses, GoodBaseSearchWebApiSearchControllerSuggestData, GoodBaseSearchWebApiSearchControllerSuggestErrors, GoodBaseSearchWebApiSearchControllerSuggestResponses, GoodBaseWebApiV1AccountControllerIndexData, GoodBaseWebApiV1AccountControllerIndexErrors, GoodBaseWebApiV1AccountControllerIndexResponses, GoodBaseWebApiV1AccountSettingsControllerShowData, GoodBaseWebApiV1AccountSettingsControllerShowErrors, GoodBaseWebApiV1AccountSettingsControllerShowResponses, GoodBaseWebApiV1AccountSettingsControllerUpdateData, GoodBaseWebApiV1AccountSettingsControllerUpdateErrors, GoodBaseWebApiV1AccountSettingsControllerUpdateResponses, GoodBaseWebApiV1FileControllerConfirmData, GoodBaseWebApiV1FileControllerConfirmErrors, GoodBaseWebApiV1FileControllerConfirmResponses, GoodBaseWebApiV1FileControllerCreateData, GoodBaseWebApiV1FileControllerCreateErrors, GoodBaseWebApiV1FileControllerCreateResponses, GoodBaseWebApiV1FileControllerDeleteData, GoodBaseWebApiV1FileControllerDeleteErrors, GoodBaseWebApiV1FileControllerDeleteResponses, GoodBaseWebApiV1FileControllerIndexData, GoodBaseWebApiV1FileControllerIndexErrors, GoodBaseWebApiV1FileControllerIndexResponses, GoodBaseWebApiV1FileControllerPresignData, GoodBaseWebApiV1FileControllerPresignErrors, GoodBaseWebApiV1FileControllerPresignResponses, GoodBaseWebApiV1FileControllerShowData, GoodBaseWebApiV1FileControllerShowErrors, GoodBaseWebApiV1FileControllerShowResponses, GoodBaseWebApiV1FileControllerUrlData, GoodBaseWebApiV1FileControllerUrlErrors, GoodBaseWebApiV1FileControllerUrlResponses, GoodBaseWebApiV1MeControllerShowData, GoodBaseWebApiV1MeControllerShowErrors, GoodBaseWebApiV1MeControllerShowResponses, GoodBaseWebApiV1NotificationControllerIndexData, GoodBaseWebApiV1NotificationControllerIndexErrors, GoodBaseWebApiV1NotificationControllerIndexResponses, GoodBaseWebApiV1NotificationControllerReadData, GoodBaseWebApiV1NotificationControllerReadErrors, GoodBaseWebApiV1NotificationControllerReadResponses, GoodBaseWebApiV1NotificationDigestControllerShowData, GoodBaseWebApiV1NotificationDigestControllerShowErrors, GoodBaseWebApiV1NotificationDigestControllerShowResponses, GoodBaseWebApiV1NotificationDigestControllerUpdateData, GoodBaseWebApiV1NotificationDigestControllerUpdateErrors, GoodBaseWebApiV1NotificationDigestControllerUpdateResponses, GoodBaseWebApiV1NotificationKindControllerIndexData, GoodBaseWebApiV1NotificationKindControllerIndexErrors, GoodBaseWebApiV1NotificationKindControllerIndexResponses, GoodBaseWebApiV1NotificationPreferenceControllerShowData, GoodBaseWebApiV1NotificationPreferenceControllerShowErrors, GoodBaseWebApiV1NotificationPreferenceControllerShowResponses, GoodBaseWebApiV1NotificationPreferenceControllerUpdateData, GoodBaseWebApiV1NotificationPreferenceControllerUpdateErrors, GoodBaseWebApiV1NotificationPreferenceControllerUpdateResponses, GoodBaseWebApiV1PluginControllerIndexData, GoodBaseWebApiV1PluginControllerIndexErrors, GoodBaseWebApiV1PluginControllerIndexResponses, GoodBaseWebApiV1PluginControllerInstalledData, GoodBaseWebApiV1PluginControllerInstalledErrors, GoodBaseWebApiV1PluginControllerInstalledResponses, GoodBaseWebApiV1PluginControllerReadData, GoodBaseWebApiV1PluginControllerReadErrors, GoodBaseWebApiV1PluginControllerReadResponses, GoodBaseWebApiV1PluginControllerRunData, GoodBaseWebApiV1PluginControllerRunErrors, GoodBaseWebApiV1PluginControllerRunResponses, GoodBaseWebApiV1PluginControllerShowData, GoodBaseWebApiV1PluginControllerShowErrors, GoodBaseWebApiV1PluginControllerShowResponses, GoodBaseWebApiV1PluginControllerUpdateData, GoodBaseWebApiV1PluginControllerUpdateErrors, GoodBaseWebApiV1PluginControllerUpdateResponses, GoodBaseWebApiV1PreferencesControllerShowData, GoodBaseWebApiV1PreferencesControllerShowErrors, GoodBaseWebApiV1PreferencesControllerShowResponses, GoodBaseWebApiV1PreferencesControllerUpdateData, GoodBaseWebApiV1PreferencesControllerUpdateErrors, GoodBaseWebApiV1PreferencesControllerUpdateResponses, GoodBaseWebApiV1ServiceAccountControllerCreateCredentialData, GoodBaseWebApiV1ServiceAccountControllerCreateCredentialErrors, GoodBaseWebApiV1ServiceAccountControllerCreateCredentialResponses, GoodBaseWebApiV1ServiceAccountControllerCreateData, GoodBaseWebApiV1ServiceAccountControllerCreateErrors, GoodBaseWebApiV1ServiceAccountControllerCreateResponses, GoodBaseWebApiV1ServiceAccountControllerCredentialsData, GoodBaseWebApiV1ServiceAccountControllerCredentialsErrors, GoodBaseWebApiV1ServiceAccountControllerCredentialsResponses, GoodBaseWebApiV1ServiceAccountControllerIndexData, GoodBaseWebApiV1ServiceAccountControllerIndexErrors, GoodBaseWebApiV1ServiceAccountControllerIndexResponses, GoodBaseWebApiV1ServiceAccountControllerResumeData, GoodBaseWebApiV1ServiceAccountControllerResumeErrors, GoodBaseWebApiV1ServiceAccountControllerResumeResponses, GoodBaseWebApiV1ServiceAccountControllerRevokeCredentialData, GoodBaseWebApiV1ServiceAccountControllerRevokeCredentialErrors, GoodBaseWebApiV1ServiceAccountControllerRevokeCredentialResponses, GoodBaseWebApiV1ServiceAccountControllerRevokeData, GoodBaseWebApiV1ServiceAccountControllerRevokeErrors, GoodBaseWebApiV1ServiceAccountControllerRevokeResponses, GoodBaseWebApiV1ServiceAccountControllerShowData, GoodBaseWebApiV1ServiceAccountControllerShowErrors, GoodBaseWebApiV1ServiceAccountControllerShowResponses, GoodBaseWebApiV1ServiceAccountControllerSuspendData, GoodBaseWebApiV1ServiceAccountControllerSuspendErrors, GoodBaseWebApiV1ServiceAccountControllerSuspendResponses, GoodBaseWebApiV1ServiceAccountControllerUpdateData, GoodBaseWebApiV1ServiceAccountControllerUpdateErrors, GoodBaseWebApiV1ServiceAccountControllerUpdatePermissionsData, GoodBaseWebApiV1ServiceAccountControllerUpdatePermissionsErrors, GoodBaseWebApiV1ServiceAccountControllerUpdatePermissionsResponses, GoodBaseWebApiV1ServiceAccountControllerUpdateResponses, GoodBaseWebApiV1SocketTokenControllerCreateData, GoodBaseWebApiV1SocketTokenControllerCreateErrors, GoodBaseWebApiV1SocketTokenControllerCreateResponses, ListAdminSettingsData, ListAdminSettingsErrors, ListAdminSettingsResponses, ListAdminUsersData, ListAdminUsersErrors, ListAdminUsersResponses, PreviewAccountProfileChangeData, PreviewAccountProfileChangeErrors, PreviewAccountProfileChangeResponses, QueryAccountProfilesData, QueryAccountProfilesErrors, QueryAccountProfilesResponses, RegisterPushDeviceData, RegisterPushDeviceErrors, RegisterPushDeviceResponses, UnregisterPushDeviceData, UnregisterPushDeviceErrors, UnregisterPushDeviceResponses, UpdateAdminSettingsData, UpdateAdminSettingsErrors, UpdateAdminSettingsResponses } from './types.gen';
+import type { ApplyAccountProfileChangeData, ApplyAccountProfileChangeErrors, ApplyAccountProfileChangeResponses, ClearAdminFeatureFlagAccountData, ClearAdminFeatureFlagAccountErrors, ClearAdminFeatureFlagAccountResponses, ClearAdminFeatureFlagGroupData, ClearAdminFeatureFlagGroupErrors, ClearAdminFeatureFlagGroupResponses, ClearAdminFeatureFlagUserData, ClearAdminFeatureFlagUserErrors, ClearAdminFeatureFlagUserResponses, CreateAdminFeatureFlagData, CreateAdminFeatureFlagErrors, CreateAdminFeatureFlagResponses, DeleteAdminFeatureFlagData, DeleteAdminFeatureFlagErrors, DeleteAdminFeatureFlagResponses, EvaluateAdminFeatureFlagData, EvaluateAdminFeatureFlagErrors, EvaluateAdminFeatureFlagResponses, GetAccountOpenApiData, GetAccountOpenApiErrors, GetAccountOpenApiResponses, GetAccountProfileData, GetAccountProfileErrors, GetAccountProfileResponses, GetAccountUsageData, GetAccountUsageErrors, GetAccountUsageResponses, GetAdminFeatureFlagData, GetAdminFeatureFlagErrors, GetAdminFeatureFlagResponses, GetAdminSettingData, GetAdminSettingErrors, GetAdminSettingResponses, GetAdminUserData, GetAdminUserErrors, GetAdminUserResponses, GoodBaseRuntimeWebProductionControllerIncidentData, GoodBaseRuntimeWebProductionControllerIncidentErrors, GoodBaseRuntimeWebProductionControllerIncidentResponses, GoodBaseRuntimeWebProductionControllerIncidentsData, GoodBaseRuntimeWebProductionControllerIncidentsErrors, GoodBaseRuntimeWebProductionControllerIncidentsResponses, GoodBaseRuntimeWebProductionControllerNodesData, GoodBaseRuntimeWebProductionControllerNodesErrors, GoodBaseRuntimeWebProductionControllerNodesResponses, GoodBaseRuntimeWebProductionControllerObservationData, GoodBaseRuntimeWebProductionControllerObservationErrors, GoodBaseRuntimeWebProductionControllerObservationResponses, GoodBaseRuntimeWebProductionControllerObservationsData, GoodBaseRuntimeWebProductionControllerObservationsErrors, GoodBaseRuntimeWebProductionControllerObservationsResponses, GoodBaseSearchWebApiSearchControllerResolveData, GoodBaseSearchWebApiSearchControllerResolveErrors, GoodBaseSearchWebApiSearchControllerResolveResponses, GoodBaseSearchWebApiSearchControllerResourcesData, GoodBaseSearchWebApiSearchControllerResourcesErrors, GoodBaseSearchWebApiSearchControllerResourcesResponses, GoodBaseSearchWebApiSearchControllerRetrieveData, GoodBaseSearchWebApiSearchControllerRetrieveErrors, GoodBaseSearchWebApiSearchControllerRetrieveResponses, GoodBaseSearchWebApiSearchControllerSearchData, GoodBaseSearchWebApiSearchControllerSearchErrors, GoodBaseSearchWebApiSearchControllerSearchResponses, GoodBaseSearchWebApiSearchControllerSimilarData, GoodBaseSearchWebApiSearchControllerSimilarErrors, GoodBaseSearchWebApiSearchControllerSimilarResponses, GoodBaseSearchWebApiSearchControllerSuggestData, GoodBaseSearchWebApiSearchControllerSuggestErrors, GoodBaseSearchWebApiSearchControllerSuggestResponses, GoodBaseWebApiV1AccountControllerIndexData, GoodBaseWebApiV1AccountControllerIndexErrors, GoodBaseWebApiV1AccountControllerIndexResponses, GoodBaseWebApiV1AccountSettingsControllerShowData, GoodBaseWebApiV1AccountSettingsControllerShowErrors, GoodBaseWebApiV1AccountSettingsControllerShowResponses, GoodBaseWebApiV1AccountSettingsControllerUpdateData, GoodBaseWebApiV1AccountSettingsControllerUpdateErrors, GoodBaseWebApiV1AccountSettingsControllerUpdateResponses, GoodBaseWebApiV1FileControllerConfirmData, GoodBaseWebApiV1FileControllerConfirmErrors, GoodBaseWebApiV1FileControllerConfirmResponses, GoodBaseWebApiV1FileControllerCreateData, GoodBaseWebApiV1FileControllerCreateErrors, GoodBaseWebApiV1FileControllerCreateResponses, GoodBaseWebApiV1FileControllerDeleteData, GoodBaseWebApiV1FileControllerDeleteErrors, GoodBaseWebApiV1FileControllerDeleteResponses, GoodBaseWebApiV1FileControllerIndexData, GoodBaseWebApiV1FileControllerIndexErrors, GoodBaseWebApiV1FileControllerIndexResponses, GoodBaseWebApiV1FileControllerPresignData, GoodBaseWebApiV1FileControllerPresignErrors, GoodBaseWebApiV1FileControllerPresignResponses, GoodBaseWebApiV1FileControllerShowData, GoodBaseWebApiV1FileControllerShowErrors, GoodBaseWebApiV1FileControllerShowResponses, GoodBaseWebApiV1FileControllerUrlData, GoodBaseWebApiV1FileControllerUrlErrors, GoodBaseWebApiV1FileControllerUrlResponses, GoodBaseWebApiV1MeControllerShowData, GoodBaseWebApiV1MeControllerShowErrors, GoodBaseWebApiV1MeControllerShowResponses, GoodBaseWebApiV1NotificationControllerIndexData, GoodBaseWebApiV1NotificationControllerIndexErrors, GoodBaseWebApiV1NotificationControllerIndexResponses, GoodBaseWebApiV1NotificationControllerReadData, GoodBaseWebApiV1NotificationControllerReadErrors, GoodBaseWebApiV1NotificationControllerReadResponses, GoodBaseWebApiV1NotificationDigestControllerShowData, GoodBaseWebApiV1NotificationDigestControllerShowErrors, GoodBaseWebApiV1NotificationDigestControllerShowResponses, GoodBaseWebApiV1NotificationDigestControllerUpdateData, GoodBaseWebApiV1NotificationDigestControllerUpdateErrors, GoodBaseWebApiV1NotificationDigestControllerUpdateResponses, GoodBaseWebApiV1NotificationKindControllerIndexData, GoodBaseWebApiV1NotificationKindControllerIndexErrors, GoodBaseWebApiV1NotificationKindControllerIndexResponses, GoodBaseWebApiV1NotificationPreferenceControllerShowData, GoodBaseWebApiV1NotificationPreferenceControllerShowErrors, GoodBaseWebApiV1NotificationPreferenceControllerShowResponses, GoodBaseWebApiV1NotificationPreferenceControllerUpdateData, GoodBaseWebApiV1NotificationPreferenceControllerUpdateErrors, GoodBaseWebApiV1NotificationPreferenceControllerUpdateResponses, GoodBaseWebApiV1PluginControllerIndexData, GoodBaseWebApiV1PluginControllerIndexErrors, GoodBaseWebApiV1PluginControllerIndexResponses, GoodBaseWebApiV1PluginControllerInstalledData, GoodBaseWebApiV1PluginControllerInstalledErrors, GoodBaseWebApiV1PluginControllerInstalledResponses, GoodBaseWebApiV1PluginControllerReadData, GoodBaseWebApiV1PluginControllerReadErrors, GoodBaseWebApiV1PluginControllerReadResponses, GoodBaseWebApiV1PluginControllerRunData, GoodBaseWebApiV1PluginControllerRunErrors, GoodBaseWebApiV1PluginControllerRunResponses, GoodBaseWebApiV1PluginControllerShowData, GoodBaseWebApiV1PluginControllerShowErrors, GoodBaseWebApiV1PluginControllerShowResponses, GoodBaseWebApiV1PluginControllerUpdateData, GoodBaseWebApiV1PluginControllerUpdateErrors, GoodBaseWebApiV1PluginControllerUpdateResponses, GoodBaseWebApiV1PreferencesControllerShowData, GoodBaseWebApiV1PreferencesControllerShowErrors, GoodBaseWebApiV1PreferencesControllerShowResponses, GoodBaseWebApiV1PreferencesControllerUpdateData, GoodBaseWebApiV1PreferencesControllerUpdateErrors, GoodBaseWebApiV1PreferencesControllerUpdateResponses, GoodBaseWebApiV1ServiceAccountControllerCreateCredentialData, GoodBaseWebApiV1ServiceAccountControllerCreateCredentialErrors, GoodBaseWebApiV1ServiceAccountControllerCreateCredentialResponses, GoodBaseWebApiV1ServiceAccountControllerCreateData, GoodBaseWebApiV1ServiceAccountControllerCreateErrors, GoodBaseWebApiV1ServiceAccountControllerCreateResponses, GoodBaseWebApiV1ServiceAccountControllerCredentialsData, GoodBaseWebApiV1ServiceAccountControllerCredentialsErrors, GoodBaseWebApiV1ServiceAccountControllerCredentialsResponses, GoodBaseWebApiV1ServiceAccountControllerIndexData, GoodBaseWebApiV1ServiceAccountControllerIndexErrors, GoodBaseWebApiV1ServiceAccountControllerIndexResponses, GoodBaseWebApiV1ServiceAccountControllerResumeData, GoodBaseWebApiV1ServiceAccountControllerResumeErrors, GoodBaseWebApiV1ServiceAccountControllerResumeResponses, GoodBaseWebApiV1ServiceAccountControllerRevokeCredentialData, GoodBaseWebApiV1ServiceAccountControllerRevokeCredentialErrors, GoodBaseWebApiV1ServiceAccountControllerRevokeCredentialResponses, GoodBaseWebApiV1ServiceAccountControllerRevokeData, GoodBaseWebApiV1ServiceAccountControllerRevokeErrors, GoodBaseWebApiV1ServiceAccountControllerRevokeResponses, GoodBaseWebApiV1ServiceAccountControllerShowData, GoodBaseWebApiV1ServiceAccountControllerShowErrors, GoodBaseWebApiV1ServiceAccountControllerShowResponses, GoodBaseWebApiV1ServiceAccountControllerSuspendData, GoodBaseWebApiV1ServiceAccountControllerSuspendErrors, GoodBaseWebApiV1ServiceAccountControllerSuspendResponses, GoodBaseWebApiV1ServiceAccountControllerUpdateData, GoodBaseWebApiV1ServiceAccountControllerUpdateErrors, GoodBaseWebApiV1ServiceAccountControllerUpdatePermissionsData, GoodBaseWebApiV1ServiceAccountControllerUpdatePermissionsErrors, GoodBaseWebApiV1ServiceAccountControllerUpdatePermissionsResponses, GoodBaseWebApiV1ServiceAccountControllerUpdateResponses, GoodBaseWebApiV1SocketTokenControllerCreateData, GoodBaseWebApiV1SocketTokenControllerCreateErrors, GoodBaseWebApiV1SocketTokenControllerCreateResponses, ListAdminFeatureFlagGroupsData, ListAdminFeatureFlagGroupsErrors, ListAdminFeatureFlagGroupsResponses, ListAdminFeatureFlagsData, ListAdminFeatureFlagsErrors, ListAdminFeatureFlagsResponses, ListAdminSettingsData, ListAdminSettingsErrors, ListAdminSettingsResponses, ListAdminUsersData, ListAdminUsersErrors, ListAdminUsersResponses, PreviewAccountProfileChangeData, PreviewAccountProfileChangeErrors, PreviewAccountProfileChangeResponses, QueryAccountProfilesData, QueryAccountProfilesErrors, QueryAccountProfilesResponses, RegisterPushDeviceData, RegisterPushDeviceErrors, RegisterPushDeviceResponses, SetAdminFeatureFlagAccountData, SetAdminFeatureFlagAccountErrors, SetAdminFeatureFlagAccountResponses, SetAdminFeatureFlagEnabledData, SetAdminFeatureFlagEnabledErrors, SetAdminFeatureFlagEnabledResponses, SetAdminFeatureFlagGroupData, SetAdminFeatureFlagGroupErrors, SetAdminFeatureFlagGroupResponses, SetAdminFeatureFlagRolloutData, SetAdminFeatureFlagRolloutErrors, SetAdminFeatureFlagRolloutResponses, SetAdminFeatureFlagUserData, SetAdminFeatureFlagUserErrors, SetAdminFeatureFlagUserResponses, UnregisterPushDeviceData, UnregisterPushDeviceErrors, UnregisterPushDeviceResponses, UpdateAdminFeatureFlagData, UpdateAdminFeatureFlagErrors, UpdateAdminFeatureFlagResponses, UpdateAdminSettingsData, UpdateAdminSettingsErrors, UpdateAdminSettingsResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean> = Options2<TData, ThrowOnError> & {
     /**
@@ -92,6 +92,24 @@ export const goodBaseSearchWebApiSearchControllerResources = <ThrowOnError exten
             }
         ],
         url: '/api/v1/search/resources',
+        ...options
+    });
+};
+
+/**
+ * Evaluate a feature flag
+ *
+ * Whether the flag is on for an account, a user, or a user in an account, and why. Without either, for the installation. A flag that does not exist is off, with the reason `missing`.
+ */
+export const evaluateAdminFeatureFlag = <ThrowOnError extends boolean = false>(options: Options<EvaluateAdminFeatureFlagData, ThrowOnError>) => {
+    return (options.client ?? client).get<EvaluateAdminFeatureFlagResponses, EvaluateAdminFeatureFlagErrors, ThrowOnError>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/feature-flags/{name}/evaluation',
         ...options
     });
 };
@@ -327,6 +345,28 @@ export const goodBaseWebApiV1MeControllerShow = <ThrowOnError extends boolean = 
 };
 
 /**
+ * Switch a feature flag on or off for everyone
+ *
+ * Keeps its overrides and rollout, which still apply while it is off.
+ */
+export const setAdminFeatureFlagEnabled = <ThrowOnError extends boolean = false>(options: Options<SetAdminFeatureFlagEnabledData, ThrowOnError>) => {
+    return (options.client ?? client).put<SetAdminFeatureFlagEnabledResponses, SetAdminFeatureFlagEnabledErrors, ThrowOnError>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/feature-flags/{name}/enabled',
+        ...options,
+        headers: {
+            'Content-Type': 'application/json',
+            ...options.headers
+        }
+    });
+};
+
+/**
  * Read current usage or historical periods
  */
 export const getAccountUsage = <ThrowOnError extends boolean = false>(options?: Options<GetAccountUsageData, ThrowOnError>) => {
@@ -366,6 +406,26 @@ export const goodBaseSearchWebApiSearchControllerSearch = <ThrowOnError extends 
         headers: {
             'Content-Type': 'application/json',
             ...options?.headers
+        }
+    });
+};
+
+/**
+ * Set or clear a feature flag's percentage rollout
+ */
+export const setAdminFeatureFlagRollout = <ThrowOnError extends boolean = false>(options: Options<SetAdminFeatureFlagRolloutData, ThrowOnError>) => {
+    return (options.client ?? client).put<SetAdminFeatureFlagRolloutResponses, SetAdminFeatureFlagRolloutErrors, ThrowOnError>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/feature-flags/{name}/rollout',
+        ...options,
+        headers: {
+            'Content-Type': 'application/json',
+            ...options.headers
         }
     });
 };
@@ -496,6 +556,44 @@ export const registerPushDevice = <ThrowOnError extends boolean = false>(options
             }
         ],
         url: '/api/v1/me/push-devices/{installation_id}',
+        ...options,
+        headers: {
+            'Content-Type': 'application/json',
+            ...options.headers
+        }
+    });
+};
+
+/**
+ * Clear a user's override of a feature flag
+ */
+export const clearAdminFeatureFlagUser = <ThrowOnError extends boolean = false>(options: Options<ClearAdminFeatureFlagUserData, ThrowOnError>) => {
+    return (options.client ?? client).delete<ClearAdminFeatureFlagUserResponses, ClearAdminFeatureFlagUserErrors, ThrowOnError>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/feature-flags/{name}/users/{email}',
+        ...options
+    });
+};
+
+/**
+ * Force a feature flag on or off for a user
+ *
+ * Wins over the overrides of the user's account and groups.
+ */
+export const setAdminFeatureFlagUser = <ThrowOnError extends boolean = false>(options: Options<SetAdminFeatureFlagUserData, ThrowOnError>) => {
+    return (options.client ?? client).put<SetAdminFeatureFlagUserResponses, SetAdminFeatureFlagUserErrors, ThrowOnError>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/feature-flags/{name}/users/{email}',
         ...options,
         headers: {
             'Content-Type': 'application/json',
@@ -804,6 +902,44 @@ export const goodBaseWebApiV1ServiceAccountControllerCreate = <ThrowOnError exte
 };
 
 /**
+ * Clear a group's override of a feature flag
+ *
+ * Also for a group the product no longer declares.
+ */
+export const clearAdminFeatureFlagGroup = <ThrowOnError extends boolean = false>(options: Options<ClearAdminFeatureFlagGroupData, ThrowOnError>) => {
+    return (options.client ?? client).delete<ClearAdminFeatureFlagGroupResponses, ClearAdminFeatureFlagGroupErrors, ThrowOnError>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/feature-flags/{name}/groups/{key}',
+        ...options
+    });
+};
+
+/**
+ * Force a feature flag on or off for a group
+ */
+export const setAdminFeatureFlagGroup = <ThrowOnError extends boolean = false>(options: Options<SetAdminFeatureFlagGroupData, ThrowOnError>) => {
+    return (options.client ?? client).put<SetAdminFeatureFlagGroupResponses, SetAdminFeatureFlagGroupErrors, ThrowOnError>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/feature-flags/{name}/groups/{key}',
+        ...options,
+        headers: {
+            'Content-Type': 'application/json',
+            ...options.headers
+        }
+    });
+};
+
+/**
  * List notification kinds
  *
  * Every kind of notification, its default deliveries, and whether you may receive it.
@@ -853,6 +989,42 @@ export const goodBaseWebApiV1ServiceAccountControllerCreateCredential = <ThrowOn
             }
         ],
         url: '/api/v1/service-accounts/{id}/credentials',
+        ...options,
+        headers: {
+            'Content-Type': 'application/json',
+            ...options.headers
+        }
+    });
+};
+
+/**
+ * Clear an account's override of a feature flag
+ */
+export const clearAdminFeatureFlagAccount = <ThrowOnError extends boolean = false>(options: Options<ClearAdminFeatureFlagAccountData, ThrowOnError>) => {
+    return (options.client ?? client).delete<ClearAdminFeatureFlagAccountResponses, ClearAdminFeatureFlagAccountErrors, ThrowOnError>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/feature-flags/{name}/accounts/{slug}',
+        ...options
+    });
+};
+
+/**
+ * Force a feature flag on or off for an account
+ */
+export const setAdminFeatureFlagAccount = <ThrowOnError extends boolean = false>(options: Options<SetAdminFeatureFlagAccountData, ThrowOnError>) => {
+    return (options.client ?? client).put<SetAdminFeatureFlagAccountResponses, SetAdminFeatureFlagAccountErrors, ThrowOnError>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/feature-flags/{name}/accounts/{slug}',
         ...options,
         headers: {
             'Content-Type': 'application/json',
@@ -1000,6 +1172,100 @@ export const goodBaseWebApiV1ServiceAccountControllerRevoke = <ThrowOnError exte
 };
 
 /**
+ * List feature flags
+ *
+ * Every flag in name order, with those a product declares but nobody has created yet: their `status` is `unconfigured` and their `id` null.
+ */
+export const listAdminFeatureFlags = <ThrowOnError extends boolean = false>(options?: Options<ListAdminFeatureFlagsData, ThrowOnError>) => {
+    return (options?.client ?? client).get<ListAdminFeatureFlagsResponses, ListAdminFeatureFlagsErrors, ThrowOnError>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/feature-flags',
+        ...options
+    });
+};
+
+/**
+ * Create a feature flag
+ *
+ * Off unless `enabled` is true. The name cannot change later.
+ */
+export const createAdminFeatureFlag = <ThrowOnError extends boolean = false>(options: Options<CreateAdminFeatureFlagData, ThrowOnError>) => {
+    return (options.client ?? client).post<CreateAdminFeatureFlagResponses, CreateAdminFeatureFlagErrors, ThrowOnError>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/feature-flags',
+        ...options,
+        headers: {
+            'Content-Type': 'application/json',
+            ...options.headers
+        }
+    });
+};
+
+/**
+ * Delete a feature flag
+ *
+ * Deletes the flag and all its overrides. Code that checks it sees it off.
+ */
+export const deleteAdminFeatureFlag = <ThrowOnError extends boolean = false>(options: Options<DeleteAdminFeatureFlagData, ThrowOnError>) => {
+    return (options.client ?? client).delete<DeleteAdminFeatureFlagResponses, DeleteAdminFeatureFlagErrors, ThrowOnError>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/feature-flags/{name}',
+        ...options
+    });
+};
+
+/**
+ * Get a feature flag with its overrides
+ */
+export const getAdminFeatureFlag = <ThrowOnError extends boolean = false>(options: Options<GetAdminFeatureFlagData, ThrowOnError>) => {
+    return (options.client ?? client).get<GetAdminFeatureFlagResponses, GetAdminFeatureFlagErrors, ThrowOnError>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/feature-flags/{name}',
+        ...options
+    });
+};
+
+/**
+ * Change a feature flag's description
+ */
+export const updateAdminFeatureFlag = <ThrowOnError extends boolean = false>(options: Options<UpdateAdminFeatureFlagData, ThrowOnError>) => {
+    return (options.client ?? client).patch<UpdateAdminFeatureFlagResponses, UpdateAdminFeatureFlagErrors, ThrowOnError>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/feature-flags/{name}',
+        ...options,
+        headers: {
+            'Content-Type': 'application/json',
+            ...options.headers
+        }
+    });
+};
+
+/**
  * List stored files
  *
  * Ready files belonging to the account, newest first.
@@ -1098,6 +1364,22 @@ export const goodBaseWebApiV1NotificationDigestControllerUpdate = <ThrowOnError 
             'Content-Type': 'application/json',
             ...options?.headers
         }
+    });
+};
+
+/**
+ * List the groups a feature flag can target
+ */
+export const listAdminFeatureFlagGroups = <ThrowOnError extends boolean = false>(options?: Options<ListAdminFeatureFlagGroupsData, ThrowOnError>) => {
+    return (options?.client ?? client).get<ListAdminFeatureFlagGroupsResponses, ListAdminFeatureFlagGroupsErrors, ThrowOnError>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/feature-flag-groups',
+        ...options
     });
 };
 

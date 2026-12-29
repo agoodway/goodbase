@@ -38,6 +38,13 @@ export type RetrievalResponse = {
 };
 
 /**
+ * AdminFeatureFlagUpdateRequest
+ */
+export type AdminFeatureFlagUpdateRequest = {
+    description: string | null;
+};
+
+/**
  * ServiceAccountResponse
  */
 export type ServiceAccountResponse = {
@@ -128,6 +135,17 @@ export type ServiceAccount = {
  */
 export type StoredFileResponse = {
     data: StoredFile;
+};
+
+/**
+ * AdminFeatureFlagGroupListResponse
+ */
+export type AdminFeatureFlagGroupListResponse = {
+    data: Array<{
+        description: string | null;
+        key: string;
+        label: string | null;
+    }>;
 };
 
 /**
@@ -543,6 +561,26 @@ export type StoredFile = {
 };
 
 /**
+ * AdminFeatureFlagEvaluationResponse
+ */
+export type AdminFeatureFlagEvaluationResponse = {
+    data: {
+        account_slug: string | null;
+        enabled: boolean;
+        flag_name: string;
+        /**
+         * What decided: `missing`, `default`, `global`, or `user_override:`, `account_override:`, `group:`, `rollout:` or `rollout_excluded:` with details
+         */
+        reason: string;
+        /**
+         * The target's place in an account or user rollout, 0 to 9999
+         */
+        score: number | null;
+        user_email: string | null;
+    };
+};
+
+/**
  * SearchResult
  */
 export type SearchResult = {
@@ -645,6 +683,18 @@ export type FileUrlResponse = {
          */
         url: string;
     };
+};
+
+/**
+ * AdminFeatureFlagCreateRequest
+ */
+export type AdminFeatureFlagCreateRequest = {
+    /**
+     * Without one, the description the product declares, if any
+     */
+    description?: string | null;
+    enabled?: boolean;
+    name: string;
 };
 
 /**
@@ -774,6 +824,84 @@ export type ServiceAccountCredentialListResponse = {
 };
 
 /**
+ * AdminFeatureFlag
+ */
+export type AdminFeatureFlag = {
+    account_allow_count: number;
+    /**
+     * Accounts with an override
+     */
+    account_count: number;
+    account_deny_count: number;
+    accounts: Array<{
+        /**
+         * Whether the override forces the flag on or off
+         */
+        enabled: boolean;
+        id: string;
+        name: string;
+        slug: string;
+        status: string;
+    }>;
+    description: string | null;
+    /**
+     * Whether it is on for everyone
+     */
+    enabled: boolean;
+    /**
+     * Groups with an override
+     */
+    group_count: number;
+    groups: Array<{
+        /**
+         * Whether the override forces the flag on or off
+         */
+        enabled: boolean;
+        key: string;
+        label: string | null;
+        /**
+         * Whether the product still declares the group
+         */
+        registered: boolean;
+    }>;
+    id: string;
+    inserted_at: string;
+    name: string;
+    rollout: {
+        basis_points: number | null;
+        percentage: number | null;
+        type: 'none' | 'accounts' | 'users' | 'time';
+    };
+    updated_at: string;
+    /**
+     * Users with an override
+     */
+    user_count: number;
+    users: Array<{
+        email: string;
+        /**
+         * Whether the override forces the flag on or off
+         */
+        enabled: boolean;
+        id: string;
+    }>;
+};
+
+/**
+ * AdminFeatureFlagRolloutRequest
+ */
+export type AdminFeatureFlagRolloutRequest = {
+    /**
+     * Required unless `type` is `none`
+     */
+    percentage?: number;
+    /**
+     * `none` clears the rollout. `time` picks at random on every check
+     */
+    type: 'none' | 'accounts' | 'users' | 'time';
+};
+
+/**
  * SearchResource
  */
 export type SearchResource = {
@@ -864,6 +992,13 @@ export type RetrievalRequest = {
     resources?: Array<string>;
     strategy?: 'keyword' | 'auto' | 'hybrid' | 'semantic';
     surrounding_chunks?: number;
+};
+
+/**
+ * AdminFeatureFlagEnabledRequest
+ */
+export type AdminFeatureFlagEnabledRequest = {
+    enabled: boolean;
 };
 
 /**
@@ -1142,6 +1277,13 @@ export type AdminUserResponse = {
 export type SearchResponse = GroupedSearchResponse | FlatSearchResponse;
 
 /**
+ * AdminFeatureFlagResponse
+ */
+export type AdminFeatureFlagResponse = {
+    data: AdminFeatureFlag;
+};
+
+/**
  * StoredFileListResponse
  */
 export type StoredFileListResponse = {
@@ -1216,6 +1358,13 @@ export type FilePresignRequest = {
 };
 
 /**
+ * AdminFeatureFlagListResponse
+ */
+export type AdminFeatureFlagListResponse = {
+    data: Array<AdminFeatureFlagEntry>;
+};
+
+/**
  * ServiceAccountCredentialResponse
  */
 export type ServiceAccountCredentialResponse = {
@@ -1231,6 +1380,47 @@ export type ServiceAccountCreateRequest = {
      */
     name: string;
     purpose: string;
+};
+
+/**
+ * AdminFeatureFlagEntry
+ */
+export type AdminFeatureFlagEntry = {
+    account_allow_count: number;
+    /**
+     * Accounts with an override
+     */
+    account_count: number;
+    account_deny_count: number;
+    description: string | null;
+    /**
+     * Whether it is on for everyone
+     */
+    enabled: boolean;
+    /**
+     * Groups with an override
+     */
+    group_count: number;
+    id: string | null;
+    inserted_at: string | null;
+    name: string;
+    owner: string | null;
+    rollout: {
+        basis_points: number | null;
+        percentage: number | null;
+        type: 'none' | 'accounts' | 'users' | 'time';
+    };
+    source: string | null;
+    /**
+     * Whether the product declares the flag, someone created it, or both, and whether its sunset date has passed
+     */
+    status: 'configured' | 'unconfigured' | 'unregistered' | 'past_sunset';
+    sunset_on: string | null;
+    updated_at: string | null;
+    /**
+     * Users with an override
+     */
+    user_count: number;
 };
 
 /**
@@ -1486,6 +1676,57 @@ export type GoodBaseSearchWebApiSearchControllerResourcesResponses = {
 };
 
 export type GoodBaseSearchWebApiSearchControllerResourcesResponse = GoodBaseSearchWebApiSearchControllerResourcesResponses[keyof GoodBaseSearchWebApiSearchControllerResourcesResponses];
+
+export type EvaluateAdminFeatureFlagData = {
+    body?: never;
+    path: {
+        /**
+         * Flag name
+         */
+        name: string;
+    };
+    query?: {
+        /**
+         * Account slug
+         */
+        account?: string;
+        /**
+         * User email
+         */
+        user?: string;
+    };
+    url: '/api/v1/admin/feature-flags/{name}/evaluation';
+};
+
+export type EvaluateAdminFeatureFlagErrors = {
+    /**
+     * An account header was sent
+     */
+    400: ErrorResponse;
+    /**
+     * Missing or invalid credential
+     */
+    401: ErrorResponse;
+    /**
+     * Not an admin API key with the scope
+     */
+    403: ErrorResponse;
+    /**
+     * No such account or user
+     */
+    422: ValidationErrorResponse;
+};
+
+export type EvaluateAdminFeatureFlagError = EvaluateAdminFeatureFlagErrors[keyof EvaluateAdminFeatureFlagErrors];
+
+export type EvaluateAdminFeatureFlagResponses = {
+    /**
+     * The answer
+     */
+    200: AdminFeatureFlagEvaluationResponse;
+};
+
+export type EvaluateAdminFeatureFlagResponse = EvaluateAdminFeatureFlagResponses[keyof EvaluateAdminFeatureFlagResponses];
 
 export type GoodBaseWebApiV1FileControllerConfirmData = {
     /**
@@ -2141,6 +2382,55 @@ export type GoodBaseWebApiV1MeControllerShowResponses = {
 
 export type GoodBaseWebApiV1MeControllerShowResponse = GoodBaseWebApiV1MeControllerShowResponses[keyof GoodBaseWebApiV1MeControllerShowResponses];
 
+export type SetAdminFeatureFlagEnabledData = {
+    /**
+     * State
+     */
+    body: AdminFeatureFlagEnabledRequest;
+    path: {
+        /**
+         * Flag name
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/feature-flags/{name}/enabled';
+};
+
+export type SetAdminFeatureFlagEnabledErrors = {
+    /**
+     * An account header was sent
+     */
+    400: ErrorResponse;
+    /**
+     * Missing or invalid credential
+     */
+    401: ErrorResponse;
+    /**
+     * Not an admin API key with the scope
+     */
+    403: ErrorResponse;
+    /**
+     * No such flag
+     */
+    404: ErrorResponse;
+    /**
+     * An invalid field
+     */
+    422: ValidationErrorResponse;
+};
+
+export type SetAdminFeatureFlagEnabledError = SetAdminFeatureFlagEnabledErrors[keyof SetAdminFeatureFlagEnabledErrors];
+
+export type SetAdminFeatureFlagEnabledResponses = {
+    /**
+     * The flag
+     */
+    200: AdminFeatureFlagResponse;
+};
+
+export type SetAdminFeatureFlagEnabledResponse = SetAdminFeatureFlagEnabledResponses[keyof SetAdminFeatureFlagEnabledResponses];
+
 export type GetAccountUsageData = {
     body?: never;
     headers?: {
@@ -2251,6 +2541,55 @@ export type GoodBaseSearchWebApiSearchControllerSearchResponses = {
 };
 
 export type GoodBaseSearchWebApiSearchControllerSearchResponse = GoodBaseSearchWebApiSearchControllerSearchResponses[keyof GoodBaseSearchWebApiSearchControllerSearchResponses];
+
+export type SetAdminFeatureFlagRolloutData = {
+    /**
+     * Rollout
+     */
+    body: AdminFeatureFlagRolloutRequest;
+    path: {
+        /**
+         * Flag name
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/feature-flags/{name}/rollout';
+};
+
+export type SetAdminFeatureFlagRolloutErrors = {
+    /**
+     * An account header was sent
+     */
+    400: ErrorResponse;
+    /**
+     * Missing or invalid credential
+     */
+    401: ErrorResponse;
+    /**
+     * Not an admin API key with the scope
+     */
+    403: ErrorResponse;
+    /**
+     * No such flag
+     */
+    404: ErrorResponse;
+    /**
+     * An invalid field
+     */
+    422: ValidationErrorResponse;
+};
+
+export type SetAdminFeatureFlagRolloutError = SetAdminFeatureFlagRolloutErrors[keyof SetAdminFeatureFlagRolloutErrors];
+
+export type SetAdminFeatureFlagRolloutResponses = {
+    /**
+     * The flag
+     */
+    200: AdminFeatureFlagResponse;
+};
+
+export type SetAdminFeatureFlagRolloutResponse = SetAdminFeatureFlagRolloutResponses[keyof SetAdminFeatureFlagRolloutResponses];
 
 export type GoodBaseWebApiV1PluginControllerInstalledData = {
     body?: never;
@@ -2652,6 +2991,105 @@ export type RegisterPushDeviceResponses = {
 };
 
 export type RegisterPushDeviceResponse = RegisterPushDeviceResponses[keyof RegisterPushDeviceResponses];
+
+export type ClearAdminFeatureFlagUserData = {
+    body?: never;
+    path: {
+        /**
+         * Flag name
+         */
+        name: string;
+        /**
+         * User email
+         */
+        email: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/feature-flags/{name}/users/{email}';
+};
+
+export type ClearAdminFeatureFlagUserErrors = {
+    /**
+     * An account header was sent
+     */
+    400: ErrorResponse;
+    /**
+     * Missing or invalid credential
+     */
+    401: ErrorResponse;
+    /**
+     * Not an admin API key with the scope
+     */
+    403: ErrorResponse;
+    /**
+     * No such flag, account or user
+     */
+    404: ErrorResponse;
+};
+
+export type ClearAdminFeatureFlagUserError = ClearAdminFeatureFlagUserErrors[keyof ClearAdminFeatureFlagUserErrors];
+
+export type ClearAdminFeatureFlagUserResponses = {
+    /**
+     * The flag with its overrides
+     */
+    200: AdminFeatureFlagResponse;
+};
+
+export type ClearAdminFeatureFlagUserResponse = ClearAdminFeatureFlagUserResponses[keyof ClearAdminFeatureFlagUserResponses];
+
+export type SetAdminFeatureFlagUserData = {
+    /**
+     * State
+     */
+    body: AdminFeatureFlagEnabledRequest;
+    path: {
+        /**
+         * Flag name
+         */
+        name: string;
+        /**
+         * User email
+         */
+        email: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/feature-flags/{name}/users/{email}';
+};
+
+export type SetAdminFeatureFlagUserErrors = {
+    /**
+     * An account header was sent
+     */
+    400: ErrorResponse;
+    /**
+     * Missing or invalid credential
+     */
+    401: ErrorResponse;
+    /**
+     * Not an admin API key with the scope
+     */
+    403: ErrorResponse;
+    /**
+     * No such flag, account or user
+     */
+    404: ErrorResponse;
+    /**
+     * An invalid state or an unknown group
+     */
+    422: ValidationErrorResponse;
+};
+
+export type SetAdminFeatureFlagUserError = SetAdminFeatureFlagUserErrors[keyof SetAdminFeatureFlagUserErrors];
+
+export type SetAdminFeatureFlagUserResponses = {
+    /**
+     * The flag with its overrides
+     */
+    200: AdminFeatureFlagResponse;
+};
+
+export type SetAdminFeatureFlagUserResponse = SetAdminFeatureFlagUserResponses[keyof SetAdminFeatureFlagUserResponses];
 
 export type GoodBaseWebApiV1PluginControllerShowData = {
     body?: never;
@@ -3581,6 +4019,105 @@ export type GoodBaseWebApiV1ServiceAccountControllerCreateResponses = {
 
 export type GoodBaseWebApiV1ServiceAccountControllerCreateResponse = GoodBaseWebApiV1ServiceAccountControllerCreateResponses[keyof GoodBaseWebApiV1ServiceAccountControllerCreateResponses];
 
+export type ClearAdminFeatureFlagGroupData = {
+    body?: never;
+    path: {
+        /**
+         * Flag name
+         */
+        name: string;
+        /**
+         * Group key
+         */
+        key: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/feature-flags/{name}/groups/{key}';
+};
+
+export type ClearAdminFeatureFlagGroupErrors = {
+    /**
+     * An account header was sent
+     */
+    400: ErrorResponse;
+    /**
+     * Missing or invalid credential
+     */
+    401: ErrorResponse;
+    /**
+     * Not an admin API key with the scope
+     */
+    403: ErrorResponse;
+    /**
+     * No such flag, account or user
+     */
+    404: ErrorResponse;
+};
+
+export type ClearAdminFeatureFlagGroupError = ClearAdminFeatureFlagGroupErrors[keyof ClearAdminFeatureFlagGroupErrors];
+
+export type ClearAdminFeatureFlagGroupResponses = {
+    /**
+     * The flag with its overrides
+     */
+    200: AdminFeatureFlagResponse;
+};
+
+export type ClearAdminFeatureFlagGroupResponse = ClearAdminFeatureFlagGroupResponses[keyof ClearAdminFeatureFlagGroupResponses];
+
+export type SetAdminFeatureFlagGroupData = {
+    /**
+     * State
+     */
+    body: AdminFeatureFlagEnabledRequest;
+    path: {
+        /**
+         * Flag name
+         */
+        name: string;
+        /**
+         * Group key
+         */
+        key: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/feature-flags/{name}/groups/{key}';
+};
+
+export type SetAdminFeatureFlagGroupErrors = {
+    /**
+     * An account header was sent
+     */
+    400: ErrorResponse;
+    /**
+     * Missing or invalid credential
+     */
+    401: ErrorResponse;
+    /**
+     * Not an admin API key with the scope
+     */
+    403: ErrorResponse;
+    /**
+     * No such flag, account or user
+     */
+    404: ErrorResponse;
+    /**
+     * An invalid state or an unknown group
+     */
+    422: ValidationErrorResponse;
+};
+
+export type SetAdminFeatureFlagGroupError = SetAdminFeatureFlagGroupErrors[keyof SetAdminFeatureFlagGroupErrors];
+
+export type SetAdminFeatureFlagGroupResponses = {
+    /**
+     * The flag with its overrides
+     */
+    200: AdminFeatureFlagResponse;
+};
+
+export type SetAdminFeatureFlagGroupResponse = SetAdminFeatureFlagGroupResponses[keyof SetAdminFeatureFlagGroupResponses];
+
 export type GoodBaseWebApiV1NotificationKindControllerIndexData = {
     body?: never;
     headers?: {
@@ -3718,6 +4255,105 @@ export type GoodBaseWebApiV1ServiceAccountControllerCreateCredentialResponses = 
 };
 
 export type GoodBaseWebApiV1ServiceAccountControllerCreateCredentialResponse = GoodBaseWebApiV1ServiceAccountControllerCreateCredentialResponses[keyof GoodBaseWebApiV1ServiceAccountControllerCreateCredentialResponses];
+
+export type ClearAdminFeatureFlagAccountData = {
+    body?: never;
+    path: {
+        /**
+         * Flag name
+         */
+        name: string;
+        /**
+         * Account slug
+         */
+        slug: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/feature-flags/{name}/accounts/{slug}';
+};
+
+export type ClearAdminFeatureFlagAccountErrors = {
+    /**
+     * An account header was sent
+     */
+    400: ErrorResponse;
+    /**
+     * Missing or invalid credential
+     */
+    401: ErrorResponse;
+    /**
+     * Not an admin API key with the scope
+     */
+    403: ErrorResponse;
+    /**
+     * No such flag, account or user
+     */
+    404: ErrorResponse;
+};
+
+export type ClearAdminFeatureFlagAccountError = ClearAdminFeatureFlagAccountErrors[keyof ClearAdminFeatureFlagAccountErrors];
+
+export type ClearAdminFeatureFlagAccountResponses = {
+    /**
+     * The flag with its overrides
+     */
+    200: AdminFeatureFlagResponse;
+};
+
+export type ClearAdminFeatureFlagAccountResponse = ClearAdminFeatureFlagAccountResponses[keyof ClearAdminFeatureFlagAccountResponses];
+
+export type SetAdminFeatureFlagAccountData = {
+    /**
+     * State
+     */
+    body: AdminFeatureFlagEnabledRequest;
+    path: {
+        /**
+         * Flag name
+         */
+        name: string;
+        /**
+         * Account slug
+         */
+        slug: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/feature-flags/{name}/accounts/{slug}';
+};
+
+export type SetAdminFeatureFlagAccountErrors = {
+    /**
+     * An account header was sent
+     */
+    400: ErrorResponse;
+    /**
+     * Missing or invalid credential
+     */
+    401: ErrorResponse;
+    /**
+     * Not an admin API key with the scope
+     */
+    403: ErrorResponse;
+    /**
+     * No such flag, account or user
+     */
+    404: ErrorResponse;
+    /**
+     * An invalid state or an unknown group
+     */
+    422: ValidationErrorResponse;
+};
+
+export type SetAdminFeatureFlagAccountError = SetAdminFeatureFlagAccountErrors[keyof SetAdminFeatureFlagAccountErrors];
+
+export type SetAdminFeatureFlagAccountResponses = {
+    /**
+     * The flag with its overrides
+     */
+    200: AdminFeatureFlagResponse;
+};
+
+export type SetAdminFeatureFlagAccountResponse = SetAdminFeatureFlagAccountResponses[keyof SetAdminFeatureFlagAccountResponses];
 
 export type GoodBaseWebApiV1NotificationPreferenceControllerShowData = {
     body?: never;
@@ -4053,6 +4689,212 @@ export type GoodBaseWebApiV1ServiceAccountControllerRevokeResponses = {
 
 export type GoodBaseWebApiV1ServiceAccountControllerRevokeResponse = GoodBaseWebApiV1ServiceAccountControllerRevokeResponses[keyof GoodBaseWebApiV1ServiceAccountControllerRevokeResponses];
 
+export type ListAdminFeatureFlagsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/feature-flags';
+};
+
+export type ListAdminFeatureFlagsErrors = {
+    /**
+     * An account header was sent
+     */
+    400: ErrorResponse;
+    /**
+     * Missing or invalid credential
+     */
+    401: ErrorResponse;
+    /**
+     * Not an admin API key with the scope
+     */
+    403: ErrorResponse;
+};
+
+export type ListAdminFeatureFlagsError = ListAdminFeatureFlagsErrors[keyof ListAdminFeatureFlagsErrors];
+
+export type ListAdminFeatureFlagsResponses = {
+    /**
+     * Flags
+     */
+    200: AdminFeatureFlagListResponse;
+};
+
+export type ListAdminFeatureFlagsResponse = ListAdminFeatureFlagsResponses[keyof ListAdminFeatureFlagsResponses];
+
+export type CreateAdminFeatureFlagData = {
+    /**
+     * New flag
+     */
+    body: AdminFeatureFlagCreateRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/feature-flags';
+};
+
+export type CreateAdminFeatureFlagErrors = {
+    /**
+     * An account header was sent
+     */
+    400: ErrorResponse;
+    /**
+     * Missing or invalid credential
+     */
+    401: ErrorResponse;
+    /**
+     * Not an admin API key with the scope
+     */
+    403: ErrorResponse;
+    /**
+     * An invalid field
+     */
+    422: ValidationErrorResponse;
+};
+
+export type CreateAdminFeatureFlagError = CreateAdminFeatureFlagErrors[keyof CreateAdminFeatureFlagErrors];
+
+export type CreateAdminFeatureFlagResponses = {
+    /**
+     * The flag
+     */
+    201: AdminFeatureFlagResponse;
+};
+
+export type CreateAdminFeatureFlagResponse = CreateAdminFeatureFlagResponses[keyof CreateAdminFeatureFlagResponses];
+
+export type DeleteAdminFeatureFlagData = {
+    body?: never;
+    path: {
+        /**
+         * Flag name
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/feature-flags/{name}';
+};
+
+export type DeleteAdminFeatureFlagErrors = {
+    /**
+     * An account header was sent
+     */
+    400: ErrorResponse;
+    /**
+     * Missing or invalid credential
+     */
+    401: ErrorResponse;
+    /**
+     * Not an admin API key with the scope
+     */
+    403: ErrorResponse;
+    /**
+     * No such flag
+     */
+    404: ErrorResponse;
+};
+
+export type DeleteAdminFeatureFlagError = DeleteAdminFeatureFlagErrors[keyof DeleteAdminFeatureFlagErrors];
+
+export type DeleteAdminFeatureFlagResponses = {
+    /**
+     * Deleted
+     */
+    204: void;
+};
+
+export type DeleteAdminFeatureFlagResponse = DeleteAdminFeatureFlagResponses[keyof DeleteAdminFeatureFlagResponses];
+
+export type GetAdminFeatureFlagData = {
+    body?: never;
+    path: {
+        /**
+         * Flag name
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/feature-flags/{name}';
+};
+
+export type GetAdminFeatureFlagErrors = {
+    /**
+     * An account header was sent
+     */
+    400: ErrorResponse;
+    /**
+     * Missing or invalid credential
+     */
+    401: ErrorResponse;
+    /**
+     * Not an admin API key with the scope
+     */
+    403: ErrorResponse;
+    /**
+     * No such flag
+     */
+    404: ErrorResponse;
+};
+
+export type GetAdminFeatureFlagError = GetAdminFeatureFlagErrors[keyof GetAdminFeatureFlagErrors];
+
+export type GetAdminFeatureFlagResponses = {
+    /**
+     * The flag
+     */
+    200: AdminFeatureFlagResponse;
+};
+
+export type GetAdminFeatureFlagResponse = GetAdminFeatureFlagResponses[keyof GetAdminFeatureFlagResponses];
+
+export type UpdateAdminFeatureFlagData = {
+    /**
+     * Changes
+     */
+    body: AdminFeatureFlagUpdateRequest;
+    path: {
+        /**
+         * Flag name
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/feature-flags/{name}';
+};
+
+export type UpdateAdminFeatureFlagErrors = {
+    /**
+     * An account header was sent
+     */
+    400: ErrorResponse;
+    /**
+     * Missing or invalid credential
+     */
+    401: ErrorResponse;
+    /**
+     * Not an admin API key with the scope
+     */
+    403: ErrorResponse;
+    /**
+     * No such flag
+     */
+    404: ErrorResponse;
+    /**
+     * An invalid field
+     */
+    422: ValidationErrorResponse;
+};
+
+export type UpdateAdminFeatureFlagError = UpdateAdminFeatureFlagErrors[keyof UpdateAdminFeatureFlagErrors];
+
+export type UpdateAdminFeatureFlagResponses = {
+    /**
+     * The flag
+     */
+    200: AdminFeatureFlagResponse;
+};
+
+export type UpdateAdminFeatureFlagResponse = UpdateAdminFeatureFlagResponses[keyof UpdateAdminFeatureFlagResponses];
+
 export type GoodBaseWebApiV1FileControllerIndexData = {
     body?: never;
     headers?: {
@@ -4277,6 +5119,39 @@ export type GoodBaseWebApiV1NotificationDigestControllerUpdateResponses = {
 };
 
 export type GoodBaseWebApiV1NotificationDigestControllerUpdateResponse = GoodBaseWebApiV1NotificationDigestControllerUpdateResponses[keyof GoodBaseWebApiV1NotificationDigestControllerUpdateResponses];
+
+export type ListAdminFeatureFlagGroupsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/feature-flag-groups';
+};
+
+export type ListAdminFeatureFlagGroupsErrors = {
+    /**
+     * An account header was sent
+     */
+    400: ErrorResponse;
+    /**
+     * Missing or invalid credential
+     */
+    401: ErrorResponse;
+    /**
+     * Not an admin API key with the scope
+     */
+    403: ErrorResponse;
+};
+
+export type ListAdminFeatureFlagGroupsError = ListAdminFeatureFlagGroupsErrors[keyof ListAdminFeatureFlagGroupsErrors];
+
+export type ListAdminFeatureFlagGroupsResponses = {
+    /**
+     * Groups
+     */
+    200: AdminFeatureFlagGroupListResponse;
+};
+
+export type ListAdminFeatureFlagGroupsResponse = ListAdminFeatureFlagGroupsResponses[keyof ListAdminFeatureFlagGroupsResponses];
 
 export type GoodBaseWebApiV1FileControllerDeleteData = {
     body?: never;

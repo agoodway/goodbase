@@ -121,6 +121,9 @@ pub struct Operation {
     pub flags: &'static [FlagSpec],
     /// How many positional arguments a handler takes after the path's own.
     pub arguments: usize,
+    /// The API routes the handler chooses from. `path` is then only their
+    /// common start. Empty for a command that calls `method` and `path`.
+    pub routes: &'static [(Method, &'static str)],
     pub api_prefix: Option<&'static str>,
     pub name: &'static str,
     pub method: Method,
@@ -158,6 +161,7 @@ pub const fn op(name: &'static str, method: Method, path: &'static str) -> Opera
         handler: None,
         flags: &[],
         arguments: 0,
+        routes: &[],
         api_prefix: None,
     }
 }
@@ -174,6 +178,11 @@ impl Operation {
     /// handler reads them, and reports any it needs that is missing.
     pub const fn arguments(mut self, count: usize) -> Self {
         self.arguments = count;
+        self
+    }
+    /// Name the routes a handler calls instead of `path`.
+    pub const fn routes(mut self, routes: &'static [(Method, &'static str)]) -> Self {
+        self.routes = routes;
         self
     }
     pub const fn api_prefix(mut self, prefix: &'static str) -> Self {
@@ -469,8 +478,14 @@ mod tests {
                     let prefix =
                         o.api_prefix
                             .unwrap_or(if product { APP.api_prefix } else { "/api/v1" });
-                    o.method.as_str().eq_ignore_ascii_case(method)
-                        && format!("{prefix}{}", o.path) == *path
+                    let calls = |m: Method, p: &str| {
+                        m.as_str().eq_ignore_ascii_case(method) && format!("{prefix}{p}") == *path
+                    };
+                    if o.routes.is_empty() {
+                        calls(o.method, o.path)
+                    } else {
+                        o.routes.iter().any(|(m, p)| calls(*m, p))
+                    }
                 };
                 let matched = if product {
                     app::RESOURCES

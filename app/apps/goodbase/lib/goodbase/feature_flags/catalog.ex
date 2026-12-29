@@ -66,6 +66,23 @@ defmodule GoodBase.FeatureFlags.Catalog do
   def fetch(_other), do: :error
 
   @doc """
+  The description for a new flag named `name`: `given`, or when that is blank
+  the one its catalog definition declares.
+  """
+  @spec description(term(), term()) :: term()
+  def description(name, given) do
+    blank? = is_nil(given) or (is_binary(given) and String.trim(given) == "")
+
+    with true <- blank? and is_binary(name),
+         {:ok, %Definition{description: description}} when is_binary(description) <-
+           fetch(String.trim(name)) do
+      description
+    else
+      _ -> given
+    end
+  end
+
+  @doc """
   Checks the catalog. Raises `ArgumentError` on an invalid source module,
   duplicate source keys, malformed or duplicate flag names, overly long
   descriptions, or non-`Date` `sunset_on` values.

@@ -31,7 +31,7 @@ defmodule GoodBase.FeatureFlags do
   require Logger
 
   alias GoodBase.Accounts.{Account, Scope, User}
-  alias GoodBase.{Audit, Cache, Repo, Settings}
+  alias GoodBase.{Audit, Authorization, Cache, Repo, Settings}
 
   alias GoodBase.FeatureFlags.{
     Catalog,
@@ -128,6 +128,29 @@ defmodule GoodBase.FeatureFlags do
   def evaluate(name, target) when is_binary(name) do
     scope = normalize_target(target)
     evaluate_snapshot(name, fetch_flag(name), scope)
+  end
+
+  @doc """
+  Evaluates the flag named `name` as `user` would see it in `account`, with
+  the roles they hold there. Either may be `nil`. For operator tools: product
+  code passes its scope to `evaluate/2`.
+  """
+  @spec evaluate_for(String.t(), Account.t() | nil, User.t() | nil) :: evaluation()
+  def evaluate_for(name, account, user) when is_binary(name) do
+    if String.contains?(name, <<0>>),
+      do: %{enabled?: false, reason: :missing},
+      else: evaluate(name, scope_for(account, user))
+  end
+
+  defp scope_for(nil, nil), do: nil
+  defp scope_for(%Account{} = account, nil), do: %Scope{account: account}
+  defp scope_for(nil, %User{} = user), do: Scope.for_user(user)
+
+  defp scope_for(%Account{} = account, %User{} = user) do
+    case Authorization.load_scope(Scope.for_user(user), account) do
+      {:ok, %Scope{} = scope} -> scope
+      {:error, :unauthorized} -> %Scope{user: user, account: account}
+    end
   end
 
   defp normalize_target(%Scope{} = scope), do: scope
