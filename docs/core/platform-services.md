@@ -152,6 +152,17 @@ config :goodbase, GoodBase.FeatureFlags,
   group_sources: [MyApp.FeatureFlagGroups]
 ```
 
+### Managing flags from a terminal or script
+
+An admin API key can do what `/admin/feature-flags` does, through the [admin CLI](../../clients/cli/README.md) or `/api/v1/admin/feature-flags`:
+
+```sh
+goodbase feature-flags create new_checkout --description "Redesigned checkout"
+goodbase feature-flags override new_checkout on --for-account acme-corp
+goodbase feature-flags rollout new_checkout accounts 25
+goodbase feature-flags evaluate new_checkout --for-user alice@example.com
+```
+
 ### Declaring flags in code (optional catalog)
 
 User apps can declare flags in code with descriptions, owners, and sunset dates by implementing `GoodBase.FeatureFlags.Source`:
@@ -229,6 +240,20 @@ A setting resolves to the first source below that has a value:
 4. **The setting default.** GoodBase falls back to the `:default` declared on the setting.
 
 Keep secrets and boot-time values such as database URLs, ports, and hosts in environment variables rather than app settings.
+
+### Changing settings from a terminal or script
+
+An admin API key can read and change settings through the [admin CLI](../../clients/cli/README.md) or `/api/v1/admin/settings`:
+
+```sh
+goodbase settings --source auth
+goodbase settings set debug_log:retention_days 14
+goodbase settings reset debug_log:retention_days
+```
+
+`PATCH /api/v1/admin/settings` takes `setting_values`, an object of keys and values, and `reset`, a list of keys. It saves every change or none. Settings of type `:secret` or with `redact: true` come back as `[REDACTED]`, and the request log leaves out `setting_values`.
+
+**Any admin API key with `api:write` can change settings, including login methods, and feature flags.** That includes keys created before these routes existed. Review the active keys at `/admin/api-keys` when you upgrade, and revoke those that should not have this access.
 
 ### Adding app settings in your app
 

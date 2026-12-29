@@ -42,6 +42,21 @@ goodbase help [command]
 
 Every command accepts `--env <name>`. Account-scoped commands and `api` accept `--account <slug>` to send `X-Goodbase-Account: <slug>` with a sign-in or a cross-account admin key (`configure`, `openapi`, and superadmin commands reject `--account`). Commands that send a credential also accept `--client-id`, `--client-secret` and `--client-scopes`. A failed request prints `Error: <status> <reason>` to stderr and exits 1.
 
+### Users, feature flags and settings
+
+These need an admin key and are refused for a `goodbase login` sign-in. Reading needs `api:read` and changing needs `api:write`.
+
+```sh
+goodbase users --search acme.com --env admin
+goodbase users get alice@example.com --env admin
+goodbase feature-flags override new_checkout on --for-account acme-corp --env admin
+goodbase feature-flags delete old_checkout --confirm old_checkout --env admin
+goodbase settings set debug_log:retention_days 14 --env admin
+goodbase settings set example:api_token - --env admin < token.txt   # keeps a secret out of shell history
+```
+
+`goodbase help users`, `help feature-flags` and `help settings` list every subcommand. Superadmin rights and impersonation stay in the browser, at `/admin`: an API key can do neither.
+
 ## Credentials
 
 | Credential | How to get it | Account |
@@ -188,6 +203,8 @@ fn labels(_: &CommandContext, args: &Args) -> Result<CommandOutput, CliError> {
     Ok(kv(&[("Tags", &tags)]).into_bytes())
 }
 ```
+
+Add `.arguments(1)` to accept a positional argument that is not in the path, and read it with `args.positional(index)`, where 0 is the subcommand. When one command chooses between several API routes, list them with `.routes(&[(Put, "/widgets/{id}/on"), ...])`, so the coverage test counts them.
 
 Read switches with `args.switch("--verbose")` and single values with `args.flag("--tag")`. Use the same flag kind across a resource’s operations. For views, import `text`, `list`, `table`, `format_bytes`, `yes_no` and `kv` from `super`.
 
