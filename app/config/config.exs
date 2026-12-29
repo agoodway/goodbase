@@ -506,15 +506,17 @@ config :phoenix, :json_library, Jason
 # Request params kept out of logs and error reports. A key is filtered when it
 # contains one of these strings, so "token" covers access_token and
 # refresh_token, "code" covers code_verifier, "secret" covers client_secret,
-# "auth_value" covers a webhook endpoint's auth header value, and
-# "setting_values" covers the settings sent to PATCH /api/v1/admin/settings.
+# "auth_value" covers a webhook endpoint's auth header value, "setting_values"
+# covers the settings sent to PATCH /api/v1/admin/settings, and "arguments"
+# covers what callers pass to MCP tools and prompts, such as a secret setting.
 config :phoenix, :filter_parameters, [
   "password",
   "secret",
   "token",
   "code",
   "auth_value",
-  "setting_values"
+  "setting_values",
+  "arguments"
 ]
 
 # Repo PgFlow enqueues through when its supervisor is not running (tests).

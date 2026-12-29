@@ -2,6 +2,7 @@ defmodule GoodBaseWeb.AdminMCPTest do
   use GoodBaseWeb.MCPCase, async: false
 
   import Ecto.Query, only: [from: 2]
+  import ExUnit.CaptureLog
   import GoodBase.DebugLogFixtures
   import GoodBase.MCPEnv, only: [put_admin_mcp_server: 1]
   import Phoenix.LiveViewTest
@@ -993,6 +994,29 @@ defmodule GoodBaseWeb.AdminMCPTest do
                    ~r/(default|configured|replacement)-(pin|note)/
         end
       end
+    end
+
+    test "tool arguments stay out of the debug log", %{rw_token: rw_token} do
+      TestEnv.put_env_on_exit(:goodbase, Settings, sources: [PrivateSettings])
+      on_exit(fn -> SettingsCache.delete("private:pin") end)
+
+      level = Logger.level()
+      on_exit(fn -> Logger.configure(level: level) end)
+      Logger.configure(level: :debug)
+
+      body = call("update_setting", 1, %{"key" => "private:pin", "value" => "typed-pin"})
+
+      for {token, status} <- [{nil, 401}, {rw_token, 200}] do
+        log =
+          capture_log(fn ->
+            assert build_conn() |> post_admin_mcp(token, body) |> json_response(status)
+          end)
+
+        assert log =~ ~s("name" => "update_setting")
+        refute log =~ "typed-pin"
+      end
+
+      assert Settings.get("private:pin") == "typed-pin"
     end
 
     test "update_setting enforces Auth cross-setting lockout protection", %{rw_token: rw_token} do
