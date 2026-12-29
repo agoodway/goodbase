@@ -155,6 +155,18 @@ defmodule BackendProbe do
     assert stopped(lease, :event_limit).accepted == 2
   end
 
+  test "a delayed guard reports the limit after the collector has exited", %{target: target} do
+    %{run: {guard, _}} = lease = arm(target, max: 2)
+    ref = Process.monitor(lease.collector)
+    :erlang.suspend_process(guard)
+    call(target, fn -> TraceTarget.recurse(5, @secret) end)
+    assert_receive {:DOWN, ^ref, :process, _, :normal}
+    Process.sleep(150)
+    :erlang.resume_process(guard)
+    assert [%{trace_seq: 1}, %{trace_seq: 2}] = batch(lease)
+    assert stopped(lease, :event_limit).accepted == 2
+  end
+
   test "a writer that never acknowledges cannot keep capture open", %{target: target} do
     lease = arm(target)
     call(target)

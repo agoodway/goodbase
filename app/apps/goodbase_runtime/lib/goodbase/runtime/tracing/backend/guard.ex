@@ -111,13 +111,27 @@ defmodule GoodBase.Runtime.Tracing.Backend.Guard do
       size >= 256 -> {:finish, :mailbox_pressure}
       overdue?(state.pending, now) -> {:finish, :sink_backpressure}
       now >= state.drain_deadline -> {:finish, :drain_timeout}
+      true -> advance(state, now)
+    end
+  catch
+    :throw, reason when reason in [:target_exit, :code_changed] -> {:finish, reason}
+    _, _ -> tracer_failure(state)
+  end
+
+  defp advance(state, now) do
+    cond do
+      not Process.alive?(state.collector) -> wait(state, now)
       state.reason == nil and now >= state.plan.deadline -> stop(state, :deadline)
       state.phase == :active and now - state.verified >= @interval -> verify(state, now)
       true -> wait(state, now)
     end
-  catch
-    :throw, reason when reason in [:target_exit, :code_changed] -> {:finish, reason}
-    _, _ -> {:finish, :tracer_conflict}
+  end
+
+  # The VM clears trace flags when the collector exits. Its result or exit signal is in the mailbox.
+  defp tracer_failure(state) do
+    if Process.alive?(state.collector),
+      do: {:finish, :tracer_conflict},
+      else: {:continue, state}
   end
 
   defp mailbox(collector) do
