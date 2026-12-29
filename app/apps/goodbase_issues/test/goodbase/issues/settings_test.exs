@@ -132,7 +132,7 @@ defmodule GoodBase.Issues.SettingsTest do
 
       view
       |> form("#settings-form-issues",
-        issues: %{
+        setting_values: %{
           local_enabled: true,
           browser_enabled: true,
           cloud_enabled: false,

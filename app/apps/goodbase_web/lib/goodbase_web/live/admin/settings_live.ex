@@ -158,7 +158,9 @@ defmodule GoodBaseWeb.Admin.SettingsLive do
       all_locked?: settings != [] and locked_count == length(settings),
       dirty_count: dirty_count,
       source_error: source_error,
-      form: to_form(params, as: key, errors: errors)
+      # `config :phoenix, :filter_parameters` names `setting_values`, which keeps
+      # the submitted values out of the logs.
+      form: to_form(params, as: :setting_values, id: key, errors: errors)
     }
   end
 
@@ -262,7 +264,7 @@ defmodule GoodBaseWeb.Admin.SettingsLive do
   end
 
   def handle_event("change", %{"source" => source_key} = params, socket) do
-    submitted = Map.get(params, source_key)
+    submitted = Map.get(params, "setting_values")
 
     case {Enum.find(socket.assigns.sources, &(&1.key == source_key)), submitted} do
       {source, %{} = submitted} when not is_nil(source) ->
@@ -282,7 +284,7 @@ defmodule GoodBaseWeb.Admin.SettingsLive do
   def handle_event("save", %{"source" => source_key} = params, socket) do
     case Enum.find(socket.assigns.sources, &(&1.key == source_key)) do
       nil -> {:noreply, socket}
-      source -> save(socket, source, Map.get(params, source_key, %{}))
+      source -> save(socket, source, Map.get(params, "setting_values", %{}))
     end
   end
 

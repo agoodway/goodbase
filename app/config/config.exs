@@ -507,8 +507,9 @@ config :phoenix, :json_library, Jason
 # contains one of these strings, so "token" covers access_token and
 # refresh_token, "code" covers code_verifier, "secret" covers client_secret,
 # "auth_value" covers a webhook endpoint's auth header value, "setting_values"
-# covers the settings sent to PATCH /api/v1/admin/settings, and "arguments"
-# covers what callers pass to MCP tools and prompts, such as a secret setting.
+# covers the settings sent to PATCH /api/v1/admin/settings and from the
+# /admin/settings page, and "arguments" covers what callers pass to MCP tools
+# and prompts, such as a secret setting.
 config :phoenix, :filter_parameters, [
   "password",
   "secret",

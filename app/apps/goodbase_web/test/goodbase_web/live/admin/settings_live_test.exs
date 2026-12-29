@@ -2,11 +2,13 @@ defmodule GoodBaseWeb.Admin.SettingsLiveTest do
   # Settings are cached once per node.
   use GoodBaseWeb.ConnCase, async: false
 
+  import ExUnit.CaptureLog
   import Phoenix.LiveViewTest
 
   alias GoodBase.RateLimit
   alias GoodBase.Settings
   alias GoodBase.Settings.{Cache, Catalog}
+  alias GoodBase.TestEnv
 
   defmodule ExtendedSource do
     alias GoodBase.Settings.Setting
@@ -16,6 +18,7 @@ defmodule GoodBaseWeb.Admin.SettingsLiveTest do
     def settings do
       [
         %Setting{key: "extended:token", label: "Token", type: :secret, default: "initial-secret"},
+        %Setting{key: "extended:pin", label: "Pin", type: :secret, default: "initial-secret"},
         %Setting{key: "extended:data", label: "Data", type: :json, default: %{}}
       ]
     end
@@ -67,25 +70,47 @@ defmodule GoodBaseWeb.Admin.SettingsLiveTest do
 
       html =
         view
-        |> form("#settings-form-extended", extended: %{token: "new-secret"})
+        |> form("#settings-form-extended", setting_values: %{token: "new-secret"})
         |> render_submit()
 
       refute html =~ "new-secret"
       refute html =~ "initial-secret"
 
       view
-      |> form("#settings-form-extended", extended: %{token: "", data: ~s({"count":2})})
+      |> form("#settings-form-extended", setting_values: %{token: "", data: ~s({"count":2})})
       |> render_submit()
 
       assert Settings.get("extended:token") == "new-secret"
       assert Settings.get("extended:data") == %{"count" => 2}
     end
 
+    test "keeps typed and saved secrets out of the debug log", %{conn: conn} do
+      TestEnv.put_env_on_exit(:goodbase, Settings, sources: [ExtendedSource])
+      on_exit(fn -> Cache.delete("extended:pin") end)
+      {:ok, view, _html} = live(conn, ~p"/admin/settings?section=extended")
+
+      level = Logger.level()
+      on_exit(fn -> Logger.configure(level: level) end)
+      Logger.configure(level: :debug)
+
+      form = form(view, "#settings-form-extended", setting_values: %{pin: "typed-pin"})
+
+      for {event, send_event} <- [{"change", &render_change/1}, {"save", &render_submit/1}] do
+        log = capture_log(fn -> send_event.(form) end)
+        assert log =~ ~s(HANDLE EVENT "#{event}")
+        refute log =~ "typed-pin"
+      end
+
+      assert Settings.get("extended:pin") == "typed-pin"
+    end
+
     test "saves an override, then resets it", %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/admin/settings")
       assert has_element?(view, "#setting-origin-brand-name", "Config")
 
-      view |> form("#settings-form-brand", brand: %{name: "Acme", mark: "GB"}) |> render_submit()
+      view
+      |> form("#settings-form-brand", setting_values: %{name: "Acme", mark: "GB"})
+      |> render_submit()
 
       assert Settings.get("brand:name") == "Acme"
       assert has_element?(view, "#setting-origin-brand-name", "Overridden")
@@ -102,7 +127,7 @@ defmodule GoodBaseWeb.Admin.SettingsLiveTest do
 
       html =
         view
-        |> form("#settings-form-brand", brand: %{name: "Acme", mark: "ACME"})
+        |> form("#settings-form-brand", setting_values: %{name: "Acme", mark: "ACME"})
         |> render_submit()
 
       assert html =~ "must be at most 3 characters"
@@ -119,7 +144,7 @@ defmodule GoodBaseWeb.Admin.SettingsLiveTest do
 
       render_submit(view, "save", %{
         "source" => "debug_log",
-        "debug_log" => %{"enabled" => "false", "retention_days" => "5"}
+        "setting_values" => %{"enabled" => "false", "retention_days" => "5"}
       })
 
       assert Settings.get("debug_log:retention_days") == 30
@@ -136,7 +161,7 @@ defmodule GoodBaseWeb.Admin.SettingsLiveTest do
 
       view
       |> form("#settings-form-rate_limit",
-        rate_limit: %{api_limit: "250", api_window_seconds: "30"}
+        setting_values: %{api_limit: "250", api_window_seconds: "30"}
       )
       |> render_submit()
 
@@ -156,7 +181,7 @@ defmodule GoodBaseWeb.Admin.SettingsLiveTest do
 
       view
       |> form("#settings-form-cache",
-        cache: %{
+        setting_values: %{
           enabled: false,
           feature_flags_ttl_seconds: 60,
           email_templates_ttl_seconds: 300,
@@ -224,7 +249,7 @@ defmodule GoodBaseWeb.Admin.SettingsLiveTest do
       {:ok, view, _html} = live(conn, ~p"/admin/settings")
       refute has_element?(view, "#settings-discard-brand")
 
-      view |> form("#settings-form-brand", brand: %{name: "Edited"}) |> render_change()
+      view |> form("#settings-form-brand", setting_values: %{name: "Edited"}) |> render_change()
       assert has_element?(view, "#settings-discard-brand")
       assert has_element?(view, "#brand_name[value=Edited]")
 
@@ -241,7 +266,7 @@ defmodule GoodBaseWeb.Admin.SettingsLiveTest do
 
       view
       |> form("#settings-form-storage",
-        storage: %{provider: "tigris", bucket: "demo-bucket", public_url: ""}
+        setting_values: %{provider: "tigris", bucket: "demo-bucket", public_url: ""}
       )
       |> render_submit()
 
@@ -267,7 +292,7 @@ defmodule GoodBaseWeb.Admin.SettingsLiveTest do
       html =
         view
         |> form("#settings-form-auth",
-          auth: %{
+          setting_values: %{
             magic_link_enabled: false,
             password_enabled: false,
             registration_enabled: true,
@@ -287,7 +312,7 @@ defmodule GoodBaseWeb.Admin.SettingsLiveTest do
       html =
         view
         |> form("#settings-form-auth",
-          auth: %{
+          setting_values: %{
             magic_link_enabled: false,
             password_enabled: true,
             registration_enabled: true,
@@ -308,7 +333,7 @@ defmodule GoodBaseWeb.Admin.SettingsLiveTest do
 
       view
       |> form("#settings-form-auth",
-        auth: %{
+        setting_values: %{
           magic_link_enabled: false,
           password_enabled: true,
           registration_enabled: false,
@@ -326,7 +351,7 @@ defmodule GoodBaseWeb.Admin.SettingsLiveTest do
       # Atomic swap from password-only to magic-link-only in one save
       view
       |> form("#settings-form-auth",
-        auth: %{
+        setting_values: %{
           magic_link_enabled: true,
           password_enabled: false,
           registration_enabled: false,
