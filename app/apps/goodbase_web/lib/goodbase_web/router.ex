@@ -255,6 +255,9 @@ defmodule GoodBaseWeb.Router do
     post "/admin/account-profiles/apply", AccountProfiles.AdminController, :apply
     get "/admin/users", Admin.UserController, :index
     get "/admin/users/:id_or_email", Admin.UserController, :show
+    get "/admin/settings", Admin.SettingController, :index
+    patch "/admin/settings", Admin.SettingController, :update
+    get "/admin/settings/:key", Admin.SettingController, :show
     get "/account/settings", AccountSettingsController, :show
     patch "/account/settings", AccountSettingsController, :update
     get "/me/notifications", NotificationController, :index

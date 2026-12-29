@@ -284,6 +284,14 @@ public struct SuperadminOperations: Sendable {
         try await client.applyAccountProfileChange(input).ok.body.json
     }
 
+    public func getAdminSetting(_ input: Operations.getAdminSetting.Input) throws -> QueryOptions<Components.Schemas.AdminSettingResponse> {
+        let key = scope.key("admin_settings", .string(Operations.getAdminSetting.id),
+            try scope.argument(input.path.key))
+        return QueryOptions(key: key, meta: ["persist": false]) { _ in
+            try await client.getAdminSetting(input).ok.body.json
+        }
+    }
+
     public func listAdminUsers(_ input: Operations.listAdminUsers.Input) throws -> QueryOptions<Components.Schemas.AdminUserListResponse> {
         let key = scope.key("admin_users", .string(Operations.listAdminUsers.id),
             try scope.argument(input.query.search),
@@ -312,6 +320,21 @@ public struct SuperadminOperations: Sendable {
         return QueryOptions(key: key, meta: ["persist": false]) { _ in
             try await client.getAdminUser(input).ok.body.json
         }
+    }
+
+    public func listAdminSettings(_ input: Operations.listAdminSettings.Input) throws -> QueryOptions<Components.Schemas.AdminSettingListResponse> {
+        let key = scope.key("admin_settings", .string(Operations.listAdminSettings.id),
+            try scope.argument(input.query.source))
+        return QueryOptions(key: key, meta: ["persist": false]) { _ in
+            try await client.listAdminSettings(input).ok.body.json
+        }
+    }
+
+    @MainActor
+    public func updateAdminSettings(_ input: Operations.updateAdminSettings.Input, cache: any QueryInvalidating) async throws -> Components.Schemas.AdminSettingsUpdateResponse {
+        let result = try await client.updateAdminSettings(input).ok.body.json
+        await cache.invalidate(scope.key("admin_settings"))
+        return result
     }
 
     @MainActor

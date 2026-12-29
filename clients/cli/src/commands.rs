@@ -119,6 +119,8 @@ impl Resource {
 pub struct Operation {
     pub handler: Option<CommandHandler>,
     pub flags: &'static [FlagSpec],
+    /// How many positional arguments a handler takes after the path's own.
+    pub arguments: usize,
     pub api_prefix: Option<&'static str>,
     pub name: &'static str,
     pub method: Method,
@@ -155,6 +157,7 @@ pub const fn op(name: &'static str, method: Method, path: &'static str) -> Opera
         view: None,
         handler: None,
         flags: &[],
+        arguments: 0,
         api_prefix: None,
     }
 }
@@ -165,6 +168,12 @@ impl Operation {
     }
     pub const fn flags(mut self, flags: &'static [FlagSpec]) -> Self {
         self.flags = flags;
+        self
+    }
+    /// Accept up to `count` positional arguments that are not in the path. The
+    /// handler reads them, and reports any it needs that is missing.
+    pub const fn arguments(mut self, count: usize) -> Self {
+        self.arguments = count;
         self
     }
     pub const fn api_prefix(mut self, prefix: &'static str) -> Self {

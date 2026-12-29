@@ -476,6 +476,102 @@
         "title": "AccountProfilePage",
         "type": "object"
       },
+      "AdminSetting": {
+        "properties": {
+          "base_value": {
+            "description": "The value without an override"
+          },
+          "default": {
+            "description": "The value when neither config nor an override sets one"
+          },
+          "description": {
+            "type": "string"
+          },
+          "env": {
+            "description": "The environment variable that locks the setting when set",
+            "nullable": true,
+            "type": "string"
+          },
+          "group": {
+            "nullable": true,
+            "type": "string"
+          },
+          "key": {
+            "description": "`<source>:<name>`",
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "locked": {
+            "description": "Whether the environment sets it",
+            "type": "boolean"
+          },
+          "max": {
+            "nullable": true,
+            "type": "number"
+          },
+          "max_length": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "min": {
+            "nullable": true,
+            "type": "number"
+          },
+          "options": {
+            "description": "The allowed values, when only some are",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "origin": {
+            "enum": ["env", "override", "config", "default"],
+            "type": "string"
+          },
+          "redacted": {
+            "description": "Whether the three values are hidden, each as `[REDACTED]`",
+            "type": "boolean"
+          },
+          "type": {
+            "enum": [
+              "boolean",
+              "integer",
+              "string",
+              "float",
+              "json",
+              "textarea",
+              "secret"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "description": "The value in use, of the setting's type"
+          }
+        },
+        "required": [
+          "default",
+          "env",
+          "label",
+          "max",
+          "min",
+          "type",
+          "value",
+          "options",
+          "origin",
+          "description",
+          "group",
+          "key",
+          "max_length",
+          "base_value",
+          "redacted",
+          "locked"
+        ],
+        "title": "AdminSetting",
+        "type": "object"
+      },
       "ServiceAccountCredentialCreatedResponse": {
         "properties": {
           "data": {
@@ -914,6 +1010,16 @@
         },
         "required": ["name", "scopes"],
         "title": "ServiceAccountCredentialCreateRequest",
+        "type": "object"
+      },
+      "AdminSettingResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AdminSetting"
+          }
+        },
+        "required": ["data"],
+        "title": "AdminSettingResponse",
         "type": "object"
       },
       "FileConfirmRequest": {
@@ -1386,6 +1492,30 @@
         "title": "ServiceAccountStatusRequest",
         "type": "object"
       },
+      "AdminSettingsUpdateRequest": {
+        "example": {
+          "reset": ["debug_log:enabled"],
+          "setting_values": {
+            "debug_log:retention_days": 14
+          }
+        },
+        "properties": {
+          "reset": {
+            "description": "Keys of settings to return to config or their default",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "setting_values": {
+            "additionalProperties": true,
+            "description": "Setting keys and their new values",
+            "type": "object"
+          }
+        },
+        "title": "AdminSettingsUpdateRequest",
+        "type": "object"
+      },
       "SearchGroup": {
         "properties": {
           "label": {
@@ -1656,6 +1786,19 @@
         },
         "required": ["q"],
         "title": "RetrievalRequest",
+        "type": "object"
+      },
+      "AdminSettingsUpdateResponse": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AdminSetting"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["data"],
+        "title": "AdminSettingsUpdateResponse",
         "type": "object"
       },
       "FilePresignResponse": {
@@ -2590,6 +2733,34 @@
           }
         },
         "title": "NotificationDigestUpdateRequest",
+        "type": "object"
+      },
+      "AdminSettingListResponse": {
+        "properties": {
+          "data": {
+            "items": {
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "settings": {
+                  "items": {
+                    "$ref": "#/components/schemas/AdminSetting"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": ["key", "name", "settings"],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["data"],
+        "title": "AdminSettingListResponse",
         "type": "object"
       }
     },
@@ -3822,6 +3993,88 @@
             "persist": false
           },
           "kind": "action"
+        }
+      }
+    },
+    "/api/v1/admin/settings/{key}": {
+      "get": {
+        "callbacks": {},
+        "operationId": "getAdminSetting",
+        "parameters": [
+          {
+            "description": "Setting key, such as `debug_log:enabled`",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSettingResponse"
+                }
+              }
+            },
+            "description": "Setting"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "An account header was sent"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not an admin API key with the scope"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such setting"
+          }
+        },
+        "summary": "Get a setting",
+        "tags": ["Installation settings"],
+        "x-access": {
+          "scope": "api:read",
+          "superadmin": true
+        },
+        "x-goodbase": {
+          "cache": {
+            "persist": false
+          },
+          "kind": "query",
+          "resource": "admin_settings"
         }
       }
     },
@@ -9131,6 +9384,178 @@
         },
         "x-goodbase": {
           "invalidates": ["service_accounts"],
+          "kind": "mutation"
+        }
+      }
+    },
+    "/api/v1/admin/settings": {
+      "get": {
+        "callbacks": {},
+        "description": "Settings grouped by source, with where each value comes from.",
+        "operationId": "listAdminSettings",
+        "parameters": [
+          {
+            "description": "Only this source's, such as `auth`",
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSettingListResponse"
+                }
+              }
+            },
+            "description": "Settings"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "An account header was sent"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not an admin API key with the scope"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "No such source"
+          }
+        },
+        "summary": "List the installation's settings",
+        "tags": ["Installation settings"],
+        "x-access": {
+          "scope": "api:read",
+          "superadmin": true
+        },
+        "x-goodbase": {
+          "cache": {
+            "persist": false
+          },
+          "kind": "query",
+          "resource": "admin_settings"
+        }
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Saves every change, or none when one is invalid. Each change is recorded in the audit log.",
+        "operationId": "updateAdminSettings",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminSettingsUpdateRequest"
+              }
+            }
+          },
+          "description": "Changes",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSettingsUpdateResponse"
+                }
+              }
+            },
+            "description": "The changed settings"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "An account header was sent"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not an admin API key with the scope"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "An environment variable locked a setting meanwhile"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Messages by setting key, or `detail` when the settings do not fit together"
+          }
+        },
+        "summary": "Change settings",
+        "tags": ["Installation settings"],
+        "x-access": {
+          "scope": "api:write",
+          "superadmin": true
+        },
+        "x-goodbase": {
+          "invalidates": ["admin_settings"],
           "kind": "mutation"
         }
       }

@@ -95,6 +95,33 @@ pub const RESOURCES: &[Resource] = &[
         ],
     },
     Resource {
+        name: "settings",
+        summary: "Read and change installation settings with an admin key",
+        default: "list",
+        help: include_str!("../../help/settings.txt"),
+        operations: &[
+            op("list", Get, "/admin/settings")
+                .superadmin()
+                .flags(admin::SETTINGS_FLAGS)
+                .handler(admin::settings),
+            op("get", Get, "/admin/settings/{key}")
+                .superadmin()
+                .view(admin::setting),
+            op("set", Patch, "/admin/settings")
+                .superadmin()
+                .arguments(2)
+                .handler(admin::set_setting),
+            op("reset", Patch, "/admin/settings")
+                .superadmin()
+                .arguments(1)
+                .handler(admin::reset_setting),
+            op("apply", Patch, "/admin/settings")
+                .superadmin()
+                .body()
+                .view(admin::changed_settings),
+        ],
+    },
+    Resource {
         name: "plugins",
         summary: "Discover and run account operations or manage installed plugins",
         default: "list",

@@ -11,6 +11,7 @@
     "GoodBaseWeb.Api.V1.FileController.confirm": "fileConfirm",
     "getAccountOpenApi": "getAccountOpenApi",
     "applyAccountProfileChange": "applyAccountProfileChange",
+    "getAdminSetting": "getAdminSetting",
     "GoodBaseWeb.Api.V1.ServiceAccountController.suspend": "serviceAccountSuspend",
     "GoodBaseWeb.Api.V1.AccountSettingsController.update": "accountSettingsUpdate",
     "listAdminUsers": "listAdminUsers",
@@ -44,6 +45,8 @@
     "GoodBaseWeb.Api.V1.FileController.delete": "fileDelete",
     "GoodBaseWeb.Api.V1.FileController.show": "fileShow",
     "GoodBaseWeb.Api.V1.ServiceAccountController.update_permissions": "serviceAccountUpdatePermissions",
+    "listAdminSettings": "listAdminSettings",
+    "updateAdminSettings": "updateAdminSettings",
     "previewAccountProfileChange": "previewAccountProfileChange"
   },
   "filter": {
@@ -57,6 +60,7 @@
       "GoodBaseWeb.Api.V1.PluginController.index",
       "GoodBaseWeb.Api.V1.PluginController.run",
       "applyAccountProfileChange",
+      "getAdminSetting",
       "GoodBaseWeb.Api.V1.ServiceAccountController.suspend",
       "GoodBase.RuntimeWeb.ProductionController.observations",
       "GoodBaseWeb.Api.V1.AccountSettingsController.show",
@@ -105,6 +109,8 @@
       "GoodBaseWeb.Api.V1.FileController.delete",
       "GoodBaseWeb.Api.V1.FileController.show",
       "GoodBaseWeb.Api.V1.ServiceAccountController.update_permissions",
+      "listAdminSettings",
+      "updateAdminSettings",
       "GoodBase.RuntimeWeb.ProductionController.incident",
       "previewAccountProfileChange"
     ]

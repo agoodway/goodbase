@@ -939,6 +939,7 @@ fn account_flag_rejects_invalid_values_and_disallowed_commands() {
         &["inbound-webhook-endpoints", "list", "--account", "acme"][..],
         &["inbound-webhook-events", "list", "--account", "acme"][..],
         &["users", "list", "--account", "acme"][..],
+        &["settings", "set", "a:b", "1", "--account", "acme"][..],
     ] {
         let out = cli(&TempDir::new().unwrap(), disallowed, &vars, "");
         assert_eq!(out.status.code(), Some(1), "{disallowed:?}");
@@ -1414,4 +1415,98 @@ ACCOUNT  NAME  STATUS  ROLES
 acme     Acme  active  Owner, Billing
 "
     );
+}
+
+#[test]
+fn settings_are_listed_shown_and_changed() {
+    let days = r#"{"key":"log:days","label":"Days","description":"Kept","type":"integer","value":14,"base_value":7,"default":7,"origin":"override","locked":false,"env":"LOG_DAYS","min":1,"max":null,"max_length":null,"options":null}"#;
+    let pin = r#"{"key":"app:pin","value":"[REDACTED]","origin":"env","locked":true,"env":"PIN"}"#;
+    let list = format!(
+        r#"{{"data":[{{"key":"log","settings":[{days}]}},{{"key":"app","settings":[{pin}]}}]}}"#
+    );
+    let (out, request) = run(&["settings", "--source", "a b"], 200, JSON, &list);
+    assert!(
+        request.starts_with("GET /api/v1/admin/settings?source=a%20b "),
+        "{request}"
+    );
+    assert_eq!(
+        stdout(&out),
+        "\
+KEY       VALUE       FROM
+log:days  14          override
+app:pin   [REDACTED]  locked by PIN
+"
+    );
+
+    let one = format!(r#"{{"data":{days}}}"#);
+    let (out, request) = run(&["settings", "get", "log:days"], 200, JSON, &one);
+    assert!(request.starts_with("GET /api/v1/admin/settings/log%3Adays "));
+    assert!(stdout(&out).contains("Value:            14\n"));
+    assert!(stdout(&out).contains("Minimum:          1\n"));
+    assert!(!stdout(&out).contains("Maximum"));
+
+    let changed = format!(r#"{{"data":[{days}]}}"#);
+    for (args, sent) in [
+        (
+            &["settings", "set", "log:days", "14"][..],
+            r#"{"setting_values":{"log:days":"14"}}"#,
+        ),
+        (
+            &["settings", "set", "log:days", "--", "-5"],
+            r#"{"setting_values":{"log:days":"-5"}}"#,
+        ),
+        (
+            &["settings", "reset", "log:days"],
+            r#"{"reset":["log:days"]}"#,
+        ),
+        (
+            &["settings", "apply", "--body", r#"{"reset":["a:b"]}"#],
+            r#"{"reset":["a:b"]}"#,
+        ),
+    ] {
+        let (out, request) = run(args, 200, JSON, &changed);
+        assert!(out.status.success(), "{}", stderr(&out));
+        assert!(
+            request.starts_with("PATCH /api/v1/admin/settings "),
+            "{request}"
+        );
+        assert!(request.ends_with(sent), "{request}");
+        assert!(stdout(&out).contains("log:days  14     override"));
+    }
+}
+
+#[test]
+fn a_setting_is_read_from_standard_input_without_its_last_newline() {
+    for (input, sent) in [
+        ("s3cret\n", r#"{"setting_values":{"app:pin":"s3cret"}}"#),
+        ("a\n\r\n", r#"{"setting_values":{"app:pin":"a\n"}}"#),
+        ("s3cret", r#"{"setting_values":{"app:pin":"s3cret"}}"#),
+    ] {
+        let (address, server) = serve(200, JSON, r#"{"data":[]}"#);
+        let url = format!("http://{address}");
+        let vars = [("URL", url.as_str()), ("API_KEY", "sk_fixture")];
+        let args = ["settings", "set", "app:pin", "-"];
+        let out = cli(&TempDir::new().unwrap(), &args, &vars, input);
+        assert!(out.status.success(), "{}", stderr(&out));
+        let request = server.join();
+        assert!(request.ends_with(sent), "{request}");
+    }
+}
+
+#[test]
+fn missing_arguments_are_named_before_a_request_is_sent() {
+    let vars = [("URL", "http://127.0.0.1:9"), ("API_KEY", "sk_fixture")];
+    for (args, message) in [
+        (&["settings", "set"][..], "key required."),
+        (&["settings", "set", "a:b"], "value required."),
+        (&["settings", "reset"], "key required."),
+        (
+            &["settings", "set", "a:b", "1", "2"],
+            "Unexpected argument: 2.",
+        ),
+    ] {
+        let out = cli(&TempDir::new().unwrap(), args, &vars, "");
+        assert_eq!(out.status.code(), Some(1), "{args:?}");
+        assert!(stderr(&out).contains(message), "{}", stderr(&out));
+    }
 }

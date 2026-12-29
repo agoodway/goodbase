@@ -1,0 +1,37 @@
+{bin} settings — Installation-wide settings (superadmin only).
+
+Usage:
+  {bin} settings list [--source <name>]
+  {bin} settings get <key>
+  {bin} settings set <key> <value>
+  {bin} settings reset <key>
+  {bin} settings apply --body <json>
+
+Subcommands:
+  list   Every setting with its value and where that comes from
+         (default if no subcommand given)
+  get    One setting with its type, limits and default
+  set    Save a value. With - it is read from standard input, without its
+         last newline, which keeps a secret out of your shell history
+  reset  Drop the saved value and return to config or the default
+  apply  Change several settings together, or none when one is invalid
+
+list and get need an admin API key (sk_adm_) with api:read, the others one
+with api:write. A '{bin} login' sign-in is refused.
+
+A setting locked by an environment variable cannot be changed here. Secret
+values are shown as [REDACTED]. Changes are recorded in the audit log.
+
+Options:
+  --body <json>  apply: {"setting_values": {"<key>": <value>}, "reset": ["<key>"]}
+                 @<path> reads a file and - reads standard input
+  --json         Print the API response unchanged
+  --env <name>   Use a named environment
+
+A value that starts with a dash goes after --.
+
+Examples:
+  {bin} settings --source auth --env admin
+  {bin} settings set debug_log:retention_days 14 --env admin
+  {bin} settings set example:api_token - --env admin < token.txt
+  {bin} settings apply --env admin --body '{"setting_values": {"debug_log:enabled": true}, "reset": ["debug_log:retention_days"]}'

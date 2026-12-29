@@ -198,6 +198,52 @@ export type AccountProfilePage = {
 };
 
 /**
+ * AdminSetting
+ */
+export type AdminSetting = {
+    /**
+     * The value without an override
+     */
+    base_value: unknown;
+    /**
+     * The value when neither config nor an override sets one
+     */
+    default: unknown;
+    description: string;
+    /**
+     * The environment variable that locks the setting when set
+     */
+    env: string | null;
+    group: string | null;
+    /**
+     * `<source>:<name>`
+     */
+    key: string;
+    label: string;
+    /**
+     * Whether the environment sets it
+     */
+    locked: boolean;
+    max: number | null;
+    max_length: number | null;
+    min: number | null;
+    /**
+     * The allowed values, when only some are
+     */
+    options: Array<string> | null;
+    origin: 'env' | 'override' | 'config' | 'default';
+    /**
+     * Whether the three values are hidden, each as `[REDACTED]`
+     */
+    redacted: boolean;
+    type: 'boolean' | 'integer' | 'string' | 'float' | 'json' | 'textarea' | 'secret';
+    /**
+     * The value in use, of the setting's type
+     */
+    value: unknown;
+};
+
+/**
  * ServiceAccountCredentialCreatedResponse
  */
 export type ServiceAccountCredentialCreatedResponse = {
@@ -422,6 +468,13 @@ export type ServiceAccountCredentialCreateRequest = {
      * What the credential may be used for: `api:read`, `api:write`, `mcp:read`, `mcp:write` or a scope the installation adds. Write does not include read.
      */
     scopes: Array<string>;
+};
+
+/**
+ * AdminSettingResponse
+ */
+export type AdminSettingResponse = {
+    data: AdminSetting;
 };
 
 /**
@@ -680,6 +733,22 @@ export type ServiceAccountStatusRequest = {
 };
 
 /**
+ * AdminSettingsUpdateRequest
+ */
+export type AdminSettingsUpdateRequest = {
+    /**
+     * Keys of settings to return to config or their default
+     */
+    reset?: Array<string>;
+    /**
+     * Setting keys and their new values
+     */
+    setting_values?: {
+        [key: string]: unknown;
+    };
+};
+
+/**
  * SearchGroup
  */
 export type SearchGroup = {
@@ -795,6 +864,13 @@ export type RetrievalRequest = {
     resources?: Array<string>;
     strategy?: 'keyword' | 'auto' | 'hybrid' | 'semantic';
     surrounding_chunks?: number;
+};
+
+/**
+ * AdminSettingsUpdateResponse
+ */
+export type AdminSettingsUpdateResponse = {
+    data: Array<AdminSetting>;
 };
 
 /**
@@ -1199,6 +1275,17 @@ export type NotificationDigestUpdateRequest = {
     send_time?: string;
     time_zone?: string;
     weekday?: number;
+};
+
+/**
+ * AdminSettingListResponse
+ */
+export type AdminSettingListResponse = {
+    data: Array<{
+        key: string;
+        name: string;
+        settings: Array<AdminSetting>;
+    }>;
 };
 
 export type GoodBaseSearchWebApiSearchControllerRetrieveData = {
@@ -1729,6 +1816,48 @@ export type ApplyAccountProfileChangeResponses = {
 };
 
 export type ApplyAccountProfileChangeResponse = ApplyAccountProfileChangeResponses[keyof ApplyAccountProfileChangeResponses];
+
+export type GetAdminSettingData = {
+    body?: never;
+    path: {
+        /**
+         * Setting key, such as `debug_log:enabled`
+         */
+        key: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/settings/{key}';
+};
+
+export type GetAdminSettingErrors = {
+    /**
+     * An account header was sent
+     */
+    400: ErrorResponse;
+    /**
+     * Missing or invalid credential
+     */
+    401: ErrorResponse;
+    /**
+     * Not an admin API key with the scope
+     */
+    403: ErrorResponse;
+    /**
+     * No such setting
+     */
+    404: ErrorResponse;
+};
+
+export type GetAdminSettingError = GetAdminSettingErrors[keyof GetAdminSettingErrors];
+
+export type GetAdminSettingResponses = {
+    /**
+     * Setting
+     */
+    200: AdminSettingResponse;
+};
+
+export type GetAdminSettingResponse = GetAdminSettingResponses[keyof GetAdminSettingResponses];
 
 export type GoodBaseWebApiV1ServiceAccountControllerSuspendData = {
     /**
@@ -4295,6 +4424,92 @@ export type GoodBaseWebApiV1ServiceAccountControllerUpdatePermissionsResponses =
 };
 
 export type GoodBaseWebApiV1ServiceAccountControllerUpdatePermissionsResponse = GoodBaseWebApiV1ServiceAccountControllerUpdatePermissionsResponses[keyof GoodBaseWebApiV1ServiceAccountControllerUpdatePermissionsResponses];
+
+export type ListAdminSettingsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Only this source's, such as `auth`
+         */
+        source?: string;
+    };
+    url: '/api/v1/admin/settings';
+};
+
+export type ListAdminSettingsErrors = {
+    /**
+     * An account header was sent
+     */
+    400: ErrorResponse;
+    /**
+     * Missing or invalid credential
+     */
+    401: ErrorResponse;
+    /**
+     * Not an admin API key with the scope
+     */
+    403: ErrorResponse;
+    /**
+     * No such source
+     */
+    422: ValidationErrorResponse;
+};
+
+export type ListAdminSettingsError = ListAdminSettingsErrors[keyof ListAdminSettingsErrors];
+
+export type ListAdminSettingsResponses = {
+    /**
+     * Settings
+     */
+    200: AdminSettingListResponse;
+};
+
+export type ListAdminSettingsResponse = ListAdminSettingsResponses[keyof ListAdminSettingsResponses];
+
+export type UpdateAdminSettingsData = {
+    /**
+     * Changes
+     */
+    body: AdminSettingsUpdateRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/settings';
+};
+
+export type UpdateAdminSettingsErrors = {
+    /**
+     * An account header was sent
+     */
+    400: ErrorResponse;
+    /**
+     * Missing or invalid credential
+     */
+    401: ErrorResponse;
+    /**
+     * Not an admin API key with the scope
+     */
+    403: ErrorResponse;
+    /**
+     * An environment variable locked a setting meanwhile
+     */
+    409: ErrorResponse;
+    /**
+     * Messages by setting key, or `detail` when the settings do not fit together
+     */
+    422: ValidationErrorResponse;
+};
+
+export type UpdateAdminSettingsError = UpdateAdminSettingsErrors[keyof UpdateAdminSettingsErrors];
+
+export type UpdateAdminSettingsResponses = {
+    /**
+     * The changed settings
+     */
+    200: AdminSettingsUpdateResponse;
+};
+
+export type UpdateAdminSettingsResponse = UpdateAdminSettingsResponses[keyof UpdateAdminSettingsResponses];
 
 export type GoodBaseRuntimeWebProductionControllerIncidentData = {
     body?: never;

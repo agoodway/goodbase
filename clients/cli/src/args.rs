@@ -51,7 +51,7 @@ impl<'a> Args<'a> {
                 match args.validate(
                     resource.name,
                     |flag| operation.accepts(flag),
-                    1 + operation.id_count(),
+                    1 + operation.id_count() + operation.arguments,
                 ) {
                     Ok(()) if args.positional(0).is_some() => return Ok((operation, args)),
                     Ok(()) => implicit = Some((operation, args)),

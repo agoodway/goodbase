@@ -22,6 +22,7 @@ defmodule GoodBase.MCP.AdminTools.Settings do
   use GoodBase.MCP.Tools
 
   alias GoodBase.Accounts.Scope
+  alias GoodBase.AdminJSON
   alias GoodBase.MCP.{Context, Result}
   alias GoodBase.Settings
   alias GoodBase.Settings.{Catalog, Setting}
@@ -43,7 +44,7 @@ defmodule GoodBase.MCP.AdminTools.Settings do
 
         case filter_sources(grouped, args[:source]) do
           {:ok, sources} ->
-            Result.ok(%{sources: Enum.map(sources, &source_map/1)})
+            Result.ok(%{sources: Enum.map(sources, &AdminJSON.settings_source/1)})
 
           {:error, message} ->
             Result.error(message)
@@ -74,7 +75,7 @@ defmodule GoodBase.MCP.AdminTools.Settings do
         case Settings.put(key, value, scope) do
           :ok ->
             {:ok, setting} = Catalog.fetch(key)
-            Result.ok(%{setting: setting_map(setting)})
+            Result.ok(%{setting: AdminJSON.setting(setting)})
 
           {:error, :not_found} ->
             Result.error("Unknown setting: #{key}")
@@ -101,7 +102,7 @@ defmodule GoodBase.MCP.AdminTools.Settings do
         case Settings.reset(key, scope) do
           :ok ->
             {:ok, setting} = Catalog.fetch(key)
-            Result.ok(%{setting: setting_map(setting)})
+            Result.ok(%{setting: AdminJSON.setting(setting)})
 
           {:error, :not_found} ->
             Result.error("Unknown setting: #{key}")
@@ -138,36 +139,6 @@ defmodule GoodBase.MCP.AdminTools.Settings do
         {:ok, matches}
     end
   end
-
-  defp source_map({source, settings}) do
-    %{
-      key: source.key(),
-      name: source.name(),
-      settings: Enum.map(settings, &setting_map/1)
-    }
-  end
-
-  defp setting_map(%Setting{} = setting) do
-    %{
-      key: setting.key,
-      label: setting.label,
-      group: setting.group,
-      description: setting.description,
-      type: Atom.to_string(setting.type),
-      value: visible(setting, Settings.value(setting)),
-      base_value: visible(setting, Settings.base_value(setting)),
-      default: visible(setting, setting.default),
-      origin: Atom.to_string(Settings.origin(setting)),
-      locked: Settings.locked?(setting),
-      env: setting.env,
-      min: setting.min,
-      max: setting.max,
-      max_length: setting.max_length
-    }
-  end
-
-  defp visible(setting, value),
-    do: if(Setting.redacted?(setting), do: "[REDACTED]", else: value)
 
   defp locked_message(key) do
     case Catalog.fetch(key) do
