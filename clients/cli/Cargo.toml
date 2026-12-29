@@ -2,7 +2,7 @@
 name = "goodbase"
 version = "0.1.0"
 edition = "2024"
-description = "Command-line client for the GoodBase API"
+description = "Admin command line for product owners running a GoodBase installation"
 
 [dependencies]
 app-client = { path = "../../crates/app-client", default-features = false }

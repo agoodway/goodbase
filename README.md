@@ -3,7 +3,7 @@
 > [!WARNING]
 > **Status: ALPHA.** Goodbase is under active early development. APIs, database schemas, configuration, extension points, umbrella apps, and starter clients are still evolving and may change between commits without deprecation notices. Treat Goodbase as experimental, review upstream changes carefully before rebasing, and expect breaking changes until components graduate out of alpha.
 
-Goodbase is an open-source Elixir and Phoenix umbrella starter. The [Rust CLI](clients/cli/README.md) and the [standalone client templates](docs/clients/templates.md) share a versioned JSON API. The web and iOS starters also use Phoenix Channels for live updates.
+Goodbase is an open-source Elixir and Phoenix umbrella starter. The [admin CLI](clients/cli/README.md) and the [standalone client templates](docs/clients/templates.md) share a versioned JSON API. The web and iOS starters also use Phoenix Channels for live updates.
 
 Goodbase ships accounts, roles and permissions, notifications, impersonation, an OAuth 2.1 + PKCE and MCP server, saved views, Liquid email templates, audit logging, feature flags, runtime app settings, distributed caching and processes (with optional Durex GenServer state checkpointing), rate limiting, and optional umbrella apps for webhooks, error tracking, search, support, analytics, realtime invalidations, and runtime inspection.
 
@@ -44,14 +44,15 @@ To explore a feature with a coding agent, try [`gb-brainstorm`](.agents/skills/g
 
 ### Clients
 
-The Rust CLI lives in this repository. The five starter templates each have their own repository. See [Client templates and SDK distribution](docs/clients/templates.md) for repository layouts and [goodbase-swift](https://github.com/agoodway/goodbase-swift) for the Swift package.
+The Rust CLI lives in this repository. The six starter templates each have their own repository. See [Client templates and SDK distribution](docs/clients/templates.md) for repository layouts and [goodbase-swift](https://github.com/agoodway/goodbase-swift) for the Swift package.
 
 | Client | Status | Description |
 | --- | --- | --- |
 | [Astro](https://github.com/agoodway/goodbase-astro) | `ALPHA` | Static marketing site with Starlight docs, blog, changelog and optional Support and Analytics. |
 | [Web](https://github.com/agoodway/goodbase-web) | `ALPHA` | TanStack Router + TanStack Query + Tailwind CSS v4 starter SPA consuming `/api/v1` and Phoenix Channels. |
 | [iOS](https://github.com/agoodway/goodbase-ios) | `ALPHA` | SwiftUI starter for iPhone and iPad (iOS 18+) with offline reads, Phoenix Channels, push notifications, and deep links. |
-| [`clients/cli`](clients/cli/README.md) | `ALPHA` | Rust command-line client for `/api/v1` and `goodbase runtime` inspection. |
+| [`clients/cli`](clients/cli/README.md) | `ALPHA` | Admin CLI for product owners: superadmin commands, `goodbase runtime` inspection and `/api/v1`. |
+| [Customer CLI](https://github.com/agoodway/goodbase-cli) | `ALPHA` | Rust starter for the command line you give your customers, with browser sign-in and API keys. |
 | [Browser extension](https://github.com/agoodway/goodbase-extension) | `ALPHA` | WXT Manifest V3 browser extension starter for Chrome and desktop Firefox. |
 | [Desktop](https://github.com/agoodway/goodbase-desktop) | `ALPHA` | Native Rust desktop starter built with GPUI and the Goodbase Rust SDK. |
 
@@ -61,7 +62,7 @@ The Rust CLI lives in this repository. The five starter templates each have thei
 - [Getting started](docs/getting-started.md): Forking or cloning Goodbase, adding your product app, and staying current with upstream.
 - [GoodBase Umbrella](docs/core/umbrella.md): Umbrella architecture, optional apps, and worktree databases.
 - [WebMCP guide](docs/mcp/webmcp.md) **(Experimental, off by default)** shows how to expose UI actions, authorized reads, and user-confirmed writes to browser agents in LiveView and React.
-- [clients/cli/README.md](clients/cli/README.md): Starter Rust command-line client for `/api/v1`.
+- [clients/cli/README.md](clients/cli/README.md): Admin CLI for product owners. For a CLI to give your customers, use the [customer CLI template](https://github.com/agoodway/goodbase-cli).
 - [GoodBase Runtime](docs/runtime/README.md) shows how to inspect a development VM, diagnose a LiveView save and compare runs. The [operator guide](docs/runtime/production.md) covers optional production reads.
 - [DESIGN.md](DESIGN.md): UI design system and shared component rules.
 - [AGENTS.md](AGENTS.md): Agent guidelines for building a product on Goodbase and extending it without modifying upstream files. To work on Goodbase itself, see [`.agents/skills/gb-develop/SKILL.md`](.agents/skills/gb-develop/SKILL.md).

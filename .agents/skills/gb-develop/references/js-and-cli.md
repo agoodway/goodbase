@@ -73,8 +73,9 @@ Dependencies must remain strictly acyclic:
 
 See [standalone client templates](../../../../docs/clients/templates.md) for consumer repositories.
 
-## Starter CLI (`clients/cli`)
+## Admin CLI (`clients/cli`)
 
+- This is the CLI for product owners and superadmins. Customer-facing starter work belongs in the `agoodway/goodbase-cli` template.
 - Upstream commands live in `clients/cli/src/commands/base.rs`.
 - `clients/cli/src/commands/app.rs` belongs to the user app — upstream ships it empty and never edits it.
 - Any new `/api/v1` route needs `just cli spec` to refresh `clients/cli/openapi.json` and a matching command in `base.rs`; a test fails until both are done.

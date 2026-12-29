@@ -221,7 +221,7 @@ Run tests from the repository root with `just test`, and run the full quality ga
 | Admin pages | `admin_scope` in your router and `:admin_nav` in `app/AGENTS.md`, section "Admin section" |
 | Your own account home page | `:dashboard_home` in `app/AGENTS.md`, section "Account-scoped routes" |
 | Account menu and top bar items | `:user_menu` and `:dashboard_top_bar` in `app/AGENTS.md`, section "Brand and a user app's hooks" |
-| JSON API routes | [Adding routes in your app](clients/json-api.md#adding-routes-in-your-app), then `just cli spec-app` and a command in `clients/cli/src/commands/app.rs` |
+| JSON API routes | [Adding routes in your app](clients/json-api.md#adding-routes-in-your-app), then `just cli spec-app` and a command in `clients/cli/src/commands/app.rs` for superadmin routes |
 | MCP tools | [Adding tools in your app](mcp/overview.md#adding-tools-in-your-app) |
 | Background jobs and flows | `config :goodbase, GoodBase.PgFlow, jobs: [...], flows: [...]` and `GoodBase.PgFlow.start_worker/2` in [Background jobs (`GoodBase.PgFlow`) and seeds (`GoodBase.Seeds`)](core/umbrella.md#background-jobs-goodbasepgflow-and-seeds-goodbaseseeds) |
 | Product seeds and post-migrate hooks | `apps/<my_app>/priv/repo/seeds.exs`, `config :goodbase, GoodBase.Seeds`, and `config :goodbase, GoodBase.Release, post_migrate: [...]` in [Background jobs (`GoodBase.PgFlow`) and seeds (`GoodBase.Seeds`)](core/umbrella.md#background-jobs-goodbasepgflow-and-seeds-goodbaseseeds) and [Deploying](mcp/overview.md#deploying) |

@@ -51,21 +51,35 @@ fn fill(text: &str, config: AppConfig) -> String {
 /// The overview: every command with its summary, in one aligned column
 /// however long a resource's name is.
 fn overview(config: AppConfig, resources: impl Iterator<Item = commands::Command>) -> String {
-    let mut commands: Vec<(&str, &str)> = resources
-        .map(|resource| (resource.name, resource.summary))
-        .collect();
-    commands.push(API);
+    let (installation, accounts): (Vec<_>, Vec<_>) =
+        resources.partition(|command| command.runs_installation());
+    let summaries = |commands: Vec<commands::Command>| -> Vec<(&str, &str)> {
+        commands.iter().map(|c| (c.name, c.summary)).collect()
+    };
+    let installation = summaries(installation);
+    let mut accounts = summaries(accounts);
+    accounts.push(API);
     let width = SETUP
         .iter()
-        .chain(&commands)
+        .chain(&installation)
+        .chain(&accounts)
         .map(|(name, _)| name.len())
         .max()
         .unwrap_or(0);
+    let commands = [
+        ("Run the installation:", installation),
+        ("Work in an account:", accounts),
+    ]
+    .iter()
+    .filter(|(_, commands)| !commands.is_empty())
+    .map(|(title, commands)| format!("{title}\n{}", rows(commands, width)))
+    .collect::<Vec<_>>()
+    .join("\n\n");
     fill(
         &config
             .root_help
             .replace("{setup}", &rows(SETUP, width))
-            .replace("{commands}", &rows(&commands, width)),
+            .replace("{commands}", &commands),
         config,
     )
 }
@@ -97,6 +111,29 @@ mod tests {
             overview(app, commands::all()),
             "Widgets widget W https://w.test"
         );
+    }
+
+    #[test]
+    fn superadmin_and_runtime_commands_are_listed_apart() {
+        let text = overview(AppConfig::default(), commands::all());
+        let lists = |group: &str, name: &str| {
+            let mut names = group.lines().filter_map(|l| l.split_whitespace().next());
+            names.any(|listed| listed == name)
+        };
+        let (installation, accounts) = text
+            .split_once("Run the installation:\n")
+            .and_then(|(_, rest)| rest.split_once("Work in an account:\n"))
+            .unwrap();
+        for name in ["admin-profiles", "inbound-webhook-endpoints", "runtime"] {
+            assert!(lists(installation, name), "{text}");
+        }
+        for name in [
+            "account-inbound-webhook-endpoints",
+            "service-accounts",
+            "api",
+        ] {
+            assert!(lists(accounts, name), "{text}");
+        }
     }
 
     #[test]

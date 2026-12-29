@@ -1,6 +1,10 @@
-# goodbase CLI
+# goodbase admin CLI
 
-The starter command-line client for the app's JSON API under `/api/v1`. Declare single-request commands in a table or add Rust handlers for multi-step workflows and local tools.
+The command line for product owners: the superadmins and operators who run a product built on Goodbase. Use it to manage account policies and inbound webhooks for the whole installation, inspect the Runtime, and support individual accounts through the JSON API under `/api/v1`.
+
+**Do not ship this CLI to your customers.** For a command line they can use, start from the [goodbase-cli template](https://github.com/agoodway/goodbase-cli). It has its own name, browser sign-in and no admin commands. See [Client templates](../../docs/clients/templates.md).
+
+You can add commands for running your own product. Declare single-request commands in a table or add Rust handlers for multi-step workflows and local tools.
 
 Built in Rust with a small dependency set. HTTPS uses Rustls, so no system OpenSSL is needed.
 
@@ -18,9 +22,16 @@ for opt-in history and [workspace setup](../../docs/runtime/mcp-setup.md) for cl
 just cli release                      # from the repo root; binary at clients/cli/target/release/goodbase
 cp clients/cli/target/release/goodbase /usr/local/bin/
 
-goodbase login --url http://localhost:4000   # opens the browser
-goodbase me
+# Superadmin commands: an admin key from /admin/api-keys
+goodbase configure --env admin --url http://localhost:4000 --api-key sk_adm_xxxxxxxx
+goodbase admin-profiles query --env admin --body '{"action":"list_operations"}'
+
+# Work in an account as yourself: opens the browser
+goodbase login --env me --url http://localhost:4000
+goodbase me --env me --account acme-corp
 ```
+
+Superadmin routes accept only an admin key, never a sign-in. Keep the two in separate environments as above, because an environment's sign-in is used before its key.
 
 For software that runs without a person, store an API key instead: `goodbase configure --url <url> --api-key <key>`. Or use a service account's [OAuth client](#oauth-clients), which stores no secret. See [Credentials](#credentials).
 
@@ -161,10 +172,12 @@ each operation under `x-access`.
 
 ## Adding a command
 
-When you add a route to the API:
+Add commands here for the people who run your product. Commands for customers go in your copy of the [goodbase-cli template](https://github.com/agoodway/goodbase-cli).
+
+When you add a route to the API that operators need:
 
 1. Run `just cli spec-app` to export only product operations into `src/commands/app_openapi.json`.
-2. Run `just cli test`. `app_snapshot_has_its_own_commands` fails and names the operation with no command.
+2. Run `just cli test`. It fails and names each `superadmin: true` operation with no command. Other operations may have one, but do not need it: `goodbase api` reaches them.
 3. Add a `Resource` to `src/commands/app.rs` and its help text to `help/<name>.txt`. The `example` module in `app.rs` is a worked, tested example to copy from.
 
 An operation is one line:
@@ -239,16 +252,16 @@ Tests run the built binary against a one-request local server, with a temporary 
 
 ## Making it yours
 
-Customize `src/app_config.rs` and install the release binary into Cargo’s bin directory with `just cli install widgets`. The package name and lockfile stay unchanged.
+You can give the admin CLI your product's name for your own team. Customize `src/app_config.rs` and install the release binary into Cargo’s bin directory with `just cli install widgets-admin`. The package name and lockfile stay unchanged.
 
 ```rust
 use crate::config::AppConfig;
 
 pub const APP: AppConfig = AppConfig {
-    bin_name: "widgets",
+    bin_name: "widgets-admin",
     product_name: "Widgets",
-    env_prefix: "WIDGETS",
-    config_filename: "widgets.json",
+    env_prefix: "WIDGETS_ADMIN",
+    config_filename: "widgets-admin.json",
     default_url: "https://widgets.example.com",
     hidden_resources: &["socket-token"],
     enable_webhooks: false,

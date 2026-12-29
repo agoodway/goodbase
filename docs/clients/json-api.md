@@ -118,7 +118,7 @@ access :rates, scope: :read, permission: nil, service_account: true
 * Treat `access` as the first gate. Guard writes inside your context functions with `GoodBase.Authorization.permission_transaction/3`, and scope every query to `current_account`.
 * Restart the dev server to inspect new routes at `/api/v1/openapi`. `GoodBaseWeb.ApiSpec` merges your routes alongside upstream routes, and `OpenApiSpex` caches the document on the first request.
 * Run `just export-client-contract <dir>` from the repository root, then run `just spec-app <dir>` in your standalone web or iOS checkout using the same absolute directory.
-* Run `just cli spec-app` to snapshot product operations into `clients/cli/src/commands/app_openapi.json`. The CLI test suite fails until you add a command for each new operation, as described in the [CLI README](../../clients/cli/README.md).
+* Run `just cli spec-app` to snapshot product operations into `clients/cli/src/commands/app_openapi.json`. The admin CLI test suite fails until you add a command for each new `superadmin: true` operation, as described in the [CLI README](../../clients/cli/README.md). Put commands for customers in your copy of the [customer CLI template](https://github.com/agoodway/goodbase-cli).
 
 ## Testing your routes
 

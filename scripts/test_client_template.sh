@@ -5,11 +5,11 @@
 # package caches.
 #
 # Usage: scripts/test_client_template.sh <name> <candidate-directory>
-#   <name>: astro | extension | web | ios | desktop | fixture
+#   <name>: astro | extension | web | ios | desktop | cli | fixture
 set -euo pipefail
 
 if [[ $# -ne 2 ]]; then
-  echo "Usage: $0 <astro|extension|web|ios|desktop|fixture> <candidate-dir>" >&2
+  echo "Usage: $0 <astro|extension|web|ios|desktop|cli|fixture> <candidate-dir>" >&2
   exit 2
 fi
 
@@ -17,7 +17,7 @@ NAME="$1"
 CANDIDATE="$(cd "$2" && pwd -P)"
 
 case "$NAME" in
-  astro|extension|web|ios|desktop|fixture) ;;
+  astro|extension|web|ios|desktop|cli|fixture) ;;
   *)
     echo "Unsupported template name: $NAME" >&2
     exit 2
@@ -114,7 +114,7 @@ case "$NAME" in
       just check
     fi
     ;;
-  desktop)
+  desktop|cli)
     export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
     export CARGO_HOME="$CACHE_DIR/cargo"
     CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}" just check

@@ -3,13 +3,14 @@
 //!
 //! There are four tables. `base` holds the commands that come with the
 //! starter, `webhooks` those of the optional webhooks app, and `agent` those
-//! of the optional agent app. `app` is yours: add your product's commands
-//! there.
+//! of the optional agent app. `app` is yours: add the commands you run your
+//! product with there. Commands for your customers belong in your own copy of
+//! the `goodbase-cli` template.
 //!
 //! To wrap a new endpoint, add an operation (or a resource) to
 //! `commands/app.rs`, describe it in `help/<resource>.txt`, and refresh
-//! `app_openapi.json` with `just spec-app`. A test fails while the snapshot has an
-//! operation the product table does not cover.
+//! `app_openapi.json` with `just spec-app`. A test fails while the snapshot has
+//! a superadmin operation the product table does not cover.
 
 use crate::{APP, client::Client, config::AppConfig, request::Request, service_client};
 pub use crate::{
@@ -261,6 +262,14 @@ impl From<&'static Resource> for Command {
     }
 }
 
+impl Command {
+    /// Whether the command is for operating the installation, not for work
+    /// inside one account.
+    pub fn runs_installation(&self) -> bool {
+        matches!(self, Self::LocalRuntime) || self.operations.iter().any(|op| op.superadmin)
+    }
+}
+
 impl std::ops::Deref for Command {
     type Target = Resource;
 
@@ -460,7 +469,7 @@ mod tests {
     }
 
     #[test]
-    fn app_snapshot_has_its_own_commands() {
+    fn superadmin_operations_in_the_app_snapshot_have_commands() {
         coverage(include_str!("commands/app_openapi.json"), true);
     }
 
@@ -506,11 +515,14 @@ mod tests {
                     }
                     op
                 };
+                let spec_superadmin = spec_op["x-access"]["superadmin"].as_bool().unwrap_or(false);
                 let Some(op) = matched else {
+                    if product && !spec_superadmin {
+                        continue; // For customers, so it may have no admin command.
+                    }
                     let target = if product { "app" } else { "base" };
                     panic!("no command for {method} {path}: add one in src/commands/{target}.rs");
                 };
-                let spec_superadmin = spec_op["x-access"]["superadmin"].as_bool().unwrap_or(false);
                 assert_eq!(
                     op.superadmin, spec_superadmin,
                     "{method} {path}: command .superadmin() must match x-access.superadmin in openapi.json"

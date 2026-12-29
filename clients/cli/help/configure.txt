@@ -1,6 +1,8 @@
 {bin} configure — Set up the API connection.
 
-To sign in as yourself, use '{bin} login' instead. API keys are for software.
+Superadmin commands need an admin key, which superadmins create at
+/admin/api-keys. To work in an account as yourself, use '{bin} login' instead.
+Keep the two in separate environments, because a sign-in is used before a key.
 
 Usage:
   {bin} configure [--env <name>] [--url <url>] [--api-key <key>]
@@ -54,6 +56,7 @@ Exit Codes:
 
 Examples:
   {bin} configure
+  {bin} configure --env admin --url {default_url} --api-key sk_adm_xxxxxxxx
   {bin} configure --url {default_url} --api-key sk_sa_xxxxxxxx
   {bin} configure --env production --url https://app.example.com --api-key sk_sa_yyyyyyyy
   {bin} configure show

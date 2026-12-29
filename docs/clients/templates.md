@@ -1,6 +1,8 @@
 # Client templates and SDK distribution
 
-Goodbase ships five standalone client templates in separate GitHub repositories: `agoodway/goodbase-astro`, `agoodway/goodbase-extension`, `agoodway/goodbase-web`, `agoodway/goodbase-ios`, and `agoodway/goodbase-desktop`. Each template consumes versioned SDKs published from this repository: `@agoodway/goodbase-*` packages on npm, `goodbase-client` and `goodbase-gpui` on crates.io, and [agoodway/goodbase-swift](https://github.com/agoodway/goodbase-swift) for SwiftPM. The source directories `clients/cli`, `packages/*`, `crates/*`, and `sdks/swift/` stay in `agoodway/goodbase`.
+Goodbase ships six standalone client templates in separate GitHub repositories: `agoodway/goodbase-astro`, `agoodway/goodbase-extension`, `agoodway/goodbase-web`, `agoodway/goodbase-ios`, `agoodway/goodbase-desktop`, and `agoodway/goodbase-cli`. Each template consumes versioned SDKs published from this repository: `@agoodway/goodbase-*` packages on npm, `goodbase-client` and `goodbase-gpui` on crates.io, and [agoodway/goodbase-swift](https://github.com/agoodway/goodbase-swift) for SwiftPM. The source directories `clients/cli`, `packages/*`, `crates/*`, and `sdks/swift/` stay in `agoodway/goodbase`.
+
+There are two command lines. `clients/cli` builds `goodbase`, the [admin CLI](../../clients/cli/README.md) that product owners use to run their installation. The `goodbase-cli` template is a starter for the CLI you give your customers, and has no admin commands.
 
 ## Template and SDK ownership
 
@@ -11,6 +13,7 @@ Goodbase ships five standalone client templates in separate GitHub repositories:
 | Web SPA | `../goodbase-web` | [agoodway/goodbase-web](https://github.com/agoodway/goodbase-web) | `@agoodway/goodbase-theme`, `@agoodway/goodbase-ui`, `@agoodway/goodbase-api-client`, `@agoodway/goodbase-react`, `@agoodway/goodbase-search-react`, `@agoodway/goodbase-webmcp`, `@agoodway/goodbase-webmcp-react` |
 | iOS starter | `../goodbase-ios` | [agoodway/goodbase-ios](https://github.com/agoodway/goodbase-ios) | [agoodway/goodbase-swift](https://github.com/agoodway/goodbase-swift) libraries `GoodBaseAPI`, `GoodBaseScope`, and `GoodBaseMobile`; `@agoodway/goodbase-api-client` for codegen |
 | Desktop starter | `../goodbase-desktop` | [agoodway/goodbase-desktop](https://github.com/agoodway/goodbase-desktop) | `goodbase-client`, `goodbase-gpui` |
+| Customer CLI | `../goodbase-cli` | [agoodway/goodbase-cli](https://github.com/agoodway/goodbase-cli) | `goodbase-client` |
 
 ## Isolation verification
 
@@ -22,6 +25,7 @@ bash scripts/test_client_template.sh astro ../goodbase-astro
 bash scripts/test_client_template.sh extension ../goodbase-extension
 bash scripts/test_client_template.sh ios ../goodbase-ios
 bash scripts/test_client_template.sh desktop ../goodbase-desktop
+bash scripts/test_client_template.sh cli ../goodbase-cli
 ```
 
 ## Standalone and nested product layouts
@@ -29,7 +33,7 @@ bash scripts/test_client_template.sh desktop ../goodbase-desktop
 Every template works in either layout:
 
 - **Standalone checkout.** Clone the template or create a new repository from `agoodway/goodbase-<name>`.
-- **Nested product layout.** Place the template's files under `clients/<name>` inside your product repository. Its own lockfile, whether `bun.lock`, `Package.resolved`, or `Cargo.lock`, resolves dependencies independently of any parent workspace.
+- **Nested product layout.** Place the template's files under `clients/<name>` inside your product repository. Its own lockfile, whether `bun.lock`, `Package.resolved`, or `Cargo.lock`, resolves dependencies independently of any parent workspace. `clients/cli` holds the admin CLI, so give the customer CLI another directory, such as `clients/customer-cli`.
 
 ## Backend fixture parity
 

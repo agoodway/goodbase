@@ -40,7 +40,7 @@ Goodbase is a base repository that downstream users clone and rebase on `upstrea
   - Optional apps register into core exclusively through keyword-merged `:extra_*` config keys and generic `goodbase_web` hooks so user-app config in `user_app.exs` is never clobbered.
 - **Bun workspace (`packages/*`)**:
   - Reusable GoodBase JS/TS code belongs in `packages/*` (`@agoodway/goodbase-theme`, `@agoodway/goodbase-api-client`, `@agoodway/goodbase-react`, `@agoodway/goodbase-ui`, `@agoodway/goodbase-search-react`, `@agoodway/goodbase-webmcp`, `@agoodway/goodbase-webmcp-react`) with strictly acyclic dependencies.
-- **CLI (`clients/cli`)**:
+- **Admin CLI (`clients/cli`)**:
   - Upstream commands live in `clients/cli/src/commands/base.rs`. Every new `/api/v1` route needs `just cli spec` and a matching CLI command (a test fails until both are done).
 - **Swift SDK**: Maintain `sdks/swift/` here. The SwiftPM mirror is published by release CI. Keep contract validation in `packages/api-client/codegen/contract.ts`.
 

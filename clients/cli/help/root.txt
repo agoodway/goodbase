@@ -1,4 +1,4 @@
-{bin} — Command-line client for the {product} API.
+{bin} — Admin command line for the owners of a {product} installation.
 
 Usage:
   {bin} <command> [subcommand] [arguments] [options]
@@ -6,7 +6,6 @@ Usage:
 Setup:
 {setup}
 
-Commands:
 {commands}
 
 Options:
@@ -47,7 +46,8 @@ Credential used, first match:
   5. The environment's stored API key
 
 Examples:
+  {bin} configure --env admin --url {default_url} --api-key sk_adm_xxxxxxxx
+  {bin} admin-profiles query --env admin --body '{"action":"list_operations"}'
   {bin} login --url {default_url}
-  {bin} configure --url {default_url} --api-key sk_sa_xxxxxxxx
   {bin} me
   {bin} help configure

@@ -2,7 +2,7 @@
 
 This index links to the guides for building, extending, operating, and testing an application on Goodbase.
 
-Start with [DESIGN.md](../DESIGN.md) before changing UI pages or components. For client tooling and SDKs, see the [goodbase CLI](../clients/cli/README.md), [Client templates and SDKs](clients/templates.md), the [Swift SDK](../sdks/swift/README.md), the Rust crates under `crates/`, and the npm packages `@agoodway/goodbase-`[api-client](../packages/api-client/README.md), [react](../packages/react/README.md), [theme](../packages/theme/README.md), [ui](../packages/ui/README.md), `search-react`, `webmcp`, and `webmcp-react`.
+Start with [DESIGN.md](../DESIGN.md) before changing UI pages or components. For client tooling and SDKs, see the [admin CLI](../clients/cli/README.md), [Client templates and SDKs](clients/templates.md), the [Swift SDK](../sdks/swift/README.md), the Rust crates under `crates/`, and the npm packages `@agoodway/goodbase-`[api-client](../packages/api-client/README.md), [react](../packages/react/README.md), [theme](../packages/theme/README.md), [ui](../packages/ui/README.md), `search-react`, `webmcp`, and `webmcp-react`.
 
 ## Start here
 
@@ -71,5 +71,5 @@ Start with [DESIGN.md](../DESIGN.md) before changing UI pages or components. For
 
 ## Clients and API
 
-- [Client templates and SDKs](clients/templates.md). Choose from the standalone Astro, browser extension, web, iOS, and desktop templates.
+- [Client templates and SDKs](clients/templates.md). Choose from the standalone Astro, browser extension, web, iOS, desktop, and customer CLI templates.
 - [JSON API](clients/json-api.md). Authenticate `/api/v1` requests, check scopes and permissions, export OpenAPI specs, and add product routes.
