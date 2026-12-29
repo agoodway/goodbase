@@ -3,6 +3,7 @@ defmodule GoodBaseWeb.Api.V1.ApiOauthTest do
 
   @moduletag :oauth
 
+  import ExUnit.CaptureLog
   import GoodBase.AccountsFixtures
   import GoodBase.OauthHelpers
   import GoodBaseWeb.OauthFlow
@@ -12,6 +13,7 @@ defmodule GoodBaseWeb.Api.V1.ApiOauthTest do
   alias Boruta.Oauth.Token
   alias GoodBase.Oauth
   alias GoodBase.Oauth.{Consent, Grants, Provisioning, TokenResource}
+  alias GoodBase.Repo
 
   setup do
     :ok = Provisioning.provision()
@@ -46,6 +48,76 @@ defmodule GoodBaseWeb.Api.V1.ApiOauthTest do
 
       assert conn.status == 200
     end
+  end
+
+  test "tokens, codes and client keys stay out of the debug log" do
+    {user, account} = user_with_account_fixture()
+    level = Logger.level()
+    on_exit(fn -> Logger.configure(level: level) end)
+
+    log =
+      capture_log(fn ->
+        Logger.configure(level: :debug)
+
+        registration = %{
+          "client_name" => "Logged client",
+          "redirect_uris" => ["http://127.0.0.1/callback"],
+          "token_endpoint_auth_method" => "none"
+        }
+
+        assert build_conn()
+               |> put_req_header("content-type", "application/json")
+               |> post("/oauth/register", Jason.encode!(registration))
+               |> json_response(201)
+
+        first = api_token_response(user)
+
+        second =
+          build_conn()
+          |> post("/oauth/token", %{
+            "grant_type" => "refresh_token",
+            "refresh_token" => first["refresh_token"],
+            "client_id" => Oauth.spa_client_id(),
+            "resource" => Oauth.api_url()
+          })
+          |> json_response(200)
+
+        assert build_conn()
+               |> put_req_header("authorization", "Bearer " <> second["access_token"])
+               |> put_req_header("x-goodbase-account", account.slug)
+               |> get("/api/v1/me")
+               |> json_response(200)
+
+        for token <- [second["refresh_token"], second["access_token"]] do
+          assert build_conn()
+                 |> post("/oauth/revoke", %{
+                   "token" => token,
+                   "client_id" => Oauth.spa_client_id()
+                 })
+                 |> response(200)
+        end
+
+        Logger.configure(level: level)
+      end)
+
+    for statement <- [
+          ~s(INSERT INTO "oauth_clients"),
+          ~s(INSERT INTO "oauth_tokens"),
+          ~s(UPDATE "oauth_tokens"),
+          ~s(FROM "oauth_tokens")
+        ] do
+      assert log =~ statement
+    end
+
+    tokens = Repo.all(Boruta.Ecto.Token)
+    assert length(tokens) == 3
+
+    secrets =
+      Enum.flat_map(tokens, &[&1.value, &1.refresh_token]) ++
+        Enum.map(Repo.all(Boruta.Ecto.Client), & &1.secret)
+
+    for secret <- secrets, is_binary(secret), do: refute(log =~ secret)
+    refute log =~ "PRIVATE KEY"
   end
 
   describe "OAuth 2.1 + PKCE flow for /api/v1" do

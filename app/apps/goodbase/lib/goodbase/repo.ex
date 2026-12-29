@@ -35,6 +35,11 @@ defmodule GoodBase.Repo do
   def insert_or_update!(changeset, opts),
     do: super(changeset, RedactedLog.opts(__MODULE__, changeset, opts))
 
+  # Every read, update_all and delete_all, including Boruta's, passes through here.
+  @impl true
+  def prepare_query(_operation, query, opts),
+    do: {query, RedactedLog.query_opts(__MODULE__, query, opts)}
+
   # Ecto routes both transaction/2 and transact/2 (including Multi) through
   # this function. Only the outer call owns the process-local callback list.
   @callbacks_key {__MODULE__, :after_commit}

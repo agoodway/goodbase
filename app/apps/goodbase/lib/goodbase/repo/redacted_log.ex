@@ -9,6 +9,12 @@ defmodule GoodBase.Repo.RedactedLog do
   turns off Ecto's log line for it, and `handle_event/4` logs the same line at
   the same level with the parameter list redacted. Only the log level goes
   into the telemetry options, never the record's plaintext values.
+
+  Boruta's schemas mark no field, so its tables are named here. Writes to
+  `oauth_tokens` and `oauth_clients` hold tokens, codes and private keys.
+  Queries find a token or code by its value, so `query_opts/3` redacts the
+  parameters of every query on `oauth_tokens`. A raw `Repo.query/3` is logged
+  as it is.
   """
   require Logger
 
@@ -18,6 +24,8 @@ defmodule GoodBase.Repo.RedactedLog do
   @event [:goodbase, :repo, :query]
   @option :goodbase_redacted_log
   @redacted "[REDACTED]"
+  @token_table "oauth_tokens"
+  @secret_tables [@token_table, "oauth_clients"]
 
   @doc "Attaches `handle_event/4` to the repo's query event. Called once when `:goodbase` starts."
   @spec attach() :: :ok | {:error, :already_exists}
@@ -29,14 +37,26 @@ defmodule GoodBase.Repo.RedactedLog do
   """
   @spec opts(module(), Ecto.Changeset.t() | struct(), keyword()) :: keyword()
   def opts(repo, changeset_or_struct, opts) do
-    with true <- sensitive?(changeset_or_struct),
-         level when level not in [false, nil] <- level(repo, opts) do
-      telemetry_options =
-        opts |> Keyword.get(:telemetry_options, []) |> Keyword.put(@option, level)
+    if sensitive?(changeset_or_struct), do: redact(repo, opts), else: opts
+  end
 
-      Keyword.merge(opts, log: false, telemetry_options: telemetry_options)
-    else
-      _ -> opts
+  @doc "The options for running `query` with `repo`: unchanged unless it reads or changes tokens."
+  @spec query_opts(module(), Ecto.Query.t(), keyword()) :: keyword()
+  def query_opts(repo, %Ecto.Query{from: %{source: {@token_table, _}}}, opts),
+    do: redact(repo, opts)
+
+  def query_opts(_repo, _query, opts), do: opts
+
+  defp redact(repo, opts) do
+    case level(repo, opts) do
+      level when level in [false, nil] ->
+        opts
+
+      level ->
+        telemetry_options =
+          opts |> Keyword.get(:telemetry_options, []) |> Keyword.put(@option, level)
+
+        Keyword.merge(opts, log: false, telemetry_options: telemetry_options)
     end
   end
 
@@ -52,7 +72,9 @@ defmodule GoodBase.Repo.RedactedLog do
   defp sensitive?(%schema{}) do
     if function_exported?(schema, :__schema__, 1) do
       redact = schema.__schema__(:redact_fields)
-      Enum.any?(schema.__schema__(:fields), &secret?(schema, &1, redact))
+
+      schema.__schema__(:source) in @secret_tables or
+        Enum.any?(schema.__schema__(:fields), &secret?(schema, &1, redact))
     else
       false
     end
