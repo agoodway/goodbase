@@ -7,6 +7,7 @@
     ~r/^GoodBase.RateLimit.Store$/,
     ~r/^GoodBase.DataCase$/,
     # Doctor counts the defaults `__using__` / `__before_compile__` inject as undocumented functions.
+    ~r/^GoodBase.Repo.RawSQL$/,
     ~r/^GoodBase.Views.Page$/,
     ~r/^GoodBase.Search.Resource$/,
     ~r/^GoodBase.Search.Collection$/,

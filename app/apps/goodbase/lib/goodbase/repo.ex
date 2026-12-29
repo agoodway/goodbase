@@ -8,6 +8,9 @@ defmodule GoodBase.Repo do
 
   alias GoodBase.Repo.RedactedLog
 
+  # Runs after the adapter's own hook, which defines the raw SQL functions.
+  @before_compile GoodBase.Repo.RawSQL
+
   # Ecto logs a write's values before encrypting them; see GoodBase.Repo.RedactedLog.
   # Ecto.Multi and the 1-arity forms call these.
   defoverridable insert: 2,
