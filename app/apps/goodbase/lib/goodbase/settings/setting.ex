@@ -6,7 +6,7 @@ defmodule GoodBase.Settings.Setting do
     * `:label`, `:description` - shown on `/admin/settings`
     * `:group` - optional sub-section heading inside a large source on `/admin/settings`
     * `:type` - see `type/0`. JSON settings accept objects and arrays.
-    * `:redact` - mask UI and audit values (always enabled for secrets)
+    * `:redact` - mask UI, admin MCP and audit values (always enabled for secrets)
     * `:default` - the value when neither config nor an override sets one
     * `:config` - where config may set it, as `[app, key | path]`, such as
       `[:goodbase_web, :brand, :name]` for `config :goodbase_web, :brand, name: ...`

@@ -16,6 +16,8 @@ defmodule GoodBaseWeb.AdminMCPTest do
   alias GoodBase.Repo
   alias GoodBase.Settings
   alias GoodBase.Settings.Cache, as: SettingsCache
+  alias GoodBase.Settings.Setting
+  alias GoodBase.TestEnv
   alias GoodBaseWeb.OauthFlow
 
   defmodule CatalogTestSource do
@@ -54,6 +56,38 @@ defmodule GoodBaseWeb.AdminMCPTest do
           owner: "ops",
           sunset_on: ~D[2020-01-15]
         }
+      ]
+    end
+  end
+
+  defmodule PrivateSettings do
+    @behaviour GoodBase.Settings.Source
+
+    @impl true
+    def key, do: "private"
+
+    @impl true
+    def name, do: "Private"
+
+    @impl true
+    def settings do
+      [
+        %Setting{
+          key: "private:pin",
+          label: "Pin",
+          type: :secret,
+          default: "default-pin",
+          config: [:goodbase, __MODULE__, :pin]
+        },
+        %Setting{
+          key: "private:note",
+          label: "Note",
+          type: :string,
+          redact: true,
+          default: "default-note",
+          config: [:goodbase, __MODULE__, :note]
+        },
+        %Setting{key: "private:plain", label: "Plain", type: :string, default: "visible"}
       ]
     end
   end
@@ -907,6 +941,57 @@ defmodule GoodBaseWeb.AdminMCPTest do
         body = json_response(locked_conn, 200)
         assert body["result"]["isError"] == true
         assert hd(body["result"]["content"])["text"] =~ "DEBUG_LOG_RETENTION_DAYS"
+      end
+    end
+
+    test "no settings tool returns the value of a secret or redacted setting", %{
+      rw_token: rw_token
+    } do
+      TestEnv.put_env_on_exit(:goodbase, Settings, sources: [PrivateSettings])
+
+      TestEnv.put_env_on_exit(:goodbase, PrivateSettings,
+        pin: "configured-pin",
+        note: "configured-note"
+      )
+
+      on_exit(fn -> Enum.each(["private:pin", "private:note"], &SettingsCache.delete/1) end)
+
+      list = fn ->
+        call_admin_tool(rw_token, "list_settings", %{"source" => "private"})
+      end
+
+      masked = %{
+        "value" => "[REDACTED]",
+        "base_value" => "[REDACTED]",
+        "default" => "[REDACTED]"
+      }
+
+      assert [%{"settings" => [pin, note, plain]}] = list.()["sources"]
+      assert Map.take(pin, Map.keys(masked)) == masked
+      assert Map.take(note, Map.keys(masked)) == masked
+      assert pin["origin"] == "config"
+      assert plain["value"] == "visible"
+
+      for name <- ["pin", "note"] do
+        key = "private:#{name}"
+
+        updated =
+          call_admin_tool(rw_token, "update_setting", %{
+            "key" => key,
+            "value" => "replacement-#{name}"
+          })
+
+        assert Settings.get(key) == "replacement-#{name}"
+        assert updated["setting"]["origin"] == "override"
+
+        listed = list.()
+        reset = call_admin_tool(rw_token, "reset_setting", %{"key" => key})
+        assert Settings.get(key) == "configured-#{name}"
+
+        for result <- [updated, listed, reset] do
+          refute inspect(result, limit: :infinity, printable_limit: :infinity) =~
+                   ~r/(default|configured|replacement)-(pin|note)/
+        end
       end
     end
 

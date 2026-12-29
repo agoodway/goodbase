@@ -15,7 +15,8 @@ defmodule GoodBase.MCP.AdminTools.Settings do
 
   `list_settings` requires `mcp:read`; `update_setting` and `reset_setting`
   require `mcp:write`. Writes record `setting.updated` / `setting.reset` in
-  `GoodBase.Audit` and refuse environment-locked settings.
+  `GoodBase.Audit` and refuse environment-locked settings. Every tool returns
+  `"[REDACTED]"` for the values of secret and `redact: true` settings.
   """
 
   use GoodBase.MCP.Tools
@@ -153,9 +154,9 @@ defmodule GoodBase.MCP.AdminTools.Settings do
       group: setting.group,
       description: setting.description,
       type: Atom.to_string(setting.type),
-      value: Settings.value(setting),
-      base_value: Settings.base_value(setting),
-      default: setting.default,
+      value: visible(setting, Settings.value(setting)),
+      base_value: visible(setting, Settings.base_value(setting)),
+      default: visible(setting, setting.default),
       origin: Atom.to_string(Settings.origin(setting)),
       locked: Settings.locked?(setting),
       env: setting.env,
@@ -164,6 +165,9 @@ defmodule GoodBase.MCP.AdminTools.Settings do
       max_length: setting.max_length
     }
   end
+
+  defp visible(setting, value),
+    do: if(Setting.redacted?(setting), do: "[REDACTED]", else: value)
 
   defp locked_message(key) do
     case Catalog.fetch(key) do
