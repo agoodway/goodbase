@@ -24,7 +24,7 @@ defmodule GoodBaseWeb.Schemas.AdminUser do
   OpenApiSpex.schema(%{
     title: "AdminUser",
     type: :object,
-    required: Map.keys(@properties),
+    required: Enum.sort(Map.keys(@properties)),
     properties: @properties
   })
 end

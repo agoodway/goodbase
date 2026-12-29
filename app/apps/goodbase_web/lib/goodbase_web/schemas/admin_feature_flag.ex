@@ -61,7 +61,7 @@ defmodule GoodBaseWeb.Schemas.AdminFeatureFlag do
   OpenApiSpex.schema(%{
     title: "AdminFeatureFlag",
     type: :object,
-    required: Map.keys(@properties),
+    required: Enum.sort(Map.keys(@properties)),
     properties: @properties
   })
 end

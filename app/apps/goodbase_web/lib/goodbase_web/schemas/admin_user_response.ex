@@ -40,7 +40,11 @@ defmodule GoodBaseWeb.Schemas.AdminUserResponse do
     type: :object,
     required: [:data],
     properties: %{
-      data: %Schema{type: :object, required: Map.keys(@properties), properties: @properties}
+      data: %Schema{
+        type: :object,
+        required: Enum.sort(Map.keys(@properties)),
+        properties: @properties
+      }
     }
   })
 end

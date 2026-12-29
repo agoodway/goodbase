@@ -669,22 +669,22 @@
           }
         },
         "required": [
+          "base_value",
           "default",
-          "env",
-          "label",
-          "max",
-          "min",
-          "type",
-          "value",
-          "options",
-          "origin",
           "description",
+          "env",
           "group",
           "key",
+          "label",
+          "locked",
+          "max",
           "max_length",
-          "base_value",
+          "min",
+          "options",
+          "origin",
           "redacted",
-          "locked"
+          "type",
+          "value"
         ],
         "title": "AdminSetting",
         "type": "object"
@@ -2061,21 +2061,21 @@
           }
         },
         "required": [
-          "enabled",
-          "id",
-          "name",
-          "description",
-          "users",
-          "accounts",
-          "updated_at",
-          "account_count",
-          "inserted_at",
-          "rollout",
           "account_allow_count",
+          "account_count",
           "account_deny_count",
-          "user_count",
+          "accounts",
+          "description",
+          "enabled",
           "group_count",
-          "groups"
+          "groups",
+          "id",
+          "inserted_at",
+          "name",
+          "rollout",
+          "updated_at",
+          "user_count",
+          "users"
         ],
         "title": "AdminFeatureFlag",
         "type": "object"
@@ -3074,14 +3074,14 @@
           }
         },
         "required": [
-          "id",
-          "updated_at",
           "account_count",
-          "email",
-          "superadmin",
           "confirmed",
           "confirmed_at",
-          "inserted_at"
+          "email",
+          "id",
+          "inserted_at",
+          "superadmin",
+          "updated_at"
         ],
         "title": "AdminUser",
         "type": "object"
@@ -3180,15 +3180,15 @@
               }
             },
             "required": [
-              "id",
-              "updated_at",
               "account_count",
-              "memberships",
-              "email",
-              "superadmin",
               "confirmed",
               "confirmed_at",
-              "inserted_at"
+              "email",
+              "id",
+              "inserted_at",
+              "memberships",
+              "superadmin",
+              "updated_at"
             ],
             "type": "object"
           }
@@ -3495,22 +3495,22 @@
           }
         },
         "required": [
+          "account_allow_count",
+          "account_count",
+          "account_deny_count",
+          "description",
           "enabled",
+          "group_count",
           "id",
+          "inserted_at",
           "name",
           "owner",
-          "status",
-          "description",
-          "source",
-          "updated_at",
-          "account_count",
-          "inserted_at",
           "rollout",
-          "account_allow_count",
-          "account_deny_count",
-          "user_count",
-          "group_count",
-          "sunset_on"
+          "source",
+          "status",
+          "sunset_on",
+          "updated_at",
+          "user_count"
         ],
         "title": "AdminFeatureFlagEntry",
         "type": "object"
