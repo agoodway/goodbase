@@ -4,7 +4,6 @@ defmodule Rehearse do
   def run do
     "127.0.0.1" = System.fetch_env!("PGHOST")
     true = File.regular?(Path.join(System.tmp_dir!(), "db/postmaster.pid"))
-    Process.put(:original, File.read!(protocol_beam_path()))
     trace(:fly, GoodBase.Deploy.Fly.Adapter)
     trace(:ssh, GoodBase.Deploy.SSH.Adapter)
   end
@@ -338,16 +337,18 @@ defmodule Rehearse do
     end
   end
 
+  # Builds its own image, because the release under test may lack a build ID.
   defp admit_competing_generation(t) do
-    original = Process.get(:original)
-    File.write!(protocol_beam_path(), original)
+    latest = Process.get(:latest)
+    digest = recompile_protocol_for_build_id("GOODBASE_BUILD_ID=competing")
+    Process.put(:latest, latest)
     package = json(plan())
 
     newer = %{
       environment: t.environment,
       generation: 5,
       deployment_id: "competing",
-      digest: "sha256:" <> Base.encode16(:crypto.hash(:sha256, original), case: :lower),
+      digest: digest,
       build_id: package["build_id"],
       plugin_fingerprint: package["plugin_fingerprint"],
       migration_plan_digest: package["migration_plan_digest"]
