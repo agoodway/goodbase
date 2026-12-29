@@ -1,0 +1,24 @@
+{bin} users — Find the installation's users (superadmin only).
+
+Usage:
+  {bin} users list [--search <text>] [--limit <n>] [--after <cursor>]
+  {bin} users get <id or email>
+
+Subcommands:
+  list  Users in email order, with how many accounts each belongs to
+        (default if no subcommand given)
+  get   One user with their accounts and roles
+
+Both need an admin API key (sk_adm_) with api:read. A '{bin} login' sign-in
+is refused.
+
+To grant superadmin rights or impersonate a user, use /admin in the browser.
+An API key cannot do either.
+
+Options:
+  --json        Print the API response unchanged
+  --env <name>  Use a named environment
+
+Examples:
+  {bin} users --search acme.com --env admin
+  {bin} users get alice@example.com --env admin

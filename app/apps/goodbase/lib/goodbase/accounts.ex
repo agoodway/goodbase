@@ -282,6 +282,72 @@ defmodule GoodBase.Accounts do
           %{user: User.t(), account_count: non_neg_integer()}
         ]
   def search_users(query, opts) when is_binary(query) do
+    query |> search_users_query(Keyword.get(opts, :limit, 50)) |> Repo.all()
+  end
+
+  @doc """
+  A page of `search_users/2`, for reading every match.
+
+  `limit:` defaults to 50. Pass `next_cursor` as `after:` for the next page.
+  A cursor holds a position in the list, so it still works once its user is
+  deleted.
+  """
+  @spec list_users(String.t(), keyword()) ::
+          {:ok,
+           %{
+             entries: [%{user: User.t(), account_count: non_neg_integer()}],
+             next_cursor: String.t() | nil
+           }}
+          | {:error, :invalid_cursor}
+  def list_users(query, opts \\ []) when is_binary(query) do
+    limit = Keyword.get(opts, :limit, 50)
+
+    with {:ok, position} <- decode_user_cursor(opts[:after]) do
+      {entries, rest} =
+        query
+        |> search_users_query(limit + 1)
+        |> after_user(position)
+        |> Repo.all()
+        |> Enum.split(limit)
+
+      next_cursor = if rest != [], do: user_cursor(List.last(entries).user)
+      {:ok, %{entries: entries, next_cursor: next_cursor}}
+    end
+  end
+
+  defp user_cursor(%User{id: id, email: email}),
+    do: [email, id] |> Jason.encode!() |> Base.url_encode64(padding: false)
+
+  defp decode_user_cursor(nil), do: {:ok, nil}
+
+  defp decode_user_cursor(cursor) do
+    with true <- is_binary(cursor),
+         {:ok, json} <- Base.url_decode64(cursor, padding: false),
+         {:ok, [email, id]} when is_binary(email) <- Jason.decode(json),
+         false <- String.contains?(email, <<0>>),
+         {:ok, id} <- Ecto.UUID.cast(id) do
+      {:ok, {email, id}}
+    else
+      _ -> {:error, :invalid_cursor}
+    end
+  end
+
+  defp after_user(query, nil), do: query
+
+  defp after_user(query, {email, id}) do
+    from(u in query,
+      where:
+        fragment(
+          "(lower(?), ?) > (lower(?::text), ?)",
+          u.email,
+          u.id,
+          ^email,
+          type(^id, Ecto.UUID)
+        )
+    )
+  end
+
+  defp search_users_query(query, limit) do
     pattern = "%" <> String.replace(query, ~r/[\\%_]/, "\\\\\\0") <> "%"
 
     from(u in User,
@@ -290,10 +356,9 @@ defmodule GoodBase.Accounts do
       where: ilike(u.email, ^pattern),
       group_by: u.id,
       order_by: [asc: fragment("lower(?)", u.email), asc: u.id],
-      limit: ^Keyword.get(opts, :limit, 50),
+      limit: ^limit,
       select: %{user: u, account_count: count(au.id)}
     )
-    |> Repo.all()
   end
 
   defp superadmin_authority(%User{id: id}) do

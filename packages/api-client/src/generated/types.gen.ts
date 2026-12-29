@@ -644,6 +644,17 @@ export type FileCreateRequest = {
     uploader?: string;
 };
 
+/**
+ * AdminUserListResponse
+ */
+export type AdminUserListResponse = {
+    data: Array<AdminUser>;
+    /**
+     * Pass as `after` for the next page; null on the last page
+     */
+    next_after: string | null;
+};
+
 export type AccountProfilePreview = {
     affected_count: number;
     diffs: Array<{
@@ -999,6 +1010,54 @@ export type ServiceAccountUpdateRequest = {
      * Why you are making this change. Kept in the history.
      */
     reason: string;
+};
+
+/**
+ * AdminUser
+ */
+export type AdminUser = {
+    account_count: number;
+    /**
+     * Whether the user confirmed their email
+     */
+    confirmed: boolean;
+    confirmed_at: string | null;
+    email: string;
+    id: string;
+    inserted_at: string;
+    superadmin: boolean;
+    updated_at: string;
+};
+
+/**
+ * AdminUserResponse
+ */
+export type AdminUserResponse = {
+    data: {
+        account_count: number;
+        /**
+         * Whether the user confirmed their email
+         */
+        confirmed: boolean;
+        confirmed_at: string | null;
+        email: string;
+        id: string;
+        inserted_at: string;
+        memberships: Array<{
+            account_id: string;
+            account_name: string;
+            account_slug: string;
+            account_status: string;
+            joined_at: string;
+            roles: Array<{
+                id: string;
+                name: string;
+                template_key: string | null;
+            }>;
+        }>;
+        superadmin: boolean;
+        updated_at: string;
+    };
 };
 
 /**
@@ -1871,6 +1930,56 @@ export type GoodBaseWebApiV1AccountSettingsControllerUpdateResponses = {
 };
 
 export type GoodBaseWebApiV1AccountSettingsControllerUpdateResponse = GoodBaseWebApiV1AccountSettingsControllerUpdateResponses[keyof GoodBaseWebApiV1AccountSettingsControllerUpdateResponses];
+
+export type ListAdminUsersData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Part of the email, in any case
+         */
+        search?: string;
+        /**
+         * 1 to 100, default 50
+         */
+        limit?: number;
+        /**
+         * The `next_after` of the previous page
+         */
+        after?: string;
+    };
+    url: '/api/v1/admin/users';
+};
+
+export type ListAdminUsersErrors = {
+    /**
+     * An account header was sent
+     */
+    400: ErrorResponse;
+    /**
+     * Missing or invalid credential
+     */
+    401: ErrorResponse;
+    /**
+     * Not an admin API key with the scope
+     */
+    403: ErrorResponse;
+    /**
+     * A malformed parameter
+     */
+    422: ValidationErrorResponse;
+};
+
+export type ListAdminUsersError = ListAdminUsersErrors[keyof ListAdminUsersErrors];
+
+export type ListAdminUsersResponses = {
+    /**
+     * Users
+     */
+    200: AdminUserListResponse;
+};
+
+export type ListAdminUsersResponse = ListAdminUsersResponses[keyof ListAdminUsersResponses];
 
 export type GoodBaseWebApiV1MeControllerShowData = {
     body?: never;
@@ -3140,6 +3249,48 @@ export type GoodBaseWebApiV1AccountControllerIndexResponses = {
 };
 
 export type GoodBaseWebApiV1AccountControllerIndexResponse = GoodBaseWebApiV1AccountControllerIndexResponses[keyof GoodBaseWebApiV1AccountControllerIndexResponses];
+
+export type GetAdminUserData = {
+    body?: never;
+    path: {
+        /**
+         * User UUID or exact email
+         */
+        id_or_email: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/users/{id_or_email}';
+};
+
+export type GetAdminUserErrors = {
+    /**
+     * An account header was sent
+     */
+    400: ErrorResponse;
+    /**
+     * Missing or invalid credential
+     */
+    401: ErrorResponse;
+    /**
+     * Not an admin API key with the scope
+     */
+    403: ErrorResponse;
+    /**
+     * No such user
+     */
+    404: ErrorResponse;
+};
+
+export type GetAdminUserError = GetAdminUserErrors[keyof GetAdminUserErrors];
+
+export type GetAdminUserResponses = {
+    /**
+     * User
+     */
+    200: AdminUserResponse;
+};
+
+export type GetAdminUserResponse = GetAdminUserResponses[keyof GetAdminUserResponses];
 
 export type GoodBaseSearchWebApiSearchControllerSimilarData = {
     /**

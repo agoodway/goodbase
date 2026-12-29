@@ -20,9 +20,8 @@ defmodule GoodBase.MCP.AdminTools.Users do
 
   use GoodBase.MCP.Tools
 
-  alias GoodBase.Accounts
-  alias GoodBase.Accounts.{AccountUser, Scope, User}
-  alias GoodBase.Authorization.Role
+  alias GoodBase.{Accounts, AdminJSON}
+  alias GoodBase.Accounts.{Scope, User}
   alias GoodBase.MCP.{Context, Result}
 
   access "list_users", scope: :read, superadmin: true
@@ -42,7 +41,7 @@ defmodule GoodBase.MCP.AdminTools.Users do
       with_superadmin(state, fn ->
         query = args.query |> String.replace(<<0>>, "")
         rows = Accounts.search_users(query, limit: args.limit)
-        Result.ok(%{users: Enum.map(rows, &user_row/1)})
+        Result.ok(%{users: Enum.map(rows, &AdminJSON.user_row/1)})
       end)
     end)
   end
@@ -58,7 +57,7 @@ defmodule GoodBase.MCP.AdminTools.Users do
     run(fn args, state ->
       with_superadmin(state, fn ->
         case lookup_user(args[:id], args[:email]) do
-          {:ok, user} -> Result.ok(%{user: user_detail(user)})
+          {:ok, user} -> Result.ok(%{user: AdminJSON.user_detail(user)})
           {:error, message} -> Result.error(message)
         end
       end)
@@ -96,53 +95,5 @@ defmodule GoodBase.MCP.AdminTools.Users do
         nil -> {:error, "User not found"}
       end
     end
-  end
-
-  defp user_row(%{user: %User{} = user, account_count: count}) do
-    user
-    |> user_summary()
-    |> Map.put(:account_count, count)
-  end
-
-  defp user_summary(%User{} = user) do
-    %{
-      id: user.id,
-      email: user.email,
-      superadmin: user.superadmin,
-      confirmed: not is_nil(user.confirmed_at),
-      confirmed_at: user.confirmed_at,
-      inserted_at: user.inserted_at,
-      updated_at: user.updated_at
-    }
-  end
-
-  defp user_detail(%User{} = user) do
-    memberships = Accounts.list_user_memberships(user)
-
-    user
-    |> user_summary()
-    |> Map.merge(%{
-      account_count: length(memberships),
-      memberships: Enum.map(memberships, &membership_map/1)
-    })
-  end
-
-  defp membership_map(%AccountUser{} = membership) do
-    %{
-      account_id: membership.account.id,
-      account_name: membership.account.name,
-      account_slug: membership.account.slug,
-      account_status: membership.account.status,
-      joined_at: membership.inserted_at,
-      roles: Enum.map(membership.roles, &role_map/1)
-    }
-  end
-
-  defp role_map(%Role{} = role) do
-    %{
-      id: role.id,
-      name: role.name,
-      template_key: role.template_key
-    }
   end
 end

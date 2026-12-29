@@ -7,6 +7,7 @@ use super::{
     Resource, op,
 };
 
+mod admin;
 mod crm;
 mod integrations;
 mod plugins;
@@ -76,6 +77,21 @@ pub const RESOURCES: &[Resource] = &[
             op("apply", Post, "/admin/account-profiles/apply")
                 .body()
                 .superadmin(),
+        ],
+    },
+    Resource {
+        name: "users",
+        summary: "Find the installation's users with an admin key",
+        default: "list",
+        help: include_str!("../../help/users.txt"),
+        operations: &[
+            op("list", Get, "/admin/users")
+                .superadmin()
+                .flags(admin::USER_FLAGS)
+                .handler(admin::users),
+            op("get", Get, "/admin/users/{id_or_email}")
+                .superadmin()
+                .view(admin::user),
         ],
     },
     Resource {

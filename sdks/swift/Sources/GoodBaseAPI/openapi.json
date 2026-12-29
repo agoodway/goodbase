@@ -1515,6 +1515,27 @@
         "title": "FileCreateRequest",
         "type": "object"
       },
+      "AdminUserListResponse": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AdminUser"
+            },
+            "type": "array"
+          },
+          "next_after": {
+            "description": "Pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "next_after"
+        ],
+        "title": "AdminUserListResponse",
+        "type": "object"
+      },
       "AccountProfilePreview": {
         "properties": {
           "affected_count": {
@@ -2525,6 +2546,166 @@
           "reason"
         ],
         "title": "ServiceAccountUpdateRequest",
+        "type": "object"
+      },
+      "AdminUser": {
+        "properties": {
+          "account_count": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "confirmed": {
+            "description": "Whether the user confirmed their email",
+            "type": "boolean"
+          },
+          "confirmed_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "superadmin": {
+            "type": "boolean"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "updated_at",
+          "account_count",
+          "email",
+          "superadmin",
+          "confirmed",
+          "confirmed_at",
+          "inserted_at"
+        ],
+        "title": "AdminUser",
+        "type": "object"
+      },
+      "AdminUserResponse": {
+        "properties": {
+          "data": {
+            "properties": {
+              "account_count": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "confirmed": {
+                "description": "Whether the user confirmed their email",
+                "type": "boolean"
+              },
+              "confirmed_at": {
+                "format": "date-time",
+                "nullable": true,
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              },
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "inserted_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "memberships": {
+                "items": {
+                  "properties": {
+                    "account_id": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "account_name": {
+                      "type": "string"
+                    },
+                    "account_slug": {
+                      "type": "string"
+                    },
+                    "account_status": {
+                      "type": "string"
+                    },
+                    "joined_at": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "roles": {
+                      "items": {
+                        "properties": {
+                          "id": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "template_key": {
+                            "nullable": true,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "template_key"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "account_id",
+                    "account_name",
+                    "account_slug",
+                    "account_status",
+                    "joined_at",
+                    "roles"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "superadmin": {
+                "type": "boolean"
+              },
+              "updated_at": {
+                "format": "date-time",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "updated_at",
+              "account_count",
+              "memberships",
+              "email",
+              "superadmin",
+              "confirmed",
+              "confirmed_at",
+              "inserted_at"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "AdminUserResponse",
         "type": "object"
       },
       "SearchResponse": {
@@ -4450,6 +4631,114 @@
             "me"
           ],
           "kind": "mutation"
+        }
+      }
+    },
+    "/api/v1/admin/users": {
+      "get": {
+        "callbacks": {},
+        "description": "Every user in email order, with how many accounts each belongs to.",
+        "operationId": "listAdminUsers",
+        "parameters": [
+          {
+            "description": "Part of the email, in any case",
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "1 to 100, default 50",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The `next_after` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserListResponse"
+                }
+              }
+            },
+            "description": "Users"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "An account header was sent"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not an admin API key with the scope"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "A malformed parameter"
+          }
+        },
+        "summary": "List the installation's users",
+        "tags": [
+          "Installation users"
+        ],
+        "x-access": {
+          "scope": "api:read",
+          "superadmin": true
+        },
+        "x-goodbase": {
+          "cache": {
+            "persist": false
+          },
+          "kind": "query",
+          "pagination": {
+            "next": "next_after",
+            "parameter": "after",
+            "type": "cursor"
+          },
+          "resource": "admin_users"
         }
       }
     },
@@ -7358,6 +7647,91 @@
           },
           "kind": "query",
           "resource": "accounts"
+        }
+      }
+    },
+    "/api/v1/admin/users/{id_or_email}": {
+      "get": {
+        "callbacks": {},
+        "description": "One user with their accounts, active or suspended, and roles in each.",
+        "operationId": "getAdminUser",
+        "parameters": [
+          {
+            "description": "User UUID or exact email",
+            "in": "path",
+            "name": "id_or_email",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserResponse"
+                }
+              }
+            },
+            "description": "User"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "An account header was sent"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not an admin API key with the scope"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such user"
+          }
+        },
+        "summary": "Get a user",
+        "tags": [
+          "Installation users"
+        ],
+        "x-access": {
+          "scope": "api:read",
+          "superadmin": true
+        },
+        "x-goodbase": {
+          "cache": {
+            "persist": false
+          },
+          "kind": "query",
+          "resource": "admin_users"
         }
       }
     },

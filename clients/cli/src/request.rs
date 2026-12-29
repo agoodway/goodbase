@@ -127,7 +127,7 @@ fn account_flag(args: &Args<'_>) -> Result<Option<String>, Error> {
 }
 
 /// Adds `query` to `path`, which may already carry a query string.
-fn add_query(path: &mut String, query: Option<&str>) {
+pub(crate) fn add_query(path: &mut String, query: Option<&str>) {
     let query = query.unwrap_or("").trim_start_matches('?');
     if query.is_empty() {
         return;
@@ -142,7 +142,7 @@ fn add_query(path: &mut String, query: Option<&str>) {
 
 /// Percent-encodes an ID so it stays one path segment whatever it holds.
 /// Dots are encoded too, so `..` can never be read as "the parent path".
-fn encode(id: &str) -> String {
+pub(crate) fn encode(id: &str) -> String {
     let mut encoded = String::with_capacity(id.len());
     for byte in id.bytes() {
         if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'~') {

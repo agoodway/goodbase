@@ -284,9 +284,34 @@ public struct SuperadminOperations: Sendable {
         try await client.applyAccountProfileChange(input).ok.body.json
     }
 
+    public func listAdminUsers(_ input: Operations.listAdminUsers.Input) throws -> QueryOptions<Components.Schemas.AdminUserListResponse> {
+        let key = scope.key("admin_users", .string(Operations.listAdminUsers.id),
+            try scope.argument(input.query.search),
+            try scope.argument(input.query.limit),
+            try scope.argument(input.query.after))
+        return QueryOptions(key: key, meta: ["persist": false]) { _ in
+            try await client.listAdminUsers(input).ok.body.json
+        }
+    }
+
+    public func listAdminUsersNext(_ input: Operations.listAdminUsers.Input, after page: Components.Schemas.AdminUserListResponse) -> Operations.listAdminUsers.Input? {
+        guard let cursor = page.nextAfter else { return nil }
+        var next = input
+        next.query.after = cursor
+        return next
+    }
+
     @MainActor
     public func queryAccountProfiles(_ input: Operations.queryAccountProfiles.Input) async throws -> Components.Schemas.AccountProfilePage {
         try await client.queryAccountProfiles(input).ok.body.json
+    }
+
+    public func getAdminUser(_ input: Operations.getAdminUser.Input) throws -> QueryOptions<Components.Schemas.AdminUserResponse> {
+        let key = scope.key("admin_users", .string(Operations.getAdminUser.id),
+            try scope.argument(input.path.idOrEmail))
+        return QueryOptions(key: key, meta: ["persist": false]) { _ in
+            try await client.getAdminUser(input).ok.body.json
+        }
     }
 
     @MainActor

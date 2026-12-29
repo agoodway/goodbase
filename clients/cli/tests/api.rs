@@ -938,6 +938,7 @@ fn account_flag_rejects_invalid_values_and_disallowed_commands() {
         &["inbound-webhook-handlers", "--account", "acme"][..],
         &["inbound-webhook-endpoints", "list", "--account", "acme"][..],
         &["inbound-webhook-events", "list", "--account", "acme"][..],
+        &["users", "list", "--account", "acme"][..],
     ] {
         let out = cli(&TempDir::new().unwrap(), disallowed, &vars, "");
         assert_eq!(out.status.code(), Some(1), "{disallowed:?}");
@@ -1366,5 +1367,51 @@ fn service_accounts_show_what_a_change_needs() {
         stdout(&out).contains("Lock version:       3\n"),
         "{}",
         stdout(&out)
+    );
+}
+
+#[test]
+fn users_are_searched_paged_and_shown() {
+    let page = r#"{"data":[{"id":"u1","email":"a@example.com","superadmin":false,"confirmed":true,"account_count":2}],"next_after":"WyJh"}"#;
+    let (out, request) = run(
+        &[
+            "users", "--search", "a+b&c@", "--limit", "1", "--after", "Wy_-",
+        ],
+        200,
+        JSON,
+        page,
+    );
+    assert!(
+        request.starts_with("GET /api/v1/admin/users?search=a%2Bb%26c%40&limit=1&after=Wy_- "),
+        "{request}"
+    );
+    assert_eq!(
+        stdout(&out),
+        "\
+EMAIL          ACCOUNTS  SUPERADMIN  CONFIRMED  ID
+a@example.com  2         no          yes        u1
+
+More: --after WyJh
+"
+    );
+
+    let user = r#"{"data":{"id":"u1","email":"a@example.com","superadmin":true,"confirmed_at":null,"inserted_at":"2026-12-29T00:00:00Z","memberships":[{"account_slug":"acme","account_name":"Acme","account_status":"active","roles":[{"name":"Owner"},{"name":"Billing"}]}]}}"#;
+    let (out, request) = run(&["users", "get", "a@example.com"], 200, JSON, user);
+    assert!(
+        request.starts_with("GET /api/v1/admin/users/a%40example%2Ecom "),
+        "{request}"
+    );
+    assert_eq!(
+        stdout(&out),
+        "\
+ID:         u1
+Email:      a@example.com
+Superadmin: yes
+Confirmed:  -
+Created:    2026-12-29T00:00:00Z
+
+ACCOUNT  NAME  STATUS  ROLES
+acme     Acme  active  Owner, Billing
+"
     );
 }
