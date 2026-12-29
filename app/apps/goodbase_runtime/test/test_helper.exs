@@ -11,10 +11,16 @@ if Process.whereis(GoodBase.Repo) do
 end
 
 # Runtime measures queries across the whole VM. The plugin reconciler queries shortly after
-# any binding changes, so hold it for this suite and release it for later umbrella apps.
-reconciler = GoodBase.Plugins.Reconciler
+# any binding changes and the OAuth disconnect worker polls every 15 seconds, so hold both for
+# this suite and release them for later umbrella apps.
+disconnects =
+  if Process.whereis(GoodBaseWeb.Supervisor) do
+    for {GoodBaseWeb.OauthDisconnects, pid, _, _} when is_pid(pid) <-
+          Supervisor.which_children(GoodBaseWeb.Supervisor),
+        do: pid
+  end
 
-if Process.whereis(reconciler) do
-  :ok = :sys.suspend(reconciler)
-  ExUnit.after_suite(fn _ -> if Process.whereis(reconciler), do: :sys.resume(reconciler) end)
+for worker <- [Process.whereis(GoodBase.Plugins.Reconciler) | List.wrap(disconnects)], worker do
+  :ok = :sys.suspend(worker)
+  ExUnit.after_suite(fn _ -> if Process.alive?(worker), do: :sys.resume(worker) end)
 end

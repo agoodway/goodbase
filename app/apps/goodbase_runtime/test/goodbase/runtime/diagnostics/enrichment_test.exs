@@ -36,6 +36,7 @@ defmodule GoodBase.Runtime.Diagnostics.EnrichmentTest do
 
       {target, rows} = seal(ctx, target)
       {window, all} = seal(ctx, window)
+      all = close_render_gap(all, target.cut.match.root_id)
       focus = target.cut.match.root_event_id
       assert :render in target.cut.coverage.enabled
       assert :equality in target.cut.coverage.enabled
@@ -425,6 +426,31 @@ defmodule GoodBase.Runtime.Diagnostics.EnrichmentTest do
       await_cut(ctx, id, remaining - 1)
     end
   end
+
+  # A busy machine can pause the view for longer than the 10 ms adjacency bound, which
+  # RelationTest covers. Move what follows the callback up to its end, keeping the order.
+  defp close_render_gap(rows, root_id) do
+    %{payload: stop} =
+      Enum.find(
+        rows,
+        &match?(%{"root_id" => ^root_id, "kind" => "lv.event", "phase" => "stop"}, &1.payload)
+      )
+
+    later? = fn event ->
+      event["emitter_id"] == stop["emitter_id"] and emitter_seq(event) > emitter_seq(stop)
+    end
+
+    next = rows |> Enum.map(& &1.payload) |> Enum.filter(later?) |> Enum.min_by(&emitter_seq/1)
+    gap = next["mono_us"] - stop["mono_us"]
+
+    for row <- rows do
+      if later?.(row.payload),
+        do: %{row | payload: Map.update!(row.payload, "mono_us", &(&1 - gap))},
+        else: row
+    end
+  end
+
+  defp emitter_seq(event), do: String.to_integer(event["emitter_seq"])
 
   defp span(op, fun) do
     socket = %Socket{view: @view, transport_pid: self()}
