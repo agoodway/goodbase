@@ -35,6 +35,15 @@ on the run object, and passes it to `target.report_setup` when set. Only a
 strict-mode failure changes the result, to `{:error, :setup}` with the release
 live. Resuming the same ID reruns the check.
 
+The runner also calls the optional `target.report` function with an event map.
+It sends `%{event: :pinned, release: release}` once `prepare` or a record restore
+pins the release, before `preflight`, at most once per run. It sends
+`%{event: :finished, release: release, result: result}` exactly once after a
+`:pinned` event, after the deploy lock is released. `result` is `:ok`, `:setup`,
+or the error atom the run returned. A raise or throw from `report` changes
+nothing. Keep `report` bounded, because `:pinned` runs while the runner holds the
+deploy lock.
+
 ## Coordinator setup for the host
 
 Use `{:local, "/absolute/private/directory"}` for every environment, with a

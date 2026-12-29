@@ -2,14 +2,23 @@ defmodule GoodBase.Deploy.CLI do
   @moduledoc "Runs one deployment command against a named environment from one trusted machine."
   alias GoodBase.Deploy.{Runner, Settings}
 
+  @reporting ["deploy", "resume", "rollback"]
+
   def main([command | args]) do
-    env = System.get_env()
-    System.delete_env("GOODBASE_DEPLOY_SIGNING_KEY")
+    env = take_env()
     root = Path.expand("../../../../../", __DIR__)
 
     result = File.cd!(root, fn -> run(command, args, Settings.load(root, env)) end)
 
     if output(result) != 0, do: System.halt(1)
+  end
+
+  @doc "Reads the environment, then removes the secrets that fly, ssh and docker must not inherit."
+  def take_env do
+    env = System.get_env()
+    System.delete_env("GOODBASE_DEPLOY_SIGNING_KEY")
+    System.delete_env("GOODFLOWS_API_KEY")
+    env
   end
 
   @doc "Prints a result: the report as JSON on stdout, the setup line and errors on stderr."
@@ -49,17 +58,27 @@ defmodule GoodBase.Deploy.CLI do
     1
   end
 
-  def execute(["deploy"], a, t), do: Runner.deploy(a, report_setup(t))
-  def execute(["resume", id], a, t), do: Runner.resume(a, report_setup(t), id)
+  def execute(["deploy"], a, t), do: Runner.deploy(a, reporting("deploy", t))
+  def execute(["resume", id], a, t), do: Runner.resume(a, reporting("resume", t), id)
 
   def execute(["rollback", id], a, t),
-    do: Runner.deploy(a, t |> Map.put(:rollback, id) |> report_setup())
+    do: Runner.deploy(a, reporting("rollback", Map.put(t, :rollback, id)))
 
   def execute(["status"], a, t), do: Runner.current_status(a, t, false)
   def execute(["verify"], a, t), do: Runner.current_status(a, t, true)
   def execute(_, _, _), do: {:error, :config}
 
-  defp report_setup(t), do: Map.put(t, :report_setup, &IO.puts(:stderr, &1["summary"]))
+  @doc "Adds the report callbacks for commands that change the release. Status and verify get none."
+  def reporting(command, t) when command in @reporting do
+    t = Map.put(t, :report_setup, &IO.puts(:stderr, &1["summary"]))
+
+    case t[:goodflows] do
+      %{report: report} -> Map.put(t, :report, report)
+      _ -> t
+    end
+  end
+
+  def reporting(_, t), do: t
 
   defp run("init", args, sources) do
     name = List.first(args)
@@ -90,12 +109,20 @@ defmodule GoodBase.Deploy.CLI do
 
   defp require_clean_build(_, _), do: :ok
 
-  defp announce(command, t, overrides) do
+  @doc "Prints what the command will do, and whether GoodFlows records it, on stderr."
+  def announce(command, t, overrides) do
     subject =
       if command == "deploy", do: "deploy #{String.slice(t.revision, 0, 7)}", else: command
 
     IO.puts(:stderr, "#{subject}: #{t.app} (#{t.environment}) on #{t.provider}")
     if overrides != [], do: IO.puts(:stderr, "Overridden by #{Enum.join(overrides, ", ")}")
+
+    case t[:goodflows] do
+      _ when command not in @reporting -> :ok
+      %{report: _, project: project} -> IO.puts(:stderr, "GoodFlows reporting on (#{project})")
+      %{warning: warning} -> IO.puts(:stderr, warning)
+      nil -> :ok
+    end
   end
 
   defp init_message(name, result) do

@@ -174,6 +174,48 @@ succeeded, so skip the recovery steps above. Finish the steps at `/admin/setup` 
 with `mix goodbase.setup`, then resume the same deployment ID. Resume finds every
 phase done, so it only re-verifies the fleet and reruns the setup check.
 
+## Report deployments to GoodFlows
+
+The coordinator can record each deployment in GoodFlows. Turn it on per
+environment in `app/user_deploy.exs`.
+
+```elixir
+production: [provider: :fly, goodflows: [project: "my-app", url: "https://app.example.com"]]
+```
+
+`project` is the GoodFlows project slug. The optional `url` is the deployed app's
+URL, which GoodFlows shows on the deployment. On the deploying machine, set
+`GOODFLOWS_URL` to the GoodFlows origin, such as `https://app.goodflows.dev`, and
+`GOODFLOWS_API_KEY` to an `sk_` key of the project's account. Setting
+`GOODFLOWS_PROJECT` does not turn reporting on. Without the URL or key, the deploy
+warns and proceeds unreported. The coordinator removes the key from the
+environment before provider commands run. It never stores the key in the records
+directory or prints it.
+
+The release version is the Git revision, so each deployed commit is one GoodFlows
+release, shared across environments. The external ID is
+`<deployment ID>:<generation>`, so a resume updates the same GoodFlows deployment.
+The GoodFlows status reflects the coordinator's verified rollout, unlike a CI
+run's outcome. A deployment succeeds only after the fleet verifies and postdeploy
+succeeds.
+
+| Goodbase run | GoodFlows deployment |
+| --- | --- |
+| Deploy succeeds | New deployment, then `succeeded` |
+| Run stops with `busy`, `blocked`, `unverified`, `failed`, or another error | Stays `in_progress` |
+| Resume succeeds | Same deployment, then `succeeded` |
+| Strict setup failure (`setup`) | `succeeded`, because the release is live |
+| Run stops with `superseded` | `failed` |
+| Rollback | New deployment of the prior revision, then `succeeded` |
+| Next deploy while an older one is `in_progress` | Older Goodbase deployments in that environment become `failed` |
+
+Nothing is reported when a run fails before it pins a release, and
+`just deploy-status` and `just deploy-verify` never report. Reporting never
+changes the exit code. Each report retries network errors, 429, and 5xx responses
+for up to 30 seconds in total, then warns. Reporting needs a GoodFlows version
+that accepts external IDs, v44 or later. Older versions reject the start with 422,
+and the deploy only warns.
+
 ## Other providers
 
 On an uncoordinated installation only, serialize deployment externally, run

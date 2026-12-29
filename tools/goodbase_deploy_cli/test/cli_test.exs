@@ -166,6 +166,96 @@ defmodule GoodBase.Deploy.CLITest do
     assert {:error, :missing} = CLI.execute(["rollback", "missing"], a, t)
   end
 
+  @gf_key "sk_live_goodflows_test_7f3c9a"
+  @gf_env %{"GOODFLOWS_URL" => "https://flows.test", "GOODFLOWS_API_KEY" => @gf_key}
+
+  defp with_goodflows(sources, setting) do
+    environments =
+      for {name, settings} <- sources.environments,
+          do: {name, Keyword.put(settings, :goodflows, setting)}
+
+    %{sources | environments: environments}
+  end
+
+  test "a goodflows setting reports runs that change the release on both providers", %{
+    sources: sources
+  } do
+    sources = sources |> with_goodflows(project: "demo") |> env(@gf_env)
+
+    for {name, adapter} <- [{"production", Fly.Adapter}, {"onsite", SSH.Adapter}] do
+      {:ok, _} = Settings.init(name, sources)
+      assert {:ok, ^adapter, t} = Settings.target(name, sources, "abc")
+      refute Map.has_key?(t, :report)
+
+      for command <- ["deploy", "resume", "rollback"] do
+        assert is_function(CLI.reporting(command, t).report, 1)
+      end
+
+      for command <- ["status", "verify"],
+          do: refute(Map.has_key?(CLI.reporting(command, t), :report))
+    end
+  end
+
+  test "the goodflows setting is validated", %{sources: sources} do
+    sources = env(sources, @gf_env)
+    {:ok, _} = Settings.init("production", sources)
+
+    for {setting, expected} <- [
+          {[project: "demo", token: "x"], "unknown key :token"},
+          {[url: "https://app.test"], "needs project:"},
+          {[project: "../demo"], "needs project:"},
+          {[project: "demo", url: "ftp://app.test"], "not an http or https URL"},
+          {[project: "demo", url: "https://"], "not an http or https URL"},
+          {"demo", "must be a list"}
+        ] do
+      message = stopped("production", with_goodflows(sources, setting))
+      assert message =~ "goodflows: setting of production"
+      assert message =~ expected
+    end
+  end
+
+  test "GoodFlows variables alone never turn reporting on", %{sources: sources} do
+    sources = env(sources, Map.put(@gf_env, "GOODFLOWS_PROJECT", "demo"))
+    {:ok, _} = Settings.init("production", sources)
+    assert {:ok, _, t} = Settings.target("production", sources, "abc")
+    refute Map.has_key?(t, :goodflows)
+    refute Map.has_key?(CLI.reporting("deploy", t), :report)
+  end
+
+  test "a missing GoodFlows key warns and deploys without reporting", %{sources: sources} do
+    sources = sources |> with_goodflows(project: "demo") |> env(%{"GOODFLOWS_URL" => "https://f"})
+    {:ok, _} = Settings.init("production", sources)
+    assert {:ok, _, t} = Settings.target("production", sources, "abc")
+    refute Map.has_key?(CLI.reporting("deploy", t), :report)
+
+    assert t.goodflows.warning ==
+             "GoodFlows reporting is set for production but GOODFLOWS_API_KEY is not set; " <>
+               "deploying without it."
+  end
+
+  test "the GoodFlows key never appears in the target or the output", %{sources: sources} do
+    sources =
+      sources |> with_goodflows(project: "demo", url: "https://app.test") |> env(@gf_env)
+
+    {:ok, _} = Settings.init("production", sources)
+    {:ok, _, t} = Settings.target("production", sources, "abc")
+    t = CLI.reporting("deploy", t)
+    refute inspect(t) =~ @gf_key
+    refute inspect(t, limit: :infinity, structs: false) =~ @gf_key
+
+    output = capture_io(:stderr, fn -> CLI.announce("deploy", t, []) end)
+    assert output =~ "GoodFlows reporting on (demo)"
+    refute output =~ @gf_key
+    refute output =~ "flows.test"
+    refute capture_io(:stderr, fn -> CLI.announce("status", t, []) end) =~ "GoodFlows"
+  end
+
+  test "main's environment read removes the secrets children must not inherit" do
+    System.put_env("GOODFLOWS_API_KEY", @gf_key)
+    assert %{"GOODFLOWS_API_KEY" => @gf_key} = CLI.take_env()
+    assert System.get_env("GOODFLOWS_API_KEY") == nil
+  end
+
   defmodule SetupAdapter do
     @behaviour GoodBase.Deploy.Adapter
     @hash String.duplicate("a", 64)

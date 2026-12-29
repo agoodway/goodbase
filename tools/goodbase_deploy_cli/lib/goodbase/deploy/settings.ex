@@ -10,12 +10,12 @@ defmodule GoodBase.Deploy.Settings do
   Sources are `:env` (a map of variables), `:environments` (the settings file, or
   `nil` without one) and `:fly` (Fly config contents by file name).
   """
-  alias GoodBase.Deploy.{Config, Fly, SSH}
+  alias GoodBase.Deploy.{Config, Fly, GoodFlows, SSH}
 
   @file_name "app/user_deploy.exs"
   @keys %{
-    fly: [:provider, :groups],
-    ssh: [:provider, :app, :host, :port, :repository, :known_hosts]
+    fly: [:provider, :groups, :goodflows],
+    ssh: [:provider, :app, :host, :port, :repository, :known_hosts, :goodflows]
   }
 
   @doc "Reads the sources from the repository root."
@@ -36,7 +36,7 @@ defmodule GoodBase.Deploy.Settings do
 
   @doc "Builds the runner target, including its signer and record directory."
   def target(name, sources, revision) do
-    {adapter, opts} = provider(name, sources)
+    {adapter, opts, settings} = provider(name, sources)
 
     if opts.provider == :fly and is_nil(var(sources, "FLY_API_TOKEN")),
       do: stop("FLY_API_TOKEN is not set")
@@ -49,14 +49,15 @@ defmodule GoodBase.Deploy.Settings do
        revision: revision,
        coordinator: {:local, state(name, opts.app, sources)},
        signer: fn msg -> :crypto.sign(:eddsa, :none, msg, [seed, :ed25519]) end
-     })}
+     })
+     |> Map.merge(goodflows(name, settings[:goodflows], sources))}
   catch
     {:stop, message} -> {:error, message}
   end
 
   @doc "Creates the key pair and record directory, keeping any that exist."
   def init(name, sources) do
-    {_, opts} = provider(name, sources)
+    {_, opts, _} = provider(name, sources)
 
     if var(sources, "GOODBASE_DEPLOY_SIGNING_KEY"),
       do: stop("unset GOODBASE_DEPLOY_SIGNING_KEY before initializing a local signing key")
@@ -90,8 +91,8 @@ defmodule GoodBase.Deploy.Settings do
     settings = settings(name, sources)
 
     case var(sources, "GOODBASE_DEPLOY_PROVIDER") || to_string(settings[:provider]) do
-      "fly" -> {Fly.Adapter, fly(name, settings, sources)}
-      "ssh" -> {SSH.Adapter, ssh(settings, sources)}
+      "fly" -> {Fly.Adapter, fly(name, settings, sources), settings}
+      "ssh" -> {SSH.Adapter, ssh(settings, sources), settings}
       _ -> stop("#{name} needs provider: :fly or :ssh in #{@file_name}")
     end
   end
@@ -238,6 +239,55 @@ defmodule GoodBase.Deploy.Settings do
   defp ssh_value(key, settings, sources) do
     name = "GOODBASE_SSH_" <> String.upcase(to_string(key))
     var(sources, name) || settings[key] || stop("set #{key}: in #{@file_name}, or #{name}")
+  end
+
+  # The reporter closure holds the key, so inspecting the target never shows it.
+  defp goodflows(_, nil, _), do: %{}
+
+  defp goodflows(name, setting, sources) do
+    where = "the goodflows: setting of #{name} in #{@file_name}"
+
+    unless Keyword.keyword?(setting),
+      do: stop(~s(#{where} must be a list such as [project: "demo"]))
+
+    case Keyword.keys(setting) -- [:project, :url] do
+      [] -> :ok
+      [key | _] -> stop("#{where} has an unknown key #{inspect(key)}")
+    end
+
+    unless Config.name?(setting[:project]),
+      do: stop("#{where} needs project: set to a GoodFlows project slug")
+
+    unless setting[:url] == nil or url?(setting[:url]),
+      do: stop("#{where} has a url: that is not an http or https URL")
+
+    project = setting[:project]
+    origin = var(sources, "GOODFLOWS_URL")
+    key = var(sources, "GOODFLOWS_API_KEY")
+
+    problem =
+      case Enum.reject(["GOODFLOWS_URL", "GOODFLOWS_API_KEY"], &var(sources, &1)) do
+        [] -> if not url?(origin), do: "GOODFLOWS_URL is not an http or https URL"
+        [missing] -> "#{missing} is not set"
+        missing -> "#{Enum.join(missing, " and ")} are not set"
+      end
+
+    if problem do
+      warning = "GoodFlows reporting is set for #{name} but #{problem}; deploying without it."
+      %{goodflows: %{project: project, warning: warning}}
+    else
+      config = %{url: origin, project: project, key: key, deployment_url: setting[:url]}
+      %{goodflows: %{project: project, report: GoodFlows.reporter(config)}}
+    end
+  end
+
+  defp url?(url) do
+    is_binary(url) and
+      match?(
+        %URI{scheme: scheme, host: host}
+        when scheme in ["http", "https"] and host not in [nil, ""],
+        URI.parse(url)
+      )
   end
 
   defp valid_app!(app),

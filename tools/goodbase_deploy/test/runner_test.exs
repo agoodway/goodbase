@@ -191,6 +191,117 @@ defmodule RunnerTest do
     assert {:ok, _} = Runner.deploy(Fake, raising)
   end
 
+  defp report_target(t) do
+    owner = self()
+    Map.put(t, :report, &send(owner, {:report, &1}))
+  end
+
+  defp reports do
+    receive do
+      {:report, event} -> [event | reports()]
+    after
+      0 -> []
+    end
+  end
+
+  test "reports the pinned release and its result once per run", %{t: t} do
+    assert {:ok, r} = Runner.deploy(Fake, report_target(t))
+
+    assert [
+             %{event: :pinned, release: ^r},
+             %{event: :finished, release: ^r, result: :ok}
+           ] = reports()
+
+    assert {:ok, status} = Runner.current_status(Fake, t, false)
+    assert {status.deployment_id, status.generation} == {r.deployment_id, r.generation}
+  end
+
+  test "nothing is reported when no release was pinned", %{t: t} do
+    assert {:error, :failed} = Runner.deploy(Fake, report_target(fail(t, :prepare, :failed)))
+    image = %{t | artifact: %{t.artifact | image: "latest"}}
+    assert {:error, :config} = Runner.deploy(Fake, report_target(image))
+    assert {:error, :config} = Runner.deploy(Fake, report_target(%{t | app: "your-app-name"}))
+    assert reports() == []
+  end
+
+  test "a stopped run reports its error and resume reports the same deployment", %{t: t} do
+    assert {:error, :blocked} = Runner.deploy(Fake, report_target(fail(t, :postdeploy, :blocked)))
+
+    assert [
+             %{event: :pinned, release: r},
+             %{event: :finished, release: r, result: :blocked}
+           ] = reports()
+
+    assert {:ok, ^r} = Runner.resume(Fake, report_target(t), r.deployment_id)
+
+    assert [%{event: :pinned, release: ^r}, %{event: :finished, release: ^r, result: :ok}] =
+             reports()
+  end
+
+  test "a run superseded after pinning reports its release as superseded", %{t: t, tmp_dir: dir} do
+    respond = fn
+      :rollout, d -> File.write!(Path.join(dir, "current.json"), " ", [:append]) && d
+      _, d -> d
+    end
+
+    assert {:error, :superseded} = Runner.deploy(Fake, report_target(%{t | respond: respond}))
+    assert_receive {:rollout, r}
+
+    assert [%{event: :pinned, release: ^r}, %{event: :finished, release: ^r, result: :superseded}] =
+             reports()
+  end
+
+  test "a rollback reports a newer generation of the prior revision", %{t: t} do
+    assert {:ok, old} = Runner.deploy(Fake, t)
+    rev2 = %{t | revision: "rev2", artifact: %{t.artifact | revision: "rev2"}}
+    assert {:ok, current} = Runner.deploy(Fake, rev2)
+
+    rollback =
+      Map.merge(rev2, %{
+        rollback: old.deployment_id,
+        artifact: Map.put(t.artifact, :compatible, true)
+      })
+
+    assert {:ok, new} = Runner.deploy(Fake, report_target(rollback))
+
+    assert [%{event: :pinned, release: ^new}, %{event: :finished, release: ^new, result: :ok}] =
+             reports()
+
+    assert new.generation > current.generation and new.revision == "rev1"
+  end
+
+  test "a strict setup failure reports setup as the result", %{t: t} do
+    strict = setup_target(t, {:ok, 1, Fake.setup_report(true, ~w(prices))})
+    assert {:error, :setup} = Runner.deploy(Fake, report_target(strict))
+
+    assert [%{event: :pinned, release: r}, %{event: :finished, release: r, result: :setup}] =
+             reports()
+  end
+
+  test "a failing reporter never changes the result or the record", %{t: t, tmp_dir: dir} do
+    run = fn name, report ->
+      target = Map.merge(t, %{coordinator: {:local, Path.join(dir, name)}, report: report})
+      assert {:ok, r} = Runner.deploy(Fake, target)
+      assert {:ok, ^r} = Runner.resume(Fake, target, r.deployment_id)
+      files = Path.wildcard(Path.join([dir, name, "*.json"]))
+      {r, Map.new(files, &{Path.basename(&1), JSON.decode!(File.read!(&1))})}
+    end
+
+    control = run.("control", nil)
+    assert run.("raising", fn _ -> raise "boom" end) == control
+    assert run.("throwing", fn _ -> throw(:boom) end) == control
+  end
+
+  test "the finished event is sent after the deploy lock is released", %{t: t} do
+    owner = self()
+
+    report = &send(owner, {:seen, &1.event, Runner.current_status(Fake, t, false)})
+    assert {:ok, r} = Runner.deploy(Fake, Map.put(t, :report, report))
+    assert_received {:seen, :pinned, {:error, :locked}}
+    assert_received {:seen, :finished, {:ok, %{deployment_id: id}}}
+    assert id == r.deployment_id
+  end
+
   defmodule NoSetup do
     @behaviour GoodBase.Deploy.Adapter
     def migration_mode, do: :explicit

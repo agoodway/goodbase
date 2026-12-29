@@ -1,6 +1,8 @@
 defmodule GoodBase.Deploy.CLI.MixProject do
   use Mix.Project
 
+  def application, do: [extra_applications: [:inets, :ssl, :public_key]]
+
   def project do
     [
       app: :goodbase_deploy_cli,

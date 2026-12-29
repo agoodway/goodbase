@@ -56,56 +56,78 @@ defmodule GoodBase.Deploy.Runner do
     if !Config.valid?(t) or (t[:rollback] != nil and !Config.name?(t.rollback)),
       do: throw(:config)
 
-    Storage.locked(t, fn store ->
-      steps =
-        case {t.provider, a.migration_mode()} do
-          {:fly, :provider} -> [:rollout, :await_ready, :postdeploy]
-          {:ssh, :explicit} -> [:migrate, :rollout, :await_ready, :postdeploy]
-          _ -> throw(:config)
-        end
+    locked =
+      Storage.locked(t, fn store ->
+        steps =
+          case {t.provider, a.migration_mode()} do
+            {:fly, :provider} -> [:rollout, :await_ready, :postdeploy]
+            {:ssh, :explicit} -> [:migrate, :rollout, :await_ready, :postdeploy]
+            _ -> throw(:config)
+          end
 
-      s = Coordinator.open(store, t, id)
-      state = if s[:release], do: s, else: prepare(a, t, s)
-      target = Map.put(t, :release, state.release)
+        s = Coordinator.open(store, t, id)
+        state = if s[:release], do: s, else: prepare(a, t, s)
+        report(t, %{event: :pinned, release: state.release})
+        {run_pinned(a, t, id, s, state, steps), state.release}
+      end)
 
-      # Fleet composition and termination windows can change between attempts.
-      :ok = invoke(state, target, fn -> a.preflight(target, state.release) end)
+    # Reported only after the lock is released, so the reporter can read status.
+    case locked do
+      {{_, _} = result, release} ->
+        code = if match?({:ok, _}, result), do: :ok, else: elem(result, 1)
+        report(t, %{event: :finished, release: release, result: code})
+        result
 
-      if s[:release], do: verify_resumed_post_rollout!(a, target, s, steps)
-
-      done = Enum.reduce(steps, state, &step(a, target, &2, &1, not is_nil(id)))
-      obs = status(a, target, done)
-      if !healthy?(obs, done.release) or obs[:postdeploy] != :ok, do: throw(:unverified)
-      Coordinator.current!(done)
-
-      if setup_check(a, target, done)["status"] == "failed",
-        do: {:error, :setup},
-        else: {:ok, done.release}
-    end)
-  rescue
-    _ -> {:error, :storage}
+      error ->
+        error
+    end
   catch
-    :throw, reason
-    when reason in [
-           :locked,
-           :missing,
-           :storage,
-           :superseded,
-           :config,
-           :busy,
-           :blocked,
-           :stale,
-           :unknown,
-           :missing_image,
-           :failed,
-           :unverified,
-           :incompatible
-         ] ->
-      {:error, reason}
-
-    _, _ ->
-      {:error, :failed}
+    kind, reason -> failure(kind, reason)
   end
+
+  # Failures after pinning are mapped here, inside the lock, so execute still
+  # knows which release to report as finished.
+  defp run_pinned(a, t, id, s, state, steps) do
+    target = Map.put(t, :release, state.release)
+
+    # Fleet composition and termination windows can change between attempts.
+    :ok = invoke(state, target, fn -> a.preflight(target, state.release) end)
+
+    if s[:release], do: verify_resumed_post_rollout!(a, target, s, steps)
+
+    done = Enum.reduce(steps, state, &step(a, target, &2, &1, not is_nil(id)))
+    obs = status(a, target, done)
+    if !healthy?(obs, done.release) or obs[:postdeploy] != :ok, do: throw(:unverified)
+    Coordinator.current!(done)
+
+    if setup_check(a, target, done)["status"] == "failed",
+      do: {:error, :setup},
+      else: {:ok, done.release}
+  catch
+    kind, reason -> failure(kind, reason)
+  end
+
+  @errors [
+    :locked,
+    :missing,
+    :storage,
+    :superseded,
+    :config,
+    :busy,
+    :blocked,
+    :stale,
+    :unknown,
+    :missing_image,
+    :failed,
+    :unverified,
+    :incompatible
+  ]
+
+  defp failure(:error, _), do: {:error, :storage}
+  defp failure(:throw, reason) when reason in @errors, do: {:error, reason}
+  defp failure(_, _), do: {:error, :failed}
+
+  defp report(t, event), do: if(f = t[:report], do: safely(fn -> f.(event) end, :ok))
 
   # Runs only after postdeploy succeeded and the fleet verified. Nothing here
   # throws: only a strict-mode result changes the outcome, and a failed
