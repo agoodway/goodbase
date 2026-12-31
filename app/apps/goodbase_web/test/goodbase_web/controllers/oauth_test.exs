@@ -363,6 +363,23 @@ defmodule GoodBaseWeb.OauthTest do
   end
 
   describe "token" do
+    test "only the issuing client can revoke an MCP token", %{user: user, account: account} do
+      %{"access_token" => access, "refresh_token" => refresh} = token_response(user, account)
+      call = MCPCase.call("whoami", 1)
+
+      for value <- [access, refresh] do
+        params = %{"client_id" => Oauth.spa_client_id(), "token" => value}
+        assert post(build_conn(), "/oauth/revoke", params).status == 200
+        assert MCPCase.post_mcp(build_conn(), account, access, call).status == 200
+        assert {:ok, _} = AccessToken.authorize(refresh_token: refresh)
+      end
+
+      params = %{"client_id" => Oauth.client_id(), "token" => refresh}
+      assert post(build_conn(), "/oauth/revoke", params).status == 200
+      assert MCPCase.post_mcp(build_conn(), account, access, call).status == 401
+      assert {:error, _} = AccessToken.authorize(refresh_token: refresh)
+    end
+
     test "locking a membership invalidates its cached token, refresh and unused code", ctx do
       account = ctx.account
       resource = Oauth.account_mcp_url(account.slug)

@@ -3,8 +3,6 @@ defmodule GoodBaseWeb.Oauth.RevokeController do
   OAuth token revocation endpoint.
   """
 
-  @behaviour Boruta.Oauth.RevokeApplication
-
   use GoodBaseWeb, :controller
 
   alias Boruta.Oauth.Authorization.Client
@@ -22,71 +20,63 @@ defmodule GoodBaseWeb.Oauth.RevokeController do
        [bucket: :oauth_token, by: :ip, format: :oauth] when action in [:revoke]
 
   @doc "Revokes an access or refresh token."
-  def revoke(%Plug.Conn{} = conn, params) do
+  def revoke(%Plug.Conn{} = conn, _params) do
     with {:ok, %RevokeRequest{} = request} <- Request.revoke_request(conn),
-         {:ok, client_id} <- ServiceTokens.client_id(request.client_id) do
-      revoke_as_service(conn, client_id, request)
+         :ok <- revoke_token(request) do
+      send_resp(conn, 200, "")
     else
-      _ -> revoke_as_other(conn, params)
+      {:error, :invalid_client} -> revoke_error(conn, ErrorResponse.invalid_client())
+      {:error, error} -> revoke_error(conn, error)
     end
   rescue
     _ in [DBConnection.ConnectionError, Postgrex.Error] ->
       revoke_error(conn, ErrorResponse.unavailable())
   end
 
-  defp revoke_as_service(conn, client_id, request) do
-    case ServiceTokens.revoke(client_id, request.client_authentication.value, request.token) do
-      :ok ->
-        revoke_success(conn)
+  defp revoke_token(request) do
+    case ServiceTokens.client_id(request.client_id) do
+      {:ok, client_id} ->
+        ServiceTokens.revoke(client_id, request.client_authentication.value, request.token)
 
-      {:error, :invalid_client} ->
-        revoke_error(conn, ErrorResponse.invalid_client())
+      :error ->
+        revoke_as_other(lookup_token_resource(request.token), request)
     end
   end
 
-  defp revoke_as_other(conn, params) do
-    token_row = lookup_token_resource(params["token"])
-
-    cond do
-      # Only its own client may revoke it. The library checks no owner.
-      ServiceTokens.service_token?(token_row) ->
-        case authenticate(conn) do
-          {:ok, _client} -> revoke_success(conn)
-          {:error, error} -> revoke_error(conn, error)
-        end
-
-      token_row && token_row.resource == Oauth.api_url() && token_row.sub ->
-        revoke_granted(conn, token_row, params["token"])
-
-      true ->
-        Boruta.Oauth.revoke(conn, __MODULE__)
+  defp revoke_as_other(row, request) do
+    if row && row.resource == Oauth.api_url() && row.sub do
+      revoke_granted(row, request)
+    else
+      with {:ok, client} <- authenticate(request), do: revoke_single(row, client.id)
     end
   end
 
-  defp revoke_granted(conn, token_row, token) do
-    kind = if token_row.value == token, do: :access, else: :refresh
+  defp revoke_single(%TokenResource{type: "access_token", value: value}, client_id) do
+    rows = TokenResource.revoke_value(value, client_id)
+    GoodBase.Repo.after_commit(fn -> TokenResource.invalidate_rows(rows) end)
+  end
+
+  defp revoke_single(_, _), do: :ok
+
+  defp revoke_granted(token_row, request) do
+    kind = if token_row.value == request.token, do: :access, else: :refresh
 
     authenticate_client = fn ->
-      case authenticate(conn) do
+      case authenticate(request) do
         {:ok, client} -> client.id
         {:error, error} -> GoodBase.Repo.rollback(error)
       end
     end
 
-    case Oauth.GrantLifecycle.revoke(token_row, kind, authenticate_client) do
-      {:ok, _} -> revoke_success(conn)
-      {:error, error} -> revoke_error(conn, error)
-    end
+    with {:ok, _} <- Oauth.GrantLifecycle.revoke(token_row, kind, authenticate_client), do: :ok
   end
 
-  defp authenticate(conn) do
-    with {:ok, request} <- Request.revoke_request(conn) do
-      Client.authorize(
-        id: request.client_id,
-        source: request.client_authentication,
-        grant_type: "revoke"
-      )
-    end
+  defp authenticate(request) do
+    Client.authorize(
+      id: request.client_id,
+      source: request.client_authentication,
+      grant_type: "revoke"
+    )
   end
 
   @doc "CORS preflight for revocation."
@@ -94,13 +84,7 @@ defmodule GoodBaseWeb.Oauth.RevokeController do
     send_resp(conn, 200, "")
   end
 
-  @impl Boruta.Oauth.RevokeApplication
-  def revoke_success(%Plug.Conn{} = conn) do
-    send_resp(conn, 200, "")
-  end
-
-  @impl Boruta.Oauth.RevokeApplication
-  def revoke_error(conn, %Error{} = error), do: ErrorResponse.render(conn, error)
+  defp revoke_error(conn, %Error{} = error), do: ErrorResponse.render(conn, error)
 
   defp lookup_token_resource(token) when is_binary(token) and token != "" do
     TokenResource.get_by_value(token) || TokenResource.get_by_refresh_token(token)
