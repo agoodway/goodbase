@@ -27,27 +27,29 @@ defmodule GoodBaseWeb.DesignGuards do
 
   def assert_templates!(paths) do
     assert paths != [], "no templates to scan"
-    assert_clean(paths, @hex, "use a theme token")
-    assert_clean(paths, @palette_class, "use a theme token")
-    Enum.each(@hand_written, fn {pattern, advice} -> assert_clean(paths, pattern, advice) end)
+
+    assert_clean(paths, [
+      {@hex, "use a theme token"},
+      {@palette_class, "use a theme token"} | @hand_written
+    ])
   end
 
   @doc "Checks a stylesheet for hardcoded hex colours."
   @spec assert_css!(String.t()) :: :ok
-  def assert_css!(path), do: assert_clean([path], @hex, "use an OKLCH theme token")
+  def assert_css!(path), do: assert_clean([path], [{@hex, "use an OKLCH theme token"}])
 
-  defp assert_clean(paths, pattern, advice) do
-    case offences(paths, pattern) do
+  defp assert_clean(paths, rules) do
+    offences =
+      for path <- paths,
+          {line, number} <- path |> File.read!() |> scannable() |> Enum.with_index(1),
+          {pattern, advice} <- rules,
+          Regex.match?(pattern, line) do
+        "#{Path.relative_to_cwd(path)}:#{number}: #{String.trim(line)} (#{advice})"
+      end
+
+    case offences do
       [] -> :ok
-      found -> flunk("#{advice}:\n\n" <> Enum.join(found, "\n"))
-    end
-  end
-
-  defp offences(paths, pattern) do
-    for path <- paths,
-        {line, number} <- path |> File.read!() |> scannable() |> Enum.with_index(1),
-        Regex.match?(pattern, line) do
-      "#{Path.relative_to_cwd(path)}:#{number}: #{String.trim(line)}"
+      found -> flunk(Enum.join(found, "\n"))
     end
   end
 

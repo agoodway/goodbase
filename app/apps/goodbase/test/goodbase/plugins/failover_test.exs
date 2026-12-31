@@ -1,13 +1,19 @@
-defmodule GoodBase.Plugins.FailoverTest do
-  use ExUnit.Case, async: false
+defmodule GoodBase.Plugins.PeerFailoverTest do
+  use ExUnit.Case, async: true
   alias Ecto.Adapters.SQL.Sandbox
   alias GoodBase.{ActivationPeer, Repo}
   alias GoodBase.Plugins.ClusterLease
-  alias PgFlow.Worker.Bootstrap
 
   setup do
-    Sandbox.mode(Repo, :auto)
-    on_exit(fn -> Sandbox.mode(Repo, :manual) end)
+    id = Ecto.UUID.generate()
+
+    on_exit(fn ->
+      Sandbox.unboxed_run(Repo, fn ->
+        Repo.query!("DELETE FROM plugin_cluster_leases WHERE plugin_id=$1", [id])
+      end)
+    end)
+
+    %{id: id}
   end
 
   defp peer do
@@ -23,11 +29,9 @@ defmodule GoodBase.Plugins.FailoverTest do
   end
 
   @tag timeout: 90_000
-  test "a supervised standby starts after the owner node dies without forced expiry" do
+  test "a supervised standby starts after the owner node dies without forced expiry", %{id: id} do
     {first, a} = peer()
     {second, b} = peer()
-    id = Ecto.UUID.generate()
-    on_exit(fn -> Repo.query!("DELETE FROM plugin_cluster_leases WHERE plugin_id=$1", [id]) end)
 
     row = %GoodBase.Plugins.Registration{
       plugin_id: id,
@@ -54,10 +58,10 @@ defmodule GoodBase.Plugins.FailoverTest do
     :peer.stop(first)
 
     assert [[true]] =
-             Repo.query!(
+             b.(Repo, :query!, [
                "SELECT expires_at > clock_timestamp() FROM plugin_cluster_leases WHERE plugin_id=$1",
                [id]
-             ).rows
+             ]).rows
 
     assert await_pool(b, 420) == 2
     :peer.stop(second)
@@ -74,11 +78,10 @@ defmodule GoodBase.Plugins.FailoverTest do
     end
   end
 
-  test "two nodes fence a surviving owner, then recover after node death" do
+  test "two nodes fence a surviving owner, then recover after node death", %{id: id} do
+    :ok = Sandbox.checkout(Repo, sandbox: false)
     {_, a} = peer()
     {peer, b} = peer()
-    id = Ecto.UUID.generate()
-    on_exit(fn -> Repo.query!("DELETE FROM plugin_cluster_leases WHERE plugin_id=$1", [id]) end)
 
     expire = fn ->
       Repo.query!(
@@ -101,6 +104,19 @@ defmodule GoodBase.Plugins.FailoverTest do
     assert {:ok, last} = a.(ClusterLease, :claim, [id, "pool", "v2"])
     assert last.fence > next.fence
     assert {:ok, :written} = ClusterLease.write(last, fn -> {:ok, :written} end)
+  end
+end
+
+defmodule GoodBase.Plugins.FailoverTest do
+  use ExUnit.Case, async: false
+  alias Ecto.Adapters.SQL.Sandbox
+  alias GoodBase.Plugins.ClusterLease
+  alias GoodBase.Repo
+  alias PgFlow.Worker.Bootstrap
+
+  setup do
+    Sandbox.mode(Repo, :auto)
+    on_exit(fn -> Sandbox.mode(Repo, :manual) end)
   end
 
   test "cluster lease renews during an active write and takeover skips locked writes" do

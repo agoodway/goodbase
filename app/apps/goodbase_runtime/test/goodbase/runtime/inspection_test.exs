@@ -345,7 +345,9 @@ defmodule GoodBase.Runtime.InspectionTest do
       Process.sleep(:infinity)
     end
 
-    caller = spawn(fn -> Inspection.handle(timed(%{ctx | whereis: block}), "health", %{}) end)
+    # Far enough away that only the caller's death can end the worker.
+    blocked = Map.merge(ctx, %{whereis: block, deadline_ms: now() + 60_000})
+    caller = spawn(fn -> Inspection.handle(blocked, "health", %{}) end)
 
     assert_receive {:worker, worker}
     ref = Process.monitor(worker)

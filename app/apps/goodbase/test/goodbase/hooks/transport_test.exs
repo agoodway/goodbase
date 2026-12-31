@@ -661,12 +661,21 @@ defmodule GoodBase.Hooks.TransportTest do
   test "healthy subscriptions survive repeated checks without duplicate deliveries", %{a: a} do
     rt = runtime(fn _, _, _ -> true end, [handler("refresh", :live)])
     t = %Target{owner: :host, handler_id: "refresh", mode: :live}
-    start_supervised!(Live.consumer(rt, a.account_id, @key, t))
+    consumer = start_supervised!(Live.consumer(rt, a.account_id, @key, t))
     {:ok, ref} = Live.subscribe(rt, a.scope, @key, nil)
     assert {:ok, :done} = commit(rt, a)
     assert_receive {:goodbase_signal, ^ref, %{id: first}, _}, 1000
     assert_receive {:handled, ^first, "refresh", nil}, 1000
-    refute_receive {:DOWN, ^ref, :process, _, _}, 5100
+
+    [{subscriber, _}] = Registry.lookup(Subscription, {self(), ref})
+
+    for pid <- [consumer, subscriber] do
+      send(pid, :check)
+      send(pid, :check)
+      _ = :sys.get_state(pid)
+    end
+
+    refute_received {:DOWN, ^ref, :process, _, _}
     for _ <- 1..2, do: assert({:ok, :done} = commit(rt, a))
     assert_receive {:goodbase_signal, ^ref, %{id: second}, _}, 1000
     assert_receive {:goodbase_signal, ^ref, %{id: third}, _}, 1000
