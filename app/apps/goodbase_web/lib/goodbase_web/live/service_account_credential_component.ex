@@ -314,8 +314,7 @@ defmodule GoodBaseWeb.ServiceAccountCredentialComponent do
     >
       <.notice kind="warning" class="mb-4">
         Copy the {if @created.client_id, do: "secret", else: "key"} for
-        <strong class="wrap-anywhere">{@created.name}</strong>
-        now. It is not shown again.
+        <strong class="wrap-anywhere">{@created.name}</strong> now. It is not shown again.
       </.notice>
       <.copy_field
         :if={@created.client_id}

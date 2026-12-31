@@ -202,7 +202,7 @@ defmodule GoodBase.CredentialsTest do
         assert {:ok, _} = Credentials.authenticate_bearer(token, opts)
 
         update!(TokenResource, row.id, revoked_at: DateTime.utc_now())
-        assert {:ok, %{revoked_at: nil}} = TokenStore.get(value: token)
+        assert {:ok, %{revoked_at: nil}} = TokenStore.get([value: token], ["access_token"])
         assert {:error, :token_revoked} = Credentials.authenticate_bearer(token, opts)
       end
     end

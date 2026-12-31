@@ -106,7 +106,7 @@ defmodule GoodBaseWeb.Oauth.ServiceAccountTokenTest do
 
   defp cache(token) do
     assert %{} = AccessTokens.get_by(value: token)
-    assert {:ok, _} = TokenStore.get(value: token)
+    assert {:ok, _} = TokenStore.get([value: token], ["access_token"])
   end
 
   describe "POST /oauth/token" do
@@ -415,7 +415,7 @@ defmodule GoodBaseWeb.Oauth.ServiceAccountTokenTest do
         set: [revoked_at: DateTime.utc_now()]
       )
 
-      assert {:ok, _} = TokenStore.get(value: issued)
+      assert {:ok, _} = TokenStore.get([value: issued], ["access_token"])
       assert json_response(check.(issued), 200) == %{"active" => false}
       assert issued |> me() |> json_response(401)
     end
@@ -449,7 +449,7 @@ defmodule GoodBaseWeb.Oauth.ServiceAccountTokenTest do
 
       token(ctx)
       refute Enum.any?(tokens(ctx.id), &(&1.value in old))
-      assert {:ok, _} = TokenStore.get(value: cached)
+      assert {:ok, _} = TokenStore.get([value: cached], ["access_token"])
 
       for token <- [cached, uncached] do
         assert json_response(check.(token), 200) == %{"active" => false}

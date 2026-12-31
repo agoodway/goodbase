@@ -154,8 +154,7 @@ defmodule GoodBaseWeb.Admin.TemplatesLive.Index do
       <.notice :if={@rows == [] and @active_kind_mod != nil} id="templates-empty-kind" kind="info">
         No {@active_kind_mod.plural_label() |> String.downcase()} templates are registered yet.
         Register a <code>GoodBase.Templates.Source</code>
-        in <code>config :goodbase, GoodBase.Templates, sources: [...]</code>
-        to add them.
+        in <code>config :goodbase, GoodBase.Templates, sources: [...]</code> to add them.
       </.notice>
 
       <.table :if={@rows != []} id="templates" rows={@rows} row_id={&row_id/1}>

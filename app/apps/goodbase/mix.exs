@@ -56,7 +56,7 @@ defmodule GoodBase.MixProject do
       {:ecto_evolver, "~> 0.1.0"},
       {:bcrypt_elixir, "~> 3.0"},
       {:dotenvy, "~> 1.1"},
-      {:boruta, "~> 2.3.8"},
+      {:boruta, "~> 2.3.9"},
       {:arbor_mcp, "~> 2.0.0-rc.7"},
       # Reads SKILL.md frontmatter for MCP Skills (GoodBase.MCP.Skills).
       {:yamerl, "~> 0.10"},

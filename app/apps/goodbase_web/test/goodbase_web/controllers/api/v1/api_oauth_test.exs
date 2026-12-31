@@ -163,6 +163,12 @@ defmodule GoodBaseWeb.Api.V1.ApiOauthTest do
       assert query["iss"] == Oauth.issuer()
       code = query["code"]
 
+      assert build_conn()
+             |> put_req_header("authorization", "Bearer #{code}")
+             |> put_req_header("x-goodbase-account", account.slug)
+             |> get("/api/v1/me")
+             |> response(401)
+
       tokens =
         conn
         |> post("/oauth/token", %{

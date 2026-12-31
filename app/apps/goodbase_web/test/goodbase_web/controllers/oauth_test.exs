@@ -536,6 +536,9 @@ defmodule GoodBaseWeb.OauthTest do
 
       assert iss == Oauth.account_mcp_url(account.slug)
 
+      whoami = MCPCase.call("whoami", 1)
+      assert MCPCase.post_mcp(build_conn(), account, code, whoami).status == 401
+
       body =
         account
         |> account_token(%{
@@ -548,7 +551,6 @@ defmodule GoodBaseWeb.OauthTest do
         |> json_response(200)
 
       # The token works on this account's MCP endpoint, and only there.
-      whoami = GoodBaseWeb.MCPCase.call("whoami", 1)
       token = body["access_token"]
 
       assert %{"result" => %{"structuredContent" => _}} =

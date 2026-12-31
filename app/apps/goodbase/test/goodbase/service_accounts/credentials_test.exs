@@ -85,7 +85,7 @@ defmodule GoodBase.ServiceAccounts.CredentialsTest do
       })
 
     assert %{} = AccessTokens.get_by(value: token)
-    assert {:ok, _} = TokenStore.get(value: token)
+    assert {:ok, _} = TokenStore.get([value: token], ["access_token"])
     %{client: client, token: token, credential: credential}
   end
 
@@ -512,7 +512,7 @@ defmodule GoodBase.ServiceAccounts.CredentialsTest do
       assert {:ok, _} = Credentials.revoke_credential(ctx.owner, ctx.service.id, credential.id)
       assert Repo.get!(Client, client.id).supported_grant_types == []
       assert TokenResource.get_by_value(token).revoked_at
-      assert {:error, _} = TokenStore.get(value: token)
+      assert {:error, _} = TokenStore.get([value: token], ["access_token"])
     end
   end
 
@@ -724,7 +724,7 @@ defmodule GoodBase.ServiceAccounts.CredentialsTest do
       assert Repo.reload!(credential).status == :active
       assert Repo.reload!(oauth.credential).status == :active
       assert TokenResource.get_by_value(oauth.token).revoked_at
-      assert {:error, _} = TokenStore.get(value: oauth.token)
+      assert {:error, _} = TokenStore.get([value: oauth.token], ["access_token"])
       refute TokenResource.get_by_value(other.token).revoked_at
 
       {:ok, _} =
@@ -756,7 +756,7 @@ defmodule GoodBase.ServiceAccounts.CredentialsTest do
       assert {:error, :token_revoked} = Credentials.verify_api_key(token)
       assert Repo.get!(Client, oauth.client.id).supported_grant_types == []
       assert TokenResource.get_by_value(oauth.token).revoked_at
-      assert {:error, _} = TokenStore.get(value: oauth.token)
+      assert {:error, _} = TokenStore.get([value: oauth.token], ["access_token"])
     end
 
     test "suspending the account pauses keys until it is active again", ctx do
@@ -766,7 +766,7 @@ defmodule GoodBase.ServiceAccounts.CredentialsTest do
       {:ok, account} = Accounts.set_account_status(ctx.account, :suspended)
       assert {:error, :account_inactive} = Credentials.verify_api_key(token)
       assert TokenResource.get_by_value(oauth.token).revoked_at
-      assert {:error, _} = TokenStore.get(value: oauth.token)
+      assert {:error, _} = TokenStore.get([value: oauth.token], ["access_token"])
 
       {:ok, _} = Accounts.set_account_status(account, :active)
       assert {:ok, _, _, _} = Credentials.verify_api_key(token)
@@ -783,7 +783,7 @@ defmodule GoodBase.ServiceAccounts.CredentialsTest do
       refute Repo.reload(credential)
       refute Repo.get(Client, oauth.client.id)
       refute TokenResource.get_by_value(oauth.token)
-      assert {:error, _} = TokenStore.get(value: oauth.token)
+      assert {:error, _} = TokenStore.get([value: oauth.token], ["access_token"])
       assert {:error, :invalid_token} = Credentials.verify_api_key(token)
       assert Repo.get(Client, other.client.id)
       assert TokenResource.get_by_value(other.token)
@@ -796,12 +796,12 @@ defmodule GoodBase.ServiceAccounts.CredentialsTest do
                Repo.transact(fn ->
                  Credentials.invalidate_oauth_tokens_for_clients([oauth.client.id])
                  assert TokenResource.get_by_value(oauth.token).revoked_at
-                 assert {:ok, _} = TokenStore.get(value: oauth.token)
+                 assert {:ok, _} = TokenStore.get([value: oauth.token], ["access_token"])
                  {:error, :undo}
                end)
 
       refute TokenResource.get_by_value(oauth.token).revoked_at
-      assert {:ok, _} = TokenStore.get(value: oauth.token)
+      assert {:ok, _} = TokenStore.get([value: oauth.token], ["access_token"])
     end
   end
 
