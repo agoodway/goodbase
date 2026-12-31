@@ -1,6 +1,7 @@
 defmodule Mix.Tasks.Goodbase.Gen.AppTest do
   use ExUnit.Case, async: false
 
+  alias Ecto.Migration.Runner
   alias GoodBase.Authorization.Catalog
   alias GoodBase.MCP.Policy
   alias GoodBase.TestEnv
@@ -88,12 +89,12 @@ defmodule Mix.Tasks.Goodbase.Gen.AppTest do
 
     assert File.exists?(Path.join(app_dir, "mix.exs"))
     assert File.exists?(Path.join(app_dir, ".formatter.exs"))
+    assert File.exists?(Path.join(app_dir, "priv/repo/migrations/.formatter.exs"))
     assert File.exists?(Path.join(app_dir, "lib/#{app}.ex"))
     assert File.exists?(Path.join(app_dir, "lib/#{app}/application.ex"))
     assert File.exists?(Path.join(app_dir, "lib/#{app}/permissions.ex"))
     assert File.exists?(Path.join(app_dir, "lib/#{app}_web/router.ex"))
     assert File.exists?(Path.join(app_dir, "lib/#{app}_web/live/home_live.ex"))
-    assert File.exists?(Path.join(app_dir, "priv/repo/migrations/.keep"))
     assert File.exists?(Path.join(app_dir, "test/test_helper.exs"))
     assert File.exists?(Path.join(app_dir, "test/#{app}_web/live/home_live_test.exs"))
     assert File.exists?(Path.join(app_dir, "lib/#{app}/mcp/tools.ex"))
@@ -145,6 +146,7 @@ defmodule Mix.Tasks.Goodbase.Gen.AppTest do
 
     # Generated files are already formatted
     assert File.read!(Path.join(app_dir, "lib/#{app}/mcp/tools.ex")) =~ "run(fn _args, state ->"
+    assert File.read!(Path.join(app_dir, "lib/#{app}_web/router.ex")) =~ ~s(live "/widget-app)
 
     # Generated tests parse cleanly
     Code.string_to_quoted!(
@@ -169,6 +171,38 @@ defmodule Mix.Tasks.Goodbase.Gen.AppTest do
     assert {:ok, rules} = Policy.build(server_mod)
     assert Map.has_key?(rules, "#{app}_status")
     assert Map.has_key?(rules, "whoami")
+
+    # Accounts that existed before the app get its permission
+    GoodBase.DataCase.setup_sandbox(%{async: false})
+    account = GoodBase.AccountsFixtures.account_fixture()
+    GoodBase.Repo.delete_all(GoodBase.Authorization.RolePermission)
+    [migration_path] = Path.wildcard(Path.join(app_dir, "priv/repo/migrations/*.exs"))
+    [{migration, _}] = compile_and_cleanup!(migration_path)
+
+    Runner.run(
+      GoodBase.Repo,
+      GoodBase.Repo.config(),
+      1,
+      migration,
+      :forward,
+      :up,
+      :up,
+      log: false
+    )
+
+    granted =
+      GoodBase.Repo.query!(
+        """
+        SELECT r.template_key, p.permission FROM roles r JOIN role_permissions p ON p.role_id = r.id
+        WHERE r.account_id = $1 ORDER BY 1
+        """,
+        [Ecto.UUID.dump!(account.id)]
+      )
+
+    assert granted.rows == [["admin", "#{app}:view"], ["member", "#{app}:view"]]
+
+    File.cd!(tmp_dir, fn -> App.run([app, "--module", mod, "--mcp", "--force"]) end)
+    assert [^migration_path] = Path.wildcard(Path.join(app_dir, "priv/repo/migrations/*.exs"))
   end
 
   test "adds a registered generator's dependency and config only with its option", %{

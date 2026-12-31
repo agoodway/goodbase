@@ -42,7 +42,6 @@ defmodule Mix.Tasks.Goodbase.Gen.App do
 
   alias GoodBase.Extensions
   alias Mix.Generator
-  alias Mix.Tasks.Format
 
   @atom_regex ~r/\A[a-z][a-z0-9_]*\z/
   @module_regex ~r/\A[A-Z][A-Za-z0-9_]*(\.[A-Z][A-Za-z0-9_]*)*\z/
@@ -77,7 +76,7 @@ defmodule Mix.Tasks.Goodbase.Gen.App do
 
     Enum.each(files, fn {rel_path, content} ->
       path = Path.join(app_dir, rel_path)
-      Generator.create_file(path, format(path, content), create_opts)
+      Generator.create_file(path, format_source(content), create_opts)
     end)
 
     write_config(Path.join("config", "user_app.exs"), user_app_config(opts), opts, create_opts)
@@ -188,7 +187,8 @@ defmodule Mix.Tasks.Goodbase.Gen.App do
       {"lib/#{opts.app}/permissions.ex", permissions_module(opts)},
       {"lib/#{opts.app}_web/router.ex", router_module(opts)},
       {"lib/#{opts.app}_web/live/home_live.ex", home_live_module(opts)},
-      {"priv/repo/migrations/.keep", ""},
+      {"priv/repo/migrations/.formatter.exs", migrations_formatter_exs()},
+      {grant_migration_path(opts), grant_migration(opts)},
       {"test/test_helper.exs", test_helper()},
       {"test/#{opts.app}_web/live/home_live_test.exs", home_live_test(opts)}
     ]
@@ -204,9 +204,10 @@ defmodule Mix.Tasks.Goodbase.Gen.App do
     ]
   end
 
-  defp format(path, content) do
-    {formatter, _opts} = Format.formatter_for_file(path)
-    formatter.(content)
+  # The new app's own .formatter.exs is not part of the running Mix project yet.
+  defp format_source(content) do
+    locals = [access: 2, live: 3, on_mount: 1]
+    [Code.format_string!(content, locals_without_parens: locals), "\n"]
   end
 
   defp write_config(path, content, opts, create_opts) do
@@ -219,7 +220,7 @@ defmodule Mix.Tasks.Goodbase.Gen.App do
       #{content}
       """)
     else
-      Generator.create_file(path, format(path, content), create_opts)
+      Generator.create_file(path, format_source(content), create_opts)
     end
   end
 
@@ -297,6 +298,15 @@ defmodule Mix.Tasks.Goodbase.Gen.App do
     """
   end
 
+  defp migrations_formatter_exs do
+    """
+    [
+      import_deps: [:ecto_sql],
+      inputs: ["*.exs"]
+    ]
+    """
+  end
+
   defp root_module(opts) do
     """
     defmodule #{opts.module} do
@@ -351,6 +361,43 @@ defmodule Mix.Tasks.Goodbase.Gen.App do
           }
         ]
       end
+    end
+    """
+  end
+
+  # --force reuses the earlier migration instead of adding a second one.
+  defp grant_migration_path(opts) do
+    dir = "priv/repo/migrations"
+    name = "grant_#{opts.app}_permissions.exs"
+
+    case Path.wildcard(Path.join(["apps", opts.app, dir, "*_#{name}"])) do
+      [path | _] ->
+        Path.join(dir, Path.basename(path))
+
+      [] ->
+        stamp = Calendar.strftime(DateTime.utc_now(), "%Y%m%d%H%M%S")
+        Path.join(dir, "#{stamp}_#{name}")
+    end
+  end
+
+  defp grant_migration(opts) do
+    """
+    defmodule #{opts.module}.Repo.Migrations.Grant#{Macro.camelize(opts.app)}Permissions do
+      @moduledoc \"\"\"
+      Grants `#{opts.app}:view` to the Admin and Member roles of accounts that
+      exist already. New accounts get it from `#{opts.module}.Permissions`.
+      \"\"\"
+      use Ecto.Migration
+
+      alias GoodBase.Authorization
+
+      def up do
+        for role <- [:admin, :member] do
+          :ok = Authorization.grant_to_template_roles(role, ["#{opts.app}:view"])
+        end
+      end
+
+      def down, do: :ok
     end
     """
   end
@@ -554,10 +601,10 @@ defmodule Mix.Tasks.Goodbase.Gen.App do
 
     Next steps:
 
-    1. Compile and run tests from the repo root:
+    1. Give existing accounts the app's permission, then run its tests:
 
-        just setup
-        just test
+        mix ecto.migrate
+        mix test apps/#{opts.app}/test
 
     2. Put environment-specific overrides in `config/user_app.<env>.exs`
        (for example `config/user_app.dev.exs` or `config/user_app.prod.exs`)
