@@ -94,14 +94,14 @@ defmodule GoodBaseWeb.UserSessionController do
   # magic link login
   defp create(conn, %{"user" => %{"token" => token} = user_params}, info) do
     if Auth.magic_link_enabled?() do
-      case Accounts.login_user_by_magic_link(token) do
-        {:ok, {user, tokens_to_disconnect}} ->
-          UserAuth.disconnect_sessions(tokens_to_disconnect)
+      with true <- is_binary(token),
+           {:ok, {user, tokens_to_disconnect}} <- Accounts.login_user_by_magic_link(token) do
+        UserAuth.disconnect_sessions(tokens_to_disconnect)
 
-          conn
-          |> put_flash(:info, info)
-          |> UserAuth.log_in_user(user, user_params)
-
+        conn
+        |> put_flash(:info, info)
+        |> UserAuth.log_in_user(user, user_params)
+      else
         _ ->
           conn
           |> put_flash(:error, "The link is invalid or it has expired.")
@@ -115,9 +115,9 @@ defmodule GoodBaseWeb.UserSessionController do
   end
 
   # email + password login
-  defp create(conn, %{"user" => user_params}, info) do
+  defp create(conn, params, info) do
     if Auth.password_enabled?() do
-      login_with_password(conn, user_params, info)
+      login_with_password(conn, params["user"], info)
     else
       conn
       |> put_flash(:error, "Password login is currently disabled.")
@@ -125,9 +125,8 @@ defmodule GoodBaseWeb.UserSessionController do
     end
   end
 
-  defp login_with_password(conn, user_params, info) do
-    %{"email" => email, "password" => password} = user_params
-
+  defp login_with_password(conn, %{"email" => email, "password" => password} = user_params, info)
+       when is_binary(email) and is_binary(password) do
     case Accounts.get_user_by_email_and_password(email, password) do
       %Accounts.User{confirmed_at: nil} = user ->
         handle_unconfirmed_password_login(conn, user, email, user_params, info)
@@ -140,10 +139,17 @@ defmodule GoodBaseWeb.UserSessionController do
       nil ->
         # In order to prevent user enumeration attacks, don't disclose whether the email is registered.
         conn
-        |> put_flash(:error, "Invalid email or password")
         |> put_flash(:email, String.slice(email, 0, 160))
-        |> redirect(to: ~p"/users/log-in")
+        |> invalid_credentials()
     end
+  end
+
+  defp login_with_password(conn, _user_params, _info), do: invalid_credentials(conn)
+
+  defp invalid_credentials(conn) do
+    conn
+    |> put_flash(:error, "Invalid email or password")
+    |> redirect(to: ~p"/users/log-in")
   end
 
   defp handle_unconfirmed_password_login(conn, user, email, user_params, info) do

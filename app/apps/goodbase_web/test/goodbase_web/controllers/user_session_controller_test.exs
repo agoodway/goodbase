@@ -61,6 +61,23 @@ defmodule GoodBaseWeb.UserSessionControllerTest do
       assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "Welcome back!"
     end
 
+    test "rejects missing or malformed credentials without signing in", %{conn: conn, user: user} do
+      for params <- [
+            %{},
+            %{"user" => "invalid"},
+            %{"user" => %{"email" => user.email}},
+            %{"user" => %{"email" => "unknown@example.org"}},
+            %{"user" => %{"password" => "password"}},
+            %{"user" => %{"email" => [user.email], "password" => "password"}},
+            %{"user" => %{"email" => user.email, "password" => %{}}}
+          ] do
+        response = post(conn, ~p"/users/log-in", params)
+        assert redirected_to(response) == ~p"/users/log-in"
+        assert Phoenix.Flash.get(response.assigns.flash, :error) == "Invalid email or password"
+        refute get_session(response, :user_token)
+      end
+    end
+
     test "redirects to login page with invalid credentials", %{conn: conn, user: user} do
       conn =
         post(conn, ~p"/users/log-in?mode=password", %{
@@ -114,6 +131,22 @@ defmodule GoodBaseWeb.UserSessionControllerTest do
       assert response =~ user.email
       assert response =~ ~p"/users/settings"
       assert response =~ ~p"/users/log-out"
+    end
+
+    test "a malformed token does not fall back to password login", %{conn: conn, user: user} do
+      user = set_password(user)
+
+      conn =
+        post(conn, ~p"/users/log-in", %{
+          "user" => %{"token" => [], "email" => user.email, "password" => valid_user_password()}
+        })
+
+      assert redirected_to(conn) == ~p"/users/log-in"
+
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) ==
+               "The link is invalid or it has expired."
+
+      refute get_session(conn, :user_token)
     end
 
     test "redirects to login page when magic link is invalid", %{conn: conn} do
