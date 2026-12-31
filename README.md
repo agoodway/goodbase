@@ -99,6 +99,8 @@ Opening an RFC issue first lets contributors and maintainers discuss the problem
 
 ### How to report a bug
 
+If you suspect a security vulnerability, follow the [security policy](SECURITY.md) and [report it privately](https://github.com/agoodway/goodbase/security/advisories/new). Do not open a public bug report or RFC.
+
 1. **Using a coding agent (recommended):** Run the repository's `gb-bug-issue-open` skill ([`.agents/skills/gb-bug-issue-open/SKILL.md`](.agents/skills/gb-bug-issue-open/SKILL.md), also linked at `.claude/skills/gb-bug-issue-open`). It checks for duplicate issues, drafts the report in the expected format, and opens the GitHub issue once you review and approve it.
 2. **Manually on GitHub:** Open a [new bug report](https://github.com/agoodway/goodbase/issues/new?template=bug.yml) using the bug report template ([`.github/ISSUE_TEMPLATE/bug.yml`](.github/ISSUE_TEMPLATE/bug.yml), titled `Bug: <short description of the broken behavior>`) covering these sections:
    - `Summary`: What breaks, who is affected, and how often.
@@ -107,7 +109,7 @@ Opening an RFC issue first lets contributors and maintainers discuss the problem
    - `Actual behavior`: What happened, including relevant redacted errors or logs.
    - `Environment`: Goodbase revision, relevant versions, enabled optional apps, and configuration if known.
 
-Leave out credentials, private data, and security vulnerabilities. You can report a bug without proposing a fix; if you plan to contribute a fix, link the bug report in an RFC issue before writing code.
+Leave out credentials and private data. You can report a bug without proposing a fix; if you plan to contribute a fix, link the bug report in an RFC issue before writing code.
 
 ### How to open an RFC issue
 

@@ -6,6 +6,8 @@ body:
   - type: markdown
     attributes:
       value: |
+        This issue will be public. If you suspect a security vulnerability, follow the [security policy](https://github.com/agoodway/goodbase/security/policy) and [report it privately](https://github.com/agoodway/goodbase/security/advisories/new) instead.
+
         Every contribution to Goodbase starts with an RFC issue so maintainers and contributors can align on the problem, design, and upstream ownership boundary before any code is written. Pull requests opened without a corresponding RFC issue will be rejected.
 
         Scale the depth to the change: a small bug fix or focused extension point only needs a few sentences per section. If you use a coding agent, you can also run the repository's `gb-rfc-issue-open` skill (`.agents/skills/gb-rfc-issue-open/SKILL.md`) to draft and open this issue for you.

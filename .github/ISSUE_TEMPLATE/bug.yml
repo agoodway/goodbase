@@ -5,7 +5,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        Leave out credentials, private data and security vulnerabilities. You can also use the `gb-bug-issue-open` skill to draft this report.
+        This issue will be public. If you suspect a security vulnerability, follow the [security policy](https://github.com/agoodway/goodbase/security/policy) and [report it privately](https://github.com/agoodway/goodbase/security/advisories/new) instead.
+
+        Leave out credentials and private data. You can also use the `gb-bug-issue-open` skill to draft this report.
         If you plan to contribute a fix, link this report in a separate RFC before writing code.
   - type: textarea
     id: summary
