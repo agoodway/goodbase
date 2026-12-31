@@ -1,6 +1,25 @@
 # GoodFlows checks
 
-Run a named workflow from the repository root. GitHub Actions still runs the original checks alongside the GoodFlows jobs. A shadow result does not authorize publishing.
+GitHub Actions runs the eight checks below when a pull request opens, reopens or receives new commits, on every push to `main`, including merges, and on pushes of tags matching `v*`, such as `v0.1.0-alpha.1`. Pushes to other branches run them only through a pull request. Pushing a tag does not publish SDKs.
+
+New commits cancel older runs of the same workflow on that PR. Each push to `main` and each tag gets its own run.
+
+A failed check fails its Actions workflow. To block merges, require these GitHub Actions checks in the protection rules for `main`:
+
+| GitHub check | GoodFlows workflow |
+| --- | --- |
+| `backend` | `backend` |
+| `goodflows-packages` | `packages` |
+| `goodflows-scripts` | `scripts` |
+| `upstream` | `contracts` |
+| `core-and-cli` | `rust` |
+| `goodbase-gpui` | `gpui` |
+| `generation` | `typescript` |
+| `swift-sdk` | `swift` |
+
+The manual SDK Release workflow runs its own `gates` and `swift-gate` jobs for both dry runs and publishing. Publishing requires both jobs to pass and the `publish` mode.
+
+Run a named workflow locally from the repository root:
 
 ```sh
 export PATH="$HOME/.local/bin:$PATH"
@@ -24,7 +43,9 @@ Check that the executable reports 0.20.0. Refresh older runner images with the i
 | `swift` | Swift package tests on macOS with the [pinned plugin approval](../../.github/workflows/swift-sdk.yml). |
 | `release-check` | Local SDK validation including the packed consumer and verified Rust package. It does not publish. |
 
-`goodflows run ci --reject-overrides --require-complete` runs the seven Linux workflows with two slots across the entire graph. It serializes jobs that write to the same Mix and Cargo trees and runs package checks before regeneration. Actions invokes the individual workflows instead. Run Swift and release checks separately.
+`goodflows run ci --reject-overrides --require-complete` runs the seven Linux workflows with two slots across the entire graph. It serializes jobs that write to the same Mix and Cargo trees and runs package checks before regeneration. Run Swift and release checks separately.
+
+GitHub Actions invokes the individual workflows. The backend runs two jobs at a time after the build snapshot. Each uses its own copy of the build.
 
 The backend needs local PostgreSQL on port 5432 with the test credentials in `app/config/test.exs` and permission to create databases. Each group creates and drops its own database. Set `TEST_SEED` to replay a failure. For `scripts` or `ci`, also point `DATABASE_URL` at a disposable development database and run `mix ecto.migrate` in `app/` first. The exporter starts the application.
 
@@ -36,7 +57,9 @@ Each workflow requires its own substantive jobs. The caller's `--require-passed`
 
 ## Share build caches without uploading run history
 
-GoodFlows restores `app/priv/plts` before backend analysis and `crates/goodbase-gpui/target` before Clippy. Both jobs still run on hits. The keys include the platform, toolchain, build settings and dependency manifests. A changed key rebuilds rather than falling back to an older archive. The CLI reads gzip and Zstandard and writes Zstandard by default.
+GitHub Actions caches Mix dependencies, their compiled test builds, Dialyzer tables and the GPUI build directory. It rebuilds the Goodbase apps and runs every check even on cache hits. Only successful jobs on pushes to `main` save missing entries. PRs and tags can reuse them without a GoodFlows key. The keys include the platform, toolchain, GoodFlows configuration and dependency manifests.
+
+Keep the repository cache limit at GitHub's included 10 GB. GitHub evicts old entries as the cache fills. Use standard GitHub-hosted runners to keep public repository runs free.
 
 For a trusted Goodbase checkout, supply `GOODFLOWS_CACHE_KEY` through your secret store, then run:
 
@@ -48,7 +71,7 @@ goodflows run gpui --reject-overrides --require-complete
 
 Use a read-only cache key on developer machines. The CLI falls back to `GOODFLOWS_API_KEY` if there is no cache key. Keep both credentials out of untrusted checkouts. Without a project, URL or key, local caching still works. Existing build trees take precedence over local archives, then remote archives. A clean checkout with an empty local store reports `exact, remote` on a matching entry.
 
-Only pushes to `agoodway/goodbase` main pass the GitHub secret `GOODFLOWS_CACHE_KEY` to the two cache-enabled steps. Use a main-scoped key. GoodFlows write keys expire within 24 hours and need rotation. A read-only key can reuse caches populated by a trusted writer. GitHub uses the ref name as the scope; elsewhere the CLI uses the Git branch and can also read the project's default branch.
+GoodFlows write keys expire within 24 hours and need rotation. A read-only key can reuse caches populated by a trusted writer.
 
 ## Reporting is opt-in
 
@@ -60,6 +83,6 @@ project_env = "GOODFLOWS_PROJECT"
 history = true
 ```
 
-Keep reporting and publishing credentials out of PR, fork and shadow runs. Check the environment after shell initialization. `--no-history` controls local history only.
+Keep reporting and publishing credentials out of PRs, forks and dry runs. Check the environment after shell initialization. `--no-history` controls local history only.
 
 For a trusted downstream run, set the project slug and server origin in trusted runner settings and supply a scoped key through the secret store. Use `--require-reporting` only if receipt is mandatory. Missing reporting prerequisites then exit 2, and an unacknowledged root or child exits 1. Use `goodflows last` to inspect execution before retrying delivery with `goodflows reports upload <run-directory>`.

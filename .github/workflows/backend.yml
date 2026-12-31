@@ -1,0 +1,56 @@
+name: Backend
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: erlef/setup-beam@v1
+        id: beam
+        with:
+          otp-version: '27.3.4'
+          elixir-version: '1.19.4'
+      - uses: actions/cache/restore@v5
+        id: mix
+        with:
+          path: &mix-cache |
+            app/deps
+            app/_build/test/lib/*
+            !app/_build/test/lib/goodbase*
+            app/priv/plts
+            ~/.mix/dialyxir_*.plt
+          key: mix-test-${{ runner.os }}-${{ runner.arch }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('app/mix.lock', 'app/mix.exs', 'app/apps/*/mix.exs', 'app/config/*.exs', 'goodflows.toml') }}
+      - run: bash scripts/install_goodflows.sh
+      - run: >-
+          goodflows run backend --output stream --reject-overrides --require-complete
+          --require-passed lock-preflight,prepare,snapshot,analysis,core,web,optional,lock-clean
+      - uses: actions/cache/save@v5
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.mix.outputs.cache-hit != 'true'
+        with:
+          path: *mix-cache
+          key: ${{ steps.mix.outputs.cache-primary-key }}

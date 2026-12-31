@@ -12,7 +12,6 @@ case ${1:-} in
     exit 0
     ;;
   prepare)
-    mix deps.compile
     mix compile --warnings-as-errors
     mix do --app goodbase_web cmd mix assets.setup
     mix do --app goodbase_web cmd mix assets.build
@@ -60,6 +59,9 @@ trap 'exit 130' INT
 trap 'exit 143' TERM HUP
 cp -a _build/test/. "$build/"
 export MIX_BUILD_PATH="$build"
+if [[ ${GITHUB_ACTIONS:-} == true ]]; then
+  export ERL_FLAGS="${ERL_FLAGS:-} +S 2:2"
+fi
 if [[ $1 == analysis ]]; then
   mix check.static
   exit 0
