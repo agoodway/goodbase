@@ -91,6 +91,13 @@ defmodule Mix.Tasks.Goodbase.Gen.ResourceTest do
              "test/#{app}_web/live/categories_live_test.exs"
            ]
 
+    controller =
+      File.read!(Path.join(tmp_dir, "apps/#{app}/lib/#{app}_web/api/category_controller.ex"))
+
+    for action <- ~w(index show create update delete) do
+      assert controller =~ ~r/@doc ".+"\n  def #{action}\(/
+    end
+
     {runtime, compile} = config_blocks(next_steps())
     Code.string_to_quoted!(runtime)
     assert runtime =~ ~s("#{app}.categories": #{module}.Categories.Permissions)

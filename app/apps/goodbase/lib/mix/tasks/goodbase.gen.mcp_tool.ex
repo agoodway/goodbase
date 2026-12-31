@@ -82,8 +82,8 @@ defmodule Mix.Tasks.Goodbase.Gen.McpTool do
     test_path = Path.join([app_dir, "test", "#{rel_path}_test.exs"])
     create_opts = [force: opts.force]
 
-    Generator.create_file(tool_path, tool_source(opts), create_opts)
-    Generator.create_file(test_path, test_source(opts), create_opts)
+    Generator.create_file(tool_path, format_source(tool_source(opts)), create_opts)
+    Generator.create_file(test_path, format_source(test_source(opts)), create_opts)
     print_next_steps(opts)
     :ok
   end

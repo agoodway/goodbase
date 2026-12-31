@@ -143,6 +143,9 @@ defmodule Mix.Tasks.Goodbase.Gen.AppTest do
     assert runtime[:goodbase_web][:dashboard_nav][:account][:items][String.to_atom(app)][:label] ==
              "Widgetly"
 
+    # Generated files are already formatted
+    assert File.read!(Path.join(app_dir, "lib/#{app}/mcp/tools.ex")) =~ "run(fn _args, state ->"
+
     # Generated tests parse cleanly
     Code.string_to_quoted!(
       File.read!(Path.join(app_dir, "test/#{app}_web/live/home_live_test.exs"))

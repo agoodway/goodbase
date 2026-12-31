@@ -30,6 +30,7 @@ defmodule <%= r.web %>.Api.<%= r.schema %>Controller do
     ]
   )
 
+  @doc "Lists the account's <%= String.downcase(r.human_plural) %>."
   def index(conn, params) do
     page = <%= r.context_alias %>.list_<%= r.plural %>(conn.assigns.current_scope, params["cursor"])
     json(conn, %{data: Enum.map(page.items, &data/1), next_cursor: page.next_cursor})
@@ -45,6 +46,7 @@ defmodule <%= r.web %>.Api.<%= r.schema %>Controller do
     ]
   )
 
+  @doc "Returns one <%= String.downcase(r.human) %>."
   def show(conn, %{"id" => id}) do
     with {:ok, <%= r.singular %>} <- <%= r.context_alias %>.get_<%= r.singular %>(conn.assigns.current_scope, id) do
       json(conn, %{data: data(<%= r.singular %>)})
@@ -62,6 +64,7 @@ defmodule <%= r.web %>.Api.<%= r.schema %>Controller do
     ]
   )
 
+  @doc "Creates a <%= String.downcase(r.human) %>."
   def create(conn, params) do
     with {:ok, <%= r.singular %>} <- <%= r.context_alias %>.create_<%= r.singular %>(conn.assigns.current_scope, params) do
       conn |> put_status(:created) |> json(%{data: data(<%= r.singular %>)})
@@ -80,6 +83,7 @@ defmodule <%= r.web %>.Api.<%= r.schema %>Controller do
     ]
   )
 
+  @doc "Updates a <%= String.downcase(r.human) %>."
   def update(conn, %{"id" => id} = params) do
     with {:ok, <%= r.singular %>} <- <%= r.context_alias %>.update_<%= r.singular %>(conn.assigns.current_scope, id, params) do
       json(conn, %{data: data(<%= r.singular %>)})
@@ -96,6 +100,7 @@ defmodule <%= r.web %>.Api.<%= r.schema %>Controller do
     ]
   )
 
+  @doc "Deletes a <%= String.downcase(r.human) %>."
   def delete(conn, %{"id" => id}) do
     with {:ok, _<%= r.singular %>} <- <%= r.context_alias %>.delete_<%= r.singular %>(conn.assigns.current_scope, id) do
       send_resp(conn, :no_content, "")

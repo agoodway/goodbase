@@ -42,6 +42,7 @@ defmodule Mix.Tasks.Goodbase.Gen.App do
 
   alias GoodBase.Extensions
   alias Mix.Generator
+  alias Mix.Tasks.Format
 
   @atom_regex ~r/\A[a-z][a-z0-9_]*\z/
   @module_regex ~r/\A[A-Z][A-Za-z0-9_]*(\.[A-Z][A-Za-z0-9_]*)*\z/
@@ -75,7 +76,8 @@ defmodule Mix.Tasks.Goodbase.Gen.App do
     files = base_files(opts) ++ mcp_files(opts)
 
     Enum.each(files, fn {rel_path, content} ->
-      Generator.create_file(Path.join(app_dir, rel_path), content, create_opts)
+      path = Path.join(app_dir, rel_path)
+      Generator.create_file(path, format(path, content), create_opts)
     end)
 
     write_config(Path.join("config", "user_app.exs"), user_app_config(opts), opts, create_opts)
@@ -202,6 +204,11 @@ defmodule Mix.Tasks.Goodbase.Gen.App do
     ]
   end
 
+  defp format(path, content) do
+    {formatter, _opts} = Format.formatter_for_file(path)
+    formatter.(content)
+  end
+
   defp write_config(path, content, opts, create_opts) do
     if File.exists?(path) and not opts.force do
       Mix.shell().info("""
@@ -212,7 +219,7 @@ defmodule Mix.Tasks.Goodbase.Gen.App do
       #{content}
       """)
     else
-      Generator.create_file(path, content, create_opts)
+      Generator.create_file(path, format(path, content), create_opts)
     end
   end
 
