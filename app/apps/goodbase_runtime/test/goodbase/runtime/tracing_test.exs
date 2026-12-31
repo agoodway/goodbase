@@ -34,6 +34,7 @@ defmodule GoodBase.Runtime.TracingTest do
     end
   end
 
+  @tag skip: :os.type() != {:unix, :linux} && "Local Runtime requires Linux"
   test "disposable VM isolates reload, foreign tracing and generation loss" do
     if Backend.supported?() do
       paths =

@@ -26,7 +26,7 @@ defmodule GoodBase.Runtime.SourceIndexTest do
 
   setup context do
     root =
-      Path.join(System.tmp_dir!(), "gb-index-#{Base.url_encode64(:crypto.strong_rand_bytes(12))}")
+      Path.join(tmp_dir(), "gb-index-#{Base.url_encode64(:crypto.strong_rand_bytes(12))}")
 
     source = Path.join(root, @path)
     build = Path.join(root, "build")
@@ -282,6 +282,13 @@ defmodule GoodBase.Runtime.SourceIndexTest do
     assert {:error, :code_changed} = SourceIndex.callback(entry, "save")
     assert {:error, :artifact_mismatch} = SourceIndex.lookup(ctx.index, @module_name)
     assert {:error, :source_stale} = SourceIndex.verify(ctx.index, hint)
+  end
+
+  # SourceIndex rejects symlinked directories, and macOS links its temporary
+  # directory from /var to /private/var.
+  defp tmp_dir do
+    {path, 0} = System.cmd("pwd", ["-P"], cd: System.tmp_dir!())
+    String.trim_trailing(path, "\n")
   end
 
   defp many_sites do

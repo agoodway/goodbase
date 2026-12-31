@@ -7,6 +7,7 @@ defmodule GoodBase.Runtime.ApplicationTest do
 
   for env <- [:dev, :test, :prod] do
     @env env
+    @tag skip: (env == :dev and :os.type() != {:unix, :linux}) && "Local Runtime requires Linux"
     test "selection and boot in a #{env} build", %{tmp_dir: root} do
       on_exit(fn -> File.rm_rf!(root) end)
       File.mkdir_p!(Path.join(root, "config"))
