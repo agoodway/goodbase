@@ -21,16 +21,56 @@ The skill checks Git remotes, creates or reuses your app, and configures optiona
 
 Ask for `gb-setup review only` to add only the review rules. If guided setup already generated your app, skip the generator in step 2.
 
-For manual setup, install Elixir and PostgreSQL 15 or newer, then run `just setup` from the repository root. Start the development server with `just up`.
+For manual setup, install the versions CI tests:
+
+| Requirement | Version |
+| --- | --- |
+| Elixir | 1.19.4 |
+| Erlang/OTP | 27.3.4 |
+| PostgreSQL | 17 (15 is the oldest supported) |
+| [`just`](https://just.systems) | 1.40 or newer |
+
+[mise](https://mise.jdx.dev/getting-started.html) installs everything except PostgreSQL from the repository's `mise.toml`. Run this from the repository root. The first line activates mise in the current shell; add it to `~/.zshrc` to keep it, or use `bash` and `~/.bashrc`:
+
+```bash
+eval "$(mise activate zsh)"
+mise trust && mise install
+```
+
+On a Mac, use mise for Elixir. Homebrew installs Elixir 1.20, and `just check` does not pass on it yet.
+
+PostgreSQL must listen on `localhost:5432` and have a `postgres` superuser with the password `postgres`. On a Mac, Homebrew creates a superuser with your own name instead, so add `postgres` once:
+
+```bash
+brew install postgresql@17 && brew services start postgresql@17
+"$(brew --prefix postgresql@17)/bin/psql" -d postgres -c "CREATE ROLE postgres WITH LOGIN SUPERUSER PASSWORD 'postgres'"
+```
+
+Then set up and start Goodbase from the repository root:
+
+```bash
+just setup
+just up
+```
+
+Open [localhost:4000](http://localhost:4000) and log in with the seeded superadmin, `user@example.com` and `password1234password1234`, then go to `/dashboard`. This user owns two sample accounts. A user you register yourself has no account until someone adds them to one, so the dashboard sends them back to the home page.
+
+Goodbase Runtime, the optional tool for inspecting a running development server, works only on Linux. Everything else in this guide works on both.
 
 Choose a [standalone client template](clients/templates.md) if your product needs a separate frontend. For iOS, follow the [SwiftUI quick start](https://github.com/agoodway/goodbase-ios) on a Mac. After adding product API routes, run `just export-client-contract <dir>` here and `just spec-app <dir>` in your web or iOS checkout using the same absolute path.
 
 ## 2. Add your app
 
-Generate a new umbrella app and `app/config/user_app.exs` in one command from `app/`:
+Generate a new umbrella app and its two config files, `app/config/user_app.exs` and `app/config/user_app.runtime.exs`, in one command from `app/`:
 
 ```bash
 cd app && mix goodbase.gen.app my_app --mcp
+```
+
+The app starts with a home page, a `my_app:view` permission and an MCP server with one tool. Run the rest of the `mix` commands in this guide from `app/` too, starting with the app's first migration. It gives the permission to the accounts you already have:
+
+```bash
+mix ecto.migrate
 ```
 
 If you have the Routines plugin installed and registered as an app generator, pass `--with-routines` to add its permissions and MCP tools. You can add individual MCP tools at any time, with or without a linked `ui://` MCP Apps view:
@@ -38,6 +78,8 @@ If you have the Routines plugin installed and registered as an app generator, pa
 ```bash
 mix goodbase.gen.mcp_tool list_widgets --app my_app --permission my_app:view
 ```
+
+Add the line it prints to `app/config/user_app.exs`. Until you do, the tool's own test passes but the MCP server does not offer the tool.
 
 To generate a standalone browser view, follow the [MCP Apps quickstart](mcp/apps/README.md). Generated tools also work in text clients. [ChatGPT extensions](https://github.com/agoodway/goodbase-plugin-chatgpt/blob/main/docs/chatgpt/README.md) are optional.
 
@@ -69,35 +111,49 @@ If you prefer to create the app manually with `cd app/apps && mix new my_app --s
   end
 ```
 
-See `apps/goodbase_webhooks/mix.exs` for a complete umbrella app example. Add `import_deps: [:ecto, :ecto_sql, :phoenix, :goodbase]` to your app's `.formatter.exs` so `mix format` keeps Goodbase's macros such as `access` without parentheses.
-
-## 3. Add your config
-
-Create `app/config/user_app.exs`. Upstream never ships this file. `config/config.exs` imports it after upstream defaults, so your settings override upstream values. Keyword lists deep-merge by key, so you only need to set the keys you want to change.
+Then create `app/config/user_app.exs`:
 
 ```elixir
 import Config
 
 config :my_app, ecto_repos: [GoodBase.Repo]
-
-config :goodbase_web, :brand, name: "Widgetly", mark: "WD"
-config :goodbase_web, :browser_router, MyAppWeb.Router
-config :goodbase, GoodBase.Authorization, features: [MyApp.Permissions]
-
-config :goodbase_web, :dashboard_nav,
-  account: [
-    items: [
-      widgets: [
-        label: "Widgets",
-        icon: "hero-cube",
-        path: "/dashboard/accounts/:account_slug/widgets",
-        permission: "widgets:view"
-      ]
-    ]
-  ]
 ```
 
-`dev.exs`, `test.exs`, and `prod.exs` load after `user_app.exs`. For per-environment overrides that must win over upstream environment files, create `app/config/user_app.dev.exs`, `app/config/user_app.test.exs`, or `app/config/user_app.prod.exs`. `config/config.exs` imports each file right after the matching environment file. For runtime environment variables and production secrets, create `app/config/user_app.runtime.exs`. `config/runtime.exs` evaluates it at the end, and both `mix release goodbase` and `app/Dockerfile` bundle it automatically.
+And replace `test/test_helper.exs`:
+
+```elixir
+{:ok, _} = Application.ensure_all_started(:goodbase_web)
+ExUnit.start()
+GoodBase.FeatureTags.configure_exclusions()
+Ecto.Adapters.SQL.Sandbox.mode(GoodBase.Repo, :manual)
+```
+
+The rest of this guide assumes the generated files. See `apps/goodbase_webhooks/mix.exs` for a complete umbrella app example. Add `import_deps: [:ecto, :ecto_sql, :phoenix, :goodbase]` to your app's `.formatter.exs` so `mix format` keeps Goodbase's macros such as `access` without parentheses.
+
+## 3. Configure your app
+
+The generator wrote two config files. Upstream never ships either one, so edit them freely:
+
+- `app/config/user_app.exs` holds settings needed at build time, such as your router, permission modules and MCP server. `config/config.exs` imports it after the upstream defaults. Changing it can recompile the upstream apps.
+- `app/config/user_app.runtime.exs` holds settings read when the app starts, such as your brand and menu. It loads last, so it wins over `user_app.exs`.
+
+To rename the product, change the brand in `user_app.runtime.exs`:
+
+```elixir
+config :goodbase_web, :brand, name: "Widgetly", mark: "WD"
+```
+
+Emails keep the sender name "GoodBase" until you change it in the same file:
+
+```elixir
+config :goodbase, GoodBase.Mailer, from_name: "Widgetly"
+```
+
+Keyword lists deep-merge by key, so set only the keys you want to change.
+
+Stop and restart `just up` after you change either file. A running server keeps the old settings.
+
+`dev.exs`, `test.exs`, and `prod.exs` load after `user_app.exs`. For per-environment overrides that must win over upstream environment files, create `app/config/user_app.dev.exs`, `app/config/user_app.test.exs`, or `app/config/user_app.prod.exs`. `config/config.exs` imports each file right after the matching environment file. Read environment variables and production secrets in `app/config/user_app.runtime.exs`. `config/runtime.exs` evaluates it at the end, and both `mix release goodbase` and `app/Dockerfile` bundle it automatically.
 
 ## 4. Write the app
 
@@ -113,10 +169,14 @@ The generator only creates files. Merge the routes and config it prints into you
 
 The schema migration grants the new permissions to existing Admin and Member roles. The coordinated deploy repeats the grant once after the old servers stop, covering accounts created during rollout. API and MCP lists return up to 50 records. Pass `next_cursor` as `cursor` to read the next page. Each create, update and delete records an [audit entry](core/platform-services.md#audit-log).
 
-The rest of this section builds the same pieces by hand. Define a permission in `lib/my_app/permissions.ex`:
+The rest of this section builds a second page by hand. Its paths are inside `app/apps/my_app`.
+
+Define its permission in a new file, `lib/my_app/widgets_permissions.ex`. Leave the generated `permissions.ex` as it is: the home page and MCP tool need it, and each module's permission names must start with its own `key`:
 
 ```elixir
-defmodule MyApp.Permissions do
+defmodule MyApp.WidgetsPermissions do
+  @moduledoc "Permissions for widgets."
+
   @behaviour GoodBase.Authorization.Feature
 
   alias GoodBase.Authorization.Permission
@@ -140,19 +200,21 @@ defmodule MyApp.Permissions do
 end
 ```
 
-Add a router and an account page in `lib/my_app_web/`. `account_scope` mounts the page at `/dashboard/accounts/:account_slug/widgets` inside the dashboard layout for members of that account only:
+Add the module to the `features:` list in `app/config/user_app.exs`:
 
 ```elixir
-defmodule MyAppWeb.Router do
-  use GoodBaseWeb.BrowserRouter
+config :goodbase, GoodBase.Authorization, features: [MyApp.Permissions, MyApp.WidgetsPermissions]
+```
 
-  account_scope MyAppWeb do
-    live "/widgets", WidgetsLive, :index
-  end
-end
+Create the page in `lib/my_app_web/live/widgets_live.ex`. The `on_mount` line keeps out members without the permission:
 
+```elixir
 defmodule MyAppWeb.WidgetsLive do
+  @moduledoc "Lists an account's widgets."
+
   use GoodBaseWeb, :live_view
+
+  on_mount {GoodBaseWeb.UserAuth, {:require_permission, "widgets:view"}}
 
   @impl true
   def mount(_params, _session, socket) do
@@ -168,29 +230,55 @@ defmodule MyAppWeb.WidgetsLive do
 end
 ```
 
-Add a migration in `priv/repo/migrations/`. Goodbase uses UUID primary keys, so use `:binary_id` for your keys and foreign keys:
+Add its route to the `account_scope` block in `lib/my_app_web/router.ex`, beside the routes already there. `account_scope` mounts the page at `/dashboard/accounts/:account_slug/widgets` inside the dashboard layout, for members of that account only:
 
 ```elixir
-create table(:widgets, primary_key: false) do
-  add :id, :binary_id, primary_key: true
-  add :account_id, references(:accounts, type: :binary_id, on_delete: :delete_all), null: false
-  add :name, :string, null: false
-  timestamps(type: :utc_datetime)
+live "/widgets", WidgetsLive, :index
+```
+
+Add the menu item to the `items:` list in `app/config/user_app.runtime.exs`, beside `my_app:`:
+
+```elixir
+widgets: [
+  label: "Widgets",
+  icon: "hero-cube",
+  path: "/dashboard/accounts/:account_slug/widgets",
+  permission: "widgets:view"
+]
+```
+
+Create a migration. Without `--migrations-path`, the file lands in Goodbase's own app:
+
+```bash
+mix ecto.gen.migration create_widgets --migrations-path apps/my_app/priv/repo/migrations
+```
+
+Replace its `change` function with the two below. Goodbase uses UUID primary keys, so use `:binary_id` for your keys and foreign keys. `default_roles` covers only accounts created later, so the migration also [grants the permission to existing roles](auth/authentication.md#giving-a-new-permission-to-existing-roles):
+
+```elixir
+def up do
+  create table(:widgets, primary_key: false) do
+    add :id, :binary_id, primary_key: true
+    add :account_id, references(:accounts, type: :binary_id, on_delete: :delete_all), null: false
+    add :name, :string, null: false
+    timestamps(type: :utc_datetime)
+  end
+
+  for role <- [:admin, :member] do
+    :ok = GoodBase.Authorization.grant_to_template_roles(role, ["widgets:view"])
+  end
+end
+
+def down do
+  drop table(:widgets)
 end
 ```
 
-Run `mix ecto.migrate` from `app/`. The root alias runs `goodbase.migrate`, which executes every active app's migrations in timestamp order.
+Run `mix format` to indent the pasted code, then `mix ecto.migrate`, both from `app/`. The root alias runs `goodbase.migrate`, which executes every active app's migrations in timestamp order.
 
 ## 5. Test it
 
-Your tests use Goodbase's test cases and fixtures. Start `goodbase_web` and configure feature tag exclusions in `test/test_helper.exs`:
-
-```elixir
-{:ok, _} = Application.ensure_all_started(:goodbase_web)
-ExUnit.start()
-GoodBase.FeatureTags.configure_exclusions()
-Ecto.Adapters.SQL.Sandbox.mode(GoodBase.Repo, :manual)
-```
+Your tests use Goodbase's test cases and fixtures. The generated `test/test_helper.exs` already starts what they need. Add a test for the page in `test/my_app_web/live/widgets_live_test.exs`:
 
 ```elixir
 defmodule MyAppWeb.WidgetsLiveTest do
@@ -212,7 +300,7 @@ defmodule MyAppWeb.WidgetsLiveTest do
 end
 ```
 
-Run tests from the repository root with `just test`, and run the full quality gate with `just check`. Running one upstream app's tests from inside its own directory fails at boot once your configuration references your product modules, because that upstream app does not compile your app.
+Run `mix format` from `app/` once more. Then run tests from the repository root with `just test`, and run the full quality gate with `just check`. Running one upstream app's tests from inside its own directory fails at boot once your configuration references your product modules, because that upstream app does not compile your app.
 
 ## 6. Everything else plugs in through config
 

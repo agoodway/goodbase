@@ -11,6 +11,29 @@ Your product lives in its own app under `app/apps/` with configuration in `app/c
 
 To explore a feature with a coding agent, try [`gb-brainstorm`](.agents/skills/gb-brainstorm/SKILL.md). For example, “Use gb-brainstorm to help me think through why reviewers miss requests. What can our existing notifications do for them?” To take an idea to a deployed first feature, try [`gb-mvp`](.agents/skills/gb-mvp/SKILL.md), for example “Use gb-mvp to build a first version where office managers log repair requests.”
 
+## Quick start
+
+CI tests Goodbase with these versions:
+
+| Requirement | Version |
+| --- | --- |
+| Elixir | 1.19.4 |
+| Erlang/OTP | 27.3.4 |
+| PostgreSQL | 17 (15 is the oldest supported) |
+| [`just`](https://just.systems) | 1.40 or newer |
+
+PostgreSQL must listen on `localhost:5432` and have a `postgres` superuser with the password `postgres`. [mise](https://mise.jdx.dev/getting-started.html) installs the rest. [Getting started](docs/getting-started.md#1-make-your-copy) has the steps for a Mac.
+
+```bash
+git clone https://github.com/agoodway/goodbase
+cd goodbase
+mise trust && mise install
+just setup
+just up
+```
+
+Open [localhost:4000](http://localhost:4000) and log in as `user@example.com` with the password `password1234password1234`. To build your product on Goodbase, continue with [Getting started](docs/getting-started.md).
+
 ## Components and status
 
 ### Umbrella apps (`app/apps/`)
