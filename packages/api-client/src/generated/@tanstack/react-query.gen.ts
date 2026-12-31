@@ -4,7 +4,7 @@ import { type DefaultError, type InfiniteData, infiniteQueryOptions, queryOption
 
 import { client } from '../client.gen';
 import { applyAccountProfileChange, clearAdminFeatureFlagAccount, clearAdminFeatureFlagGroup, clearAdminFeatureFlagUser, createAdminFeatureFlag, deleteAdminFeatureFlag, evaluateAdminFeatureFlag, getAccountOpenApi, getAccountProfile, getAccountUsage, getAdminFeatureFlag, getAdminSetting, getAdminUser, goodBaseRuntimeWebProductionControllerIncident, goodBaseRuntimeWebProductionControllerIncidents, goodBaseRuntimeWebProductionControllerNodes, goodBaseRuntimeWebProductionControllerObservation, goodBaseRuntimeWebProductionControllerObservations, goodBaseSearchWebApiSearchControllerResolve, goodBaseSearchWebApiSearchControllerResources, goodBaseSearchWebApiSearchControllerRetrieve, goodBaseSearchWebApiSearchControllerSearch, goodBaseSearchWebApiSearchControllerSimilar, goodBaseSearchWebApiSearchControllerSuggest, goodBaseWebApiV1AccountControllerIndex, goodBaseWebApiV1AccountSettingsControllerShow, goodBaseWebApiV1AccountSettingsControllerUpdate, goodBaseWebApiV1FileControllerConfirm, goodBaseWebApiV1FileControllerCreate, goodBaseWebApiV1FileControllerDelete, goodBaseWebApiV1FileControllerIndex, goodBaseWebApiV1FileControllerPresign, goodBaseWebApiV1FileControllerShow, goodBaseWebApiV1FileControllerUrl, goodBaseWebApiV1MeControllerShow, goodBaseWebApiV1NotificationControllerIndex, goodBaseWebApiV1NotificationControllerRead, goodBaseWebApiV1NotificationDigestControllerShow, goodBaseWebApiV1NotificationDigestControllerUpdate, goodBaseWebApiV1NotificationKindControllerIndex, goodBaseWebApiV1NotificationPreferenceControllerShow, goodBaseWebApiV1NotificationPreferenceControllerUpdate, goodBaseWebApiV1PluginControllerIndex, goodBaseWebApiV1PluginControllerInstalled, goodBaseWebApiV1PluginControllerRead, goodBaseWebApiV1PluginControllerRun, goodBaseWebApiV1PluginControllerShow, goodBaseWebApiV1PluginControllerUpdate, goodBaseWebApiV1PreferencesControllerShow, goodBaseWebApiV1PreferencesControllerUpdate, goodBaseWebApiV1ServiceAccountControllerCreate, goodBaseWebApiV1ServiceAccountControllerCreateCredential, goodBaseWebApiV1ServiceAccountControllerCredentials, goodBaseWebApiV1ServiceAccountControllerIndex, goodBaseWebApiV1ServiceAccountControllerResume, goodBaseWebApiV1ServiceAccountControllerRevoke, goodBaseWebApiV1ServiceAccountControllerRevokeCredential, goodBaseWebApiV1ServiceAccountControllerShow, goodBaseWebApiV1ServiceAccountControllerSuspend, goodBaseWebApiV1ServiceAccountControllerUpdate, goodBaseWebApiV1ServiceAccountControllerUpdatePermissions, goodBaseWebApiV1SocketTokenControllerCreate, listAdminFeatureFlagGroups, listAdminFeatureFlags, listAdminSettings, listAdminUsers, type Options, previewAccountProfileChange, queryAccountProfiles, registerPushDevice, setAdminFeatureFlagAccount, setAdminFeatureFlagEnabled, setAdminFeatureFlagGroup, setAdminFeatureFlagRollout, setAdminFeatureFlagUser, unregisterPushDevice, updateAdminFeatureFlag, updateAdminSettings } from '../sdk.gen';
-import type { ApplyAccountProfileChangeData, ApplyAccountProfileChangeError, ApplyAccountProfileChangeResponse, ClearAdminFeatureFlagAccountData, ClearAdminFeatureFlagAccountError, ClearAdminFeatureFlagAccountResponse, ClearAdminFeatureFlagGroupData, ClearAdminFeatureFlagGroupError, ClearAdminFeatureFlagGroupResponse, ClearAdminFeatureFlagUserData, ClearAdminFeatureFlagUserError, ClearAdminFeatureFlagUserResponse, CreateAdminFeatureFlagData, CreateAdminFeatureFlagError, CreateAdminFeatureFlagResponse, DeleteAdminFeatureFlagData, DeleteAdminFeatureFlagError, DeleteAdminFeatureFlagResponse, EvaluateAdminFeatureFlagData, GetAccountOpenApiData, GetAccountProfileData, GetAccountProfileError, GetAccountProfileResponse, GetAccountUsageData, GetAccountUsageError, GetAccountUsageResponse, GetAdminFeatureFlagData, GetAdminSettingData, GetAdminUserData, GoodBaseRuntimeWebProductionControllerIncidentData, GoodBaseRuntimeWebProductionControllerIncidentsData, GoodBaseRuntimeWebProductionControllerIncidentsResponse, GoodBaseRuntimeWebProductionControllerNodesData, GoodBaseRuntimeWebProductionControllerObservationData, GoodBaseRuntimeWebProductionControllerObservationsData, GoodBaseRuntimeWebProductionControllerObservationsResponse, GoodBaseSearchWebApiSearchControllerResolveData, GoodBaseSearchWebApiSearchControllerResolveError, GoodBaseSearchWebApiSearchControllerResolveResponse, GoodBaseSearchWebApiSearchControllerResourcesData, GoodBaseSearchWebApiSearchControllerRetrieveData, GoodBaseSearchWebApiSearchControllerRetrieveError, GoodBaseSearchWebApiSearchControllerRetrieveResponse, GoodBaseSearchWebApiSearchControllerSearchData, GoodBaseSearchWebApiSearchControllerSearchError, GoodBaseSearchWebApiSearchControllerSearchResponse, GoodBaseSearchWebApiSearchControllerSimilarData, GoodBaseSearchWebApiSearchControllerSimilarError, GoodBaseSearchWebApiSearchControllerSimilarResponse, GoodBaseSearchWebApiSearchControllerSuggestData, GoodBaseSearchWebApiSearchControllerSuggestError, GoodBaseSearchWebApiSearchControllerSuggestResponse, GoodBaseWebApiV1AccountControllerIndexData, GoodBaseWebApiV1AccountSettingsControllerShowData, GoodBaseWebApiV1AccountSettingsControllerUpdateData, GoodBaseWebApiV1AccountSettingsControllerUpdateError, GoodBaseWebApiV1AccountSettingsControllerUpdateResponse, GoodBaseWebApiV1FileControllerConfirmData, GoodBaseWebApiV1FileControllerConfirmError, GoodBaseWebApiV1FileControllerConfirmResponse, GoodBaseWebApiV1FileControllerCreateData, GoodBaseWebApiV1FileControllerCreateError, GoodBaseWebApiV1FileControllerCreateResponse, GoodBaseWebApiV1FileControllerDeleteData, GoodBaseWebApiV1FileControllerDeleteError, GoodBaseWebApiV1FileControllerDeleteResponse, GoodBaseWebApiV1FileControllerIndexData, GoodBaseWebApiV1FileControllerIndexError, GoodBaseWebApiV1FileControllerIndexResponse, GoodBaseWebApiV1FileControllerPresignData, GoodBaseWebApiV1FileControllerPresignError, GoodBaseWebApiV1FileControllerPresignResponse, GoodBaseWebApiV1FileControllerShowData, GoodBaseWebApiV1FileControllerUrlData, GoodBaseWebApiV1MeControllerShowData, GoodBaseWebApiV1NotificationControllerIndexData, GoodBaseWebApiV1NotificationControllerIndexError, GoodBaseWebApiV1NotificationControllerIndexResponse, GoodBaseWebApiV1NotificationControllerReadData, GoodBaseWebApiV1NotificationControllerReadError, GoodBaseWebApiV1NotificationControllerReadResponse, GoodBaseWebApiV1NotificationDigestControllerShowData, GoodBaseWebApiV1NotificationDigestControllerUpdateData, GoodBaseWebApiV1NotificationDigestControllerUpdateError, GoodBaseWebApiV1NotificationDigestControllerUpdateResponse, GoodBaseWebApiV1NotificationKindControllerIndexData, GoodBaseWebApiV1NotificationPreferenceControllerShowData, GoodBaseWebApiV1NotificationPreferenceControllerUpdateData, GoodBaseWebApiV1NotificationPreferenceControllerUpdateError, GoodBaseWebApiV1NotificationPreferenceControllerUpdateResponse, GoodBaseWebApiV1PluginControllerIndexData, GoodBaseWebApiV1PluginControllerInstalledData, GoodBaseWebApiV1PluginControllerReadData, GoodBaseWebApiV1PluginControllerRunData, GoodBaseWebApiV1PluginControllerRunError, GoodBaseWebApiV1PluginControllerRunResponse, GoodBaseWebApiV1PluginControllerShowData, GoodBaseWebApiV1PluginControllerUpdateData, GoodBaseWebApiV1PluginControllerUpdateError, GoodBaseWebApiV1PluginControllerUpdateResponse, GoodBaseWebApiV1PreferencesControllerShowData, GoodBaseWebApiV1PreferencesControllerUpdateData, GoodBaseWebApiV1PreferencesControllerUpdateError, GoodBaseWebApiV1PreferencesControllerUpdateResponse, GoodBaseWebApiV1ServiceAccountControllerCreateCredentialData, GoodBaseWebApiV1ServiceAccountControllerCreateCredentialError, GoodBaseWebApiV1ServiceAccountControllerCreateCredentialResponse, GoodBaseWebApiV1ServiceAccountControllerCreateData, GoodBaseWebApiV1ServiceAccountControllerCreateError, GoodBaseWebApiV1ServiceAccountControllerCreateResponse, GoodBaseWebApiV1ServiceAccountControllerCredentialsData, GoodBaseWebApiV1ServiceAccountControllerIndexData, GoodBaseWebApiV1ServiceAccountControllerIndexError, GoodBaseWebApiV1ServiceAccountControllerIndexResponse, GoodBaseWebApiV1ServiceAccountControllerResumeData, GoodBaseWebApiV1ServiceAccountControllerResumeError, GoodBaseWebApiV1ServiceAccountControllerResumeResponse, GoodBaseWebApiV1ServiceAccountControllerRevokeCredentialData, GoodBaseWebApiV1ServiceAccountControllerRevokeCredentialError, GoodBaseWebApiV1ServiceAccountControllerRevokeCredentialResponse, GoodBaseWebApiV1ServiceAccountControllerRevokeData, GoodBaseWebApiV1ServiceAccountControllerRevokeError, GoodBaseWebApiV1ServiceAccountControllerRevokeResponse, GoodBaseWebApiV1ServiceAccountControllerShowData, GoodBaseWebApiV1ServiceAccountControllerSuspendData, GoodBaseWebApiV1ServiceAccountControllerSuspendError, GoodBaseWebApiV1ServiceAccountControllerSuspendResponse, GoodBaseWebApiV1ServiceAccountControllerUpdateData, GoodBaseWebApiV1ServiceAccountControllerUpdateError, GoodBaseWebApiV1ServiceAccountControllerUpdatePermissionsData, GoodBaseWebApiV1ServiceAccountControllerUpdatePermissionsError, GoodBaseWebApiV1ServiceAccountControllerUpdatePermissionsResponse, GoodBaseWebApiV1ServiceAccountControllerUpdateResponse, GoodBaseWebApiV1SocketTokenControllerCreateData, GoodBaseWebApiV1SocketTokenControllerCreateError, GoodBaseWebApiV1SocketTokenControllerCreateResponse, ListAdminFeatureFlagGroupsData, ListAdminFeatureFlagsData, ListAdminSettingsData, ListAdminUsersData, ListAdminUsersError, ListAdminUsersResponse, PreviewAccountProfileChangeData, PreviewAccountProfileChangeError, PreviewAccountProfileChangeResponse, QueryAccountProfilesData, QueryAccountProfilesError, QueryAccountProfilesResponse, RegisterPushDeviceData, RegisterPushDeviceError, RegisterPushDeviceResponse, SetAdminFeatureFlagAccountData, SetAdminFeatureFlagAccountError, SetAdminFeatureFlagAccountResponse, SetAdminFeatureFlagEnabledData, SetAdminFeatureFlagEnabledError, SetAdminFeatureFlagEnabledResponse, SetAdminFeatureFlagGroupData, SetAdminFeatureFlagGroupError, SetAdminFeatureFlagGroupResponse, SetAdminFeatureFlagRolloutData, SetAdminFeatureFlagRolloutError, SetAdminFeatureFlagRolloutResponse, SetAdminFeatureFlagUserData, SetAdminFeatureFlagUserError, SetAdminFeatureFlagUserResponse, UnregisterPushDeviceData, UnregisterPushDeviceError, UnregisterPushDeviceResponse, UpdateAdminFeatureFlagData, UpdateAdminFeatureFlagError, UpdateAdminFeatureFlagResponse, UpdateAdminSettingsData, UpdateAdminSettingsError, UpdateAdminSettingsResponse } from '../types.gen';
+import type { ApplyAccountProfileChangeData, ApplyAccountProfileChangeError, ApplyAccountProfileChangeResponse, ClearAdminFeatureFlagAccountData, ClearAdminFeatureFlagAccountError, ClearAdminFeatureFlagAccountResponse, ClearAdminFeatureFlagGroupData, ClearAdminFeatureFlagGroupError, ClearAdminFeatureFlagGroupResponse, ClearAdminFeatureFlagUserData, ClearAdminFeatureFlagUserError, ClearAdminFeatureFlagUserResponse, CreateAdminFeatureFlagData, CreateAdminFeatureFlagError, CreateAdminFeatureFlagResponse, DeleteAdminFeatureFlagData, DeleteAdminFeatureFlagError, DeleteAdminFeatureFlagResponse, EvaluateAdminFeatureFlagData, EvaluateAdminFeatureFlagError, EvaluateAdminFeatureFlagResponse, GetAccountOpenApiData, GetAccountOpenApiError, GetAccountOpenApiResponse, GetAccountProfileData, GetAccountProfileError, GetAccountProfileResponse, GetAccountUsageData, GetAccountUsageError, GetAccountUsageResponse, GetAdminFeatureFlagData, GetAdminFeatureFlagError, GetAdminFeatureFlagResponse, GetAdminSettingData, GetAdminSettingError, GetAdminSettingResponse, GetAdminUserData, GetAdminUserError, GetAdminUserResponse, GoodBaseRuntimeWebProductionControllerIncidentData, GoodBaseRuntimeWebProductionControllerIncidentResponse, GoodBaseRuntimeWebProductionControllerIncidentsData, GoodBaseRuntimeWebProductionControllerIncidentsResponse, GoodBaseRuntimeWebProductionControllerNodesData, GoodBaseRuntimeWebProductionControllerNodesResponse, GoodBaseRuntimeWebProductionControllerObservationData, GoodBaseRuntimeWebProductionControllerObservationResponse, GoodBaseRuntimeWebProductionControllerObservationsData, GoodBaseRuntimeWebProductionControllerObservationsResponse, GoodBaseSearchWebApiSearchControllerResolveData, GoodBaseSearchWebApiSearchControllerResolveError, GoodBaseSearchWebApiSearchControllerResolveResponse, GoodBaseSearchWebApiSearchControllerResourcesData, GoodBaseSearchWebApiSearchControllerResourcesError, GoodBaseSearchWebApiSearchControllerResourcesResponse, GoodBaseSearchWebApiSearchControllerRetrieveData, GoodBaseSearchWebApiSearchControllerRetrieveError, GoodBaseSearchWebApiSearchControllerRetrieveResponse, GoodBaseSearchWebApiSearchControllerSearchData, GoodBaseSearchWebApiSearchControllerSearchError, GoodBaseSearchWebApiSearchControllerSearchResponse, GoodBaseSearchWebApiSearchControllerSimilarData, GoodBaseSearchWebApiSearchControllerSimilarError, GoodBaseSearchWebApiSearchControllerSimilarResponse, GoodBaseSearchWebApiSearchControllerSuggestData, GoodBaseSearchWebApiSearchControllerSuggestError, GoodBaseSearchWebApiSearchControllerSuggestResponse, GoodBaseWebApiV1AccountControllerIndexData, GoodBaseWebApiV1AccountControllerIndexError, GoodBaseWebApiV1AccountControllerIndexResponse, GoodBaseWebApiV1AccountSettingsControllerShowData, GoodBaseWebApiV1AccountSettingsControllerShowError, GoodBaseWebApiV1AccountSettingsControllerShowResponse, GoodBaseWebApiV1AccountSettingsControllerUpdateData, GoodBaseWebApiV1AccountSettingsControllerUpdateError, GoodBaseWebApiV1AccountSettingsControllerUpdateResponse, GoodBaseWebApiV1FileControllerConfirmData, GoodBaseWebApiV1FileControllerConfirmError, GoodBaseWebApiV1FileControllerConfirmResponse, GoodBaseWebApiV1FileControllerCreateData, GoodBaseWebApiV1FileControllerCreateError, GoodBaseWebApiV1FileControllerCreateResponse, GoodBaseWebApiV1FileControllerDeleteData, GoodBaseWebApiV1FileControllerDeleteError, GoodBaseWebApiV1FileControllerDeleteResponse, GoodBaseWebApiV1FileControllerIndexData, GoodBaseWebApiV1FileControllerIndexError, GoodBaseWebApiV1FileControllerIndexResponse, GoodBaseWebApiV1FileControllerPresignData, GoodBaseWebApiV1FileControllerPresignError, GoodBaseWebApiV1FileControllerPresignResponse, GoodBaseWebApiV1FileControllerShowData, GoodBaseWebApiV1FileControllerShowError, GoodBaseWebApiV1FileControllerShowResponse, GoodBaseWebApiV1FileControllerUrlData, GoodBaseWebApiV1FileControllerUrlError, GoodBaseWebApiV1FileControllerUrlResponse, GoodBaseWebApiV1MeControllerShowData, GoodBaseWebApiV1MeControllerShowError, GoodBaseWebApiV1MeControllerShowResponse, GoodBaseWebApiV1NotificationControllerIndexData, GoodBaseWebApiV1NotificationControllerIndexError, GoodBaseWebApiV1NotificationControllerIndexResponse, GoodBaseWebApiV1NotificationControllerReadData, GoodBaseWebApiV1NotificationControllerReadError, GoodBaseWebApiV1NotificationControllerReadResponse, GoodBaseWebApiV1NotificationDigestControllerShowData, GoodBaseWebApiV1NotificationDigestControllerShowError, GoodBaseWebApiV1NotificationDigestControllerShowResponse, GoodBaseWebApiV1NotificationDigestControllerUpdateData, GoodBaseWebApiV1NotificationDigestControllerUpdateError, GoodBaseWebApiV1NotificationDigestControllerUpdateResponse, GoodBaseWebApiV1NotificationKindControllerIndexData, GoodBaseWebApiV1NotificationKindControllerIndexError, GoodBaseWebApiV1NotificationKindControllerIndexResponse, GoodBaseWebApiV1NotificationPreferenceControllerShowData, GoodBaseWebApiV1NotificationPreferenceControllerShowError, GoodBaseWebApiV1NotificationPreferenceControllerShowResponse, GoodBaseWebApiV1NotificationPreferenceControllerUpdateData, GoodBaseWebApiV1NotificationPreferenceControllerUpdateError, GoodBaseWebApiV1NotificationPreferenceControllerUpdateResponse, GoodBaseWebApiV1PluginControllerIndexData, GoodBaseWebApiV1PluginControllerIndexError, GoodBaseWebApiV1PluginControllerIndexResponse, GoodBaseWebApiV1PluginControllerInstalledData, GoodBaseWebApiV1PluginControllerInstalledError, GoodBaseWebApiV1PluginControllerInstalledResponse, GoodBaseWebApiV1PluginControllerReadData, GoodBaseWebApiV1PluginControllerReadError, GoodBaseWebApiV1PluginControllerReadResponse, GoodBaseWebApiV1PluginControllerRunData, GoodBaseWebApiV1PluginControllerRunError, GoodBaseWebApiV1PluginControllerRunResponse, GoodBaseWebApiV1PluginControllerShowData, GoodBaseWebApiV1PluginControllerShowError, GoodBaseWebApiV1PluginControllerShowResponse, GoodBaseWebApiV1PluginControllerUpdateData, GoodBaseWebApiV1PluginControllerUpdateError, GoodBaseWebApiV1PluginControllerUpdateResponse, GoodBaseWebApiV1PreferencesControllerShowData, GoodBaseWebApiV1PreferencesControllerShowError, GoodBaseWebApiV1PreferencesControllerShowResponse, GoodBaseWebApiV1PreferencesControllerUpdateData, GoodBaseWebApiV1PreferencesControllerUpdateError, GoodBaseWebApiV1PreferencesControllerUpdateResponse, GoodBaseWebApiV1ServiceAccountControllerCreateCredentialData, GoodBaseWebApiV1ServiceAccountControllerCreateCredentialError, GoodBaseWebApiV1ServiceAccountControllerCreateCredentialResponse, GoodBaseWebApiV1ServiceAccountControllerCreateData, GoodBaseWebApiV1ServiceAccountControllerCreateError, GoodBaseWebApiV1ServiceAccountControllerCreateResponse, GoodBaseWebApiV1ServiceAccountControllerCredentialsData, GoodBaseWebApiV1ServiceAccountControllerCredentialsError, GoodBaseWebApiV1ServiceAccountControllerCredentialsResponse, GoodBaseWebApiV1ServiceAccountControllerIndexData, GoodBaseWebApiV1ServiceAccountControllerIndexError, GoodBaseWebApiV1ServiceAccountControllerIndexResponse, GoodBaseWebApiV1ServiceAccountControllerResumeData, GoodBaseWebApiV1ServiceAccountControllerResumeError, GoodBaseWebApiV1ServiceAccountControllerResumeResponse, GoodBaseWebApiV1ServiceAccountControllerRevokeCredentialData, GoodBaseWebApiV1ServiceAccountControllerRevokeCredentialError, GoodBaseWebApiV1ServiceAccountControllerRevokeCredentialResponse, GoodBaseWebApiV1ServiceAccountControllerRevokeData, GoodBaseWebApiV1ServiceAccountControllerRevokeError, GoodBaseWebApiV1ServiceAccountControllerRevokeResponse, GoodBaseWebApiV1ServiceAccountControllerShowData, GoodBaseWebApiV1ServiceAccountControllerShowError, GoodBaseWebApiV1ServiceAccountControllerShowResponse, GoodBaseWebApiV1ServiceAccountControllerSuspendData, GoodBaseWebApiV1ServiceAccountControllerSuspendError, GoodBaseWebApiV1ServiceAccountControllerSuspendResponse, GoodBaseWebApiV1ServiceAccountControllerUpdateData, GoodBaseWebApiV1ServiceAccountControllerUpdateError, GoodBaseWebApiV1ServiceAccountControllerUpdatePermissionsData, GoodBaseWebApiV1ServiceAccountControllerUpdatePermissionsError, GoodBaseWebApiV1ServiceAccountControllerUpdatePermissionsResponse, GoodBaseWebApiV1ServiceAccountControllerUpdateResponse, GoodBaseWebApiV1SocketTokenControllerCreateData, GoodBaseWebApiV1SocketTokenControllerCreateError, GoodBaseWebApiV1SocketTokenControllerCreateResponse, ListAdminFeatureFlagGroupsData, ListAdminFeatureFlagGroupsError, ListAdminFeatureFlagGroupsResponse, ListAdminFeatureFlagsData, ListAdminFeatureFlagsError, ListAdminFeatureFlagsResponse, ListAdminSettingsData, ListAdminSettingsError, ListAdminSettingsResponse, ListAdminUsersData, ListAdminUsersError, ListAdminUsersResponse, PreviewAccountProfileChangeData, PreviewAccountProfileChangeError, PreviewAccountProfileChangeResponse, QueryAccountProfilesData, QueryAccountProfilesError, QueryAccountProfilesResponse, RegisterPushDeviceData, RegisterPushDeviceError, RegisterPushDeviceResponse, SetAdminFeatureFlagAccountData, SetAdminFeatureFlagAccountError, SetAdminFeatureFlagAccountResponse, SetAdminFeatureFlagEnabledData, SetAdminFeatureFlagEnabledError, SetAdminFeatureFlagEnabledResponse, SetAdminFeatureFlagGroupData, SetAdminFeatureFlagGroupError, SetAdminFeatureFlagGroupResponse, SetAdminFeatureFlagRolloutData, SetAdminFeatureFlagRolloutError, SetAdminFeatureFlagRolloutResponse, SetAdminFeatureFlagUserData, SetAdminFeatureFlagUserError, SetAdminFeatureFlagUserResponse, UnregisterPushDeviceData, UnregisterPushDeviceError, UnregisterPushDeviceResponse, UpdateAdminFeatureFlagData, UpdateAdminFeatureFlagError, UpdateAdminFeatureFlagResponse, UpdateAdminSettingsData, UpdateAdminSettingsError, UpdateAdminSettingsResponse } from '../types.gen';
 
 /**
  * Retrieve cited passages without generating an answer
@@ -74,9 +74,7 @@ const createQueryKey = <TOptions extends Options>(id: string, options?: TOptions
     if (options?.query) {
         params.query = options.query;
     }
-    return [
-        params
-    ];
+    return [params];
 };
 
 export const goodBaseWebApiV1NotificationControllerIndexQueryKey = (options?: Options<GoodBaseWebApiV1NotificationControllerIndexData>) => createQueryKey('goodBaseWebApiV1NotificationControllerIndex', options);
@@ -86,25 +84,21 @@ export const goodBaseWebApiV1NotificationControllerIndexQueryKey = (options?: Op
  *
  * Your in-app notifications in the account, newest first.
  */
-export const goodBaseWebApiV1NotificationControllerIndexOptions = (options?: Options<GoodBaseWebApiV1NotificationControllerIndexData>) => {
-    return queryOptions({
-        queryFn: async ({ queryKey, signal }) => {
-            const { data } = await goodBaseWebApiV1NotificationControllerIndex({
-                ...options,
-                ...queryKey[0],
-                signal,
-                throwOnError: true
-            });
-            return data;
-        },
-        queryKey: goodBaseWebApiV1NotificationControllerIndexQueryKey(options)
-    });
-};
+export const goodBaseWebApiV1NotificationControllerIndexOptions = (options?: Options<GoodBaseWebApiV1NotificationControllerIndexData>) => queryOptions<GoodBaseWebApiV1NotificationControllerIndexResponse, GoodBaseWebApiV1NotificationControllerIndexError, GoodBaseWebApiV1NotificationControllerIndexResponse, ReturnType<typeof goodBaseWebApiV1NotificationControllerIndexQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await goodBaseWebApiV1NotificationControllerIndex({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: goodBaseWebApiV1NotificationControllerIndexQueryKey(options)
+});
 
 const createInfiniteParams = <K extends Pick<QueryKey<Options>[0], 'body' | 'headers' | 'path' | 'query'>>(queryKey: QueryKey<Options>, page: K) => {
-    const params = {
-        ...queryKey[0]
-    };
+    const params = { ...queryKey[0] };
     if (page.body) {
         params.body = {
             ...queryKey[0].body as any,
@@ -140,7 +134,7 @@ export const goodBaseWebApiV1NotificationControllerIndexInfiniteQueryKey = (opti
  * Your in-app notifications in the account, newest first.
  */
 export const goodBaseWebApiV1NotificationControllerIndexInfiniteOptions = (options?: Options<GoodBaseWebApiV1NotificationControllerIndexData>) => {
-    return infiniteQueryOptions<GoodBaseWebApiV1NotificationControllerIndexResponse, GoodBaseWebApiV1NotificationControllerIndexError, InfiniteData<GoodBaseWebApiV1NotificationControllerIndexResponse>, QueryKey<Options<GoodBaseWebApiV1NotificationControllerIndexData>>, string | Pick<QueryKey<Options<GoodBaseWebApiV1NotificationControllerIndexData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+    const opts = infiniteQueryOptions<GoodBaseWebApiV1NotificationControllerIndexResponse, GoodBaseWebApiV1NotificationControllerIndexError, InfiniteData<GoodBaseWebApiV1NotificationControllerIndexResponse>, QueryKey<Options<GoodBaseWebApiV1NotificationControllerIndexData>>, string | Pick<QueryKey<Options<GoodBaseWebApiV1NotificationControllerIndexData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
     // @ts-ignore
     {
         queryFn: async ({ pageParam, queryKey, signal }) => {
@@ -161,6 +155,7 @@ export const goodBaseWebApiV1NotificationControllerIndexInfiniteOptions = (optio
         },
         queryKey: goodBaseWebApiV1NotificationControllerIndexInfiniteQueryKey(options)
     });
+    return opts as Omit<typeof opts, 'initialData'>;
 };
 
 export const goodBaseSearchWebApiSearchControllerResourcesQueryKey = (options?: Options<GoodBaseSearchWebApiSearchControllerResourcesData>) => createQueryKey('goodBaseSearchWebApiSearchControllerResources', options);
@@ -170,20 +165,18 @@ export const goodBaseSearchWebApiSearchControllerResourcesQueryKey = (options?: 
  *
  * Resources this caller may search, suggest or resolve, with their filters, metadata and the server's limits. A resource with no visible rows still appears.
  */
-export const goodBaseSearchWebApiSearchControllerResourcesOptions = (options?: Options<GoodBaseSearchWebApiSearchControllerResourcesData>) => {
-    return queryOptions({
-        queryFn: async ({ queryKey, signal }) => {
-            const { data } = await goodBaseSearchWebApiSearchControllerResources({
-                ...options,
-                ...queryKey[0],
-                signal,
-                throwOnError: true
-            });
-            return data;
-        },
-        queryKey: goodBaseSearchWebApiSearchControllerResourcesQueryKey(options)
-    });
-};
+export const goodBaseSearchWebApiSearchControllerResourcesOptions = (options?: Options<GoodBaseSearchWebApiSearchControllerResourcesData>) => queryOptions<GoodBaseSearchWebApiSearchControllerResourcesResponse, GoodBaseSearchWebApiSearchControllerResourcesError, GoodBaseSearchWebApiSearchControllerResourcesResponse, ReturnType<typeof goodBaseSearchWebApiSearchControllerResourcesQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await goodBaseSearchWebApiSearchControllerResources({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: goodBaseSearchWebApiSearchControllerResourcesQueryKey(options)
+});
 
 export const evaluateAdminFeatureFlagQueryKey = (options: Options<EvaluateAdminFeatureFlagData>) => createQueryKey('evaluateAdminFeatureFlag', options);
 
@@ -192,20 +185,18 @@ export const evaluateAdminFeatureFlagQueryKey = (options: Options<EvaluateAdminF
  *
  * Whether the flag is on for an account, a user, or a user in an account, and why. Without either, for the installation. A flag that does not exist is off, with the reason `missing`.
  */
-export const evaluateAdminFeatureFlagOptions = (options: Options<EvaluateAdminFeatureFlagData>) => {
-    return queryOptions({
-        queryFn: async ({ queryKey, signal }) => {
-            const { data } = await evaluateAdminFeatureFlag({
-                ...options,
-                ...queryKey[0],
-                signal,
-                throwOnError: true
-            });
-            return data;
-        },
-        queryKey: evaluateAdminFeatureFlagQueryKey(options)
-    });
-};
+export const evaluateAdminFeatureFlagOptions = (options: Options<EvaluateAdminFeatureFlagData>) => queryOptions<EvaluateAdminFeatureFlagResponse, EvaluateAdminFeatureFlagError, EvaluateAdminFeatureFlagResponse, ReturnType<typeof evaluateAdminFeatureFlagQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await evaluateAdminFeatureFlag({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: evaluateAdminFeatureFlagQueryKey(options)
+});
 
 /**
  * Confirm a direct cloud upload
@@ -231,20 +222,18 @@ export const getAccountOpenApiQueryKey = (options?: Options<GetAccountOpenApiDat
 /**
  * OpenAPI operations available to this credential and account
  */
-export const getAccountOpenApiOptions = (options?: Options<GetAccountOpenApiData>) => {
-    return queryOptions({
-        queryFn: async ({ queryKey, signal }) => {
-            const { data } = await getAccountOpenApi({
-                ...options,
-                ...queryKey[0],
-                signal,
-                throwOnError: true
-            });
-            return data;
-        },
-        queryKey: getAccountOpenApiQueryKey(options)
-    });
-};
+export const getAccountOpenApiOptions = (options?: Options<GetAccountOpenApiData>) => queryOptions<GetAccountOpenApiResponse, GetAccountOpenApiError, GetAccountOpenApiResponse, ReturnType<typeof getAccountOpenApiQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getAccountOpenApi({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getAccountOpenApiQueryKey(options)
+});
 
 export const goodBaseWebApiV1PluginControllerIndexQueryKey = (options?: Options<GoodBaseWebApiV1PluginControllerIndexData>) => createQueryKey('goodBaseWebApiV1PluginControllerIndex', options);
 
@@ -253,20 +242,18 @@ export const goodBaseWebApiV1PluginControllerIndexQueryKey = (options?: Options<
  *
  * Only active API operations permitted for the current membership and their pages are returned. Writes also require api:write.
  */
-export const goodBaseWebApiV1PluginControllerIndexOptions = (options?: Options<GoodBaseWebApiV1PluginControllerIndexData>) => {
-    return queryOptions({
-        queryFn: async ({ queryKey, signal }) => {
-            const { data } = await goodBaseWebApiV1PluginControllerIndex({
-                ...options,
-                ...queryKey[0],
-                signal,
-                throwOnError: true
-            });
-            return data;
-        },
-        queryKey: goodBaseWebApiV1PluginControllerIndexQueryKey(options)
-    });
-};
+export const goodBaseWebApiV1PluginControllerIndexOptions = (options?: Options<GoodBaseWebApiV1PluginControllerIndexData>) => queryOptions<GoodBaseWebApiV1PluginControllerIndexResponse, GoodBaseWebApiV1PluginControllerIndexError, GoodBaseWebApiV1PluginControllerIndexResponse, ReturnType<typeof goodBaseWebApiV1PluginControllerIndexQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await goodBaseWebApiV1PluginControllerIndex({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: goodBaseWebApiV1PluginControllerIndexQueryKey(options)
+});
 
 /**
  * Run a plugin action
@@ -309,20 +296,18 @@ export const getAdminSettingQueryKey = (options: Options<GetAdminSettingData>) =
 /**
  * Get a setting
  */
-export const getAdminSettingOptions = (options: Options<GetAdminSettingData>) => {
-    return queryOptions({
-        queryFn: async ({ queryKey, signal }) => {
-            const { data } = await getAdminSetting({
-                ...options,
-                ...queryKey[0],
-                signal,
-                throwOnError: true
-            });
-            return data;
-        },
-        queryKey: getAdminSettingQueryKey(options)
-    });
-};
+export const getAdminSettingOptions = (options: Options<GetAdminSettingData>) => queryOptions<GetAdminSettingResponse, GetAdminSettingError, GetAdminSettingResponse, ReturnType<typeof getAdminSettingQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getAdminSetting({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getAdminSettingQueryKey(options)
+});
 
 /**
  * Suspend a service account
@@ -350,20 +335,18 @@ export const goodBaseRuntimeWebProductionControllerObservationsQueryKey = (optio
  *
  * Requires HTTPS and a member's OAuth access token with exactly api:read, whose grant the operator has listed, and runtime:inspect. Service accounts and admin API keys are refused. Incident access also requires runtime:incidents.
  */
-export const goodBaseRuntimeWebProductionControllerObservationsOptions = (options: Options<GoodBaseRuntimeWebProductionControllerObservationsData>) => {
-    return queryOptions({
-        queryFn: async ({ queryKey, signal }) => {
-            const { data } = await goodBaseRuntimeWebProductionControllerObservations({
-                ...options,
-                ...queryKey[0],
-                signal,
-                throwOnError: true
-            });
-            return data;
-        },
-        queryKey: goodBaseRuntimeWebProductionControllerObservationsQueryKey(options)
-    });
-};
+export const goodBaseRuntimeWebProductionControllerObservationsOptions = (options: Options<GoodBaseRuntimeWebProductionControllerObservationsData>) => queryOptions<GoodBaseRuntimeWebProductionControllerObservationsResponse, DefaultError, GoodBaseRuntimeWebProductionControllerObservationsResponse, ReturnType<typeof goodBaseRuntimeWebProductionControllerObservationsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await goodBaseRuntimeWebProductionControllerObservations({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: goodBaseRuntimeWebProductionControllerObservationsQueryKey(options)
+});
 
 export const goodBaseRuntimeWebProductionControllerObservationsInfiniteQueryKey = (options: Options<GoodBaseRuntimeWebProductionControllerObservationsData>): QueryKey<Options<GoodBaseRuntimeWebProductionControllerObservationsData>> => createQueryKey('goodBaseRuntimeWebProductionControllerObservations', options, true);
 
@@ -373,7 +356,7 @@ export const goodBaseRuntimeWebProductionControllerObservationsInfiniteQueryKey 
  * Requires HTTPS and a member's OAuth access token with exactly api:read, whose grant the operator has listed, and runtime:inspect. Service accounts and admin API keys are refused. Incident access also requires runtime:incidents.
  */
 export const goodBaseRuntimeWebProductionControllerObservationsInfiniteOptions = (options: Options<GoodBaseRuntimeWebProductionControllerObservationsData>) => {
-    return infiniteQueryOptions<GoodBaseRuntimeWebProductionControllerObservationsResponse, DefaultError, InfiniteData<GoodBaseRuntimeWebProductionControllerObservationsResponse>, QueryKey<Options<GoodBaseRuntimeWebProductionControllerObservationsData>>, string | Pick<QueryKey<Options<GoodBaseRuntimeWebProductionControllerObservationsData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+    const opts = infiniteQueryOptions<GoodBaseRuntimeWebProductionControllerObservationsResponse, DefaultError, InfiniteData<GoodBaseRuntimeWebProductionControllerObservationsResponse>, QueryKey<Options<GoodBaseRuntimeWebProductionControllerObservationsData>>, string | Pick<QueryKey<Options<GoodBaseRuntimeWebProductionControllerObservationsData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
     // @ts-ignore
     {
         queryFn: async ({ pageParam, queryKey, signal }) => {
@@ -394,6 +377,7 @@ export const goodBaseRuntimeWebProductionControllerObservationsInfiniteOptions =
         },
         queryKey: goodBaseRuntimeWebProductionControllerObservationsInfiniteQueryKey(options)
     });
+    return opts as Omit<typeof opts, 'initialData'>;
 };
 
 export const goodBaseWebApiV1AccountSettingsControllerShowQueryKey = (options?: Options<GoodBaseWebApiV1AccountSettingsControllerShowData>) => createQueryKey('goodBaseWebApiV1AccountSettingsControllerShow', options);
@@ -403,20 +387,18 @@ export const goodBaseWebApiV1AccountSettingsControllerShowQueryKey = (options?: 
  *
  * Returns the account's default settings.
  */
-export const goodBaseWebApiV1AccountSettingsControllerShowOptions = (options?: Options<GoodBaseWebApiV1AccountSettingsControllerShowData>) => {
-    return queryOptions({
-        queryFn: async ({ queryKey, signal }) => {
-            const { data } = await goodBaseWebApiV1AccountSettingsControllerShow({
-                ...options,
-                ...queryKey[0],
-                signal,
-                throwOnError: true
-            });
-            return data;
-        },
-        queryKey: goodBaseWebApiV1AccountSettingsControllerShowQueryKey(options)
-    });
-};
+export const goodBaseWebApiV1AccountSettingsControllerShowOptions = (options?: Options<GoodBaseWebApiV1AccountSettingsControllerShowData>) => queryOptions<GoodBaseWebApiV1AccountSettingsControllerShowResponse, GoodBaseWebApiV1AccountSettingsControllerShowError, GoodBaseWebApiV1AccountSettingsControllerShowResponse, ReturnType<typeof goodBaseWebApiV1AccountSettingsControllerShowQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await goodBaseWebApiV1AccountSettingsControllerShow({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: goodBaseWebApiV1AccountSettingsControllerShowQueryKey(options)
+});
 
 /**
  * Change the account's settings
@@ -444,20 +426,18 @@ export const listAdminUsersQueryKey = (options?: Options<ListAdminUsersData>) =>
  *
  * Every user in email order, with how many accounts each belongs to.
  */
-export const listAdminUsersOptions = (options?: Options<ListAdminUsersData>) => {
-    return queryOptions({
-        queryFn: async ({ queryKey, signal }) => {
-            const { data } = await listAdminUsers({
-                ...options,
-                ...queryKey[0],
-                signal,
-                throwOnError: true
-            });
-            return data;
-        },
-        queryKey: listAdminUsersQueryKey(options)
-    });
-};
+export const listAdminUsersOptions = (options?: Options<ListAdminUsersData>) => queryOptions<ListAdminUsersResponse, ListAdminUsersError, ListAdminUsersResponse, ReturnType<typeof listAdminUsersQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await listAdminUsers({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: listAdminUsersQueryKey(options)
+});
 
 export const listAdminUsersInfiniteQueryKey = (options?: Options<ListAdminUsersData>): QueryKey<Options<ListAdminUsersData>> => createQueryKey('listAdminUsers', options, true);
 
@@ -467,7 +447,7 @@ export const listAdminUsersInfiniteQueryKey = (options?: Options<ListAdminUsersD
  * Every user in email order, with how many accounts each belongs to.
  */
 export const listAdminUsersInfiniteOptions = (options?: Options<ListAdminUsersData>) => {
-    return infiniteQueryOptions<ListAdminUsersResponse, ListAdminUsersError, InfiniteData<ListAdminUsersResponse>, QueryKey<Options<ListAdminUsersData>>, string | Pick<QueryKey<Options<ListAdminUsersData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+    const opts = infiniteQueryOptions<ListAdminUsersResponse, ListAdminUsersError, InfiniteData<ListAdminUsersResponse>, QueryKey<Options<ListAdminUsersData>>, string | Pick<QueryKey<Options<ListAdminUsersData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
     // @ts-ignore
     {
         queryFn: async ({ pageParam, queryKey, signal }) => {
@@ -488,6 +468,7 @@ export const listAdminUsersInfiniteOptions = (options?: Options<ListAdminUsersDa
         },
         queryKey: listAdminUsersInfiniteQueryKey(options)
     });
+    return opts as Omit<typeof opts, 'initialData'>;
 };
 
 export const goodBaseWebApiV1MeControllerShowQueryKey = (options?: Options<GoodBaseWebApiV1MeControllerShowData>) => createQueryKey('goodBaseWebApiV1MeControllerShow', options);
@@ -497,20 +478,18 @@ export const goodBaseWebApiV1MeControllerShowQueryKey = (options?: Options<GoodB
  *
  * The user or service account, the account, the credential and the permissions behind the request.
  */
-export const goodBaseWebApiV1MeControllerShowOptions = (options?: Options<GoodBaseWebApiV1MeControllerShowData>) => {
-    return queryOptions({
-        queryFn: async ({ queryKey, signal }) => {
-            const { data } = await goodBaseWebApiV1MeControllerShow({
-                ...options,
-                ...queryKey[0],
-                signal,
-                throwOnError: true
-            });
-            return data;
-        },
-        queryKey: goodBaseWebApiV1MeControllerShowQueryKey(options)
-    });
-};
+export const goodBaseWebApiV1MeControllerShowOptions = (options?: Options<GoodBaseWebApiV1MeControllerShowData>) => queryOptions<GoodBaseWebApiV1MeControllerShowResponse, GoodBaseWebApiV1MeControllerShowError, GoodBaseWebApiV1MeControllerShowResponse, ReturnType<typeof goodBaseWebApiV1MeControllerShowQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await goodBaseWebApiV1MeControllerShow({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: goodBaseWebApiV1MeControllerShowQueryKey(options)
+});
 
 /**
  * Switch a feature flag on or off for everyone
@@ -536,20 +515,18 @@ export const getAccountUsageQueryKey = (options?: Options<GetAccountUsageData>) 
 /**
  * Read current usage or historical periods
  */
-export const getAccountUsageOptions = (options?: Options<GetAccountUsageData>) => {
-    return queryOptions({
-        queryFn: async ({ queryKey, signal }) => {
-            const { data } = await getAccountUsage({
-                ...options,
-                ...queryKey[0],
-                signal,
-                throwOnError: true
-            });
-            return data;
-        },
-        queryKey: getAccountUsageQueryKey(options)
-    });
-};
+export const getAccountUsageOptions = (options?: Options<GetAccountUsageData>) => queryOptions<GetAccountUsageResponse, GetAccountUsageError, GetAccountUsageResponse, ReturnType<typeof getAccountUsageQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getAccountUsage({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getAccountUsageQueryKey(options)
+});
 
 export const getAccountUsageInfiniteQueryKey = (options?: Options<GetAccountUsageData>): QueryKey<Options<GetAccountUsageData>> => createQueryKey('getAccountUsage', options, true);
 
@@ -557,7 +534,7 @@ export const getAccountUsageInfiniteQueryKey = (options?: Options<GetAccountUsag
  * Read current usage or historical periods
  */
 export const getAccountUsageInfiniteOptions = (options?: Options<GetAccountUsageData>) => {
-    return infiniteQueryOptions<GetAccountUsageResponse, GetAccountUsageError, InfiniteData<GetAccountUsageResponse>, QueryKey<Options<GetAccountUsageData>>, number | Pick<QueryKey<Options<GetAccountUsageData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+    const opts = infiniteQueryOptions<GetAccountUsageResponse, GetAccountUsageError, InfiniteData<GetAccountUsageResponse>, QueryKey<Options<GetAccountUsageData>>, number | Pick<QueryKey<Options<GetAccountUsageData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
     {
         initialPageParam: options?.query?.page ?? 1,
         getNextPageParam: (last, _, param) => {
@@ -581,6 +558,7 @@ export const getAccountUsageInfiniteOptions = (options?: Options<GetAccountUsage
         },
         queryKey: getAccountUsageInfiniteQueryKey(options)
     });
+    return opts as Omit<typeof opts, 'initialData'>;
 };
 
 /**
@@ -632,20 +610,18 @@ export const goodBaseWebApiV1PluginControllerInstalledQueryKey = (options?: Opti
  *
  * Requires delegated human OAuth and current plugins:view permission.
  */
-export const goodBaseWebApiV1PluginControllerInstalledOptions = (options?: Options<GoodBaseWebApiV1PluginControllerInstalledData>) => {
-    return queryOptions({
-        queryFn: async ({ queryKey, signal }) => {
-            const { data } = await goodBaseWebApiV1PluginControllerInstalled({
-                ...options,
-                ...queryKey[0],
-                signal,
-                throwOnError: true
-            });
-            return data;
-        },
-        queryKey: goodBaseWebApiV1PluginControllerInstalledQueryKey(options)
-    });
-};
+export const goodBaseWebApiV1PluginControllerInstalledOptions = (options?: Options<GoodBaseWebApiV1PluginControllerInstalledData>) => queryOptions<GoodBaseWebApiV1PluginControllerInstalledResponse, GoodBaseWebApiV1PluginControllerInstalledError, GoodBaseWebApiV1PluginControllerInstalledResponse, ReturnType<typeof goodBaseWebApiV1PluginControllerInstalledQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await goodBaseWebApiV1PluginControllerInstalled({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: goodBaseWebApiV1PluginControllerInstalledQueryKey(options)
+});
 
 /**
  * Revoke a credential
@@ -673,20 +649,18 @@ export const goodBaseRuntimeWebProductionControllerObservationQueryKey = (option
  *
  * Requires HTTPS and a member's OAuth access token with exactly api:read, whose grant the operator has listed, and runtime:inspect. Service accounts and admin API keys are refused. Incident access also requires runtime:incidents.
  */
-export const goodBaseRuntimeWebProductionControllerObservationOptions = (options: Options<GoodBaseRuntimeWebProductionControllerObservationData>) => {
-    return queryOptions({
-        queryFn: async ({ queryKey, signal }) => {
-            const { data } = await goodBaseRuntimeWebProductionControllerObservation({
-                ...options,
-                ...queryKey[0],
-                signal,
-                throwOnError: true
-            });
-            return data;
-        },
-        queryKey: goodBaseRuntimeWebProductionControllerObservationQueryKey(options)
-    });
-};
+export const goodBaseRuntimeWebProductionControllerObservationOptions = (options: Options<GoodBaseRuntimeWebProductionControllerObservationData>) => queryOptions<GoodBaseRuntimeWebProductionControllerObservationResponse, DefaultError, GoodBaseRuntimeWebProductionControllerObservationResponse, ReturnType<typeof goodBaseRuntimeWebProductionControllerObservationQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await goodBaseRuntimeWebProductionControllerObservation({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: goodBaseRuntimeWebProductionControllerObservationQueryKey(options)
+});
 
 export const goodBaseWebApiV1PreferencesControllerShowQueryKey = (options?: Options<GoodBaseWebApiV1PreferencesControllerShowData>) => createQueryKey('goodBaseWebApiV1PreferencesControllerShow', options);
 
@@ -695,20 +669,18 @@ export const goodBaseWebApiV1PreferencesControllerShowQueryKey = (options?: Opti
  *
  * Returns the caller's personal preferences, including their personal time zone and the resolved effective time zone.
  */
-export const goodBaseWebApiV1PreferencesControllerShowOptions = (options?: Options<GoodBaseWebApiV1PreferencesControllerShowData>) => {
-    return queryOptions({
-        queryFn: async ({ queryKey, signal }) => {
-            const { data } = await goodBaseWebApiV1PreferencesControllerShow({
-                ...options,
-                ...queryKey[0],
-                signal,
-                throwOnError: true
-            });
-            return data;
-        },
-        queryKey: goodBaseWebApiV1PreferencesControllerShowQueryKey(options)
-    });
-};
+export const goodBaseWebApiV1PreferencesControllerShowOptions = (options?: Options<GoodBaseWebApiV1PreferencesControllerShowData>) => queryOptions<GoodBaseWebApiV1PreferencesControllerShowResponse, GoodBaseWebApiV1PreferencesControllerShowError, GoodBaseWebApiV1PreferencesControllerShowResponse, ReturnType<typeof goodBaseWebApiV1PreferencesControllerShowQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await goodBaseWebApiV1PreferencesControllerShow({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: goodBaseWebApiV1PreferencesControllerShowQueryKey(options)
+});
 
 /**
  * Change your personal preferences
@@ -810,20 +782,18 @@ export const goodBaseWebApiV1PluginControllerShowQueryKey = (options: Options<Go
  *
  * Requires delegated human OAuth and current plugins:view permission.
  */
-export const goodBaseWebApiV1PluginControllerShowOptions = (options: Options<GoodBaseWebApiV1PluginControllerShowData>) => {
-    return queryOptions({
-        queryFn: async ({ queryKey, signal }) => {
-            const { data } = await goodBaseWebApiV1PluginControllerShow({
-                ...options,
-                ...queryKey[0],
-                signal,
-                throwOnError: true
-            });
-            return data;
-        },
-        queryKey: goodBaseWebApiV1PluginControllerShowQueryKey(options)
-    });
-};
+export const goodBaseWebApiV1PluginControllerShowOptions = (options: Options<GoodBaseWebApiV1PluginControllerShowData>) => queryOptions<GoodBaseWebApiV1PluginControllerShowResponse, GoodBaseWebApiV1PluginControllerShowError, GoodBaseWebApiV1PluginControllerShowResponse, ReturnType<typeof goodBaseWebApiV1PluginControllerShowQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await goodBaseWebApiV1PluginControllerShow({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: goodBaseWebApiV1PluginControllerShowQueryKey(options)
+});
 
 /**
  * Change plugin activation
@@ -851,20 +821,18 @@ export const goodBaseWebApiV1FileControllerUrlQueryKey = (options: Options<GoodB
  *
  * Mints a short-lived signed URL (or public URL for public uploaders) for the file.
  */
-export const goodBaseWebApiV1FileControllerUrlOptions = (options: Options<GoodBaseWebApiV1FileControllerUrlData>) => {
-    return queryOptions({
-        queryFn: async ({ queryKey, signal }) => {
-            const { data } = await goodBaseWebApiV1FileControllerUrl({
-                ...options,
-                ...queryKey[0],
-                signal,
-                throwOnError: true
-            });
-            return data;
-        },
-        queryKey: goodBaseWebApiV1FileControllerUrlQueryKey(options)
-    });
-};
+export const goodBaseWebApiV1FileControllerUrlOptions = (options: Options<GoodBaseWebApiV1FileControllerUrlData>) => queryOptions<GoodBaseWebApiV1FileControllerUrlResponse, GoodBaseWebApiV1FileControllerUrlError, GoodBaseWebApiV1FileControllerUrlResponse, ReturnType<typeof goodBaseWebApiV1FileControllerUrlQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await goodBaseWebApiV1FileControllerUrl({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: goodBaseWebApiV1FileControllerUrlQueryKey(options)
+});
 
 /**
  * Mint a WebSocket handshake token
@@ -911,20 +879,18 @@ export const goodBaseRuntimeWebProductionControllerIncidentsQueryKey = (options:
  *
  * Requires HTTPS and a member's OAuth access token with exactly api:read, whose grant the operator has listed, and runtime:inspect. Service accounts and admin API keys are refused. Incident access also requires runtime:incidents.
  */
-export const goodBaseRuntimeWebProductionControllerIncidentsOptions = (options: Options<GoodBaseRuntimeWebProductionControllerIncidentsData>) => {
-    return queryOptions({
-        queryFn: async ({ queryKey, signal }) => {
-            const { data } = await goodBaseRuntimeWebProductionControllerIncidents({
-                ...options,
-                ...queryKey[0],
-                signal,
-                throwOnError: true
-            });
-            return data;
-        },
-        queryKey: goodBaseRuntimeWebProductionControllerIncidentsQueryKey(options)
-    });
-};
+export const goodBaseRuntimeWebProductionControllerIncidentsOptions = (options: Options<GoodBaseRuntimeWebProductionControllerIncidentsData>) => queryOptions<GoodBaseRuntimeWebProductionControllerIncidentsResponse, DefaultError, GoodBaseRuntimeWebProductionControllerIncidentsResponse, ReturnType<typeof goodBaseRuntimeWebProductionControllerIncidentsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await goodBaseRuntimeWebProductionControllerIncidents({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: goodBaseRuntimeWebProductionControllerIncidentsQueryKey(options)
+});
 
 export const goodBaseRuntimeWebProductionControllerIncidentsInfiniteQueryKey = (options: Options<GoodBaseRuntimeWebProductionControllerIncidentsData>): QueryKey<Options<GoodBaseRuntimeWebProductionControllerIncidentsData>> => createQueryKey('goodBaseRuntimeWebProductionControllerIncidents', options, true);
 
@@ -934,7 +900,7 @@ export const goodBaseRuntimeWebProductionControllerIncidentsInfiniteQueryKey = (
  * Requires HTTPS and a member's OAuth access token with exactly api:read, whose grant the operator has listed, and runtime:inspect. Service accounts and admin API keys are refused. Incident access also requires runtime:incidents.
  */
 export const goodBaseRuntimeWebProductionControllerIncidentsInfiniteOptions = (options: Options<GoodBaseRuntimeWebProductionControllerIncidentsData>) => {
-    return infiniteQueryOptions<GoodBaseRuntimeWebProductionControllerIncidentsResponse, DefaultError, InfiniteData<GoodBaseRuntimeWebProductionControllerIncidentsResponse>, QueryKey<Options<GoodBaseRuntimeWebProductionControllerIncidentsData>>, string | Pick<QueryKey<Options<GoodBaseRuntimeWebProductionControllerIncidentsData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+    const opts = infiniteQueryOptions<GoodBaseRuntimeWebProductionControllerIncidentsResponse, DefaultError, InfiniteData<GoodBaseRuntimeWebProductionControllerIncidentsResponse>, QueryKey<Options<GoodBaseRuntimeWebProductionControllerIncidentsData>>, string | Pick<QueryKey<Options<GoodBaseRuntimeWebProductionControllerIncidentsData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
     // @ts-ignore
     {
         queryFn: async ({ pageParam, queryKey, signal }) => {
@@ -955,6 +921,7 @@ export const goodBaseRuntimeWebProductionControllerIncidentsInfiniteOptions = (o
         },
         queryKey: goodBaseRuntimeWebProductionControllerIncidentsInfiniteQueryKey(options)
     });
+    return opts as Omit<typeof opts, 'initialData'>;
 };
 
 /**
@@ -983,20 +950,18 @@ export const goodBaseWebApiV1PluginControllerReadQueryKey = (options: Options<Go
  *
  * Requires the active read operation's permission. Supply its non-sensitive scalar inputs as flat query fields, using decimal integers and true or false for booleans.
  */
-export const goodBaseWebApiV1PluginControllerReadOptions = (options: Options<GoodBaseWebApiV1PluginControllerReadData>) => {
-    return queryOptions({
-        queryFn: async ({ queryKey, signal }) => {
-            const { data } = await goodBaseWebApiV1PluginControllerRead({
-                ...options,
-                ...queryKey[0],
-                signal,
-                throwOnError: true
-            });
-            return data;
-        },
-        queryKey: goodBaseWebApiV1PluginControllerReadQueryKey(options)
-    });
-};
+export const goodBaseWebApiV1PluginControllerReadOptions = (options: Options<GoodBaseWebApiV1PluginControllerReadData>) => queryOptions<GoodBaseWebApiV1PluginControllerReadResponse, GoodBaseWebApiV1PluginControllerReadError, GoodBaseWebApiV1PluginControllerReadResponse, ReturnType<typeof goodBaseWebApiV1PluginControllerReadQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await goodBaseWebApiV1PluginControllerRead({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: goodBaseWebApiV1PluginControllerReadQueryKey(options)
+});
 
 /**
  * Inspect profiles, assignments, exposure, history or usage
@@ -1022,20 +987,18 @@ export const goodBaseRuntimeWebProductionControllerNodesQueryKey = (options: Opt
  *
  * Requires HTTPS and a member's OAuth access token with exactly api:read, whose grant the operator has listed, and runtime:inspect. Service accounts and admin API keys are refused. Incident access also requires runtime:incidents.
  */
-export const goodBaseRuntimeWebProductionControllerNodesOptions = (options: Options<GoodBaseRuntimeWebProductionControllerNodesData>) => {
-    return queryOptions({
-        queryFn: async ({ queryKey, signal }) => {
-            const { data } = await goodBaseRuntimeWebProductionControllerNodes({
-                ...options,
-                ...queryKey[0],
-                signal,
-                throwOnError: true
-            });
-            return data;
-        },
-        queryKey: goodBaseRuntimeWebProductionControllerNodesQueryKey(options)
-    });
-};
+export const goodBaseRuntimeWebProductionControllerNodesOptions = (options: Options<GoodBaseRuntimeWebProductionControllerNodesData>) => queryOptions<GoodBaseRuntimeWebProductionControllerNodesResponse, DefaultError, GoodBaseRuntimeWebProductionControllerNodesResponse, ReturnType<typeof goodBaseRuntimeWebProductionControllerNodesQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await goodBaseRuntimeWebProductionControllerNodes({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: goodBaseRuntimeWebProductionControllerNodesQueryKey(options)
+});
 
 export const goodBaseWebApiV1AccountControllerIndexQueryKey = (options?: Options<GoodBaseWebApiV1AccountControllerIndexData>) => createQueryKey('goodBaseWebApiV1AccountControllerIndex', options);
 
@@ -1044,20 +1007,18 @@ export const goodBaseWebApiV1AccountControllerIndexQueryKey = (options?: Options
  *
  * Active accounts the authenticated user belongs to (OAuth 2.1 access tokens), or the one account of the calling service account.
  */
-export const goodBaseWebApiV1AccountControllerIndexOptions = (options?: Options<GoodBaseWebApiV1AccountControllerIndexData>) => {
-    return queryOptions({
-        queryFn: async ({ queryKey, signal }) => {
-            const { data } = await goodBaseWebApiV1AccountControllerIndex({
-                ...options,
-                ...queryKey[0],
-                signal,
-                throwOnError: true
-            });
-            return data;
-        },
-        queryKey: goodBaseWebApiV1AccountControllerIndexQueryKey(options)
-    });
-};
+export const goodBaseWebApiV1AccountControllerIndexOptions = (options?: Options<GoodBaseWebApiV1AccountControllerIndexData>) => queryOptions<GoodBaseWebApiV1AccountControllerIndexResponse, GoodBaseWebApiV1AccountControllerIndexError, GoodBaseWebApiV1AccountControllerIndexResponse, ReturnType<typeof goodBaseWebApiV1AccountControllerIndexQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await goodBaseWebApiV1AccountControllerIndex({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: goodBaseWebApiV1AccountControllerIndexQueryKey(options)
+});
 
 export const getAdminUserQueryKey = (options: Options<GetAdminUserData>) => createQueryKey('getAdminUser', options);
 
@@ -1066,20 +1027,18 @@ export const getAdminUserQueryKey = (options: Options<GetAdminUserData>) => crea
  *
  * One user with their accounts, active or suspended, and roles in each.
  */
-export const getAdminUserOptions = (options: Options<GetAdminUserData>) => {
-    return queryOptions({
-        queryFn: async ({ queryKey, signal }) => {
-            const { data } = await getAdminUser({
-                ...options,
-                ...queryKey[0],
-                signal,
-                throwOnError: true
-            });
-            return data;
-        },
-        queryKey: getAdminUserQueryKey(options)
-    });
-};
+export const getAdminUserOptions = (options: Options<GetAdminUserData>) => queryOptions<GetAdminUserResponse, GetAdminUserError, GetAdminUserResponse, ReturnType<typeof getAdminUserQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getAdminUser({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getAdminUserQueryKey(options)
+});
 
 /**
  * Find related documents by source ID or text
@@ -1107,20 +1066,18 @@ export const goodBaseWebApiV1ServiceAccountControllerIndexQueryKey = (options?: 
  *
  * The account's service accounts in id order, including revoked ones.
  */
-export const goodBaseWebApiV1ServiceAccountControllerIndexOptions = (options?: Options<GoodBaseWebApiV1ServiceAccountControllerIndexData>) => {
-    return queryOptions({
-        queryFn: async ({ queryKey, signal }) => {
-            const { data } = await goodBaseWebApiV1ServiceAccountControllerIndex({
-                ...options,
-                ...queryKey[0],
-                signal,
-                throwOnError: true
-            });
-            return data;
-        },
-        queryKey: goodBaseWebApiV1ServiceAccountControllerIndexQueryKey(options)
-    });
-};
+export const goodBaseWebApiV1ServiceAccountControllerIndexOptions = (options?: Options<GoodBaseWebApiV1ServiceAccountControllerIndexData>) => queryOptions<GoodBaseWebApiV1ServiceAccountControllerIndexResponse, GoodBaseWebApiV1ServiceAccountControllerIndexError, GoodBaseWebApiV1ServiceAccountControllerIndexResponse, ReturnType<typeof goodBaseWebApiV1ServiceAccountControllerIndexQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await goodBaseWebApiV1ServiceAccountControllerIndex({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: goodBaseWebApiV1ServiceAccountControllerIndexQueryKey(options)
+});
 
 export const goodBaseWebApiV1ServiceAccountControllerIndexInfiniteQueryKey = (options?: Options<GoodBaseWebApiV1ServiceAccountControllerIndexData>): QueryKey<Options<GoodBaseWebApiV1ServiceAccountControllerIndexData>> => createQueryKey('goodBaseWebApiV1ServiceAccountControllerIndex', options, true);
 
@@ -1130,7 +1087,7 @@ export const goodBaseWebApiV1ServiceAccountControllerIndexInfiniteQueryKey = (op
  * The account's service accounts in id order, including revoked ones.
  */
 export const goodBaseWebApiV1ServiceAccountControllerIndexInfiniteOptions = (options?: Options<GoodBaseWebApiV1ServiceAccountControllerIndexData>) => {
-    return infiniteQueryOptions<GoodBaseWebApiV1ServiceAccountControllerIndexResponse, GoodBaseWebApiV1ServiceAccountControllerIndexError, InfiniteData<GoodBaseWebApiV1ServiceAccountControllerIndexResponse>, QueryKey<Options<GoodBaseWebApiV1ServiceAccountControllerIndexData>>, string | Pick<QueryKey<Options<GoodBaseWebApiV1ServiceAccountControllerIndexData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+    const opts = infiniteQueryOptions<GoodBaseWebApiV1ServiceAccountControllerIndexResponse, GoodBaseWebApiV1ServiceAccountControllerIndexError, InfiniteData<GoodBaseWebApiV1ServiceAccountControllerIndexResponse>, QueryKey<Options<GoodBaseWebApiV1ServiceAccountControllerIndexData>>, string | Pick<QueryKey<Options<GoodBaseWebApiV1ServiceAccountControllerIndexData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
     // @ts-ignore
     {
         queryFn: async ({ pageParam, queryKey, signal }) => {
@@ -1151,6 +1108,7 @@ export const goodBaseWebApiV1ServiceAccountControllerIndexInfiniteOptions = (opt
         },
         queryKey: goodBaseWebApiV1ServiceAccountControllerIndexInfiniteQueryKey(options)
     });
+    return opts as Omit<typeof opts, 'initialData'>;
 };
 
 /**
@@ -1215,20 +1173,18 @@ export const goodBaseWebApiV1NotificationKindControllerIndexQueryKey = (options?
  *
  * Every kind of notification, its default deliveries, and whether you may receive it.
  */
-export const goodBaseWebApiV1NotificationKindControllerIndexOptions = (options?: Options<GoodBaseWebApiV1NotificationKindControllerIndexData>) => {
-    return queryOptions({
-        queryFn: async ({ queryKey, signal }) => {
-            const { data } = await goodBaseWebApiV1NotificationKindControllerIndex({
-                ...options,
-                ...queryKey[0],
-                signal,
-                throwOnError: true
-            });
-            return data;
-        },
-        queryKey: goodBaseWebApiV1NotificationKindControllerIndexQueryKey(options)
-    });
-};
+export const goodBaseWebApiV1NotificationKindControllerIndexOptions = (options?: Options<GoodBaseWebApiV1NotificationKindControllerIndexData>) => queryOptions<GoodBaseWebApiV1NotificationKindControllerIndexResponse, GoodBaseWebApiV1NotificationKindControllerIndexError, GoodBaseWebApiV1NotificationKindControllerIndexResponse, ReturnType<typeof goodBaseWebApiV1NotificationKindControllerIndexQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await goodBaseWebApiV1NotificationKindControllerIndex({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: goodBaseWebApiV1NotificationKindControllerIndexQueryKey(options)
+});
 
 export const goodBaseWebApiV1ServiceAccountControllerCredentialsQueryKey = (options: Options<GoodBaseWebApiV1ServiceAccountControllerCredentialsData>) => createQueryKey('goodBaseWebApiV1ServiceAccountControllerCredentials', options);
 
@@ -1237,20 +1193,18 @@ export const goodBaseWebApiV1ServiceAccountControllerCredentialsQueryKey = (opti
  *
  * Newest first, including revoked ones. Secrets are never returned.
  */
-export const goodBaseWebApiV1ServiceAccountControllerCredentialsOptions = (options: Options<GoodBaseWebApiV1ServiceAccountControllerCredentialsData>) => {
-    return queryOptions({
-        queryFn: async ({ queryKey, signal }) => {
-            const { data } = await goodBaseWebApiV1ServiceAccountControllerCredentials({
-                ...options,
-                ...queryKey[0],
-                signal,
-                throwOnError: true
-            });
-            return data;
-        },
-        queryKey: goodBaseWebApiV1ServiceAccountControllerCredentialsQueryKey(options)
-    });
-};
+export const goodBaseWebApiV1ServiceAccountControllerCredentialsOptions = (options: Options<GoodBaseWebApiV1ServiceAccountControllerCredentialsData>) => queryOptions<GoodBaseWebApiV1ServiceAccountControllerCredentialsResponse, GoodBaseWebApiV1ServiceAccountControllerCredentialsError, GoodBaseWebApiV1ServiceAccountControllerCredentialsResponse, ReturnType<typeof goodBaseWebApiV1ServiceAccountControllerCredentialsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await goodBaseWebApiV1ServiceAccountControllerCredentials({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: goodBaseWebApiV1ServiceAccountControllerCredentialsQueryKey(options)
+});
 
 /**
  * Create an API key or OAuth client for a service account
@@ -1312,20 +1266,18 @@ export const goodBaseWebApiV1NotificationPreferenceControllerShowQueryKey = (opt
  *
  * For every kind and channel: the delivery, whether it is the default or your override, and whether your roles let you receive the kind.
  */
-export const goodBaseWebApiV1NotificationPreferenceControllerShowOptions = (options?: Options<GoodBaseWebApiV1NotificationPreferenceControllerShowData>) => {
-    return queryOptions({
-        queryFn: async ({ queryKey, signal }) => {
-            const { data } = await goodBaseWebApiV1NotificationPreferenceControllerShow({
-                ...options,
-                ...queryKey[0],
-                signal,
-                throwOnError: true
-            });
-            return data;
-        },
-        queryKey: goodBaseWebApiV1NotificationPreferenceControllerShowQueryKey(options)
-    });
-};
+export const goodBaseWebApiV1NotificationPreferenceControllerShowOptions = (options?: Options<GoodBaseWebApiV1NotificationPreferenceControllerShowData>) => queryOptions<GoodBaseWebApiV1NotificationPreferenceControllerShowResponse, GoodBaseWebApiV1NotificationPreferenceControllerShowError, GoodBaseWebApiV1NotificationPreferenceControllerShowResponse, ReturnType<typeof goodBaseWebApiV1NotificationPreferenceControllerShowQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await goodBaseWebApiV1NotificationPreferenceControllerShow({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: goodBaseWebApiV1NotificationPreferenceControllerShowQueryKey(options)
+});
 
 /**
  * Change your notification preferences
@@ -1370,20 +1322,18 @@ export const getAccountProfileQueryKey = (options?: Options<GetAccountProfileDat
 /**
  * Read effective values or visible expirations
  */
-export const getAccountProfileOptions = (options?: Options<GetAccountProfileData>) => {
-    return queryOptions({
-        queryFn: async ({ queryKey, signal }) => {
-            const { data } = await getAccountProfile({
-                ...options,
-                ...queryKey[0],
-                signal,
-                throwOnError: true
-            });
-            return data;
-        },
-        queryKey: getAccountProfileQueryKey(options)
-    });
-};
+export const getAccountProfileOptions = (options?: Options<GetAccountProfileData>) => queryOptions<GetAccountProfileResponse, GetAccountProfileError, GetAccountProfileResponse, ReturnType<typeof getAccountProfileQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getAccountProfile({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getAccountProfileQueryKey(options)
+});
 
 export const getAccountProfileInfiniteQueryKey = (options?: Options<GetAccountProfileData>): QueryKey<Options<GetAccountProfileData>> => createQueryKey('getAccountProfile', options, true);
 
@@ -1391,7 +1341,7 @@ export const getAccountProfileInfiniteQueryKey = (options?: Options<GetAccountPr
  * Read effective values or visible expirations
  */
 export const getAccountProfileInfiniteOptions = (options?: Options<GetAccountProfileData>) => {
-    return infiniteQueryOptions<GetAccountProfileResponse, GetAccountProfileError, InfiniteData<GetAccountProfileResponse>, QueryKey<Options<GetAccountProfileData>>, number | Pick<QueryKey<Options<GetAccountProfileData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+    const opts = infiniteQueryOptions<GetAccountProfileResponse, GetAccountProfileError, InfiniteData<GetAccountProfileResponse>, QueryKey<Options<GetAccountProfileData>>, number | Pick<QueryKey<Options<GetAccountProfileData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
     {
         initialPageParam: options?.query?.page ?? 1,
         getNextPageParam: (last, _, param) => {
@@ -1415,6 +1365,7 @@ export const getAccountProfileInfiniteOptions = (options?: Options<GetAccountPro
         },
         queryKey: getAccountProfileInfiniteQueryKey(options)
     });
+    return opts as Omit<typeof opts, 'initialData'>;
 };
 
 export const goodBaseWebApiV1ServiceAccountControllerShowQueryKey = (options: Options<GoodBaseWebApiV1ServiceAccountControllerShowData>) => createQueryKey('goodBaseWebApiV1ServiceAccountControllerShow', options);
@@ -1422,20 +1373,18 @@ export const goodBaseWebApiV1ServiceAccountControllerShowQueryKey = (options: Op
 /**
  * Get a service account
  */
-export const goodBaseWebApiV1ServiceAccountControllerShowOptions = (options: Options<GoodBaseWebApiV1ServiceAccountControllerShowData>) => {
-    return queryOptions({
-        queryFn: async ({ queryKey, signal }) => {
-            const { data } = await goodBaseWebApiV1ServiceAccountControllerShow({
-                ...options,
-                ...queryKey[0],
-                signal,
-                throwOnError: true
-            });
-            return data;
-        },
-        queryKey: goodBaseWebApiV1ServiceAccountControllerShowQueryKey(options)
-    });
-};
+export const goodBaseWebApiV1ServiceAccountControllerShowOptions = (options: Options<GoodBaseWebApiV1ServiceAccountControllerShowData>) => queryOptions<GoodBaseWebApiV1ServiceAccountControllerShowResponse, GoodBaseWebApiV1ServiceAccountControllerShowError, GoodBaseWebApiV1ServiceAccountControllerShowResponse, ReturnType<typeof goodBaseWebApiV1ServiceAccountControllerShowQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await goodBaseWebApiV1ServiceAccountControllerShow({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: goodBaseWebApiV1ServiceAccountControllerShowQueryKey(options)
+});
 
 /**
  * Change a service account
@@ -1482,20 +1431,18 @@ export const listAdminFeatureFlagsQueryKey = (options?: Options<ListAdminFeature
  *
  * Every flag in name order, with those a product declares but nobody has created yet: their `status` is `unconfigured` and their `id` null.
  */
-export const listAdminFeatureFlagsOptions = (options?: Options<ListAdminFeatureFlagsData>) => {
-    return queryOptions({
-        queryFn: async ({ queryKey, signal }) => {
-            const { data } = await listAdminFeatureFlags({
-                ...options,
-                ...queryKey[0],
-                signal,
-                throwOnError: true
-            });
-            return data;
-        },
-        queryKey: listAdminFeatureFlagsQueryKey(options)
-    });
-};
+export const listAdminFeatureFlagsOptions = (options?: Options<ListAdminFeatureFlagsData>) => queryOptions<ListAdminFeatureFlagsResponse, ListAdminFeatureFlagsError, ListAdminFeatureFlagsResponse, ReturnType<typeof listAdminFeatureFlagsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await listAdminFeatureFlags({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: listAdminFeatureFlagsQueryKey(options)
+});
 
 /**
  * Create a feature flag
@@ -1540,20 +1487,18 @@ export const getAdminFeatureFlagQueryKey = (options: Options<GetAdminFeatureFlag
 /**
  * Get a feature flag with its overrides
  */
-export const getAdminFeatureFlagOptions = (options: Options<GetAdminFeatureFlagData>) => {
-    return queryOptions({
-        queryFn: async ({ queryKey, signal }) => {
-            const { data } = await getAdminFeatureFlag({
-                ...options,
-                ...queryKey[0],
-                signal,
-                throwOnError: true
-            });
-            return data;
-        },
-        queryKey: getAdminFeatureFlagQueryKey(options)
-    });
-};
+export const getAdminFeatureFlagOptions = (options: Options<GetAdminFeatureFlagData>) => queryOptions<GetAdminFeatureFlagResponse, GetAdminFeatureFlagError, GetAdminFeatureFlagResponse, ReturnType<typeof getAdminFeatureFlagQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getAdminFeatureFlag({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getAdminFeatureFlagQueryKey(options)
+});
 
 /**
  * Change a feature flag's description
@@ -1579,20 +1524,18 @@ export const goodBaseWebApiV1FileControllerIndexQueryKey = (options?: Options<Go
  *
  * Ready files belonging to the account, newest first.
  */
-export const goodBaseWebApiV1FileControllerIndexOptions = (options?: Options<GoodBaseWebApiV1FileControllerIndexData>) => {
-    return queryOptions({
-        queryFn: async ({ queryKey, signal }) => {
-            const { data } = await goodBaseWebApiV1FileControllerIndex({
-                ...options,
-                ...queryKey[0],
-                signal,
-                throwOnError: true
-            });
-            return data;
-        },
-        queryKey: goodBaseWebApiV1FileControllerIndexQueryKey(options)
-    });
-};
+export const goodBaseWebApiV1FileControllerIndexOptions = (options?: Options<GoodBaseWebApiV1FileControllerIndexData>) => queryOptions<GoodBaseWebApiV1FileControllerIndexResponse, GoodBaseWebApiV1FileControllerIndexError, GoodBaseWebApiV1FileControllerIndexResponse, ReturnType<typeof goodBaseWebApiV1FileControllerIndexQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await goodBaseWebApiV1FileControllerIndex({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: goodBaseWebApiV1FileControllerIndexQueryKey(options)
+});
 
 export const goodBaseWebApiV1FileControllerIndexInfiniteQueryKey = (options?: Options<GoodBaseWebApiV1FileControllerIndexData>): QueryKey<Options<GoodBaseWebApiV1FileControllerIndexData>> => createQueryKey('goodBaseWebApiV1FileControllerIndex', options, true);
 
@@ -1602,7 +1545,7 @@ export const goodBaseWebApiV1FileControllerIndexInfiniteQueryKey = (options?: Op
  * Ready files belonging to the account, newest first.
  */
 export const goodBaseWebApiV1FileControllerIndexInfiniteOptions = (options?: Options<GoodBaseWebApiV1FileControllerIndexData>) => {
-    return infiniteQueryOptions<GoodBaseWebApiV1FileControllerIndexResponse, GoodBaseWebApiV1FileControllerIndexError, InfiniteData<GoodBaseWebApiV1FileControllerIndexResponse>, QueryKey<Options<GoodBaseWebApiV1FileControllerIndexData>>, string | Pick<QueryKey<Options<GoodBaseWebApiV1FileControllerIndexData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+    const opts = infiniteQueryOptions<GoodBaseWebApiV1FileControllerIndexResponse, GoodBaseWebApiV1FileControllerIndexError, InfiniteData<GoodBaseWebApiV1FileControllerIndexResponse>, QueryKey<Options<GoodBaseWebApiV1FileControllerIndexData>>, string | Pick<QueryKey<Options<GoodBaseWebApiV1FileControllerIndexData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
     // @ts-ignore
     {
         queryFn: async ({ pageParam, queryKey, signal }) => {
@@ -1623,6 +1566,7 @@ export const goodBaseWebApiV1FileControllerIndexInfiniteOptions = (options?: Opt
         },
         queryKey: goodBaseWebApiV1FileControllerIndexInfiniteQueryKey(options)
     });
+    return opts as Omit<typeof opts, 'initialData'>;
 };
 
 /**
@@ -1670,20 +1614,18 @@ export const goodBaseWebApiV1NotificationDigestControllerShowQueryKey = (options
  *
  * When your digest email is sent. Without a saved schedule this is the default, with `active: false`; reading it saves nothing.
  */
-export const goodBaseWebApiV1NotificationDigestControllerShowOptions = (options?: Options<GoodBaseWebApiV1NotificationDigestControllerShowData>) => {
-    return queryOptions({
-        queryFn: async ({ queryKey, signal }) => {
-            const { data } = await goodBaseWebApiV1NotificationDigestControllerShow({
-                ...options,
-                ...queryKey[0],
-                signal,
-                throwOnError: true
-            });
-            return data;
-        },
-        queryKey: goodBaseWebApiV1NotificationDigestControllerShowQueryKey(options)
-    });
-};
+export const goodBaseWebApiV1NotificationDigestControllerShowOptions = (options?: Options<GoodBaseWebApiV1NotificationDigestControllerShowData>) => queryOptions<GoodBaseWebApiV1NotificationDigestControllerShowResponse, GoodBaseWebApiV1NotificationDigestControllerShowError, GoodBaseWebApiV1NotificationDigestControllerShowResponse, ReturnType<typeof goodBaseWebApiV1NotificationDigestControllerShowQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await goodBaseWebApiV1NotificationDigestControllerShow({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: goodBaseWebApiV1NotificationDigestControllerShowQueryKey(options)
+});
 
 /**
  * Change your digest schedule
@@ -1709,20 +1651,18 @@ export const listAdminFeatureFlagGroupsQueryKey = (options?: Options<ListAdminFe
 /**
  * List the groups a feature flag can target
  */
-export const listAdminFeatureFlagGroupsOptions = (options?: Options<ListAdminFeatureFlagGroupsData>) => {
-    return queryOptions({
-        queryFn: async ({ queryKey, signal }) => {
-            const { data } = await listAdminFeatureFlagGroups({
-                ...options,
-                ...queryKey[0],
-                signal,
-                throwOnError: true
-            });
-            return data;
-        },
-        queryKey: listAdminFeatureFlagGroupsQueryKey(options)
-    });
-};
+export const listAdminFeatureFlagGroupsOptions = (options?: Options<ListAdminFeatureFlagGroupsData>) => queryOptions<ListAdminFeatureFlagGroupsResponse, ListAdminFeatureFlagGroupsError, ListAdminFeatureFlagGroupsResponse, ReturnType<typeof listAdminFeatureFlagGroupsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await listAdminFeatureFlagGroups({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: listAdminFeatureFlagGroupsQueryKey(options)
+});
 
 /**
  * Delete a stored file
@@ -1750,20 +1690,18 @@ export const goodBaseWebApiV1FileControllerShowQueryKey = (options: Options<Good
  *
  * Returns metadata for one ready file belonging to the account.
  */
-export const goodBaseWebApiV1FileControllerShowOptions = (options: Options<GoodBaseWebApiV1FileControllerShowData>) => {
-    return queryOptions({
-        queryFn: async ({ queryKey, signal }) => {
-            const { data } = await goodBaseWebApiV1FileControllerShow({
-                ...options,
-                ...queryKey[0],
-                signal,
-                throwOnError: true
-            });
-            return data;
-        },
-        queryKey: goodBaseWebApiV1FileControllerShowQueryKey(options)
-    });
-};
+export const goodBaseWebApiV1FileControllerShowOptions = (options: Options<GoodBaseWebApiV1FileControllerShowData>) => queryOptions<GoodBaseWebApiV1FileControllerShowResponse, GoodBaseWebApiV1FileControllerShowError, GoodBaseWebApiV1FileControllerShowResponse, ReturnType<typeof goodBaseWebApiV1FileControllerShowQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await goodBaseWebApiV1FileControllerShow({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: goodBaseWebApiV1FileControllerShowQueryKey(options)
+});
 
 /**
  * Replace a service account's permissions
@@ -1791,20 +1729,18 @@ export const listAdminSettingsQueryKey = (options?: Options<ListAdminSettingsDat
  *
  * Settings grouped by source, with where each value comes from.
  */
-export const listAdminSettingsOptions = (options?: Options<ListAdminSettingsData>) => {
-    return queryOptions({
-        queryFn: async ({ queryKey, signal }) => {
-            const { data } = await listAdminSettings({
-                ...options,
-                ...queryKey[0],
-                signal,
-                throwOnError: true
-            });
-            return data;
-        },
-        queryKey: listAdminSettingsQueryKey(options)
-    });
-};
+export const listAdminSettingsOptions = (options?: Options<ListAdminSettingsData>) => queryOptions<ListAdminSettingsResponse, ListAdminSettingsError, ListAdminSettingsResponse, ReturnType<typeof listAdminSettingsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await listAdminSettings({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: listAdminSettingsQueryKey(options)
+});
 
 /**
  * Change settings
@@ -1832,20 +1768,18 @@ export const goodBaseRuntimeWebProductionControllerIncidentQueryKey = (options: 
  *
  * Requires HTTPS and a member's OAuth access token with exactly api:read, whose grant the operator has listed, and runtime:inspect. Service accounts and admin API keys are refused. Incident access also requires runtime:incidents.
  */
-export const goodBaseRuntimeWebProductionControllerIncidentOptions = (options: Options<GoodBaseRuntimeWebProductionControllerIncidentData>) => {
-    return queryOptions({
-        queryFn: async ({ queryKey, signal }) => {
-            const { data } = await goodBaseRuntimeWebProductionControllerIncident({
-                ...options,
-                ...queryKey[0],
-                signal,
-                throwOnError: true
-            });
-            return data;
-        },
-        queryKey: goodBaseRuntimeWebProductionControllerIncidentQueryKey(options)
-    });
-};
+export const goodBaseRuntimeWebProductionControllerIncidentOptions = (options: Options<GoodBaseRuntimeWebProductionControllerIncidentData>) => queryOptions<GoodBaseRuntimeWebProductionControllerIncidentResponse, DefaultError, GoodBaseRuntimeWebProductionControllerIncidentResponse, ReturnType<typeof goodBaseRuntimeWebProductionControllerIncidentQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await goodBaseRuntimeWebProductionControllerIncident({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: goodBaseRuntimeWebProductionControllerIncidentQueryKey(options)
+});
 
 /**
  * Preview a change without committing

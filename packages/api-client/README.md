@@ -23,6 +23,14 @@ Strings ending in `/` or `*` match prefixes. Other strings match exactly.
 Explicit headers take precedence over defaults. Interceptors run in order on
 each attempt and can return promises.
 
+## Errors
+
+SDK calls resolve to `{ data, error, request, response }`. Check `error` before
+using `data`. A server error is an `ApiError` with a `status`. When the request
+never reached the server or was cancelled, `error` is the original error, such as
+a `TypeError` or `AbortError`, and `response` is undefined. Pass
+`throwOnError: true` to throw the error instead.
+
 ## Sessions
 
 Construct `new AuthStore({ config, storage, keyPrefix, refreshSkewMs })`.

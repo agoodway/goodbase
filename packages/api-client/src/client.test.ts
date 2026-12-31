@@ -323,9 +323,9 @@ describe("Goodbase Hey API client & authFetch", () => {
     ]);
 
     expect(refreshCalls).toBe(1);
-    expect(res1.response.status).toBe(200);
-    expect(res2.response.status).toBe(200);
-    expect(res3.response.status).toBe(200);
+    expect(res1.response?.status).toBe(200);
+    expect(res2.response?.status).toBe(200);
+    expect(res3.response?.status).toBe(200);
   });
 
   test("PATCH 401 retry preserves JSON body and attaches refreshed Authorization header", async () => {
@@ -376,7 +376,7 @@ describe("Goodbase Hey API client & authFetch", () => {
       body: { time_zone: "America/Chicago" },
     });
 
-    expect(res.response.status).toBe(200);
+    expect(res.response?.status).toBe(200);
     expect(attempts).toEqual([
       {
         method: "PATCH",
@@ -418,7 +418,7 @@ describe("Goodbase Hey API client & authFetch", () => {
     });
 
     const res = await goodBaseWebApiV1AccountControllerIndex({ client });
-    expect(res.response.status).toBe(401);
+    expect(res.response?.status).toBe(401);
     expect(refreshCalls).toBe(0);
     expect(expiredCalls).toBe(0);
   });
@@ -457,7 +457,7 @@ describe("Goodbase Hey API client & authFetch", () => {
     });
 
     const res = await goodBaseWebApiV1AccountControllerIndex({ client });
-    expect(res.response.status).toBe(200);
+    expect(res.response?.status).toBe(200);
     expect(refreshCalls).toBe(0);
     expect(seenAuthHeaders).toEqual([
       "Bearer old_token",
@@ -521,8 +521,30 @@ describe("Goodbase Hey API client & authFetch", () => {
     ]);
 
     expect(expiredCalls).toBe(1);
-    expect(res1.response.status).toBe(401);
-    expect(res2.response.status).toBe(401);
+    expect(res1.response?.status).toBe(401);
+    expect(res2.response?.status).toBe(401);
+  });
+
+  test.each([
+    ["network failure", new TypeError("offline")],
+    ["cancellation", new DOMException("cancelled", "AbortError")],
+  ])("a %s keeps its original error", async (_name, failure) => {
+    const client = createGoodBaseClient({
+      baseUrl: "http://localhost:4000",
+      getAccessToken: () => "tok_abc",
+      fetch: (async () => {
+        throw failure;
+      }) as unknown as typeof fetch,
+    });
+
+    const result = await goodBaseWebApiV1MeControllerShow({ client });
+    expect(result.error as unknown).toBe(failure);
+    expect(result.response).toBeUndefined();
+    const thrown = await goodBaseWebApiV1MeControllerShow({
+      client,
+      throwOnError: true,
+    }).catch((error: unknown) => error);
+    expect(thrown).toBe(failure);
   });
 
   test("error interceptor normalizes thrown SDK errors into ApiError with status and does not stack", async () => {

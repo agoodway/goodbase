@@ -285,6 +285,9 @@ export function createAuthFetch(
 }
 
 function normalizeClientError(error: unknown, response?: Response) {
+  // Network failures, cancellations and unreadable bodies arrive as thrown
+  // errors. Keep them as they are so callers can still recognize an AbortError.
+  if (error instanceof Error) return error;
   const parsed = parseApiError(error, response?.status ?? 0);
   return response && interruptedRefreshes.has(response)
     ? new ApiError({ ...parsed, refreshRetryable: true })

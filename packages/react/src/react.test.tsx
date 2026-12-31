@@ -725,7 +725,7 @@ describe("@agoodway/goodbase-react providers and hooks", () => {
       await started.promise;
       await store.logout();
       pending.reject(new TypeError("offline"));
-      expect((await request).response.status).toBe(401);
+      expect((await request).response?.status).toBe(401);
     });
     expect(expired).toBe(0);
     expect(store.getState().refreshRetryable).toBeFalsy();

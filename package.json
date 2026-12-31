@@ -6,7 +6,9 @@
     "packages/*"
   ],
   "overrides": {
+    "cross-spawn": "7.1.2",
     "handlebars": "4.7.10",
+    "js-yaml": "4.3.3",
     "semver": "7.8.6"
   },
   "scripts": {

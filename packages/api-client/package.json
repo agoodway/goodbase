@@ -38,7 +38,7 @@
     "test": "bun test"
   },
   "dependencies": {
-    "@hey-api/openapi-ts": "^0.86.0",
+    "@hey-api/openapi-ts": "^0.99.0",
     "@types/phoenix": "^1.6.6",
     "phoenix": "^1.7.21",
     "typescript": "^5.8.3",
