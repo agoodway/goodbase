@@ -190,8 +190,8 @@ defmodule GoodBase.Umbrella.MixProject do
           "deps.get",
           "compile",
           "ecto.setup",
-          "cmd --app goodbase_web mix assets.setup",
-          "cmd --app goodbase_web mix assets.build"
+          "do --app goodbase_web cmd mix assets.setup",
+          "do --app goodbase_web cmd mix assets.build"
         ] ++ analytics_setup_tasks(),
       "ecto.setup": ["ecto.create", "ecto.migrate", "run apps/goodbase/priv/repo/seeds.exs"],
       "ecto.reset": ["ecto.drop", "ecto.setup"],
@@ -231,7 +231,7 @@ defmodule GoodBase.Umbrella.MixProject do
 
   defp analytics_setup_tasks do
     if :goodbase_analytics in GoodBase.UmbrellaApps.active_apps(__DIR__) do
-      ["cmd --app goodbase_analytics mix ua_inspector.download --force"]
+      ["do --app goodbase_analytics cmd mix ua_inspector.download --force"]
     else
       []
     end

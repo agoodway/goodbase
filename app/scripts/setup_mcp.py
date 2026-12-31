@@ -26,12 +26,12 @@ LOCAL_URL = re.compile(r"http://127[.]0[.]0[.]1:[0-9]{1,5}/tidewave/mcp")
 
 def options():
     parser = argparse.ArgumentParser(prog="just mcp", allow_abbrev=False)
-    for client in TARGETS:
-        parser.add_argument("--" + client, action="store_true")
+    for client, (path, _) in TARGETS.items():
+        parser.add_argument("--" + client, action="store_true", help=f"Configure {path}")
     parser.add_argument("--all", action="store_true", help="Select all five clients")
     parser.add_argument("--tidewave", action="store_true", help="Enable development eval and SQL tools")
-    parser.add_argument("--runtime", type=Path, metavar="ABSOLUTE_BINARY")
-    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--runtime", type=Path, metavar="ABSOLUTE_BINARY", help="Add Goodbase Runtime using this goodbase CLI binary")
+    parser.add_argument("--dry-run", action="store_true", help="Name the files that would change without writing them")
     parser.add_argument("--from-env", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     clients = [name for name in TARGETS if args.all or getattr(args, name)]

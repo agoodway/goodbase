@@ -14,9 +14,9 @@ case ${1:-} in
   prepare)
     mix deps.compile
     mix compile --warnings-as-errors
-    mix cmd --app goodbase_web mix assets.setup
-    mix cmd --app goodbase_web mix assets.build
-    mix cmd --app goodbase_analytics mix ua_inspector.download --force
+    mix do --app goodbase_web cmd mix assets.setup
+    mix do --app goodbase_web cmd mix assets.build
+    mix do --app goodbase_analytics cmd mix ua_inspector.download --force
     exit 0
     ;;
   snapshot)

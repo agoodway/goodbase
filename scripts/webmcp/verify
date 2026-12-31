@@ -17,5 +17,5 @@ cp "$fixture/filter.tsx" "$tmp/"
 bun build "$tmp/filter.tsx" --outfile "$bundle"
 mix ecto.create --quiet
 mix ecto.migrate --quiet
-mix cmd --app goodbase_web mix assets.build
+mix do --app goodbase_web cmd mix assets.build
 mix run --no-start "$fixture/run.exs" "$bundle"
