@@ -1,8 +1,8 @@
-## RFC issue
+<!-- For typos and small bug fixes, keep only What changed and Evidence. No issue or RFC required. Report suspected vulnerabilities privately via SECURITY.md instead of opening a PR. -->
 
-<!-- Required: every pull request to Goodbase must link to a corresponding RFC-style GitHub issue. Pull requests without one will be rejected. Use `Closes #<number>` when this PR completes the RFC, or `Refs #<number>` for a partial change. -->
+## Related issue
 
-Closes #
+<!-- For other external contributions, link the RFC agreed before implementation. Use Closes #123 or Refs #123. -->
 
 ## What changed
 

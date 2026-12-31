@@ -12,6 +12,8 @@ Standalone client starter templates are distributed as independent GitHub templa
 
 > **Working on Goodbase itself?** If you are modifying upstream Goodbase apps (`app/apps/goodbase*`), workspace packages (`packages/*`), `sdks/swift/`, `crates/goodbase-*`, or `clients/cli/src/commands/base.rs`, load the **`gb-develop`** skill ([`.agents/skills/gb-develop/SKILL.md`](.agents/skills/gb-develop/SKILL.md)) before making changes.
 
+For external contributions, follow [CONTRIBUTING.md](CONTRIBUTING.md). Typos and small bug fixes need no issue or RFC. Discuss other changes in an RFC before writing code.
+
 ## Ownership boundary
 
 Keep all product code in user-owned locations and leave upstream Goodbase files unmodified so you can rebase on `upstream/main` cleanly:

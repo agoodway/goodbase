@@ -1,12 +1,12 @@
 ---
 name: gb-bug-issue-open
 disable-model-invocation: true
-description: Draft and open a GitHub bug report for broken or regressed Goodbase behavior. Use for reporting an observed defect without proposing a design or implementation. Use gb-rfc-issue-open for proposed changes and contributions.
+description: Drafts and opens a GitHub bug report for broken or regressed Goodbase behavior. Use for reporting an observed defect without proposing a design or implementation.
 ---
 
 # Report a Goodbase bug
 
-Keep the report focused on what went wrong. A reporter can file a bug without proposing a fix. A contributor who later wants to implement a fix still needs a discussed RFC linking to the report. Stop after reporting.
+Keep the report focused on what went wrong. Stop after reporting. Small bug fixes need no issue or RFC. For larger external fixes, link the report in an RFC and agree on the approach before coding. See [CONTRIBUTING.md](../../../CONTRIBUTING.md).
 
 ## Check scope and duplicates
 

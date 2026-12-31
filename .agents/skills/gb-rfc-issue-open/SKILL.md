@@ -1,14 +1,16 @@
 ---
 name: gb-rfc-issue-open
 disable-model-invocation: true
-description: Drafts and opens RFC-style GitHub issues for proposing changes to Goodbase before writing code or opening a pull request. Use when contributing a change, proposing a feature, requesting an upstream extension point, proposing a bug fix, or asked to write an RFC. For standalone bug reports use gb-bug-issue-open. Not for writing implementation code, opening pull requests, or commenting on unrelated issues.
+description: Drafts and opens Goodbase RFC issues for features, extension points and larger fixes. Use for external proposals or explicit RFC requests. Typos and small bug fixes need no RFC. For standalone bug reports use gb-bug-issue-open.
 ---
 
 # Opening RFC Issues
 
 Drafts a structured RFC-style GitHub issue for Goodbase and opens it for maintainer discussion before any code is written.
 
-Goodbase rejects pull requests that do not have a corresponding RFC-style GitHub issue. While running this skill, do not write implementation code, edit application files, or open a pull request. Never run `gh issue create` until the user has reviewed and explicitly confirmed the full draft, title, and target repository.
+Check [CONTRIBUTING.md](../../../CONTRIBUTING.md) first. For a typo or small bug fix, recommend a direct pull request unless the user explicitly wants an RFC. For suspected vulnerabilities, follow [SECURITY.md](../../../SECURITY.md) privately before any public search or post.
+
+While running this skill, do not write implementation code, edit application files, or open a pull request. Never run `gh issue create` until the user has reviewed and explicitly confirmed the full draft, title, and target repository.
 
 ## Workflow
 

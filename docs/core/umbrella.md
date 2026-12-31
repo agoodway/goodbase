@@ -97,7 +97,7 @@ Running `mix ecto.setup` or `mix run apps/goodbase/priv/repo/seeds.exs` calls `G
 
 ## Contributing
 
-Before writing code or opening a pull request, open an RFC-style GitHub issue to discuss the proposed change. Maintainers reject pull requests without one. See [Contributing in the root README](../../README.md#contributing), or use the repository's `gb-rfc-issue-open` skill in [`.agents/skills/gb-rfc-issue-open/SKILL.md`](../../.agents/skills/gb-rfc-issue-open/SKILL.md) to draft and open the issue.
+Typos and small bug fixes can go straight to a pull request. For other external contributions, follow the [contribution guide](../../CONTRIBUTING.md) to discuss an RFC before writing code.
 
 ## Worktrees and their databases
 

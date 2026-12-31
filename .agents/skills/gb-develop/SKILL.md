@@ -8,7 +8,7 @@ description: Guides upstream Goodbase development. Use when changing the Elixir 
 
 Use this skill whenever you are changing Goodbase itself rather than building a downstream user product.
 
-External contributors proposing an upstream change should use `gb-rfc-issue-open` before writing code. Internal development does not require an RFC.
+Internal development, typos and small bug fixes need no RFC. For other external contributions, use `gb-rfc-issue-open` and agree on the proposal before writing code. See [CONTRIBUTING.md](../../../CONTRIBUTING.md) for the boundary.
 
 ## Ownership & Rebase-Safety Rules
 
