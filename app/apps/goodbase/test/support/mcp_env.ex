@@ -46,6 +46,19 @@ defmodule GoodBase.MCPEnv do
   end
 
   @doc """
+  Removes any configured `server:`, so the running app serves the default one
+  even in a product that sets its own, restarting and restoring as
+  `put_mcp_server/1` does.
+  """
+  @spec delete_mcp_server() :: :ok
+  def delete_mcp_server do
+    put_mcp_servers([])
+    config = Application.get_env(:goodbase, GoodBase.MCP, [])
+    Application.put_env(:goodbase, GoodBase.MCP, Keyword.delete(config, :server))
+    restart_mcp_supervisor()
+  end
+
+  @doc """
   Serves `admin_server` (or disables admin MCP when `nil`) from the running
   app, restarting `GoodBase.MCP.Supervisor` and restoring on exit.
   """
@@ -70,11 +83,13 @@ defmodule GoodBase.MCPEnv do
     do: put_mcp_servers(components: components)
 
   @doc """
-  Sets `:extra_mcp_components` on `:goodbase` and restarts
-  `GoodBase.MCP.Supervisor`, restoring both on exit.
+  Mounts only `extra` beside the server: sets `:extra_mcp_components` on
+  `:goodbase`, clears the `components:` a product may configure, and restarts
+  `GoodBase.MCP.Supervisor`, restoring all of them on exit.
   """
   @spec put_extra_mcp_components(keyword()) :: :ok
   def put_extra_mcp_components(extra) when is_list(extra) do
+    put_mcp_components([])
     original = Application.fetch_env(:goodbase, :extra_mcp_components)
 
     on_exit(fn ->

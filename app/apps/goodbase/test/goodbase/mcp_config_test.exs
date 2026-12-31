@@ -4,7 +4,7 @@ defmodule GoodBase.MCPConfigTest do
 
   @moduletag :mcp
 
-  import GoodBase.MCPEnv, only: [put_mcp_env: 1]
+  import GoodBase.MCPEnv, only: [delete_mcp_server: 0, put_mcp_env: 1]
 
   alias GoodBase.MCP
 
@@ -22,6 +22,7 @@ defmodule GoodBase.MCPConfigTest do
   end
 
   test "server/0 defaults to the default server module and reads config" do
+    delete_mcp_server()
     assert MCP.server() == GoodBase.MCP.DefaultServer
     put_mcp_env(server: MyApp.Server)
     assert MCP.server() == MyApp.Server

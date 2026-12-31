@@ -10,7 +10,8 @@ defmodule GoodBase.MCP.SupervisorTest do
   alias GoodBase.Authorization.Rule
   alias GoodBase.MCP.Policy
 
-  test "with no override the test env serves the default server" do
+  test "with no configured server the default server runs" do
+    delete_mcp_server()
     put_extra_mcp_components([])
     assert GoodBase.MCP.server() == GoodBase.MCP.DefaultServer
 
