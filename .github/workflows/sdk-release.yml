@@ -4,12 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "Release mode: local-dry-run (rehearse locally) or publish (push public SDKs)"
+        description: "Check only (local-dry-run), publish npm only (publish-npm), or publish all SDKs (publish)"
         required: true
         default: local-dry-run
         type: choice
         options:
           - local-dry-run
+          - publish-npm
           - publish
       tag:
         description: "Semver release tag (e.g. 0.1.0-alpha.1)"
@@ -60,20 +61,25 @@ jobs:
 
   publish-ts:
     needs: [gates, swift-gate]
-    if: inputs.mode == 'publish'
+    if: inputs.mode == 'publish' || inputs.mode == 'publish-npm'
+    permissions:
+      contents: read
+      id-token: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
       - name: Publish @agoodway/goodbase-* in dependency order
-        env:
-          NPM_CONFIG_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           for pkg in theme webmcp api-client ui webmcp-react react search-react; do
-            (cd "packages/$pkg" && bun publish --access public)
+            (cd "packages/$pkg" && bun pm pack --filename "$RUNNER_TEMP/$pkg.tgz" --quiet)
+            npm publish "$RUNNER_TEMP/$pkg.tgz" --access public --provenance --tag latest
           done
 
   publish-rust:

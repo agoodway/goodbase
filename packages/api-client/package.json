@@ -50,5 +50,10 @@
   "devDependencies": {
     "@tanstack/react-query": "^5.75.0",
     "@types/bun": "^1.2.15"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/agoodway/goodbase.git",
+    "directory": "packages/api-client"
   }
 }

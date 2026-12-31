@@ -38,5 +38,10 @@
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "typescript": "^5.8.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/agoodway/goodbase.git",
+    "directory": "packages/search-react"
   }
 }

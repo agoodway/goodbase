@@ -17,7 +17,11 @@ A failed check fails its Actions workflow. To block merges, require these GitHub
 | `generation` | `typescript` |
 | `swift-sdk` | `swift` |
 
-The manual SDK Release workflow runs its own `gates` and `swift-gate` jobs for both dry runs and publishing. Publishing requires both jobs to pass and the `publish` mode.
+The manual [SDK Release workflow](../../.github/workflows/sdk-release.yml) requires both `gates` and `swift-gate` to pass. `local-dry-run` checks the SDKs without publishing. `publish-npm` publishes only the seven npm packages. `publish` also releases Rust and Swift.
+
+Before publishing, configure [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) on **each package** for GitHub Actions, owner `agoodway`, repository `goodbase`, workflow `sdk-release.yml`, with no environment. The npm job uses GitHub's identity token and requests provenance. Bun packs the tarballs so workspace dependencies resolve to versions.
+
+Give all seven manifests unused versions, refresh `bun.lock` with `bun install`, and run `local-dry-run` on the release commit. The workflow's `tag` input only tags Swift. npm uses the manifest versions and updates `latest`, even for prereleases. After release, check each package's provenance link on npm against the release commit.
 
 Run a named workflow locally from the repository root:
 

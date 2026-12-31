@@ -25,5 +25,10 @@
   "devDependencies": {
     "@types/bun": "^1.2.15",
     "typescript": "^5.8.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/agoodway/goodbase.git",
+    "directory": "packages/theme"
   }
 }
