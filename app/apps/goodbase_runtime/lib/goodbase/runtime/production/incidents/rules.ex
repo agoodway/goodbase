@@ -32,7 +32,7 @@ defmodule GoodBase.Runtime.Production.Incidents.Rules do
 
   defp terminal?(%{kind: :handle_event, phase: phase, action: action} = e)
        when phase in [:stop, :exception] do
-    valid_event?(e, [:action]) and (is_nil(action) or Fields.label?(action))
+    valid_event?(e, [:action, :detail]) and (is_nil(action) or Fields.label?(action))
   end
 
   defp terminal?(_), do: false
@@ -48,6 +48,20 @@ defmodule GoodBase.Runtime.Production.Incidents.Rules do
     do: Map.get(rule, :action, a) == a
 
   defp matches?(_, _), do: false
+
+  @doc """
+  Whether this terminal's private operation detail may be stored. The action must
+  be a unit that the account captures.
+  """
+  @spec captured?(Policy.t(), map()) :: boolean()
+  def captured?(policy, %{detail: _, account_id: id, action: action}) when is_binary(action) do
+    case Policy.account(policy, Policy.pin(policy), id) do
+      {:ok, account} -> is_map_key(Policy.captures(account), action)
+      :error -> false
+    end
+  end
+
+  def captured?(_, _), do: false
 
   @doc "Accepts only projected descendants of this exact tenant, boot and root."
   @spec child?(map(), map()) :: boolean()

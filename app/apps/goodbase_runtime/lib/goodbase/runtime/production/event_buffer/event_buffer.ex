@@ -348,14 +348,14 @@ defmodule GoodBase.Runtime.Production.EventBuffer do
   end
 
   defp claim(state, %{handle: handle} = ring, match, {event, stage, staged}) do
-    {before, stamp, terminal} = stage
+    {before, stamp, detail, terminal} = stage
     slots = state.ingress.slots
     result = Draft.materialize(event, handle)
 
     with :current <- Lease.status(handle.watch, handle.account_id),
          1 <- :ets.select_delete(slots, match),
          ^stamp <- :atomics.get(handle.node.fence, 1) do
-      append(state, ring, result, {before, stamp}, staged)
+      append(state, ring, result, {before, stamp, detail}, staged)
     else
       :pending ->
         :pending
@@ -376,13 +376,13 @@ defmodule GoodBase.Runtime.Production.EventBuffer do
     end
   end
 
-  defp append(state, ring, result, {before, stamp}, staged) do
+  defp append(state, ring, result, {before, stamp, detail}, staged) do
     case result do
       {:ok, event} when event.bytes <= ring.handle.limits.event_bytes ->
         now = state.clock.()
         current = Ring.sweep(ring, now)
         state = replace(state, ring, current)
-        next = commit(state, current, event, before, now, staged)
+        next = commit(state, current, {event, detail}, before, now, staged)
         state = replace(state, current, next)
         %{state | capture: Capture.commit(state.capture, current, next, event.payload, stamp)}
 

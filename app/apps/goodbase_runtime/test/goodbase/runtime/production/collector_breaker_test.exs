@@ -2,8 +2,9 @@ defmodule GoodBase.Runtime.Production.CollectorBreakerTest do
   use ExUnit.Case, async: false
 
   alias GoodBase.Accounts.{Account, AccountUser, Scope, User}
+  alias GoodBase.Instrumentation
   alias GoodBase.Runtime.Production.Access.Lease
-  alias GoodBase.Runtime.Production.{Collector, EventBuffer, Policy, TenantGrant}
+  alias GoodBase.Runtime.Production.{Collector, EventBuffer, OperationDetail, Policy, TenantGrant}
   alias GoodBase.Runtime.Production.Collector.Breaker
   alias Phoenix.LiveView.Socket
 
@@ -442,6 +443,352 @@ defmodule GoodBase.Runtime.Production.CollectorBreakerTest do
     end
   end
 
+  describe "invitation operation" do
+    @describetag :invite
+    setup :start_collector
+
+    test "one operation completes privately and leaves query numbering alone", ctx do
+      invite(ctx.a, fn scope ->
+        assert {:ok, @private} = operation(scope, fn -> {:ok, @private} end)
+        operation(scope, "members.remove", fn -> :ok end)
+      end)
+
+      assert_invite(ctx, completed("success"))
+      assert %{losses: losses} = page(ctx, ctx.a)
+      assert losses == %{}
+      assert [{"start", "1"}, {"stop", "2"}] = sequence(ctx)
+      refute inspect(Process.get()) =~ ctx.a.id
+    end
+
+    test "ordinary invitation saves never trip", ctx do
+      # About 0.8 ms per save: start, operation start, 22 queries, operation stop and stop.
+      per_event = 30_000
+
+      for window <- 1..3 do
+        Process.put(:step, per_event)
+
+        # EventBuffer admits 200 events per account per second and its test clock stands
+        # still, so tenant A can open only a few 24-row saves in this test.
+        for _ <- 1..2 do
+          invite(ctx.a, fn scope ->
+            operation(scope, fn -> for _ <- 1..22, do: emit(:query, nil) end)
+          end)
+        end
+
+        Process.delete(:step)
+
+        assert %{mode: :closed, trips: 0, last_window: last} = check(ctx, 10 * window)
+
+        assert last == %{
+                 roots: 2,
+                 roots_over_limit: 0,
+                 runtime_ns: 2 * 26 * per_event,
+                 verdict: :below
+               }
+      end
+    end
+
+    test "raises, throws and unlisted outcomes are told apart", ctx do
+      for {fun, expected} <- [
+            {fn -> raise @private end, completed("exception")},
+            {fn -> throw(@private) end, completed("exception")},
+            {fn -> :accepted end, completed("accepted")},
+            {fn -> :cancelled end, completed("cancelled")},
+            {fn -> :surprise end, completed("unknown")}
+          ] do
+        invite(ctx.a, fn scope ->
+          try do
+            Instrumentation.operation(scope, "members.invite", [classify: & &1], fun)
+          catch
+            _, _ -> :ok
+          end
+        end)
+
+        assert_invite(ctx, expected)
+      end
+    end
+
+    test "nested and sequential eligible starts stay ambiguous", ctx do
+      ok = fn -> :ok end
+
+      for body <- [
+            fn scope -> operation(scope, fn -> operation(scope, ok) end) end,
+            fn scope -> for _ <- 1..3, do: operation(scope, ok) end
+          ] do
+        invite(ctx.a, body)
+        assert_invite(ctx, %{"status" => "ambiguous"})
+      end
+    end
+
+    test "a save without its own operation is incomplete", ctx do
+      invite(ctx.a, fn _ -> :ok end)
+      assert_invite(ctx, %{"status" => "incomplete"})
+
+      invite(ctx.a, fn scope ->
+        Task.await(Task.async(fn -> operation(scope, fn -> :ok end) end))
+      end)
+
+      assert_invite(ctx, %{"status" => "incomplete"})
+    end
+
+    test "another member, account or an impersonator withdraws the evidence", ctx do
+      scope = ctx.a.socket.assigns.current_scope
+      other = ctx.b.socket.assigns.current_scope
+
+      for foreign <- [
+            other,
+            nil,
+            put_in(scope.account_user.id, Ecto.UUID.generate()),
+            put_in(scope.account_user.locked_at, DateTime.utc_now()),
+            %{scope | impersonator: other.user}
+          ] do
+        invite(ctx.a, fn scope ->
+          operation(scope, fn -> :ok end)
+          operation(foreign, fn -> :ok end)
+        end)
+
+        assert_invite(ctx, nil)
+      end
+    end
+
+    test "forged and malformed events never complete", ctx do
+      incomplete = %{"status" => "incomplete"}
+      stop = {:stop, %{duration: 1}, %{}}
+      too_long = {:stop, %{duration: System.convert_time_unit(61, :second, :native)}, %{}}
+
+      for {events, expected} <- [
+            {[{:start, %{}, %{}}, stop], completed("success")},
+            {[{:start, %{}, %{}}, too_long], incomplete},
+            {[stop], incomplete},
+            {[{:start, %{}, %{}}], incomplete},
+            {[{:start, %{}, %{version: 2}}, stop], incomplete},
+            {[{:start, %{}, %{revision: 2}}, stop], incomplete},
+            {[{:start, %{}, %{build_id: "unknown"}}, stop], incomplete},
+            {[{:start, %{}, %{build_id: "another-build"}}, stop], incomplete},
+            {[{:start, %{}, %{build_id: nil}}, stop], incomplete},
+            {[{:start, %{}, %{}}, {:stop, %{duration: -1}, %{}}, stop], incomplete},
+            {[{:start, %{}, %{}}, {:stop, %{}, %{}}], incomplete},
+            {[{:start, %{}, %{}}, {:stop, nil, %{}}], incomplete},
+            {[{:start, %{}, %{}}, {:stop, %{duration: 1}, %{outcome: @private}}], incomplete},
+            {[{:start, %{}, %{}}, {:stop, %{duration: 1}, %{outcome: :exception}}], incomplete},
+            {[{:start, %{}, %{}}, {:exception, %{duration: 1}, %{}}], incomplete},
+            {[{:start, %{}, %{}}, {:stop, %{duration: 1}, %{revision: 2}}], incomplete},
+            {[{:start, %{}, %{}}, {:stop, %{duration: 1}, %{operation_id: "other"}}], incomplete},
+            {[{:start, %{}, %{}}, stop, stop], %{"status" => "ambiguous"}},
+            {[{:start, %{}, %{operation_id: nil}}, stop], nil},
+            {[{:start, %{}, %{impersonating?: true}}, stop], nil}
+          ] do
+        invite(ctx.a, fn scope ->
+          operation(scope, "test.envelope", fn ->
+            for {phase, measurements, changes} <- events do
+              forge(phase, measurements, Map.merge(genuine(), changes))
+            end
+
+            forge(:start, nil, nil)
+            forge(:start, %{}, %{})
+          end)
+        end)
+
+        assert_invite(ctx, expected)
+      end
+    end
+
+    test "only the opted-in account's component save is armed", ctx do
+      for {tenant, changes} <- [
+            {ctx.b, %{}},
+            {ctx.a, %{event: "validate"}},
+            {ctx.a, %{component: __MODULE__}}
+          ] do
+        invite(tenant, fn scope -> operation(scope, fn -> :ok end) end, changes)
+        assert_invite(ctx, nil, tenant)
+      end
+    end
+
+    test "a terminal after the callback cannot reach the next one", ctx do
+      parent = self()
+
+      operation(ctx.a.socket.assigns.current_scope, "test.envelope", fn ->
+        late = genuine()
+        invite(ctx.a, fn _ -> forge(:start, %{}, late) end)
+        assert_invite(ctx, %{"status" => "incomplete"})
+        forge(:stop, %{duration: 1}, late)
+        invite(ctx.a, fn _ -> forge(:stop, %{duration: 1}, late) end)
+        assert_invite(ctx, %{"status" => "incomplete"})
+        send(parent, :done)
+      end)
+
+      assert_received :done
+    end
+
+    test "an expired lease cannot match while its process is suspended", ctx do
+      invite(ctx.a, fn scope ->
+        page(ctx, ctx.a)
+        :sys.suspend(ctx.a.lease)
+        :atomics.put(ctx.lease_offset, 1, 5_000)
+
+        try do
+          operation(scope, fn -> :ok end)
+        after
+          :atomics.put(ctx.lease_offset, 1, 0)
+          :sys.resume(ctx.a.lease)
+        end
+      end)
+
+      assert_invite(ctx, nil)
+      invite(ctx.a, fn scope -> operation(scope, fn -> :ok end) end)
+      assert_invite(ctx, completed("success"))
+    end
+
+    test "losing the lease mid-operation leaves nothing behind", ctx do
+      invite(ctx.a, fn scope ->
+        operation(scope, fn ->
+          stop_supervised!(Lease)
+          Collector.status()
+          :ok
+        end)
+      end)
+
+      refute inspect(Process.get()) =~ ctx.a.id
+      for name <- operations(), do: assert(handlers(name) == [])
+      assert {:error, :not_found} = EventBuffer.list(ctx.writer, ctx.a.grant)
+    end
+
+    test "a breaker trip or handler repair cannot complete an interrupted save", ctx do
+      invite(ctx.a, fn scope ->
+        operation(scope, fn ->
+          :telemetry.detach(Collector)
+          check(ctx, 0)
+          :ok
+        end)
+      end)
+
+      assert %{observations: [], losses: %{handler_down: 1}} = page(ctx, ctx.a)
+      for name <- operations(), do: assert([_] = handlers(name))
+
+      invite(ctx.a, fn scope ->
+        operation(scope, fn ->
+          :sys.replace_state(ctx.writer, &Map.put(&1, :pressure, :binary.copy(<<1>>, @limit)))
+          assert %{mode: :open} = check(ctx, 1)
+          :ok
+        end)
+      end)
+
+      assert %{observations: [], losses: %{overload: _}} = page(ctx, ctx.a)
+      shed = Collector.status().suppressed_callbacks
+      operation(ctx.a.socket.assigns.current_scope, fn -> :ok end)
+      assert Collector.status().suppressed_callbacks == shed
+
+      stop_supervised!(Collector)
+      for name <- operations(), do: assert(handlers(name) == [])
+    end
+  end
+
+  describe "without an opted-in account" do
+    setup :start_collector
+
+    test "operation events are never attached", ctx do
+      for name <- operations(), do: assert(handlers(name) == [])
+      :telemetry.detach(Collector)
+      check(ctx, 0)
+      for name <- operations(), do: assert(handlers(name) == [])
+    end
+  end
+
+  defp operations,
+    do: for(phase <- [:start, :stop, :exception], do: [:goodbase, :operation, phase])
+
+  defp handlers(event),
+    do:
+      Enum.filter(
+        :telemetry.list_handlers(event),
+        &(&1.id in [Collector, {Collector, :operation}])
+      )
+
+  defp operation(scope, name \\ "members.invite", fun),
+    do: Instrumentation.operation(scope, name, fun)
+
+  defp genuine do
+    %{
+      version: 1,
+      name: "members.invite",
+      revision: 1,
+      operation_id: Instrumentation.current_operation_id(),
+      build_id: Instrumentation.build_id(),
+      impersonating?: false,
+      outcome: :success
+    }
+  end
+
+  defp forge(phase, measurements, metadata) do
+    event = [:goodbase, :operation, phase]
+    [handler] = handlers(event)
+    assert :ok = handler.function.(event, measurements, metadata, handler.config)
+  end
+
+  defp invite(tenant, fun, changes \\ %{}) do
+    meta =
+      Map.merge(
+        %{
+          socket: tenant.socket,
+          component: GoodBaseWeb.AccountUserFormComponent,
+          event: "save",
+          telemetry_span_context: make_ref()
+        },
+        changes
+      )
+
+    # Telemetry reads its handlers before it calls them, so a stop can outrun a detach.
+    stop = [:phoenix, :live_component, :handle_event, :stop]
+    [handler] = handlers([:phoenix, :live_component, :handle_event, :start])
+    [last] = handlers(stop)
+
+    handler.function.(
+      [:phoenix, :live_component, :handle_event, :start],
+      %{},
+      meta,
+      handler.config
+    )
+
+    fun.(tenant.socket.assigns.current_scope)
+    duration = System.convert_time_unit(60, :second, :native)
+    last.function.(stop, %{duration: duration}, meta, last.config)
+  end
+
+  # The supplement is private to the writer, so no read API exposes it.
+  defp assert_invite(ctx, expected, tenant \\ nil) do
+    tenant = tenant || ctx.a
+    page(ctx, tenant)
+    state = :sys.get_state(ctx.writer)
+
+    cut =
+      state.rings[state.accounts[tenant.id]].roots |> Map.values() |> Enum.max_by(& &1.start_us)
+
+    assert %{phase: "stop", duration_us: duration} = cut.terminal
+
+    case expected do
+      %{"status" => "complete"} ->
+        assert OperationDetail.valid?(cut.detail, duration)
+        assert Map.take(cut.detail, Map.keys(expected)) == expected
+
+      _ ->
+        assert cut.detail == expected
+    end
+  end
+
+  defp sequence(ctx) do
+    state = :sys.get_state(ctx.writer)
+    rows = state.rings[state.accounts[ctx.a.id]].rows
+    for {_, %{payload: row}} <- :queue.to_list(rows), do: {row["phase"], row["emitter_seq"]}
+  end
+
+  defp completed(outcome) do
+    %{
+      "status" => "complete",
+      "build_id" => Instrumentation.build_id(),
+      "outcome" => outcome
+    }
+  end
+
   defp trip(ctx) do
     save(ctx.a, @slow)
     slow_roots(ctx)
@@ -569,9 +916,19 @@ defmodule GoodBase.Runtime.Production.CollectorBreakerTest do
     assert :ok = handler.function.(event, %{duration: 1}, meta, handler.config)
   end
 
-  defp start_collector(_) do
+  defp start_collector(tags) do
     {scenario, []} = Code.eval_file("../../../fixtures/production/scenario_helper.exs", __DIR__)
-    {:ok, policy} = Policy.parse(scenario.policy)
+    aliases = %{{"GoodBaseWeb.AccountUserFormComponent", "save"} => "members.add"}
+    capture = %{aliases: aliases, capture_units: ["members.add"]}
+    accounts = scenario.policy[:accounts]
+
+    accounts =
+      case tags[:invite] do
+        true -> List.update_at(accounts, 0, &Map.merge(&1, capture))
+        nil -> accounts
+      end
+
+    {:ok, policy} = Policy.parse(Keyword.put(scenario.policy, :accounts, accounts))
     lease_offset = :atomics.new(1, [])
 
     lease_clock = fn ->

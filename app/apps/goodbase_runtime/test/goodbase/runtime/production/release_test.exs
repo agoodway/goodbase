@@ -1,14 +1,54 @@
 defmodule GoodBase.Runtime.Production.ReleaseTest do
   use GoodBaseWeb.ConnCase, async: false
   import Ecto.Query, only: [from: 2]
+  import ExUnit.CaptureLog
   alias GoodBase.Accounts.Account
-  alias GoodBase.{Repo, TestEnv}
+  alias GoodBase.{Features, Repo, TestEnv}
   alias GoodBase.Runtime.{Identity, Production, SettingsSave}
   alias GoodBase.Runtime.Local.Listener
   alias GoodBase.Runtime.Production.Access.Lease
   alias GoodBase.Runtime.Production.{Collector, Operator, Policy, Reads, Release}
   alias GoodBase.Runtime.Production.Storage.{Incident, NodeRegistration}
   alias GoodBase.Runtime.Tracing.Manager
+
+  defmodule SendLive do
+    use Phoenix.LiveView
+    def render(assigns), do: ~H"<p>send</p>"
+    def handle_event("send", _, socket), do: {:noreply, socket}
+  end
+
+  # A plugin's feature source whose unit names its own page event.
+  defmodule PluginSource do
+    @behaviour GoodBase.Features.Source
+
+    def feature do
+      %{
+        id: "acme.units",
+        units: [
+          %{
+            id: "acme.units.send",
+            name: "Send an invoice",
+            operations: ["acme.units.send"],
+            entrypoints: [{SendLive, "send"}],
+            outcomes: %{success: "the customer has it"}
+          }
+        ]
+      }
+    end
+  end
+
+  # members.add as a build would declare it after renaming its form component.
+  defmodule RenamedMembers do
+    @behaviour GoodBase.Features.Source
+
+    alias GoodBaseWeb.Features.Members
+
+    def feature do
+      %{units: [unit | rest]} = feature = Members.feature()
+      renamed = %{unit | entrypoints: [{GoodBaseWeb.AccountUserFormRenamed, "save"}]}
+      %{feature | units: [renamed | rest]}
+    end
+  end
 
   setup :register_and_log_in_user
 
@@ -137,6 +177,52 @@ defmodule GoodBase.Runtime.Production.ReleaseTest do
     assert Repo.get!(Incident, incident.id).state == :sealed
   end
 
+  @tag capture_log: true
+  test "a build that renamed a captured unit's module fails at boot and names the unit", c do
+    on_exit(fn -> Features.publish!() end)
+    policy = capture_policy(c, %{"members.add" => [slow_ms: 750]})
+    assert {:ok, :applied} = Operator.provision(policy, :absent)
+    Features.publish!(sources: [{"members", RenamedMembers}], strict: true)
+
+    log =
+      capture_log(fn ->
+        ref = Process.monitor(start_supervised!(Release))
+        assert_receive {:DOWN, ^ref, :process, _, :shutdown}, 2000
+      end)
+
+    assert log =~
+             ~s(captured unit "members.add" declares the entry point {"GoodBaseWeb.AccountUserFormRenamed", "save"}, but that module isn't a LiveView or component)
+
+    refute Process.whereis(Reads)
+    assert Release.active() == :error
+  end
+
+  @tag capture_log: true
+  test "a plugin's unit with entry points can be captured and the release boots", c do
+    on_exit(fn -> Features.publish!() end)
+
+    plugin =
+      {"plugin acme.units feature_source units", PluginSource,
+       %{id: "acme.units", app: :goodbase_runtime}}
+
+    Features.publish!(sources: [{"members", GoodBaseWeb.Features.Members}, plugin], strict: true)
+    capture = %{"acme.units.send" => [exceptions: true], "members.add" => [slow_ms: 750]}
+    policy = capture_policy(c, capture)
+    assert {:ok, :applied} = Operator.provision(policy, :absent)
+    start_supervised!(Release)
+    eventually(fn -> Process.whereis(Reads) end)
+
+    assert {:ok, active} = Release.active()
+    assert {:ok, settings} = Policy.account(active, Policy.pin(active), c.tenant.id)
+
+    assert Policy.captures(settings) == %{
+             "acme.units.send" => {"acme.units.send", 1},
+             "members.add" => {"members.invite", 1}
+           }
+
+    assert settings.aliases[{inspect(SendLive), "send"}] == "acme.units.send"
+  end
+
   test "Policy.parse is called only at boot and by Operator" do
     lib = Path.expand("../../../../lib", __DIR__)
 
@@ -149,6 +235,13 @@ defmodule GoodBase.Runtime.Production.ReleaseTest do
              "goodbase/runtime/production/operator.ex",
              "goodbase/runtime/production/release.ex"
            ]
+  end
+
+  defp capture_policy(c, capture) do
+    tenant = %{id: c.tenant.id, capture: capture}
+    policy = Keyword.put(c.policy, :accounts, [tenant])
+    Application.put_env(:goodbase_runtime, Production, policy)
+    policy
   end
 
   defp slow_settings do

@@ -51,6 +51,37 @@ defmodule GoodBase.Runtime.Production.OperatorTest do
     assert events(c) == [{:policy_activated, 7}]
   end
 
+  test "changing the captured units requires a higher generation in both directions", c do
+    [account] = c.options[:accounts]
+    aliases = %{{"GoodBaseWeb.AccountUserFormComponent", "save"} => "members.add"}
+    c = %{c | options: Keyword.put(c.options, :accounts, [Map.put(account, :aliases, aliases)])}
+    {on, off} = {["members.add"], []}
+
+    options = fn generation, capture ->
+      accounts = [Map.merge(account, %{aliases: aliases, capture_units: capture})]
+      Keyword.merge(c.options, policy_version: generation, accounts: accounts)
+    end
+
+    assert {:ok, :applied} = Operator.provision(c.options, :absent)
+    assert {:ok, :unchanged} = Operator.provision(options.(7, off), :absent)
+    assert {:error, :conflict} = Operator.provision(options.(7, on), :absent)
+    assert {:error, :conflict} = Operator.provision(options.(7, on), 6)
+    assert {:error, :invalid_generation} = Operator.provision(options.(7, on), 7)
+    assert {:error, :invalid_policy} = Operator.provision(options.(8, ["members.typo"]), 7)
+    assert Storage.pin(c.deployment) == pin(c.options)
+
+    assert {:ok, :applied} = Operator.provision(options.(8, on), 7)
+    assert {:ok, :unchanged} = Operator.provision(options.(8, on), 7)
+    assert {:error, :conflict} = Operator.provision(options.(8, off), 7)
+    assert Storage.pin(c.deployment) == pin(options.(8, on))
+
+    without = Keyword.put(c.options, :policy_version, 9)
+    assert {:ok, :applied} = Operator.provision(without, 8)
+    assert {:ok, :unchanged} = Operator.provision(options.(9, off), 8)
+    assert Storage.pin(c.deployment) == pin(without)
+    assert events(c) == for(generation <- 7..9, do: {:policy_activated, generation})
+  end
+
   test "disable preserves the tombstone and even rollback requires a higher generation", c do
     assert {:ok, :applied} = Operator.provision(c.options, :absent)
     assert {:error, :conflict} = Operator.disable(c.deployment, 6)

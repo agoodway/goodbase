@@ -8,6 +8,9 @@ defmodule GoodBase.Runtime.Production.Incidents do
   Keep the original terminal with the worker. Retry reserve with the same
   terminal or seal with the same id after an uncertain commit. A lost worker
   leaves a bounded pending claim for sweep, never a cross-boot reconstruction.
+
+  Reservation fixes the stored projection. An authorized terminal with an
+  :detail entry reserves prod-operation-v1, and every other terminal prod-v1.
   """
   import Ecto.Query
   alias GoodBase.Repo
@@ -32,21 +35,22 @@ defmodule GoodBase.Runtime.Production.Incidents do
           equality_accounts: MapSet.t(binary())
         }
   @type terminal :: %{
-          deployment: binary(),
-          account_id: binary(),
-          runtime_id: binary(),
-          release_id: binary(),
-          epoch: binary(),
-          root_id: binary(),
-          observation_id: binary(),
-          event_id: binary(),
-          seq: pos_integer(),
-          mono_us: integer(),
-          triggered_at: DateTime.t(),
-          kind: :handle_event,
-          phase: :stop | :exception,
-          action: binary() | nil,
-          duration_us: non_neg_integer() | nil
+          required(:deployment) => binary(),
+          required(:account_id) => binary(),
+          required(:runtime_id) => binary(),
+          required(:release_id) => binary(),
+          required(:epoch) => binary(),
+          required(:root_id) => binary(),
+          required(:observation_id) => binary(),
+          required(:event_id) => binary(),
+          required(:seq) => pos_integer(),
+          required(:mono_us) => integer(),
+          required(:triggered_at) => DateTime.t(),
+          required(:kind) => :handle_event,
+          required(:phase) => :stop | :exception,
+          required(:action) => binary() | nil,
+          required(:duration_us) => non_neg_integer() | nil,
+          optional(:detail) => map()
         }
   @origin ~w(deployment account_id runtime_id release_id epoch root_id observation_id action triggered_at)a
   @binding ~w(deployment account_id runtime_id rule_id observation_id trigger_event_id link)a
@@ -142,6 +146,8 @@ defmodule GoodBase.Runtime.Production.Incidents do
       trigger_event_id: event.event_id,
       rule_id: rule.id,
       link: rule.link,
+      projection:
+        if(Rules.captured?(ctx.policy, event), do: "prod-operation-v1", else: "prod-v1"),
       triggered_at: usec(event.triggered_at)
     })
   end
@@ -168,7 +174,8 @@ defmodule GoodBase.Runtime.Production.Incidents do
 
   defp verify(row, claim, now) do
     cond do
-      row.schema_version != "runtime.production.v1" or row.projection != "prod-v1" ->
+      row.schema_version != "runtime.production.v1" or
+          row.projection not in Incident.projections() ->
         Repo.rollback(:incompatible_version)
 
       Map.take(row, Map.keys(claim)) != claim ->

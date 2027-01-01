@@ -20,7 +20,7 @@ defmodule GoodBase.Runtime.Fixtures do
 
   @doc """
   Admits one event the way the production collector does: `Draft.project/5` builds it from a
-  collector frame and `Admission.admit/4` stages it.
+  collector frame and `Admission.admit/5` stages it.
 
     * `binding` - from `EventBuffer.bind/2`. Its `:anchor_us` dates the event as the collector's
       handle does, so shifting it shifts the event's `at`.
@@ -30,15 +30,16 @@ defmodule GoodBase.Runtime.Fixtures do
       `source` is `:live_view` or `:live_component`, `phase` is `:start`, `:stop` or `:exception`
       and a `nil` `event_id` mints one; or `{:query, measurements, metadata}` for a Repo query.
     * `opts` - `:active?` answers whether the breaker is still closed, always by default.
+      `:detail` is the operation supplement, `nil` by default.
   """
   @spec record(EventBuffer.binding_handle(), map(), tuple(), keyword()) :: :ok | {:error, atom()}
   def record(%{token: {table, ref}, anchor_us: anchor}, frame, input, opts \\ []) do
-    opts = Keyword.validate!(opts, active?: fn -> true end)
+    opts = Keyword.validate!(opts, active?: fn -> true end, detail: nil)
 
     case Admission.lookup(table, ref) do
       %{} = handle ->
         event = {:collector, frame, anchor, input}
-        Admission.admit(handle, frame.root, event, {:closed, opts[:active?]})
+        Admission.admit(handle, frame.root, event, {:closed, opts[:active?]}, opts[:detail])
 
       nil ->
         {:error, :unbound}

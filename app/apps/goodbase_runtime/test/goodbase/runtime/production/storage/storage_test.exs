@@ -252,6 +252,43 @@ defmodule GoodBase.Runtime.Production.StorageTest do
     refute Repo.get(IncidentLink, sealed.id)
   end
 
+  test "the projection is immutable and only supported ones are visible in either direction", c do
+    pending = Repo.insert!(%{claim(c) | projection: "prod-operation-v1"})
+
+    reject_change(pending,
+      state: :abandoned,
+      reserved_bytes: nil,
+      pending_until: nil,
+      projection: "prod-v1"
+    )
+
+    invite = seal(pending)
+    reject_change(invite, projection: "prod-v1")
+
+    unknown =
+      %{claim(c) | id: c.hidden.unknown, rule_id: "unknown", projection: "prod-v2"}
+      |> Repo.insert!()
+      |> seal()
+
+    assert [^invite] = Repo.all(Incident.visible(c.trigger))
+    assert Repo.get(Incident.scoped(c.trigger), unknown.id)
+
+    for {row, visible} <- [{invite, [invite]}, {unknown, []}] do
+      occurrence = Ecto.UUID.generate()
+
+      Repo.insert!(%IncidentLink{
+        deployment: row.deployment,
+        account_id: row.account_id,
+        incident_id: row.id,
+        sink: "local",
+        state: :linked,
+        external_id: occurrence
+      })
+
+      assert Repo.all(IncidentLink.reverse(c.trigger, "local", occurrence)) == visible
+    end
+  end
+
   test "daily append-only audit accepts the closed pre-auth shape and excludes metadata", c do
     event = %{c.pre_auth | at: Ecto.Type.cast!(:utc_datetime_usec, c.pre_auth.at)}
     Repo.query!("SELECT runtime_access_partition($1)", [DateTime.to_date(event.at)])

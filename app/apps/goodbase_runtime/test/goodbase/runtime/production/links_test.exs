@@ -8,7 +8,7 @@ defmodule GoodBase.Runtime.Production.LinksTest do
   alias GoodBase.Runtime.Production.Access.Lease
   alias GoodBase.Runtime.Production.{Audit, Incidents, Links, Policy}
   alias GoodBase.Runtime.Production.Links.Delivery
-  alias GoodBase.Runtime.Production.Storage.{IncidentLink, PolicyPin}
+  alias GoodBase.Runtime.Production.Storage.{Incident, IncidentLink, PolicyPin}
   alias GoodBase.Runtime.ProductionReader
 
   defmodule Waiting do
@@ -82,7 +82,8 @@ defmodule GoodBase.Runtime.Production.LinksTest do
       %{
         id: account.id,
         rules: rules,
-        aliases: %{{"GoodBaseWeb.AccountUserFormComponent", "save"} => "members.add"}
+        aliases: %{{"GoodBaseWeb.AccountUserFormComponent", "save"} => "members.add"},
+        capture_units: ["members.add"]
       },
       %{id: other.id, rules: rules}
     ]
@@ -213,6 +214,26 @@ defmodule GoodBase.Runtime.Production.LinksTest do
     boot(c, WrongReceipt)
     assert :unavailable = Links.status(c.tenant, id)
     assert :not_found = Links.reverse_lookup(c.tenant, occurrence)
+  end
+
+  test "an incident with invite detail links both ways without sharing the detail", c do
+    event = Map.put(c.event, :detail, %{"status" => "ambiguous"})
+    id = seal(%{c | event: event}, [:local_performance])
+
+    assert %{projection: "prod-operation-v1", evidence: %{"operation" => _}} =
+             Repo.get!(Incident, id)
+
+    Delivery.scan(%{c | sink: Receipt})
+    assert_receive {:attached, request}
+
+    assert %{incident_id: ^id, target: {:local_performance, "members.add"}} = request
+    assert Enum.sort(Map.keys(request)) == [:incident_id, :rule_id, :target, :triggered_at]
+    assert %{state: :linked, external_id: occurrence} = link(id)
+
+    boot(c, Receipt)
+    assert {:linked, ^occurrence} = Links.status(c.tenant, id)
+    assert :ok = Links.reverse_lookup(c.tenant, occurrence)
+    assert :not_found = Links.reverse_lookup(c.other, occurrence)
   end
 
   test "expiry hides both directions even with a live receipt", c do

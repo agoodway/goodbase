@@ -2,7 +2,8 @@ defmodule GoodBase.Runtime.Production.Collector do
   @moduledoc """
   Owns the node's synchronous production telemetry subscription. Start after
   EventBuffer with its :buffer pid. Handlers bind an account at its first event.
-  Losing the lease or the writer detaches every handler for good.
+  Losing the lease or the writer detaches every handler for good. Operation
+  events are attached only when the policy captures a unit.
   """
 
   use GenServer
@@ -20,6 +21,7 @@ defmodule GoodBase.Runtime.Production.Collector do
         do: [:phoenix, source, :handle_event, phase]
       )
   ]
+  @operations for phase <- [:start, :stop, :exception], do: [:goodbase, :operation, phase]
 
   @doc """
   Attaches once for the supplied :runtime_id, :policy and :buffer.
@@ -90,6 +92,7 @@ defmodule GoodBase.Runtime.Production.Collector do
       state = %{
         table: table,
         source: source,
+        events: events(policy),
         owners: [Process.monitor(buffer), Process.monitor(source.lease)],
         writer: buffer,
         breaker: Breaker.new(clock.()),
@@ -110,11 +113,36 @@ defmodule GoodBase.Runtime.Production.Collector do
     _, _ -> {:stop, :unbound}
   end
 
-  defp attach(%{table: table, source: source, clock: clock}) do
+  defp events(policy) do
+    captures? =
+      Enum.any?(Policy.settings(policy), fn {_, settings} ->
+        Policy.captures(settings) != %{}
+      end)
+
+    if captures?, do: @events ++ @operations, else: @events
+  end
+
+  defp attach(%{table: table, source: source, clock: clock, events: events}) do
     subscription = {{table, source.bindings}, make_ref(), clock}
-    :telemetry.detach(__MODULE__)
+    unsubscribe()
     :ok = :telemetry.attach_many(__MODULE__, @events, &Callback.handle/4, subscription)
+
+    if events != @events do
+      :ok =
+        :telemetry.attach_many(
+          {__MODULE__, :operation},
+          @operations,
+          &Callback.handle/4,
+          subscription
+        )
+    end
+
     subscription
+  end
+
+  defp unsubscribe do
+    :telemetry.detach({__MODULE__, :operation})
+    :telemetry.detach(__MODULE__)
   end
 
   defp schedule(state) do
@@ -129,7 +157,7 @@ defmodule GoodBase.Runtime.Production.Collector do
   def handle_info({:DOWN, ref, :process, _, _}, state) do
     if ref in state.owners do
       :ets.delete_all_objects(state.table)
-      :telemetry.detach(__MODULE__)
+      unsubscribe()
       {:noreply, %{state | subscription: nil}}
     else
       {:noreply, state}
@@ -147,7 +175,7 @@ defmodule GoodBase.Runtime.Production.Collector do
   def handle_info(:check, state) do
     state = check_breaker(state)
 
-    if Enum.all?(@events, &attached?(&1, state.subscription)) do
+    if Enum.all?(state.events, &attached?(&1, state.subscription)) do
       {:noreply, state}
     else
       %{bindings: table, node: node, clock: clock} = state.source
@@ -178,9 +206,11 @@ defmodule GoodBase.Runtime.Production.Collector do
   end
 
   defp attached?(event, subscription) do
+    id = if event in @operations, do: {__MODULE__, :operation}, else: __MODULE__
+
     Enum.any?(
       :telemetry.list_handlers(event),
-      &(&1.id == __MODULE__ and &1.config == subscription)
+      &(&1.id == id and &1.config == subscription)
     )
   end
 
@@ -189,7 +219,7 @@ defmodule GoodBase.Runtime.Production.Collector do
   @spec terminate(term(), map()) :: :ok
   def terminate(_, state) do
     :ets.delete(state.table)
-    :telemetry.detach(__MODULE__)
+    unsubscribe()
     :ok
   end
 

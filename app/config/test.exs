@@ -7,6 +7,12 @@ end
 active_apps = GoodBase.UmbrellaApps.active_apps(Path.expand("..", __DIR__))
 app_enabled? = &(&1 in active_apps)
 
+# GoodBase.Release.Protocol embeds this label when it compiles, which happens
+# after Mix loads this file. Set GOODBASE_BUILD_ID= (empty) for an unlabeled build.
+if app_enabled?.(:goodbase_runtime) and is_nil(System.get_env("GOODBASE_BUILD_ID")) do
+  System.put_env("GOODBASE_BUILD_ID", "test-build")
+end
+
 # Records each test tagged with a unit and outcome for mix goodbase.units.
 config :ex_unit, formatters: [ExUnit.CLIFormatter, GoodBase.Features.ResultsFormatter]
 

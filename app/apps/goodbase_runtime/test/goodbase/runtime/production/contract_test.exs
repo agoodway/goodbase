@@ -1,8 +1,15 @@
 defmodule GoodBase.Runtime.Production.ContractTest do
   use ExUnit.Case, async: true
 
+  import ExUnit.CaptureLog
+
   alias GoodBase.Runtime.IncidentSink
   alias GoodBase.Runtime.Production.{Ledger, Policy, TenantGrant}
+
+  @units %{
+    {"GoodBaseWeb.AccountUserFormComponent", "save"} => "members.add",
+    {"GoodBaseWeb.AccountUsersLive", "delete"} => "members.remove"
+  }
 
   setup_all do
     {scenario, []} = Code.eval_file("../../../fixtures/production/scenario_helper.exs", __DIR__)
@@ -67,6 +74,207 @@ defmodule GoodBase.Runtime.Production.ContractTest do
     assert :error = Policy.account(lower, c.active, c.a.account_id)
   end
 
+  test "capturing units defaults to none without changing the digest", c do
+    [a, b] = c.config[:accounts]
+    accounts = Map.new([a, b], &{&1.id, &1})
+    v1 = {:v1, "shop-prod", 7, Policy.limits(c.policy), accounts}
+    hash = :crypto.hash(:sha256, :erlang.term_to_binary(v1, [:deterministic]))
+    assert c.active.digest == Base.encode16(hash, case: :lower)
+
+    a = Map.put(a, :aliases, @units)
+
+    parse = fn units ->
+      Policy.parse(Keyword.put(c.config, :accounts, [Map.put(a, :capture_units, units), b]))
+    end
+
+    {:ok, without} = Policy.parse(Keyword.put(c.config, :accounts, [a, b]))
+    assert {:ok, none} = parse.([])
+    assert Policy.pin(none) == Policy.pin(without)
+
+    assert {:ok, one} = parse.(["members.add"])
+    refute Policy.pin(one).digest == Policy.pin(none).digest
+    assert :error = Policy.account(one, Policy.pin(none), a.id)
+
+    assert {:ok, two} = parse.(["members.add", "members.remove"])
+    assert {:ok, reversed} = parse.(["members.remove", "members.add"])
+    assert Policy.pin(two) == Policy.pin(reversed)
+    refute Policy.pin(two).digest == Policy.pin(one).digest
+
+    for invalid <- [nil, true, "members.add", [:members], [nil], ["members.add", "members.add"]] do
+      assert {:error, :invalid_policy} = parse.(invalid)
+    end
+  end
+
+  # Computed at 9b5bc34, before capture existed. Explicit policies keep their digests.
+  test "explicit policies keep the digests they had before the capture shorthand", c do
+    [a, b] = c.config[:accounts]
+    crash = %{id: "crash", kind: :liveview_exception, action: "members.add"}
+    captured = Map.merge(a, %{aliases: @units, capture_units: ["members.add"], rules: [crash]})
+    slow = %{id: "slow", kind: :slow_liveview, action: "members.add", threshold_ms: 750}
+    all = [accounts: :all, aliases: @units, capture_units: ["members.add"], rules: [slow]]
+
+    for {config, digest} <- [
+          {c.config, "0e99e06b4f5a3a54c29b00fa1c6f821466579dcf0c114d41f5850adcdb247fc4"},
+          {Keyword.put(c.config, :accounts, [captured, b]),
+           "61a34e5d0cb377834176d0946fa63c14a3e0bfc00c74c8a0d812480a9eb3fb6f"},
+          {Keyword.delete(c.config, :accounts) ++ all,
+           "ed99d239b307781e1f98db2dd64bccd6e5639e81b7ee4543a215bf8874688d6c"}
+        ] do
+      assert {:ok, policy} = Policy.parse(config)
+      assert Policy.pin(policy).digest == digest
+    end
+  end
+
+  test "capture expands to the rules and units it stands for, with the same digest", c do
+    base = Keyword.delete(c.config, :accounts) ++ [accounts: :all]
+    remove = %{{"GoodBaseWeb.AccountUsersLive", "delete"} => "members.remove"}
+
+    shorthand =
+      base ++
+        [
+          aliases: remove,
+          capture: %{
+            "members.remove" => [exceptions: true],
+            "members.add" => [slow_ms: 900, exceptions: true]
+          }
+        ]
+
+    rules = [
+      %{id: "slow.members.add", kind: :slow_liveview, action: "members.add", threshold_ms: 900},
+      %{id: "exception.members.add", kind: :liveview_exception, action: "members.add"},
+      %{id: "exception.members.remove", kind: :liveview_exception, action: "members.remove"}
+    ]
+
+    explicit =
+      base ++
+        [aliases: remove, rules: rules, capture_units: ["members.remove", "members.add"]]
+
+    reordered =
+      base ++
+        [
+          capture: %{
+            "members.add" => [exceptions: true, slow_ms: 900],
+            "members.remove" => [exceptions: true]
+          },
+          aliases: remove
+        ]
+
+    assert {:ok, policy} = Policy.parse(shorthand)
+    assert {:ok, same} = Policy.parse(explicit)
+    assert {:ok, again} = Policy.parse(reordered)
+    assert Policy.pin(policy) == Policy.pin(same)
+    assert Policy.pin(policy) == Policy.pin(again)
+
+    assert [{:all, settings}] = Policy.settings(policy)
+    assert settings.rules == Enum.map(rules, &Map.put(&1, :link, :off))
+    assert settings.capture_units == ["members.add", "members.remove"]
+
+    assert Policy.captures(settings) == %{
+             "members.add" => {"members.invite", 1},
+             "members.remove" => {"members.remove", 1}
+           }
+
+    # The catalog's entry point joins the operator's alias, after hashing.
+    assert settings.aliases == Map.merge(@units, remove)
+
+    # An omitted trigger is off, so false and absent agree. A threshold is part of the digest.
+    {:ok, slow} = Policy.parse(base ++ [capture: %{"members.add" => [slow_ms: 750]}])
+
+    {:ok, off} =
+      Policy.parse(base ++ [capture: %{"members.add" => [slow_ms: 750, exceptions: false]}])
+
+    {:ok, other} = Policy.parse(base ++ [capture: %{"members.add" => [slow_ms: 751]}])
+    assert Policy.pin(slow) == Policy.pin(off)
+    refute Policy.pin(other).digest == Policy.pin(slow).digest
+  end
+
+  test "capture in one account's settings applies to that account only", c do
+    [a, b] = c.config[:accounts]
+    a = a |> Map.delete(:rules) |> Map.put(:capture, %{"members.add" => [exceptions: true]})
+    assert {:ok, policy} = Policy.parse(Keyword.put(c.config, :accounts, [a, b]))
+    pin = Policy.pin(policy)
+    assert {:ok, settings} = Policy.account(policy, pin, a.id)
+
+    assert settings.rules == [
+             %{
+               id: "exception.members.add",
+               kind: :liveview_exception,
+               action: "members.add",
+               link: :off
+             }
+           ]
+
+    assert Policy.captures(settings) == %{"members.add" => {"members.invite", 1}}
+    assert {:ok, other} = Policy.account(policy, pin, b.id)
+    assert Policy.captures(other) == %{}
+  end
+
+  test "capture refuses a bad entry and names the unit and the setting", c do
+    base = Keyword.delete(c.config, :accounts) ++ [accounts: :all]
+
+    for {capture, message} <- [
+          {%{"members.add" => []}, ~s(capture "members.add" turns on no trigger)},
+          {%{"members.add" => [exceptions: false]},
+           ~s(capture "members.add" turns on no trigger)},
+          {%{"members.add" => [slow_ms: 750, slow_ms: 800]},
+           ~s(capture "members.add" sets [:slow_ms] twice)},
+          {%{"members.add" => [exceptions: true, link: :existing]},
+           ~s(capture "members.add" has the unknown setting :link)},
+          {%{"members.add" => [slow_ms: 249]}, ~s(capture "members.add" slow_ms is 249)},
+          {%{"members.add" => [slow_ms: 5_001]}, ~s(capture "members.add" slow_ms is 5001)},
+          {%{"members.add" => [slow_ms: "750"]}, ~s(capture "members.add" slow_ms is "750")},
+          {%{"members.add" => [exceptions: "yes"]},
+           ~s(capture "members.add" exceptions is "yes")},
+          {%{"members.add" => %{slow_ms: 750}}, ~s(capture "members.add" is %{slow_ms: 750})},
+          {%{"members.nope" => [exceptions: true]},
+           ~s(captured unit "members.nope" is not a unit in this build)},
+          {%{"members.remove" => [exceptions: true]},
+           ~s(captured unit "members.remove" has no page event)},
+          {%{:members => [exceptions: true]}, "capture names :members, which is not a unit ID"},
+          {["members.add"], ~s(capture is ["members.add"]. Use a map)}
+        ] do
+      log =
+        capture_log(fn ->
+          assert {:error, :invalid_policy} = Policy.parse(base ++ [capture: capture])
+        end)
+
+      assert log =~ message
+    end
+  end
+
+  test "capture can't be mixed with rules or capture_units in one settings block", c do
+    [a, b] = c.config[:accounts]
+    capture = %{"members.add" => [exceptions: true]}
+    base = Keyword.delete(c.config, :accounts) ++ [accounts: :all, capture: capture]
+
+    for config <- [
+          base ++ [rules: []],
+          base ++ [capture_units: ["members.add"]],
+          Keyword.put(c.config, :accounts, [Map.put(a, :capture, capture), b]),
+          [{:capture, capture} | c.config]
+        ] do
+      log = capture_log(fn -> assert {:error, :invalid_policy} = Policy.parse(config) end)
+
+      if config != [{:capture, capture} | c.config],
+        do: assert(log =~ "capture can't be combined with rules or capture_units")
+    end
+  end
+
+  test "only the account that captures a unit keeps its operation", c do
+    [a, b] = c.config[:accounts]
+    a = Map.merge(a, %{aliases: @units, capture_units: ["members.add"]})
+    b = Map.put(b, :aliases, @units)
+    {:ok, policy} = Policy.parse(Keyword.put(c.config, :accounts, [a, b]))
+
+    captures =
+      for id <- [a.id, b.id] do
+        {:ok, account} = Policy.account(policy, Policy.pin(policy), id)
+        Policy.captures(account)
+      end
+
+    assert captures == [%{"members.add" => {"members.invite", 1}}, %{}]
+  end
+
   test "accounts are closed and name no readers", c do
     [a, _] = c.config[:accounts]
 
@@ -108,6 +316,7 @@ defmodule GoodBase.Runtime.Production.ContractTest do
           Keyword.delete(all, :rules),
           Keyword.put(all, :rules, [%{kind: :other}]),
           Keyword.put(all, :aliases, []),
+          Keyword.put(all, :capture_units, "members.add"),
           Keyword.put(all, :accounts, :any),
           Keyword.put(all, :accounts, [:all]),
           all ++ [id: x]
@@ -115,7 +324,7 @@ defmodule GoodBase.Runtime.Production.ContractTest do
       assert {:error, :invalid_policy} = Policy.parse(invalid)
     end
 
-    for key <- [rules: [], aliases: %{}] do
+    for key <- [rules: [], aliases: %{}, capture_units: []] do
       assert {:error, :invalid_policy} = Policy.parse([key | c.config])
     end
   end

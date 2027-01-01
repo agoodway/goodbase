@@ -3,17 +3,23 @@ defmodule GoodBase.Runtime.Production.EventBuffer.Ring do
   One account's FIFO and root index. The node writer owns all partitions and
   checks the net cost of tenant eviction before applying any mutation.
   Sequence numbers are root-relative and never renumber after eviction.
+
+  A root may hold one private operation supplement, charged to the ring with
+  its terminal row. Byte pressure sheds supplements, oldest first, before any
+  row is evicted or rejected. Supplements never leave through events/2.
   """
 
   alias GoodBase.Runtime.Observation.Emitter.Context
   alias GoodBase.Runtime.Observation.Event
   alias GoodBase.Runtime.Production.EventBuffer.Admission
+  alias GoodBase.Runtime.Production.OperationDetail
 
   @doc "Create an empty tenant history with an independent sequence and seal watermark."
   def new(handle) do
     %{
       handle: handle,
       rows: :queue.new(),
+      details: :queue.new(),
       roots: %{},
       count: 0,
       bytes: 0,
@@ -24,7 +30,7 @@ defmodule GoodBase.Runtime.Production.EventBuffer.Ring do
   end
 
   @doc "Commit an eligible row under tenant and node limits, retaining the old ring on rejection."
-  def append(ring, row, before, state, now) do
+  def append(ring, {row, detail}, before, state, now) do
     root = row.payload["root_id"]
     limits = ring.handle.limits
 
@@ -32,15 +38,22 @@ defmodule GoodBase.Runtime.Production.EventBuffer.Ring do
          {:ok, cut} <- select(ring.roots[root], row.payload, before, state, now),
          {:ok, event} <- Event.commit(row, ring.handle.epoch, cut.rank + 1),
          true <- event.bytes <= limits.account_bytes,
-         next = ring |> insert(root, cut, event, now) |> trim(limits),
+         room = min(limits.account_bytes, limits.node_bytes - state.bytes + ring.bytes),
+         {next, shed} =
+           ring |> insert(root, cut, event, now) |> attach(root, detail) |> trim(limits, room),
          true <- fits?(state, ring, next, limits) do
-      Admission.removed(ring.handle, :eviction, ring.count + 1 - next.count)
+      evictions = ring.count + 1 - next.count
+      Admission.removed(ring.handle, :eviction, evictions)
+      Enum.each(shed, &shed_loss(ring.handle, &1 == root and detail != nil))
       next
     else
       {:error, reason} -> reject(ring, reason)
       false -> reject(ring, :capacity)
     end
   end
+
+  defp shed_loss(handle, true), do: Admission.drop(handle, :capacity)
+  defp shed_loss(handle, false), do: Admission.removed(handle, :eviction, 1)
 
   defp unique(ring, id) do
     if MapSet.member?(ring.ids, id), do: {:error, :duplicate}, else: :ok
@@ -73,6 +86,7 @@ defmodule GoodBase.Runtime.Production.EventBuffer.Ring do
        start_us: event["mono_us"],
        public_emitter: Context.id("em_"),
        terminal: nil,
+       detail: nil,
        deadline: nil,
        rank: 0,
        removed: 0,
@@ -154,23 +168,61 @@ defmodule GoodBase.Runtime.Production.EventBuffer.Ring do
     }
   end
 
-  defp trim(ring, limits) do
-    if ring.count > limits.account_events or ring.bytes > limits.account_bytes,
-      do: trim(remove(ring), limits),
-      else: ring
+  defp attach(ring, _, nil), do: ring
+
+  defp attach(ring, root, detail) do
+    %{
+      ring
+      | details: :queue.in(root, ring.details),
+        bytes: ring.bytes + OperationDetail.bytes(detail),
+        roots: Map.update!(ring.roots, root, &%{&1 | detail: detail})
+    }
   end
+
+  defp trim(ring, limits, room, shed \\ []) do
+    cond do
+      ring.count > limits.account_events ->
+        trim(remove(ring), limits, room, shed)
+
+      ring.bytes > room and not :queue.is_empty(ring.details) ->
+        {root, ring} = detach(ring)
+        trim(ring, limits, room, [root | shed])
+
+      ring.bytes > limits.account_bytes ->
+        trim(remove(ring), limits, room, shed)
+
+      true ->
+        {ring, shed}
+    end
+  end
+
+  defp detach(ring) do
+    {{:value, root}, details} = :queue.out(ring.details)
+    cut = Map.fetch!(ring.roots, root)
+    roots = Map.put(ring.roots, root, %{cut | detail: nil, revision: revise(cut)})
+
+    {root,
+     %{
+       ring
+       | details: details,
+         bytes: ring.bytes - OperationDetail.bytes(cut.detail),
+         roots: roots
+     }}
+  end
+
+  defp revise(cut), do: if(cut.revision, do: Context.id("rev_"))
 
   defp remove(ring) do
     {{:value, {_, event}}, rows} = :queue.out(ring.rows)
     root = event.payload["root_id"]
+    ring = release(ring, ring.roots[root], event.payload["event_id"])
     cut = Map.fetch!(ring.roots, root)
 
     roots =
       if cut.removed + 1 == cut.rank do
         Map.delete(ring.roots, root)
       else
-        revision = if cut.revision, do: Context.id("rev_")
-        Map.put(ring.roots, root, %{cut | removed: cut.removed + 1, revision: revision})
+        Map.put(ring.roots, root, %{cut | removed: cut.removed + 1, revision: revise(cut)})
       end
 
     %{
@@ -182,6 +234,12 @@ defmodule GoodBase.Runtime.Production.EventBuffer.Ring do
         roots: roots
     }
   end
+
+  # Terminals and details are queued in the same order, so an evicted terminal owns the head.
+  defp release(ring, %{detail: %{}, terminal: %{event_id: id}}, id),
+    do: ring |> detach() |> elem(1)
+
+  defp release(ring, _, _), do: ring
 
   @doc "When `sweep/2` next has something to do, or nil while this history is empty."
   def due(ring) do

@@ -1,8 +1,13 @@
 defmodule GoodBase.Runtime.Production.IncidentService.Projection do
-  @moduledoc "Closed counts-only PRODCLI projection of persisted v1 evidence."
+  @moduledoc """
+  Closed counts-only PRODCLI projection of persisted v1 evidence. Internal
+  operation detail is validated, then left out of every incident reply.
+  """
 
-  alias GoodBase.Runtime.Production.Fields
+  alias GoodBase.Runtime.Production.{Fields, OperationDetail}
   alias GoodBase.Runtime.Production.IncidentService.Links
+
+  @stored ~w(coverage db duration_us events revision threshold_us)
 
   @gaps ~w(startup eviction sampling attribution_loss collector_overflow node_loss clock_uncertainty source_absent incomplete_scan missing_timing missing_prehistory missing_follow_on event_limit)
   @sources ~w(complete partial unavailable unverified)
@@ -76,6 +81,7 @@ defmodule GoodBase.Runtime.Production.IncidentService.Projection do
 
   defp evidence(row, statuses, detail?) do
     stored = row.evidence
+    check(stored?(row.projection, stored))
     "ep_" <> epoch = id(row.epoch, "ep_")
     duration = number(stored["duration_us"])
 
@@ -105,6 +111,17 @@ defmodule GoodBase.Runtime.Production.IncidentService.Projection do
       "attachment" => attachment(Map.fetch!(statuses, row.id))
     }
   end
+
+  defp stored?("prod-v1", stored), do: not is_map_key(stored, "operation")
+
+  defp stored?("prod-operation-v1", stored) do
+    {detail, base} = Map.pop(stored, "operation", :lost)
+
+    Enum.sort(Map.keys(base)) == @stored and
+      (detail == :lost or OperationDetail.valid?(detail, stored["duration_us"]))
+  end
+
+  defp stored?(_, _), do: false
 
   defp db(db) do
     %{

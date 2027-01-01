@@ -217,14 +217,15 @@ defmodule GoodBase.Runtime.Production.TenantGrant do
           account_id: account,
           deployment: deployment,
           state: :sealed,
-          projection: "prod-v1",
+          projection: projection,
           expires_at: expiry,
           runtime_id: boot,
           kind: kind
         },
         now
       )
-      when actor in [:human, :agent] do
+      when actor in [:human, :agent] and
+             (projection == "prod-v1" or (kind == :incident and projection == "prod-operation-v1")) do
     if target?(binding, kind, boot, id) and Fields.utc?(start) and Fields.utc?(stop) and
          current?(%{issued_at: start, until: stop}, expiry, now) do
       :ok

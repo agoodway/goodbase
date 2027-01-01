@@ -17,7 +17,13 @@ defmodule GoodBase.Runtime.Production.AccountsTest do
     {scenario, []} = Code.eval_file("../../../fixtures/production/scenario_helper.exs", __DIR__)
     listed = Ecto.UUID.generate()
 
-    settings = %{rules: [], aliases: @action}
+    # The capture shorthand stands in for the rules, beside the same alias.
+    triggers =
+      if tags[:capture],
+        do: %{capture: %{"members.add" => [exceptions: true]}},
+        else: %{rules: []}
+
+    settings = Map.put(triggers, :aliases, @action)
 
     accounts =
       if tags[:list],
@@ -189,6 +195,27 @@ defmodule GoodBase.Runtime.Production.AccountsTest do
     save(c.listed)
     assert bound(c) == [c.listed]
     assert %{observations: [_]} = page(c, c.listed)
+  end
+
+  @tag :capture
+  test "with capture beside accounts: :all, any account is recorded from its first event", c do
+    assert [{:all, %{rules: [%{id: "exception.members.add"}]}}] = Policy.settings(c.policy)
+    [a, quiet] = for _ <- 1..2, do: Ecto.UUID.generate()
+    save(a)
+    assert %{observations: [%{action: "orders.save"}]} = page(c, a)
+    assert %{observations: []} = page(c, quiet)
+    assert bound(c) == [a]
+  end
+
+  @tag :capture
+  @tag :list
+  test "with capture in a listed account's settings, only that account is recorded", c do
+    assert [{_, %{rules: [%{id: "exception.members.add"}]}}] = Policy.settings(c.policy)
+    save(Ecto.UUID.generate())
+    assert bound(c) == []
+    save(c.listed)
+    assert bound(c) == [c.listed]
+    assert %{observations: [%{action: "orders.save"}]} = page(c, c.listed)
   end
 
   test "a malformed account ID binds nothing", c do

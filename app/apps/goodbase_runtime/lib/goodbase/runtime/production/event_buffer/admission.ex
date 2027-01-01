@@ -17,7 +17,7 @@ defmodule GoodBase.Runtime.Production.EventBuffer.Admission do
   alias GoodBase.Runtime.Observation.Store.Ingress
   alias GoodBase.Runtime.Production.Access.Lease
   alias GoodBase.Runtime.Production.EventBuffer.Draft
-  alias GoodBase.Runtime.Production.{Fields, Policy, RateWindow}
+  alias GoodBase.Runtime.Production.{Fields, OperationDetail, Policy, RateWindow}
 
   @reasons ~w(rate_limit ingress_busy oversize projection capacity duplicate unconfirmed late
               expired eviction context_lost handler_down overload sampling)a
@@ -83,13 +83,15 @@ defmodule GoodBase.Runtime.Production.EventBuffer.Admission do
 
   @doc """
   Let producers bind accounts with these settings. Each page event the policy names
-  gets a row of its own, so an event reads one row however many are named.
+  gets a row of its own, so an event reads one row however many units are captured.
   """
   @spec publish(handle(), map()) :: true
   def publish(shared, settings) do
+    captures = Policy.captures(settings)
+
     events =
       for {event, action} <- Map.get(settings, :aliases, %{}),
-          do: {{:event, shared.settings, event}, action}
+          do: {{:event, shared.settings, event}, action, captures[action]}
 
     # ETS copies this value into the calling process on every scoped event.
     trimmed = %{
@@ -232,16 +234,21 @@ defmodule GoodBase.Runtime.Production.EventBuffer.Admission do
   @doc """
   Project and stage one collector event for a handle from `fetch/2` or `lookup/2`.
   The gate charges probe losses to this lease and fences events racing a collector trip.
+
+  Only the terminal of a captured unit's event keeps the operation supplement. An
+  invalid or oversized supplement is counted as a loss and the base terminal is
+  still staged.
   """
   @spec admit(
           handle(),
           binary(),
           {:collector, map(), integer(), tuple()},
-          gate()
+          gate(),
+          map() | nil
         ) :: :ok | {:error, atom()}
-  def admit(handle, root, event, gate) do
+  def admit(handle, root, event, gate, detail) do
     if Lease.current?(handle.watch, handle.account_id) and Fields.id?(root, "root_"),
-      do: reserve(handle, root, event, gate),
+      do: reserve(handle, root, event, gate, detail),
       else: {:error, :unbound}
   rescue
     ArgumentError -> {:error, :unbound}
@@ -250,7 +257,7 @@ defmodule GoodBase.Runtime.Production.EventBuffer.Admission do
   @doc """
   Account for a missing event on a handle from `fetch/2` or `lookup/2`.
   The collector reports :overload and :sampling once per refused or interrupted
-  callback root, so those reasons also count rejected roots. admit/4 counts roots
+  callback root, so those reasons also count rejected roots. admit/5 counts roots
   that a trip interrupts during admission.
   """
   @spec charge(handle(), atom()) :: :ok | {:error, :unbound | :evicted}
@@ -285,11 +292,16 @@ defmodule GoodBase.Runtime.Production.EventBuffer.Admission do
 
   defp interrupt_root(_, _), do: :ok
 
+  @doc "The operation to keep for this page event, if its unit is captured."
+  @spec captured(handle(), {binary(), binary()}) :: {String.t(), pos_integer()} | nil
+  def captured(%{bindings: table, settings: key}, event),
+    do: :ets.lookup_element(table, {:event, key, event}, 3, nil)
+
   @doc "Discard every staged row, charging each account exactly the number removed."
   @spec shed(:ets.tid(), :ets.tid(), node_state()) :: :ok
   def shed(table, slots, node) do
     :atomics.add(node.fence, 1, 1)
-    pattern = {:"$1", {:"$2", :_, {:"$3", {:_, :_, :"$4"}, :_}}}
+    pattern = {:"$1", {:"$2", :_, {:"$3", {:_, :_, :_, :"$4"}, :_}}}
 
     for {slot, ticket, ref, terminal} <-
           :ets.select(slots, [{pattern, [], [{{:"$1", :"$2", :"$3", :"$4"}}]}]),
@@ -301,13 +313,14 @@ defmodule GoodBase.Runtime.Production.EventBuffer.Admission do
     :ok
   end
 
-  defp reserve(handle, root, {:collector, frame, anchor, input}, {mode, active?}) do
+  defp reserve(handle, root, {:collector, frame, anchor, input}, {mode, active?}, detail) do
     now = handle.clock.()
     before = {total(handle), :atomics.get(handle.node.fence, 1)}
 
     with true <- allowed?(handle, div(now, 1_000_000), mode),
-         {:ok, row, _} <- Draft.project(handle, root, frame, anchor, input),
-         :ok <- enqueue(handle, row, {before, now}, active?) do
+         {:ok, row, source} <- Draft.project(handle, root, frame, anchor, input),
+         detail = supplement(handle, row, source, detail),
+         :ok <- enqueue(handle, row, detail, {before, now}, active?) do
       :ok
     else
       false -> refuse(handle, if(mode == :probe, do: :sampling, else: :rate_limit))
@@ -322,7 +335,43 @@ defmodule GoodBase.Runtime.Production.EventBuffer.Admission do
     if RateWindow.closed?(handle.rate, @rate), do: {:error, :evicted}, else: drop(handle, reason)
   end
 
-  defp enqueue(handle, row, {{total, fence}, now}, active?) do
+  defp supplement(_, _, _, nil), do: {nil, nil}
+
+  defp supplement(
+         handle,
+         %{payload: %{"phase" => phase} = payload} = row,
+         {kind, module, event},
+         detail
+       )
+       when phase in ["stop", "exception"] and kind in ["lv.event", "lv.component_event"] do
+    cond do
+      is_nil(captured(handle, {module, event})) -> {nil, nil}
+      not OperationDetail.valid?(detail, payload["duration_us"]) -> {nil, :projection}
+      not fits?(handle, row, OperationDetail.bytes(detail)) -> {nil, :oversize}
+      true -> {copy(detail), nil}
+    end
+  end
+
+  defp supplement(_, _, _, _), do: {nil, nil}
+
+  # A draft reserves the widest row. Do not discard evidence that actually fits.
+  defp fits?(handle, row, extra) do
+    room = handle.limits.event_bytes - extra
+
+    row.bytes <= room or
+      case Draft.materialize(row, handle) do
+        {:ok, event} -> event.bytes <= room
+        _ -> false
+      end
+  end
+
+  # A sub-binary would keep its uncharged parent alive while the ring holds it.
+  defp copy(detail), do: Map.new(detail, fn {key, value} -> {own(key), own(value)} end)
+
+  defp own(value) when is_binary(value), do: :binary.copy(value)
+  defp own(value), do: value
+
+  defp enqueue(handle, row, {detail, loss}, {{total, fence}, now}, active?) do
     cond do
       row.bytes > handle.limits.event_bytes ->
         {:error, :oversize}
@@ -335,8 +384,10 @@ defmodule GoodBase.Runtime.Production.EventBuffer.Admission do
         drop(handle, :overload)
 
       true ->
+        # Count before the row is visible, or the writer could seal without the loss.
+        if loss, do: drop(handle, loss)
         terminal = if row.payload["phase"] in ["stop", "exception"], do: :atomics.new(1, [])
-        insert(handle, row, {handle.ref, {total, fence, terminal}, now}, active?)
+        insert(handle, row, {handle.ref, {total, fence, detail, terminal}, now}, active?)
     end
   end
 
@@ -369,7 +420,7 @@ defmodule GoodBase.Runtime.Production.EventBuffer.Admission do
     :ets.select_delete(handle.ingress.slots, [{pattern, [], [true]}]) == 1
   end
 
-  defp rollback(handle, row, {_, {_, _, terminal}, _} = credit) do
+  defp rollback(handle, row, {_, {_, _, _, terminal}, _} = credit) do
     if is_nil(terminal), do: interrupt_root(handle, row), else: mark_terminal(handle, terminal)
     if remove(handle, row, credit), do: shed_row(handle, terminal), else: {:error, :overload}
   end

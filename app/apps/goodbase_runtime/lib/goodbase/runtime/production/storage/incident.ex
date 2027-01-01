@@ -6,6 +6,8 @@ defmodule GoodBase.Runtime.Production.Storage.Incident do
   use Ecto.Schema
   import Ecto.Query
 
+  @projections ~w(prod-v1 prod-operation-v1)
+
   @primary_key {:id, :string, autogenerate: false}
   schema "runtime_incidents" do
     field(:kind, :any, virtual: true, default: :incident)
@@ -34,6 +36,13 @@ defmodule GoodBase.Runtime.Production.Storage.Incident do
     field(:evidence, :map, redact: true)
   end
 
+  @doc """
+  Stored projections this release can read. prod-operation-v1 is prod-v1 plus an
+  internal operation entry. The entry is absent if it was invalid or did not fit.
+  """
+  @spec projections() :: [binary()]
+  def projections, do: @projections
+
   @doc "Base query for claim and maintenance transactions, including pending rows."
   @spec scoped(map()) :: Ecto.Query.t()
   def scoped(%{deployment: deployment, account_id: account_id}) do
@@ -45,7 +54,7 @@ defmodule GoodBase.Runtime.Production.Storage.Incident do
   def visible(tenant) do
     from(i in scoped(tenant),
       where:
-        i.state == :sealed and i.projection == "prod-v1" and
+        i.state == :sealed and i.projection in ^@projections and
           i.schema_version == "runtime.production.v1",
       where: i.expires_at > fragment("statement_timestamp() AT TIME ZONE 'UTC'")
     )

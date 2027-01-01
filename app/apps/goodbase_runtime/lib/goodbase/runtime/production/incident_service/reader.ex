@@ -79,7 +79,9 @@ defmodule GoodBase.Runtime.Production.IncidentService.Reader do
       from(i in Incident.scoped(binding),
         where: i.id == ^id and i.state == :sealed,
         where: i.expires_at > fragment("statement_timestamp() AT TIME ZONE 'UTC'"),
-        where: i.projection != "prod-v1" or i.schema_version != "runtime.production.v1"
+        where:
+          i.projection not in ^Incident.projections() or
+            i.schema_version != "runtime.production.v1"
       )
 
     if Repo.exists?(incompatible, @db),

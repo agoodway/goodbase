@@ -3,6 +3,7 @@ defmodule GoodBase.Runtime.Production.EventBuffer.Capture do
   Single monitored incident subscriber. The writer retains the terminal under
   a bounded ticket even if its ring row is evicted during reservation. Only
   the subscribing process can redeem tickets. No callback runs in the writer.
+  The terminal carries :detail only when the ring retained a supplement.
   """
   alias GoodBase.Runtime.Observation.Emitter.Context
   alias GoodBase.Runtime.Production.Access.Lease
@@ -133,6 +134,7 @@ defmodule GoodBase.Runtime.Production.EventBuffer.Capture do
         duration_us: row["duration_us"]
       }
 
+      event = if cut.detail, do: Map.put(event, :detail, cut.detail), else: event
       offer(sub, {h.node.fence, stamp}, event)
     else
       _ -> sub

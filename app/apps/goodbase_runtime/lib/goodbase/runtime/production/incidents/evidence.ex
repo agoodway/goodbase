@@ -4,7 +4,7 @@ defmodule GoodBase.Runtime.Production.Incidents.Evidence do
   microseconds. A confirmed end is distinct from a lost follow-on interval.
   Sequence numbers are private until ranked within the observation.
   """
-  alias GoodBase.Runtime.Production.Fields
+  alias GoodBase.Runtime.Production.{Fields, OperationDetail}
   alias GoodBase.Runtime.Production.Incidents.Rules
 
   @gaps ~w(startup eviction sampling attribution_loss collector_overflow node_loss clock_uncertainty source_absent incomplete_scan)a
@@ -52,7 +52,9 @@ defmodule GoodBase.Runtime.Production.Incidents.Evidence do
         |> Enum.take(ctx.limits.incident_events)
         |> Enum.map(&sample/1)
 
-      fit(evidence, samples, length(events), ctx.limits.incident_bytes)
+      limit = ctx.limits.incident_bytes
+      fitted = fit(evidence, samples, length(events), limit)
+      if Rules.captured?(ctx.policy, trigger), do: detail(fitted, trigger, limit), else: fitted
     else
       _ -> :invalid
     end
@@ -178,6 +180,20 @@ defmodule GoodBase.Runtime.Production.Incidents.Evidence do
       result -> search(base, samples, count, limit, mid + 1, high, result)
     end
   end
+
+  # Operation detail only uses spare bytes, so it never displaces the fitted evidence.
+  # Its absence under prod-operation-v1 records the loss.
+  defp detail({:ok, evidence, _} = fitted, trigger, limit) do
+    with true <- OperationDetail.valid?(trigger.detail, trigger[:duration_us]),
+         detailed = Map.put(evidence, :operation, trigger.detail),
+         bytes when bytes <= limit <- byte_size(Jason.encode!(detailed)) do
+      {:ok, detailed, bytes}
+    else
+      _ -> fitted
+    end
+  end
+
+  defp detail(:invalid, _, _), do: :invalid
 
   defp encode(base, samples, count, limit) do
     omitted = count - length(samples)

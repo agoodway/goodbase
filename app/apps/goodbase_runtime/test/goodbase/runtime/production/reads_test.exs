@@ -13,10 +13,12 @@ defmodule GoodBase.Runtime.Production.ReadsTest do
   alias GoodBase.Runtime.Production.{Audit, EventBuffer, Policy, Reads, Release}
   alias GoodBase.Runtime.Production.Directory.{Registration, Storage}
   alias GoodBase.Runtime.Production.EventBuffer.Admission
+  alias GoodBase.Runtime.Production.IncidentService.Reader
   alias GoodBase.Runtime.Production.Reads.Cursor
 
   alias GoodBase.Runtime.Production.Storage.{
     AccessEvent,
+    Incident,
     NodeRegistration,
     PolicyPin,
     Quota
@@ -528,6 +530,106 @@ defmodule GoodBase.Runtime.Production.ReadsTest do
     assert is_nil(reply["runtime_id"])
     assert Repo.get_by!(AccessEvent, disposition: :complete).incident_id == id
     assert {:error, :store_unavailable} = read(b, c.a, :incident, %{"id" => Context.id("inc_")})
+  end
+
+  defp incident_reader(c) do
+    pin = Policy.pin(c.policy)
+
+    state = %{
+      ctx: %{
+        policy: c.policy,
+        pin: pin,
+        limits: Policy.limits(c.policy),
+        sources: %{pin: fn -> Storage.pin("test") end}
+      },
+      links: nil,
+      suppression: %{},
+      since: DateTime.utc_now(),
+      key: :crypto.strong_rand_bytes(32)
+    }
+
+    boot(c, incidents: &Reader.read(state, &1, &2))
+  end
+
+  test "an enriched incident keeps the v1 envelope and omits its private detail", c do
+    row = enriched_incident(c)
+    b = incident_reader(c)
+    assert {:ok, :complete, detail} = read(b, c.a, :incident, %{"id" => row.id})
+    assert {:ok, :complete, page} = read(b, c.a, :incidents)
+    assert detail["data"]["incident_id"] == row.id
+    assert [%{"incident_id" => id}] = page["data"]["incidents"]
+    assert id == row.id
+
+    for reply <- [detail, page] do
+      assert %{"schema" => "runtime.production.v1", "redaction" => "prod-v1"} = reply
+      refute Jason.encode!(reply) =~ ~r/build_id|ambiguous/
+    end
+
+    assert {:error, :not_found} = read(b, c.b, :incident, %{"id" => row.id})
+  end
+
+  defp enriched_incident(c, invite \\ %{"status" => "ambiguous"}) do
+    at = DateTime.add(DateTime.utc_now(), -2)
+    stamp = DateTime.to_iso8601(at)
+    "ep_" <> suffix = epoch = Context.id("ep_")
+    trigger = Context.id("ev_")
+
+    evidence = %{
+      "revision" => Context.id("rev_"),
+      "duration_us" => 1_000_000,
+      "threshold_us" => 750_000,
+      "db" => %{"observed_queries" => 0, "timed_queries" => 0, "query_time_us" => 0},
+      "coverage" => %{
+        "requested" => [stamp, stamp],
+        "observed" => [stamp, stamp],
+        "gaps" => [],
+        "sources" => %{"db" => "complete", "liveview" => "complete", "trace" => "disabled"},
+        "complete" => true,
+        "omitted" => 0,
+        "truncated" => false
+      },
+      "events" => [
+        %{
+          "event_id" => trigger,
+          "seq" => "1",
+          "kind" => "lv.event",
+          "phase" => "stop",
+          "at" => stamp,
+          "duration_us" => 1_000_000
+        }
+      ],
+      "operation" => invite
+    }
+
+    Repo.insert!(%Incident{
+      id: Context.id("inc_"),
+      deployment: "test",
+      account_id: c.a.id,
+      generation: 1,
+      runtime_id: Context.id("ri_"),
+      release_id: "release",
+      epoch: epoch,
+      root_id: Context.id("root_"),
+      rule_id: "slow",
+      action: "orders.save",
+      observation_id: Context.id("obs_" <> suffix <> "_"),
+      trigger_event_id: trigger,
+      triggered_at: at,
+      expires_at: DateTime.add(at, 600),
+      reserved_at: at,
+      pending_until: DateTime.add(at, 15),
+      reserved_bytes: 49_152,
+      projection: "prod-operation-v1"
+    })
+    |> Ecto.Changeset.change(
+      state: :sealed,
+      sealed_at: at,
+      reserved_bytes: nil,
+      pending_until: nil,
+      evidence: evidence,
+      encoded_bytes: byte_size(Jason.encode!(evidence))
+    )
+    |> Repo.update!()
   end
 
   test "a failed terminal ledger insert never releases the projection", c do

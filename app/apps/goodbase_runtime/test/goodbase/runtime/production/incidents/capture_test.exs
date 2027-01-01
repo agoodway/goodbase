@@ -5,8 +5,20 @@ defmodule GoodBase.Runtime.Production.Incidents.CaptureTest do
   alias GoodBase.Accounts.Account
   alias GoodBase.Repo
   alias GoodBase.Runtime.Production.{Incidents, Policy}
-  alias GoodBase.Runtime.Production.Incidents.{Admission, Rules}
+  alias GoodBase.Runtime.Production.Incidents.{Admission, Evidence, Rules}
   alias GoodBase.Runtime.Production.Storage.{Incident, IncidentLink, PolicyPin, Quota}
+
+  @form {"GoodBaseWeb.AccountUserFormComponent", "save"}
+  @opted_in %{capture_units: ["members.add"], aliases: %{@form => "members.add"}}
+  @invite %{
+    "status" => "complete",
+    "name" => "members.invite",
+    "revision" => 1,
+    "build_id" => "build-42",
+    "duration_us" => 5,
+    "outcome" => "success",
+    "completed_at" => "2026-12-24T08:00:00.123456Z"
+  }
 
   setup_all do
     {fixture, []} = Code.eval_file("../../../../fixtures/production/scenario_helper.exs", __DIR__)
@@ -32,6 +44,7 @@ defmodule GoodBase.Runtime.Production.Incidents.CaptureTest do
 
     [a, b] = f.policy[:accounts]
     [slow] = b.rules
+    slow = if tags[:account], do: %{slow | action: "members.add"}, else: slow
 
     rules = [
       slow,
@@ -39,7 +52,7 @@ defmodule GoodBase.Runtime.Production.Incidents.CaptureTest do
       %{kind: :liveview_exception, id: "failure", link: :existing}
     ]
 
-    accounts = [%{a | rules: rules}, %{b | rules: rules}]
+    accounts = [%{a | rules: rules}, Map.merge(%{b | rules: rules}, Map.get(tags, :account, %{}))]
 
     options =
       Keyword.merge(f.policy,
@@ -62,6 +75,7 @@ defmodule GoodBase.Runtime.Production.Incidents.CaptureTest do
     event =
       Map.merge(f.terminal, %{
         account_id: b.id,
+        action: slow.action,
         deployment: deployment,
         event_id: f.trigger.trigger_event_id,
         runtime_id: f.trigger.runtime_id,
@@ -250,6 +264,128 @@ defmodule GoodBase.Runtime.Production.Incidents.CaptureTest do
     assert Enum.sort(row.evidence["coverage"]["gaps"]) ==
              ~w(event_limit missing_follow_on missing_prehistory node_loss)
   end
+
+  @tag account: @opted_in
+  test "invite detail and its projection are fixed at reservation and survive replay", %{
+    ctx: ctx,
+    e: plain
+  } do
+    e = Map.put(plain, :detail, @invite)
+    assert {:ok, %{id: id}} = Incidents.reserve(ctx, e)
+    assert Repo.get!(Incident, id).projection == "prod-operation-v1"
+    assert {:error, :forbidden} = Incidents.reserve(ctx, plain)
+    assert {:error, :forbidden} = Incidents.seal(ctx, id, plain, cut(plain))
+
+    assert {:ok, %{state: :sealed} = sealed} = Incidents.seal(ctx, id, e, cut(e))
+    row = Repo.get!(Incident, id)
+    assert row.projection == "prod-operation-v1"
+    assert row.evidence["operation"] == @invite
+    {:ok, legacy, _} = Evidence.build(ctx, %{threshold_ms: 750}, plain, cut(plain))
+    assert Map.delete(row.evidence, "operation") == stored(legacy)
+    assert row.encoded_bytes == byte_size(Jason.encode!(row.evidence))
+    storage(1, row.encoded_bytes)
+
+    changed = put_in(e.detail["outcome"], "failed")
+    assert {:ok, ^sealed} = Incidents.seal(ctx, id, changed, cut(changed))
+    assert Repo.get!(Incident, id) == row
+
+    assert {:ok, 1} = Incidents.sweep(%{ctx | clock: fn -> row.expires_at end})
+    assert Repo.get(Incident, id) == nil
+    storage(0, 0)
+  end
+
+  @tag account: @opted_in
+  test "invite detail that does not fit is lost without trimming the original evidence", %{
+    ctx: ctx,
+    e: plain
+  } do
+    rule = %{threshold_ms: 750}
+    e = Map.put(plain, :detail, @invite)
+    queries = Enum.map(1..7, &query(plain, &1))
+    before = %{cut(plain) | events: [plain | queries]}
+    cut = %{cut(e) | events: [e | queries]}
+    {:ok, _, bytes} = Evidence.build(ctx, rule, plain, before)
+    {:ok, full, total} = Evidence.build(ctx, rule, e, cut)
+    assert full.operation == @invite
+
+    for limit <- [bytes, total - 1, total] do
+      ctx = put_in(ctx.limits.incident_bytes, limit)
+      {:ok, original, _} = Evidence.build(ctx, rule, plain, before)
+      {:ok, evidence, size} = Evidence.build(ctx, rule, e, cut)
+      assert Map.delete(evidence, :operation) == original
+      assert is_map_key(evidence, :operation) == (limit == total)
+      assert size == byte_size(Jason.encode!(evidence))
+      assert size <= limit
+    end
+
+    ctx = put_in(ctx.limits.incident_bytes, bytes)
+    {:ok, %{id: id}} = Incidents.reserve(ctx, e)
+    assert {:ok, %{state: :sealed}} = Incidents.seal(ctx, id, e, cut)
+    row = Repo.get!(Incident, id)
+    assert row.projection == "prod-operation-v1"
+    refute is_map_key(row.evidence, "operation")
+    assert length(row.evidence["events"]) == 8
+    storage(1, bytes)
+  end
+
+  @tag account: @opted_in
+  test "invalid invite detail is never stored and cannot arrive on a child", %{
+    ctx: ctx,
+    e: plain
+  } do
+    rule = %{threshold_ms: 750}
+    {:ok, original, bytes} = Evidence.build(ctx, rule, plain, cut(plain))
+
+    for invite <- [
+          nil,
+          %{},
+          %{"status" => "unknown"},
+          %{"status" => "incomplete", "sql" => "canary"},
+          %{@invite | "revision" => 0},
+          %{@invite | "build_id" => String.duplicate("b", 600)}
+        ] do
+      e = Map.put(plain, :detail, invite)
+      assert {:ok, ^original, ^bytes} = Evidence.build(ctx, rule, e, cut(e))
+    end
+
+    child = Map.put(query(plain, 1), :detail, @invite)
+
+    assert :invalid =
+             Evidence.build(ctx, rule, plain, %{cut(plain) | events: [plain, child]})
+  end
+
+  test "operation detail needs a captured unit and its own action", %{
+    ctx: ctx,
+    e: plain,
+    options: opts
+  } do
+    e = Map.put(plain, :detail, @invite)
+    [a, b] = opts[:accounts]
+
+    added = %{e | action: "members.add"}
+
+    for {account, event, allowed} <- [
+          {@opted_in, added, true},
+          {@opted_in, %{added | phase: :exception}, true},
+          {@opted_in, Map.delete(added, :detail), false},
+          {@opted_in, e, false},
+          {@opted_in, %{e | action: nil, phase: :exception}, false},
+          {%{@opted_in | capture_units: []}, added, false},
+          {Map.delete(@opted_in, :capture_units), added, false}
+        ] do
+      {:ok, policy} = Policy.parse(Keyword.put(opts, :accounts, [a, Map.merge(b, account)]))
+      assert Rules.captured?(policy, event) == allowed
+    end
+
+    {:ok, %{id: id}} = Incidents.reserve(ctx, e)
+    assert {:ok, %{state: :sealed}} = Incidents.seal(ctx, id, e, cut(e))
+    row = Repo.get!(Incident, id)
+    {:ok, legacy, bytes} = Evidence.build(ctx, %{threshold_ms: 750}, plain, cut(plain))
+    assert %{projection: "prod-v1", encoded_bytes: ^bytes} = row
+    assert row.evidence == stored(legacy)
+  end
+
+  defp stored(evidence), do: evidence |> Jason.encode!() |> Jason.decode!()
 
   test "foreign, unsafe, missing and inconsistent evidence is abandoned", %{
     ctx: ctx,

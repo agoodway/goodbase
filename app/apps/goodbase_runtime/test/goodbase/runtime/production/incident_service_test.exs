@@ -21,6 +21,17 @@ defmodule GoodBase.Runtime.Production.IncidentServiceTest do
   alias GoodBase.Runtime.Production.IncidentService.Cursor
   alias GoodBase.Runtime.Production.Storage.{AccessEvent, Incident, IncidentLink, PolicyPin}
 
+  @form {"GoodBaseWeb.AccountUserFormComponent", "save"}
+  @invite %{
+    "status" => "complete",
+    "name" => "members.invite",
+    "revision" => 1,
+    "build_id" => "build-42",
+    "duration_us" => 5,
+    "outcome" => "success",
+    "completed_at" => "2026-12-24T08:00:00.123456Z"
+  }
+
   defmodule Recovering do
     def wake(_), do: :ok
 
@@ -47,11 +58,20 @@ defmodule GoodBase.Runtime.Production.IncidentServiceTest do
     accounts =
       for account <- [a, b] do
         update = %{rule | id: "update", action: "update", link: :off}
-        %{account | rules: [rule, update]}
+        %{account | rules: [rule, update, %{rule | id: "member", action: "members.add"}]}
       end
 
-    aliases = %{{"Settings", "save"} => "save", {"Settings", "update"} => "update"}
-    accounts = for account <- accounts, do: Map.put(account, :aliases, aliases)
+    form = if tags[:invite], do: %{@form => "members.add"}, else: %{}
+
+    accounts =
+      for account <- accounts do
+        aliases =
+          Map.merge(form, %{{"Settings", "save"} => "save", {"Settings", "update"} => "update"})
+
+        capture? = tags[:invite] == true and account.id == f.trigger.account_id
+        units = if capture?, do: ["members.add"], else: []
+        Map.merge(account, %{aliases: aliases, capture_units: units})
+      end
 
     {:ok, policy} =
       Policy.parse(
@@ -433,6 +453,123 @@ defmodule GoodBase.Runtime.Production.IncidentServiceTest do
         ] do
       assert {:error, :invalid_request} = Cursor.open(key, grant, args, now)
     end
+  end
+
+  test "stored invite detail and its loss leave detail and page output unchanged", c do
+    base = evidence()
+    legacy = store(c, "prod-v1", base)
+    enriched = store(c, "prod-operation-v1", Map.put(base, "operation", @invite))
+    lost = store(c, "prod-operation-v1", base)
+    assert Repo.get!(Incident, enriched.id).evidence["operation"] == @invite
+
+    [expected | others] =
+      for row <- [legacy, enriched, lost] do
+        assert {:ok, reply} = detail(c, row.id)
+        refute Jason.encode!(reply) =~ ~r/invite|build-42/
+        {public(reply.data), reply.coverage, reply.omitted}
+      end
+
+    assert others == [expected, expected]
+    assert {:ok, page} = list(c)
+    assert [item, item, item] = Enum.map(page.data["incidents"], &public/1)
+    refute Jason.encode!(page) =~ ~r/invite|build-42/
+  end
+
+  test "unsupported projections and malformed invite evidence are refused", c do
+    base = evidence()
+
+    for {projection, evidence} <- [
+          {"prod-v1", Map.put(base, "operation", @invite)},
+          {"prod-operation-v1", Map.put(base, "operation", nil)},
+          {"prod-operation-v1", Map.put(base, "operation", Map.put(@invite, "email", "canary"))},
+          {"prod-operation-v1",
+           Map.put(base, "operation", %{@invite | "duration_us" => 2_000_000})},
+          {"prod-operation-v1", Map.put(base, "note", "canary")},
+          {"prod-operation-v1", Map.delete(base, "threshold_us")}
+        ] do
+      row = store(c, projection, evidence)
+      assert {:error, :incompatible_version} = detail(c, row.id)
+      assert {:error, :incompatible_version} = list(c)
+      Repo.delete!(row)
+    end
+
+    row = store(c, "prod-invite-v2", base)
+    assert {:error, :incompatible_version} = detail(c, row.id)
+    assert {:ok, %{data: %{"incidents" => []}}} = list(c)
+  end
+
+  defp public(data), do: Map.drop(data, ~w(incident_id observation_id))
+
+  defp evidence do
+    at = DateTime.add(DateTime.utc_now(), -2)
+    stamp = DateTime.to_iso8601(at)
+
+    %{
+      "revision" => Context.id("rev_"),
+      "duration_us" => 1_000_000,
+      "threshold_us" => 750_000,
+      "db" => %{
+        "observed_queries" => 0,
+        "timed_queries" => 0,
+        "query_time_us" => 0,
+        "repeated" => nil
+      },
+      "coverage" => %{
+        "requested" => [stamp, stamp],
+        "observed" => [stamp, stamp],
+        "observation_end" => true,
+        "gaps" => [],
+        "sources" => %{"db" => "complete", "liveview" => "complete", "trace" => "disabled"},
+        "complete" => true,
+        "omitted" => 0,
+        "truncated" => false
+      },
+      "events" => [
+        %{
+          "event_id" => Context.id("ev_"),
+          "seq" => "1",
+          "kind" => "lv.event",
+          "phase" => "stop",
+          "at" => stamp,
+          "duration_us" => 1_000_000
+        }
+      ]
+    }
+  end
+
+  defp store(c, projection, evidence) do
+    "ep_" <> epoch = c.scope.epoch
+    [%{"event_id" => trigger, "at" => stamp}] = evidence["events"]
+    {:ok, at, 0} = DateTime.from_iso8601(stamp)
+
+    Incident
+    |> struct!(c.scope)
+    |> Map.merge(%{
+      id: Context.id("inc_"),
+      generation: Policy.pin(c.policy).generation,
+      release_id: "release-1",
+      root_id: Context.id("root_"),
+      rule_id: "save-v1",
+      action: "save",
+      observation_id: Context.id("obs_" <> epoch <> "_"),
+      trigger_event_id: trigger,
+      triggered_at: at,
+      expires_at: DateTime.add(at, 600),
+      reserved_at: at,
+      pending_until: DateTime.add(at, 15),
+      reserved_bytes: 49_152,
+      projection: projection
+    })
+    |> Repo.insert!()
+    |> Ecto.Changeset.change(
+      state: :sealed,
+      sealed_at: at,
+      reserved_bytes: nil,
+      pending_until: nil,
+      evidence: evidence,
+      encoded_bytes: byte_size(Jason.encode!(evidence))
+    )
+    |> Repo.update!()
   end
 
   defp wait_for_page(c, 0), do: list(c)

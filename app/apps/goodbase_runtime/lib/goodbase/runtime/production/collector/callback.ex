@@ -2,13 +2,14 @@ defmodule GoodBase.Runtime.Production.Collector.Callback do
   @moduledoc """
   Only the executing root process can associate a Repo completion. The
   process-local frame contains opaque links and a one-callback identity
-  check. No socket, membership or raw label travels with the frame.
+  check. No socket or raw label travels with the frame. Only a captured
+  unit's event also holds its membership, until that callback finishes.
   """
 
   alias GoodBase.Accounts.{Account, AccountUser, Scope, User}
   alias GoodBase.Runtime.Production.Access.Lease
   alias GoodBase.Runtime.Production.{Collector, Fields}
-  alias GoodBase.Runtime.Production.Collector.Breaker
+  alias GoodBase.Runtime.Production.Collector.{Breaker, Operation}
   alias GoodBase.Runtime.Production.EventBuffer.Admission
   alias Phoenix.LiveView.Socket
 
@@ -61,8 +62,6 @@ defmodule GoodBase.Runtime.Production.Collector.Callback do
     ArgumentError -> :error
   end
 
-  # A tracked event returns its frame so the elapsed time lands in the same
-  # Process.put. The terminal records the root's total in the window it entered.
   @doc "Projects synchronously at the source and isolates failures from the application."
   @spec handle(
           [atom()],
@@ -70,7 +69,23 @@ defmodule GoodBase.Runtime.Production.Collector.Callback do
           map(),
           {{:ets.tid(), :ets.tid()}, reference(), (-> integer())}
         ) :: :ok
-  def handle(event, measurements, metadata, {{table, _} = tables, ref, clock}) do
+  def handle([:goodbase, :operation, _] = event, measurements, metadata, config) do
+    # Most operations run outside their unit's event and must not touch the breaker.
+    case {metadata, Process.get(@key)} do
+      {%{name: name}, %{operation: %{name: name}}} ->
+        measure(event, measurements, metadata, config)
+
+      _ ->
+        :ok
+    end
+  end
+
+  def handle(event, measurements, metadata, config),
+    do: measure(event, measurements, metadata, config)
+
+  # A tracked event returns its frame so the elapsed time lands in the same
+  # Process.put. The terminal records the root's total in the window it entered.
+  defp measure(event, measurements, metadata, {{table, _} = tables, ref, clock}) do
     start = clock.()
     {generation, mode, bucket} = Breaker.enter(table, start)
     sub = {tables, ref, generation, mode}
@@ -131,6 +146,20 @@ defmodule GoodBase.Runtime.Production.Collector.Callback do
     end
   end
 
+  # The frame keeps its sequence: an operation is evidence, not a history event.
+  defp dispatch([:goodbase, :operation, phase], measurements, metadata, sub) do
+    frame = Process.get(@key)
+
+    with {:ok, _, handle} <- current(frame, sub) do
+      operation =
+        if current_lease?(handle) do
+          Operation.observe(frame.operation, phase, measurements, metadata)
+        end
+
+      {:frame, %{frame | operation: operation}}
+    end
+  end
+
   defp dispatch(_, _, _, _), do: :ignore
 
   # The writer can evict an idle account between the lookup and its first use.
@@ -153,6 +182,7 @@ defmodule GoodBase.Runtime.Production.Collector.Callback do
       failure::binary-size(16)>> = identifiers(ref)
 
     root = id(:root, root)
+    action = action(identity)
 
     frame = %{
       subscription: sub,
@@ -162,13 +192,25 @@ defmodule GoodBase.Runtime.Production.Collector.Callback do
       emitter: id(:emitter, emitter),
       proof: proof(root, identity),
       failure: if(handle.failure, do: {elem(identity, 0), id(:failure, failure)}),
+      operation: arm(handle, action, identity),
       seq: 1,
       started: System.monotonic_time(),
       runtime_ns: 0
     }
 
-    with :ok <- stage(frame, handle, {action(identity), :start, nil, nil}), do: {:ok, frame}
+    with :ok <- stage(frame, handle, {action, :start, nil, nil}), do: {:ok, frame}
   end
+
+  defp arm(handle, {_, module, event}, {_, user, member, _, _, _, _, _}) do
+    with {_, _} = operation <- Admission.captured(handle, {module, event}),
+         true <- current_lease?(handle) do
+      Operation.arm(operation, {handle.account_id, user, member})
+    else
+      _ -> nil
+    end
+  end
+
+  defp current_lease?(handle), do: Lease.current?(handle.watch, handle.account_id)
 
   defp select_root(:open, handle), do: reject(handle, :overload)
 
@@ -181,11 +223,11 @@ defmodule GoodBase.Runtime.Production.Collector.Callback do
     with :ok <- Admission.charge(handle, reason), do: :ignore
   end
 
-  defp stage(frame, handle, input) do
+  defp stage(frame, handle, input, operation \\ nil) do
     {{table, _}, _, generation, mode} = frame.subscription
     producer = {:collector, frame, handle.anchor_us, input}
     active? = fn -> :ets.lookup_element(table, :breaker, 2, nil) == generation end
-    Admission.admit(handle, frame.root, producer, {mode, active?})
+    Admission.admit(handle, frame.root, producer, {mode, active?}, operation)
   end
 
   defp finish({frame, handle}, source, phase, measurements, metadata) do
@@ -195,7 +237,12 @@ defmodule GoodBase.Runtime.Production.Collector.Callback do
       handler_us = :erlang.convert_time_unit(duration, :native, :microsecond)
       id = if phase == :exception and not is_nil(frame.failure), do: elem(frame.failure, 1)
       input = {action(identity), phase, handler_us, id}
-      result = stage(frame, handle, input)
+
+      operation =
+        if frame.operation && current_lease?(handle),
+          do: Operation.supplement(frame.operation, handler_us)
+
+      result = stage(frame, handle, input, operation)
 
       if result == :ok and not is_nil(id) do
         Process.put(@exception, Map.take(frame, [:subscription, :ref, :root, :started, :failure]))

@@ -1,4 +1,6 @@
-ExUnit.start()
+# config/test.exs labels the build. To cover an unlabeled one, run
+# GOODBASE_BUILD_ID= mix test --only unverified_build
+ExUnit.start(exclude: [:unverified_build])
 
 if Process.whereis(GoodBase.Repo) do
   Ecto.Adapters.SQL.Sandbox.mode(GoodBase.Repo, :manual)

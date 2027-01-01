@@ -167,8 +167,9 @@ config :goodbase_runtime, GoodBase.Runtime.Production,
   ]
 ```
 
-`rules` and `aliases` sit beside `accounts` here and apply to every account.
-`rules` is required. With a list of accounts, set them on each account instead. Runtime rejects a policy that mixes the two. Changing
+`rules`, `aliases`, `capture_units` and `capture` sit beside `accounts` here
+and apply to every account. `rules` or `capture` is required. With a list of accounts, set them
+on each account instead. Runtime rejects a policy that mixes the two. Changing
 between a list and `:all` needs a higher `policy_version`, like any other
 policy change.
 
@@ -190,6 +191,200 @@ policy change.
 
 No database grant changes. Each node reads the IDs of accounts that aren't
 active every two seconds, which the `SELECT` on `accounts` already allows.
+
+### Capture a unit's operation
+
+To keep examples of a unit from [the feature catalog](../../app/AGENTS.md#add-a-unit-wrap-declare-tag-check),
+declare the page event that runs it once, on the unit:
+
+```elixir
+entrypoints: [{GoodBaseWeb.AccountUserFormComponent, "save"}]
+```
+
+Then say what to capture in the policy, beside `accounts: :all` or inside one
+account's settings:
+
+```elixir
+capture: %{
+  "members.add" => [slow_ms: 750, exceptions: true]
+}
+```
+
+This keeps an example when the whole page event takes at least 750 ms or
+raises. The measured operation may be faster. A rejection or failed return
+alone keeps nothing. `mix goodbase.units` prints every unit ID. The default is
+no units.
+
+In revision 1 of `members.invite`, malformed addresses and duplicate memberships
+both count as `invalid`, a permission denial as `rejected` and a hook veto as
+`unknown`. None of these outcomes alone creates an exception issue.
+
+- **Triggers.** Set `slow_ms`, `exceptions` or both. An omitted trigger is off.
+  `slow_ms` takes 250 through 5,000 and `exceptions` takes true or false.
+- **Refusals.** Runtime refuses the policy and logs the unit and setting for an
+  entry with no trigger on, an unknown or repeated option, or a unit that isn't
+  in the running build's catalog.
+- **What it becomes.** Runtime turns `capture` into rules and `capture_units`
+  before computing the digest. Units are sorted by ID, and each gets
+  `slow.<unit>` and then `exception.<unit>`, such as `slow.members.add`. One
+  settings block holds at most eight rules, so four units with both triggers
+  fit. Runtime refuses a ninth rule rather than drop one.
+- **Either form.** A settings block uses `capture` or `rules` with optional
+  `capture_units`, never both.
+- **Unchanged limits.** Sampling, limits, the breaker, access checks and the
+  build label still apply. Capture never turns recording on, and it links
+  nothing to Issues.
+
+#### Page events
+
+A captured unit's page events are its catalog `entrypoints` and any alias named
+after it. An alias for the same `{module, event}` overrides the catalog, so a
+plugin that predates entry points can be captured with an alias:
+
+```elixir
+aliases: %{{"MyAppWeb.CheckoutLive", "place"} => "orders.checkout"}
+```
+
+Name the event that runs the operation, such as `save`, and leave out others,
+such as `validate`. Each page event belongs to one unit, and the catalog
+refuses a second unit that claims it. Runtime refuses the whole policy, and
+logs which unit and why, when a captured unit:
+
+- isn't in the running build's catalog, or its plugin is off
+- runs more than one operation, because an example couldn't say which it measured
+- has no entry point and no alias, so a unit that only an API or a job runs can't be captured
+- names a module that isn't a LiveView or component with `handle_event/3`,
+  such as one renamed since the policy was written
+
+Runtime then records nothing for any account. Remove a unit from the policy
+before you deploy a build that drops, splits or moves it.
+
+Entry points are read from the running build after the digest is computed, so
+a build that moves an entry point keeps the same pin. Runtime can't check the
+event name. If every example of a unit is incomplete, its entry point or alias
+names an event that doesn't run the operation.
+
+#### Advanced configuration
+
+Write rules yourself for wildcard rules, first-match order, your own rule IDs,
+Issues links or passive history:
+
+```elixir
+%{
+  id: System.fetch_env!("GB_ACCOUNT_ID"),
+  aliases: %{{"MyAppWeb.CheckoutLive", "place"} => "orders.checkout"},
+  capture_units: ["members.add", "orders.checkout"],
+  rules: [
+    %{id: "invite-slow-v1", kind: :slow_liveview, action: "members.add"},
+    %{id: "checkout-failed-v1", kind: :liveview_exception, action: "orders.checkout"}
+  ]
+}
+```
+
+Rules create incidents: a `:slow_liveview` or `:liveview_exception` rule whose
+`action` is the unit ID. `capture_units` only adds bounded operation detail to
+the incidents those rules create. An exception rule without an `action`
+matches every unit. With `rules: []`, passive history still works but no
+incidents are created. Runtime logs a warning naming each unit in
+`capture_units` that no rule can match, because its detail would never be kept.
+
+The same rules and units written out have the same digest as `capture`.
+Moving between `capture` and rules with other IDs changes the digest, so raise
+`policy_version`, then provision and restart.
+
+Give each binary a unique `GOODBASE_BUILD_ID` at compile time. Record the
+deployment, Runtime `release_id` and `GoodBase.Instrumentation.build_id()`
+together.
+Match the build label exactly, including case. Never infer it from the release
+ID. Exclude a comparison if a label is missing, `unknown`, inconsistent with
+the deployment record or shared by different binaries.
+
+The callback's duration covers the whole page event. The operation's covers
+only the measured call. Neither one, nor a successful return, proves that an
+outer transaction committed or an email arrived.
+
+- **Triggers.** Only the account's `slow_liveview` and `liveview_exception`
+  rules create incidents. A rejected or failed operation does not create one
+  by itself, and `rules: []` creates none.
+- **Privacy.** Operation detail holds the operation name and revision, build
+  label, duration, outcome and completion time, or only a status when the
+  operation is incomplete or ambiguous. It never includes form values,
+  such as an invited email or selected roles, or SQL text, return values or
+  error text. The setting grants no
+  access. Readers still need [an approval](#give-access), and the detail
+  expires with its incident.
+- **Aggregates.** The totals in
+  [GoodBase Observability](../../app/apps/goodbase_observability/README.md) are
+  collected separately. Neither feature enables the other. Do not expect
+  their counts to match, because incidents hold only triggered events.
+- **Builds.** Operation detail from a build labeled `unknown` is excluded.
+  Set `GOODBASE_BUILD_ID` when compiling the release.
+
+Runtime keeps this detail privately on the callback until eviction. Only a
+matching incident retains a copy, under the internal `prod-operation-v1`
+projection. Existing `runtime.production.v1` responses still use `prod-v1`
+and omit the operation detail.
+
+#### Turn capture on
+
+Deploy readers before writers:
+
+1. Deploy a release that supports `prod-operation-v1` to every node, with the
+   setting omitted. Older releases reject a policy containing `capture_units`,
+   even when its list is empty. Releases without entry points also reject
+   `capture`; give them the explicit form with an alias for each unit.
+2. Confirm that no older release is still serving.
+3. List the units, raise `policy_version`, then provision and restart
+   as described in [Provision, rotate and revoke](#provision-rotate-and-revoke).
+
+Omitting the key and setting it to `[]` produce the same digest, and the order of
+the units doesn't matter. Adding or removing a unit changes the digest.
+Provisioning that change under the same generation
+returns `:conflict`.
+
+#### Roll back
+
+The first supported release is the compatibility baseline. Rolling back to a
+release from before it, including any release with the older account-scoped
+Runtime schema, is unsupported: such a release cannot start Runtime on the
+current schema, and Goodbase does not test it. Roll back only to a supported
+release that reads every stored projection. To leave capture, remove `capture`
+and `capture_units`, raise `policy_version`, provision and restart; let
+retention expire enriched incidents rather than deleting or relabelling them.
+When a later release changes the Runtime schema, it adds a targeted upgrade
+test against the actual previous supported build first.
+
+#### Watch the breaker
+
+Per-handler cost is gated in `just bench check`. No command measures the
+end-to-end save cost with both collectors on. The breaker test
+(`goodbase_runtime/test/goodbase/runtime/production/breaker_page_test.exs`)
+trips the breaker on a real invitation save and checks that capture resumes
+after the probe.
+
+The production breaker judges whole callbacks, not single handler calls. Each
+tracked LiveView or component callback (a root) adds up the time Runtime's
+handlers spend on its start, queries, invitation operation and terminal event.
+The terminal handler records that total once, in the 10-second window it
+entered. A window is above the limit when at least 3 of its roots, and more
+than 1% of them, spent over 2 ms in Runtime handlers. At a few saves per second
+a window holds about 40 roots, so the minimum keeps one slow save from counting.
+Two consecutive closed windows above the limit trip the breaker for a 60-second
+cooldown. The following 10-second probe admits half of the roots and closes the
+breaker only when it records at least one root and is not above the limit.
+Recorder memory at or above 32 MiB trips it at once. Queries and operations
+outside a tracked callback, and callbacks that never reach their terminal event,
+record nothing.
+
+`GoodBase.Runtime.Production.Collector.status/0` reports the `roots`,
+`roots_over_limit`, `runtime_ns` and `verdict` for the latest window in
+`last_window`, and the per-root limit in `limit_ns`. `suppressed_events`
+counts handler invocations while the breaker is open or a probe has expired
+and awaits its check, including queries outside a tracked callback, although
+those queries never count toward a window. `suppressed_callbacks` is the original name for
+the same counter. Use `rejected_roots` for skipped or interrupted roots
+by reason and `staged_rows_shed` for queued rows discarded by the breaker.
+These counters measure different units. Do not add them to estimate lost saves.
 
 ## Provision, rotate and revoke
 

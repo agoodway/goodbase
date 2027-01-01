@@ -57,7 +57,7 @@ defmodule GoodBase.Runtime.Production.Links.Delivery do
       where: i.deployment == ^ctx.pin.deployment and i.generation == ^ctx.pin.generation,
       where: i.state == :sealed,
       where: i.schema_version == "runtime.production.v1",
-      where: i.projection == "prod-v1",
+      where: i.projection in ^Incident.projections(),
       where:
         i.account_id in subquery(from(a in Account, where: a.status == :active, select: a.id)),
       where: i.expires_at > fragment("statement_timestamp() AT TIME ZONE 'UTC'")

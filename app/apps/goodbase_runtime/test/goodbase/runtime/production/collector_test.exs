@@ -14,6 +14,7 @@ defmodule GoodBase.Runtime.Production.CollectorTest do
     Collector,
     EventBuffer,
     Fields,
+    OperationDetail,
     Policy,
     TenantGrant
   }
@@ -38,6 +39,7 @@ defmodule GoodBase.Runtime.Production.CollectorTest do
 
     accounts = Enum.zip_with(scenario.policy[:accounts], sessions, &%{&1 | id: &2.account.id})
     [a, b] = accounts
+    a = if tags[:capture_invite], do: Map.put(a, :capture_units, ["members.add"]), else: a
     failure = %{id: "failure", kind: :liveview_exception, link: :existing}
 
     accounts =
@@ -448,6 +450,66 @@ defmodule GoodBase.Runtime.Production.CollectorTest do
     refute Jason.encode!(cut.events) =~ @private
   end
 
+  @tag :capture_invite
+  test "queries and the Issues reference survive an exception inside the operation", %{a: a} do
+    meta = Map.put(metadata(a), :component, AccountUserFormComponent)
+    span = meta.telemetry_span_context
+    duration = System.convert_time_unit(60, :second, :native)
+    emit([:phoenix, :live_component, :handle_event, :start], %{}, meta)
+    query()
+
+    assert_raise RuntimeError, fn ->
+      Instrumentation.operation(meta.socket.assigns.current_scope, "members.invite", fn ->
+        query()
+        raise @private
+      end)
+    end
+
+    query()
+    assert {:ok, tenant, failure} = Collector.Callback.failure_reference(span)
+    emit([:phoenix, :live_component, :handle_event, :exception], %{duration: duration}, meta)
+    refute inspect(Process.get({Collector.Callback, :exception})) =~ a.user.id
+    assert {:ok, ^tenant, ^failure} = Collector.Callback.failure_reference(span)
+
+    cut = detail(a)
+    assert failure.trigger_event_id == cut.terminal.event_id
+    assert Enum.map(cut.events, & &1["emitter_seq"]) == ~w(1 2 3 4 5)
+    refute Jason.encode!(cut.events) =~ @private
+    assert %{"status" => "complete", "outcome" => "exception"} = latest_root(a).detail
+  end
+
+  @tag :capture_invite
+  @tag anchor_offset: -3600
+  test "completion is the operation's own UTC while public events keep the boot anchor", %{a: a} do
+    ref = make_ref()
+    stop = [:goodbase, :operation, :stop]
+    :ok = :telemetry.attach(ref, stop, &__MODULE__.forward_duration/4, self())
+    on_exit(fn -> :telemetry.detach(ref) end)
+
+    meta = Map.put(metadata(a), :component, AccountUserFormComponent)
+    scope = meta.socket.assigns.current_scope
+    emit([:phoenix, :live_component, :handle_event, :start], %{}, meta)
+    before = DateTime.utc_now()
+    assert :ok = Instrumentation.operation(scope, "members.invite", fn -> :ok end)
+    later = DateTime.utc_now()
+    duration = System.convert_time_unit(60, :second, :native)
+    emit([:phoenix, :live_component, :handle_event, :stop], %{duration: duration}, meta)
+
+    assert_received {:operation_duration, native}
+    list(a)
+    assert %{detail: invite, terminal: terminal} = latest_root(a)
+    assert %{"status" => "complete", "completed_at" => at, "duration_us" => us} = invite
+    assert OperationDetail.valid?(invite, terminal.duration_us)
+    assert us == System.convert_time_unit(native, :native, :microsecond)
+
+    assert {:ok, %DateTime{microsecond: {_, 6}} = completed, 0} = DateTime.from_iso8601(at)
+    assert DateTime.compare(completed, before) in [:gt, :eq]
+    assert DateTime.compare(completed, later) in [:lt, :eq]
+
+    public = DateTime.from_unix!(a.binding.anchor_us + terminal.mono_us, :microsecond)
+    assert terminal.at == DateTime.to_iso8601(public)
+  end
+
   test "component actions resolve under their own module", %{a: a} do
     meta = Map.put(metadata(a), :component, AccountUserFormComponent)
     emit([:phoenix, :live_component, :handle_event, :start], %{}, meta)
@@ -578,6 +640,38 @@ defmodule GoodBase.Runtime.Production.CollectorTest do
       assert %{action: "members.add", terminal: %{phase: "stop"}} = detail(a)
     end
 
+    @tag :capture_invite
+    test "an opted-in account keeps the operation beside its save", %{a: a, b: b} = c do
+      for {email, outcome} <- [{"invalid", "invalid"}, {"kept@example.com", "success"}] do
+        render_submit(c.form, %{"email" => email})
+
+        assert_received {:operation, :stop, %{name: "members.invite", outcome: actual},
+                         [true, false]}
+
+        assert Atom.to_string(actual) == outcome
+        list(a)
+        cut = latest_root(a)
+        assert %{phase: "stop", duration_us: duration} = cut.terminal
+        assert OperationDetail.valid?(cut.detail, duration)
+
+        build = Instrumentation.build_id()
+        assert %{"status" => "complete", "build_id" => ^build, "outcome" => ^outcome} = cut.detail
+      end
+
+      for row <- list(a) do
+        assert {:ok, detail} = EventBuffer.get(a.writer, a.get, row.observation_id)
+        refute Map.has_key?(detail, :detail)
+        ranks = Enum.map(detail.events, &String.to_integer(&1["emitter_seq"]))
+        assert Enum.sort(ranks) == Enum.to_list(1..length(ranks))
+        refute Jason.encode!(detail.events) =~ "members.invite\""
+      end
+
+      other = invitation_form(a.conn, b.account)
+      render_submit(other, %{"email" => "other@example.com"})
+      list(b)
+      assert %{detail: nil, terminal: %{phase: "stop"}} = latest_root(b)
+    end
+
     test "a direct context call is one operation and no callback", %{a: a} do
       scope = AuthorizationFixtures.account_scope_fixture(a.user, a.account)
       assert {:ok, _} = Accounts.invite_user_to_account(scope, "direct@example.com", [])
@@ -593,6 +687,12 @@ defmodule GoodBase.Runtime.Production.CollectorTest do
   defp invitation_form(conn, account) do
     {:ok, view, _} = live(conn, "/dashboard/accounts/#{account.slug}/users/new")
     element(view, "#account-user-form")
+  end
+
+  defp latest_root(tenant) do
+    state = :sys.get_state(tenant.writer)
+    roots = state.rings[state.accounts[tenant.account.id]].roots
+    roots |> Map.values() |> Enum.max_by(& &1.start_us)
   end
 
   defp member?(account, email) do
@@ -612,6 +712,11 @@ defmodule GoodBase.Runtime.Production.CollectorTest do
 
     send(pid, {:operation, phase, metadata, matches})
   end
+
+  def forward_duration(_, %{duration: duration}, %{name: "members.invite"}, pid),
+    do: send(pid, {:operation_duration, duration})
+
+  def forward_duration(_, _, _, _), do: :ok
 
   @tag capacity: 1
   test "full ingress sheds the terminal and the dropped frame cannot leak into later queries", %{
