@@ -98,6 +98,22 @@ check:
 check-all:
     GOODBASE_APPS=all mix check
 
+# Run a benchmark command (see tools/goodbase_bench/README.md)
+[no-exit-message]
+[positional-arguments]
+bench *args:
+    #!/usr/bin/env bash
+    set -eu
+    case "${1:-}" in
+      setup) if (( $# == 1 )); then
+        cd ../tools/goodbase_bench
+        export MIX_ENV=dev
+        mix deps.get --check-locked && mix deps.compile || exit 4
+        exit 0
+      fi ;;
+    esac
+    exec elixir ../tools/goodbase_bench/bin/bench.exs "$@"
+
 # Compile the project
 build:
     mix compile

@@ -1,0 +1,35 @@
+{
+  "schema": "gb.bench.runtime_handlers_budget.v3",
+  "description": "Reductions budget for Runtime's collector handlers and event buffer, and for the Observability collector's handler. See README.md, Runtime handler budget.",
+  "suite": "instrumentation.sync",
+  "profile": "runtime",
+  "inputs": ["units_1", "units_10", "units_32"],
+  "metric": "reductions",
+  "statistic": "average",
+  "revision": "d3cbd2be237f30d05ad53bdd0c6009cb19bec874",
+  "otp": "27.3.4.1",
+  "elixir": "1.19.4",
+  "tolerance_pct": 10,
+  "reductions_per_call": {
+    "callback_start.minus.control": 343.1,
+    "operation_start.minus.control": 99,
+    "query.minus.control": 359,
+    "operation_stop.minus.control": 222,
+    "callback_stop.minus.control": 499,
+    "writer_commit": 4506.4,
+    "writer_seal": 766.3
+  },
+  "collector": {
+    "revision": "735fcd8148b99189a3ff2c8d11a80c06cb68f722",
+    "inputs": [
+      "valid_ok.operations_1",
+      "valid_ok.operations_32",
+      "invalid_changeset.operations_1",
+      "invalid_changeset.operations_32"
+    ],
+    "reductions_per_call": {
+      "collector_handle_event_only": 85,
+      "collector_attached.minus.collector_bare": 174
+    }
+  }
+}

@@ -1,0 +1,67 @@
+name: Benchmark tool
+on:
+  pull_request:
+    paths:
+      - .github/workflows/bench.yml
+      - justfile
+      - tools/goodbase_bench/**
+      - app/mix.lock
+      - app/config/runtime.exs
+      - app/apps/goodbase/bench/**
+      - app/apps/goodbase/lib/goodbase/instrumentation**
+      - app/apps/goodbase_observability/**
+      # Includes app/apps/goodbase_runtime/lib/**, which the handler budget gates.
+      # The budget file is under tools/goodbase_bench/**.
+      - app/apps/goodbase_runtime/**
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+# Shared runners enforce counts and allocations, never wall-clock limits.
+jobs:
+  tool:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GOODBASE_APPS: goodbase,goodbase_web,goodbase_observability,goodbase_runtime
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: '27.3.4'
+          elixir-version: '1.19.4'
+      - uses: extractions/setup-just@v3
+      - run: just bench help
+      - name: Install the locked tool dependencies
+        run: just bench setup
+      - name: Check formatting and compilation
+        working-directory: tools/goodbase_bench
+        run: |
+          mix format --check-formatted
+          MIX_ENV=test mix compile --warnings-as-errors
+      - name: Build the umbrella for the smoke runs
+        working-directory: app
+        env:
+          MIX_ENV: test
+        run: |
+          mix deps.get --only test --check-locked
+          mix compile
+      - name: Test the tool and all measurement profiles
+        working-directory: tools/goodbase_bench
+        env:
+          GOODBASE_BENCH_LIVE: '1'
+        shell: bash
+        run: |
+          mix test --warnings-as-errors | tee "$RUNNER_TEMP/bench-tests.log"
+          grep -Eq '^[1-9][0-9]* tests?, 0 failures$' "$RUNNER_TEMP/bench-tests.log"
+      - name: Check Runtime and collector reductions and allocation growth
+        run: just bench check --out "$RUNNER_TEMP/runtime.json"
