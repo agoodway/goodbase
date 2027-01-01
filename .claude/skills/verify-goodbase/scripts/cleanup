@@ -16,6 +16,7 @@ stop_group() { # pid of a setsid leader
 
 stop_group "${SERVER_PID:-}"
 stop_group "${BROWSER_PID:-}"
+stop_group "${BROWSER_2_PID:-}"
 
 case "$DB" in
   "$DB_PREFIX"*) dropdb -h localhost -U postgres --if-exists --force "$DB" && echo "cleanup: dropped $DB" ;;

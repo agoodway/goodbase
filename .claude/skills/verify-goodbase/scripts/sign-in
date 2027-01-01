@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Signs the run's browser in as <email> with an emailed link, as a person who
+# has no password does, and leaves it on the home page. Works for confirmed and
+# unconfirmed users, the seed user included. Usage: scripts/sign-in <email>
+. "$(dirname "$0")/lib.sh"
+load_instance || exit 1
+email="${1:?usage: sign-in <email>}"
+ui() { "$SCRIPTS/ui" "$@"; }
+
+before="$("$SCRIPTS/mail-link" "$email" 2> /dev/null || true)"
+ui reset > /dev/null
+ui goto /users/log-in > /dev/null
+ui fill '#login_form_magic input[name="user[email]"]' "$email"
+ui click 'role=button[name="Log in with email"]' > /dev/null
+
+link=""
+for _ in $(seq 1 20); do
+  link="$("$SCRIPTS/mail-link" "$email" 2> /dev/null || true)"
+  [ -n "$link" ] && [ "$link" != "$before" ] && break
+  link=""
+  sleep 0.5
+done
+[ -n "$link" ] || { echo "sign-in: no new log-in email to $email in /dev/mailbox; is $email registered?" >&2; exit 1; }
+
+ui goto "$link" > /dev/null
+if [ "$(ui count 'role=button[name="Log me in only this time"]')" = 1 ]; then
+  ui click 'role=button[name="Log me in only this time"]' > /dev/null
+elif [ "$(ui count 'role=button[name="Confirm and log in only this time"]')" = 1 ]; then
+  ui click 'role=button[name="Confirm and log in only this time"]' > /dev/null
+else
+  echo "sign-in: the emailed link for $email shows no log-in button; snapshot it with scripts/ui snapshot" >&2
+  exit 1
+fi
+
+ui goto / > /dev/null
+menu="$(ui text 'role=navigation[name="Account"]')"
+[ "$(printf '%s\n' "$menu" | head -1)" = "$email" ] || {
+  echo "sign-in: the top menu does not show $email after the link: $(printf '%s' "$menu" | head -1)" >&2; exit 1; }
+echo "sign-in: signed in as $email"

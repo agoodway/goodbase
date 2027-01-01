@@ -1,3 +1,10 @@
+---
+paths:
+  - "app/apps/goodbase_web/lib/goodbase_web/live/dashboard_live.ex"
+  - "app/apps/goodbase_web/lib/goodbase_web/controllers/dashboard_redirect_controller.ex"
+  - "app/apps/goodbase_web/lib/goodbase_web/account_on_mount.ex"
+---
+
 # Account dashboard
 
 A signed-in user lands on the dashboard of one of their accounts, sees that account's name, and switches between the accounts they belong to. A user without accounts is told so.
@@ -21,21 +28,23 @@ A signed-in user lands on the dashboard of one of their accounts, sees that acco
 
 Preconditions:
 
-- Baseline state, signed in as `user@example.com` (password recipe in [log in](./log-in.md)).
+- Baseline state on a fresh `launch`: `$S/sql "select count(*) from users"` prints `1`.
+- Signed in as the seed user: `$S/sign-in user@example.com` prints `sign-in: signed in as user@example.com`.
 
-- **Default account.** Run `$S/ui goto /dashboard`. It prints `status 200`, a URL of the form `/dashboard/accounts/<slug>` (`acme-corp` for the seed user), and title `Dashboard · GoodBase`. `$S/ui text '#dashboard-account-name'` prints `Acme Corp` on a fresh sign-in.
-- **Open the switcher.** Run `$S/ui click 'role=button[name="Acme Corp Switch account"]'`. Links `Acme Corp` and `Globex Industries` appear under `Your Accounts`.
-- **Switch.** Run `$S/ui click 'role=link[name="Globex Industries"]'`. The URL changes to `/dashboard/accounts/globex-industries` and `$S/ui text '#dashboard-account-name'` prints `Globex Industries`.
-- **Choice is remembered.** Run `$S/ui goto /dashboard`. The heading still reads `Globex Industries`.
-- **Sidebar entry.** Run `$S/ui click 'role=link[name="GoodBase"]'`. The URL is again a `/dashboard/accounts/<slug>` page with `#dashboard` present.
-- **Foreign account.** Run `$S/ui goto /dashboard/accounts/no-such-account`. The final URL is the dashboard of one of the user's own accounts, never the requested id.
-- **No accounts.** Register and confirm a second user ([register](./register.md)), then run `$S/ui goto /dashboard`. The final URL is `BASE_URL/` and `$S/ui text 'role=alert'` contains `You don't have access to any accounts.`
-- **Signed out.** Run `$S/ui reset` and `$S/ui goto /dashboard`. The final URL ends in `/users/log-in`.
-- **Proof.** Snapshot and screenshot the dashboard before the switch, with the switcher open, and after the switch, into `account-dashboard/`. Save the `text '#dashboard-account-name'` outputs.
+- **Default account.** Run `$S/ui goto /dashboard`. It prints `status 200`, a URL ending in `/dashboard/accounts/acme-corp`, and `title Dashboard · GoodBase`. `$S/ui text '#dashboard-account-name'` prints `Acme Corp`.
+- **Open the switcher.** Run `$S/ui click 'role=button[name="Switch account"]'`. `$S/ui count 'role=link[name="Globex Industries"]'` prints `1`.
+- **Switch.** Run `$S/ui click 'role=link[name="Globex Industries"]'`, which prints a URL ending in `/dashboard/accounts/globex-industries`. `$S/ui text '#dashboard-account-name'` prints `Globex Industries`.
+- **Choice is remembered.** Run `$S/ui goto /dashboard`. It prints a URL ending in `/dashboard/accounts/globex-industries`, and `$S/ui text '#dashboard-account-name'` prints `Globex Industries`.
+- **Sidebar entry.** Run `$S/ui click 'role=link[name="GoodBase Dashboard"]'`, which prints a URL ending in `/dashboard/accounts/globex-industries`. `$S/ui count '#dashboard'` prints `1`.
+- **Foreign account.** Run `$S/ui goto /dashboard/accounts/no-such-account`. It prints a URL ending in `/dashboard/accounts/globex-industries`, never the requested slug, and `$S/ui text '#flash-error'` prints `Unable to access this account.`
+- **No accounts.** Run `$S/ui reset`, then the **Open the form**, **Submit**, **Read the email** and **Confirm** steps of [register](./register.md) as written. They leave the browser signed in as `new-user@example.com`, who belongs to no account. Run `$S/ui goto /dashboard`. It prints `url BASE_URL/`, and `$S/ui text '#flash-error'` prints `You don't have access to any accounts. Please contact support.`
+- **Signed out.** Run `$S/ui reset` and `$S/ui goto /dashboard`. It prints a URL ending in `/users/log-in`.
+- **Proof.** Right after **Default account**, run `$S/ui snapshot account-dashboard/01-acme.aria.txt` and `$S/ui screenshot account-dashboard/01-acme.png`; after **Open the switcher**, the same two commands with `02-switcher`; after **Switch**, with `03-globex`. Save each `text '#dashboard-account-name'` output with ` >> "$RUN_DIR/account-dashboard/04-names.txt"` appended.
 
 ## Gotchas
 
-- The switcher button's accessible name includes the current account: `Acme Corp Switch account` becomes `Globex Industries Switch account` after switching.
+- The switcher sits at the foot of the sidebar and shows only when the user has two or more accounts. Its button is named `Switch account`; the current account's name is its text.
+- Dev pages load Tidewave's toolbar from tidewave.ai, and where it loads it covers the switcher, so a click times out. `launch` starts the browsers with tidewave.ai unresolvable; a browser you start yourself does not.
 - The last account opened is remembered in the session, so `/dashboard` shows `Acme Corp` only on a fresh sign-in. Start from `$S/ui reset` when the default matters.
-- With the switcher open, `Acme Corp` matches both the heading and a link. Use `role=link[name="..."]`.
+- With the switcher open, an account name matches both the heading and a link. Use `role=link[name="..."]`.
 - The dashboard has its own layout and no top menu. `Settings` is in both the sidebar and the user menu, so `role=link[name="Settings"]` matches twice. A superadmin reaches the debug log from the user menu (`#dashboard-debug-log-link`).

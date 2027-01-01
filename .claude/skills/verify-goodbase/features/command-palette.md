@@ -1,3 +1,10 @@
+---
+paths:
+  - "app/apps/goodbase_web/lib/goodbase_web/command_palette.ex"
+  - "app/apps/goodbase_web/lib/goodbase_web/command_palette/**"
+  - "app/apps/goodbase_web/lib/goodbase_web/live/command_palette_live.ex"
+---
+
 # Command palette
 
 A signed-in user opens a ⌘K / Ctrl+K command palette on any page (`app`, `dashboard`, and `admin` layouts), filters commands by typing, navigates with keyboard or clicks, switches accounts, jumps to admin screens (for superadmins), and signs out. Signed-out visitors see no palette.
@@ -22,19 +29,19 @@ A signed-in user opens a ⌘K / Ctrl+K command palette on any page (`app`, `dash
 
 Preconditions:
 
-- Baseline state (`$S/ui reset`).
+- Baseline state on a fresh `launch`, signed out: `$S/ui reset` prints `signed out: cookies cleared`.
 
-- **Signed-out absence.** Run `$S/ui goto /`. Confirm `$S/ui count '#command-palette-root'` prints `0`. Run `$S/ui press 'Control+k'`. Confirm `$S/ui count '#command-palette-dialog'` prints `0`.
-- **Sign in.** Sign in as `user@example.com` (password recipe in [log in](./log-in.md)).
-- **App layout shortcut & navigation.** Run `$S/ui goto /`. Run `$S/ui press 'Control+k'` and `$S/ui wait '#command-palette-dialog'`. Snapshot `command-palette/01-app-open.aria.txt` and screenshot `command-palette/01-app-open.png`. Filter by typing into `#command-palette-input` (`$S/ui fill '#command-palette-input' 'Settings'`), then press Enter (`$S/ui press 'Enter'`). Confirm `$S/ui url` ends in `/users/settings` and `#command-palette-dialog` is gone (`$S/ui count '#command-palette-dialog'` prints `0`).
-- **Dashboard trigger, keyboard, and Escape.** Run `$S/ui goto /dashboard` (lands on `/dashboard/accounts/acme-corp`). Click `#dashboard-command-palette-trigger` and `$S/ui wait '#command-palette-dialog'`. Snapshot `command-palette/02-dashboard-open.aria.txt` and screenshot `command-palette/02-dashboard-open.png`. Press `ArrowDown`, then `ArrowUp`, then `Escape`; confirm `#command-palette-dialog` is gone (`$S/ui gone '#command-palette-dialog'`).
-- **Switch account from palette.** Press `Control+k`, wait for `#command-palette-dialog`, fill `#command-palette-input` with `Globex`, wait for `role=option[name="Switch to Globex Industries"]`, and click it. Confirm `$S/ui url` ends in `/dashboard/accounts/globex-industries` and `$S/ui text '#dashboard-account-name'` prints `Globex Industries`. Snapshot `command-palette/03-switched-account.aria.txt` and screenshot `command-palette/03-switched-account.png`.
-- **Admin trigger & superadmin nav entries.** Press `Control+k`, wait for `#command-palette-dialog`, fill `#command-palette-input` with `Debug log`, and click `role=option[name*="Debug log"]`. Confirm `$S/ui url` ends in `/admin/debug-log`. Click `#admin-command-palette-trigger`, wait for `#command-palette-dialog`, snapshot `command-palette/04-admin-open.aria.txt` and screenshot `command-palette/04-admin-open.png`. Press `Escape`.
-- **Sign out from palette.** Press `Control+k`, wait for `#command-palette-dialog`, fill `#command-palette-input` with `Sign out`, and click `role=option[name="Sign out"]`. Confirm `$S/ui goto /dashboard` redirects to `/users/log-in` and `$S/ui count '#command-palette-root'` prints `0`. Snapshot `command-palette/05-signed-out.aria.txt` and screenshot `command-palette/05-signed-out.png`.
+- **Signed-out absence.** Run `$S/ui goto /`. `$S/ui count '#command-palette-root'` prints `0`. Run `$S/ui press 'Control+k'`; `$S/ui count '#command-palette-dialog'` prints `0`.
+- **Sign in.** `$S/sign-in user@example.com` prints `sign-in: signed in as user@example.com`.
+- **App layout shortcut and navigation.** Run `$S/ui goto /`, `$S/ui press 'Control+k'` and `$S/ui wait '#command-palette-dialog'`, which exits 0. Run `$S/ui snapshot command-palette/01-app-open.aria.txt` and `$S/ui screenshot command-palette/01-app-open.png`. Run `$S/ui fill '#command-palette-input' Settings`, `$S/ui wait 'role=option[name="Settings"][selected=true]'` and `$S/ui press Enter`, which prints a URL ending in `/users/settings`. `$S/ui count '#command-palette-dialog'` prints `0`.
+- **Dashboard trigger, keyboard and Escape.** Run `$S/ui goto /dashboard`, which prints a URL ending in `/dashboard/accounts/acme-corp`. Run `$S/ui click '#dashboard-command-palette-trigger'` and `$S/ui wait '#command-palette-dialog'`, then `$S/ui snapshot command-palette/02-dashboard-open.aria.txt` and `$S/ui screenshot command-palette/02-dashboard-open.png`. Run `$S/ui press ArrowDown`, `$S/ui press ArrowUp` and `$S/ui press Escape`. `$S/ui gone '#command-palette-dialog'` exits 0 and `$S/ui count '#command-palette-dialog'` prints `0`.
+- **Switch account from the palette.** Run `$S/ui press 'Control+k'`, `$S/ui wait '#command-palette-dialog'`, `$S/ui fill '#command-palette-input' Globex`, `$S/ui wait 'role=option[name="Switch to Globex Industries"]'` and `$S/ui click 'role=option[name="Switch to Globex Industries"]'`, which prints a URL ending in `/dashboard/accounts/globex-industries`. `$S/ui text '#dashboard-account-name'` prints `Globex Industries`. Run `$S/ui snapshot command-palette/03-switched-account.aria.txt` and `$S/ui screenshot command-palette/03-switched-account.png`.
+- **Admin trigger and superadmin entries.** Run `$S/ui press 'Control+k'`, `$S/ui wait '#command-palette-dialog'`, `$S/ui fill '#command-palette-input' 'Debug log'`, `$S/ui wait 'role=option[name*="Debug log"]'` and `$S/ui click 'role=option[name*="Debug log"]'`, which prints a URL ending in `/admin/debug-log`. Run `$S/ui click '#admin-command-palette-trigger'` and `$S/ui wait '#command-palette-dialog'`, then `$S/ui snapshot command-palette/04-admin-open.aria.txt` and `$S/ui screenshot command-palette/04-admin-open.png`. Run `$S/ui press Escape`; `$S/ui count '#command-palette-dialog'` prints `0`.
+- **Sign out from the palette.** Run `$S/ui press 'Control+k'`, `$S/ui wait '#command-palette-dialog'`, `$S/ui fill '#command-palette-input' 'Sign out'`, `$S/ui wait 'role=option[name="Sign out"]'` and `$S/ui click 'role=option[name="Sign out"]'`, which prints `url BASE_URL/`. `$S/ui goto /dashboard` prints a URL ending in `/users/log-in`, and `$S/ui count '#command-palette-root'` prints `0`. Run `$S/ui snapshot command-palette/05-signed-out.aria.txt` and `$S/ui screenshot command-palette/05-signed-out.png`.
 
 ## Gotchas
 
 - Headless Chromium on Linux uses `Control+k`, not `Meta+k`.
-- Input filtering is debounced by ~150 ms; wait for the expected `role=option[name="..."]` before pressing Enter or clicking.
+- Input filtering is debounced by about 150 ms, so every step waits for the option it chooses before pressing Enter or clicking. `name=` in a role selector matches part of the name, so `role=option[name="Settings"]` matches two options; the recipe adds `[selected=true]` to pick the highlighted one.
 - Switching accounts performs a full HTTP navigation so the session updates its remembered account; `Sign out` submits a `DELETE` form to `/users/log-out`.
 - While impersonating another user, `Settings` and `Admin` entries are intentionally omitted from the built-in provider.

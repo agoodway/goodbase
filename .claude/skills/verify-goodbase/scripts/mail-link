@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Print the /users/log-in/ link from the newest email the instance sent to
+# <address>, such as a confirmation or magic-link email. Usage: scripts/mail-link <address>
+. "$(dirname "$0")/lib.sh"
+load_instance || exit 1
+to="${1:?usage: mail-link <address>}"
+link="$(curl -sf "$BASE_URL/dev/mailbox/json" | jq -r --arg to "$to" '
+  [.data[] | select(any(.to[]; . == $to or endswith("<" + $to + ">")))][0].text_body // ""
+  | (capture("(?<l>https?://[^[:space:]]+/users/log-in/[^[:space:]]+)").l // empty)')"
+[ -n "$link" ] || { echo "no email to $to with a /users/log-in/ link in $BASE_URL/dev/mailbox" >&2; exit 1; }
+echo "$link"

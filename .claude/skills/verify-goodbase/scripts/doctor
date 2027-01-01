@@ -28,6 +28,7 @@ migrated() {
   return 0
 }
 browser_up() { alive "$BROWSER_PID" && curl -sf "http://127.0.0.1:$CDP_PORT/json/version" | jq -r .Browser; }
+browser_2_up() { alive "${BROWSER_2_PID:-}" && curl -sf "http://127.0.0.1:${CDP_PORT_2:-0}/json/version" | jq -r .Browser; }
 build_current() {
   # A dev server recompiles on request, so the running code is the checkout.
   local sha; sha="$(git -C "$REPO_ROOT" rev-parse --verify -q HEAD || echo 'no commits')"
@@ -44,6 +45,7 @@ check "assets built" assets
 check "seed user present and superadmin" seeded
 check "migrations all up" migrated
 check "browser" browser_up
+check "second browser (VERIFY_BROWSER=2)" browser_2_up
 check "checkout" build_current
 [ "$fail" = 0 ] && echo "doctor: healthy ($BASE_URL, run folder $RUN_DIR)" || echo "doctor: NOT healthy"
 exit "$fail"

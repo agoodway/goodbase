@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Starts one disposable Goodbase instance for a verification run: its own
-# database (migrated and seeded), its own dev server port, and a headless
-# Chromium for scripts/ui. Prints the run folder. Usage: scripts/launch
+# database (migrated and seeded), its own dev server port, and two headless
+# Chromiums: one for scripts/ui, one for VERIFY_BROWSER=2. Prints the run
+# folder. Usage: scripts/launch
 # Refuses to start while another run is live, because the last launch is the
 # instance every other script acts on by default. VERIFY_KEEP_CURRENT=1 starts
 # beside that run without taking the default; the caller then exports
@@ -33,6 +34,7 @@ SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/goodbase-verify-XXXXXX")"
 DB="$DB_PREFIX$(date -u +%Y%m%dt%H%M%Sz)_$$"
 PORT="$(free_port)"
 CDP_PORT="$(free_port)"
+CDP_PORT_2="$(free_port)"
 mkdir -p "$RUN_DIR"
 
 grep -qxF '.verify/' "$REPO_ROOT/.gitignore" 2>/dev/null || echo '.verify/' >> "$REPO_ROOT/.gitignore"
@@ -46,8 +48,10 @@ DB=$DB
 PORT=$PORT
 BASE_URL=http://localhost:$PORT
 CDP_PORT=$CDP_PORT
+CDP_PORT_2=$CDP_PORT_2
 SERVER_PID=${SERVER_PID:-}
 BROWSER_PID=${BROWSER_PID:-}
+BROWSER_2_PID=${BROWSER_2_PID:-}
 LAUNCH_PID=$$
 STARTED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 STATE
@@ -65,6 +69,16 @@ if ! mix setup > "$RUN_DIR/setup.log" 2>&1; then
   echo "launch: mix setup failed, see $RUN_DIR/setup.log; run scripts/cleanup" >&2
   tail -20 "$RUN_DIR/setup.log" >&2
   exit 1
+fi
+
+# The feature catalog: each unit, its outcomes, and the recipes that label a
+# step with each one. mix goodbase.units exits 1 for any untested outcome, so
+# only output that is not JSON counts as a failure, and it never stops launch.
+{ mix goodbase.units --json 2> "$RUN_DIR/catalog.log" || true; } | sed -n '/^{/,$p' > "$RUN_DIR/catalog.json"
+if node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' "$RUN_DIR/catalog.json" 2> /dev/null; then
+  echo "launch: catalog in $RUN_DIR/catalog.json"
+else
+  echo "launch: no feature catalog, see $RUN_DIR/catalog.log" >&2
 fi
 
 echo "launch: mix phx.server on port $PORT"
@@ -88,20 +102,31 @@ if [ "$ready" != 1 ]; then
   exit 1
 fi
 
+# Two browsers with separate cookies, so two people can be signed in at once.
+# scripts/ui drives the first, and the second with VERIFY_BROWSER=2. Neither
+# resolves tidewave.ai: dev injects Tidewave's toolbar from there, and it sits
+# over the dashboard's account switcher whenever the network allows it to load.
 browser="$("$SCRIPTS/ui" browser-path)"
-echo "launch: $browser (CDP port $CDP_PORT)"
-setsid "$browser" --headless=new --no-first-run --no-default-browser-check --disable-gpu \
-  --window-size=1280,900 --remote-debugging-port="$CDP_PORT" \
-  --user-data-dir="$SCRATCH/chromium" about:blank > "$RUN_DIR/browser.log" 2>&1 < /dev/null &
+echo "launch: $browser (CDP ports $CDP_PORT and $CDP_PORT_2)"
+start_browser() { # cdp port, profile name
+  setsid "$browser" --headless=new --no-first-run --no-default-browser-check --disable-gpu \
+    --window-size=1280,900 --remote-debugging-port="$1" --host-resolver-rules="MAP tidewave.ai ~NOTFOUND" \
+    --user-data-dir="$SCRATCH/$2" about:blank >> "$RUN_DIR/browser.log" 2>&1 < /dev/null &
+}
+start_browser "$CDP_PORT" chromium
 BROWSER_PID=$!
+start_browser "$CDP_PORT_2" chromium-2
+BROWSER_2_PID=$!
 write_state
 
-for _ in $(seq 1 30); do
-  curl -sf "http://127.0.0.1:$CDP_PORT/json/version" > /dev/null && break
-  sleep 0.5
+for port in "$CDP_PORT" "$CDP_PORT_2"; do
+  for _ in $(seq 1 30); do
+    curl -sf "http://127.0.0.1:$port/json/version" > /dev/null && break
+    sleep 0.5
+  done
+  curl -sf "http://127.0.0.1:$port/json/version" > /dev/null || {
+    echo "launch: browser on CDP port $port not reachable, see $RUN_DIR/browser.log; run scripts/cleanup" >&2; exit 1; }
 done
-curl -sf "http://127.0.0.1:$CDP_PORT/json/version" > /dev/null || {
-  echo "launch: browser not reachable, see $RUN_DIR/browser.log; run scripts/cleanup" >&2; exit 1; }
 
 echo "launch: ready"
 echo "RUN_DIR=$RUN_DIR"

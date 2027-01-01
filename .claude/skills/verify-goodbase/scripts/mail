@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Prints the newest email the instance sent to <address>: a first line
+# "subject: <subject>", then its text body. With <subject>, only an email with
+# exactly that subject counts, and it waits up to 10 s for one, because some
+# emails are sent by a background job. Exits 1 when there is none.
+# Usage: scripts/mail <address> [subject]
+. "$(dirname "$0")/lib.sh"
+load_instance || exit 1
+to="${1:?usage: mail <address> [subject]}"
+subject="${2:-}"
+for _ in $(seq 1 20); do
+  found="$(curl -sf "$BASE_URL/dev/mailbox/json" | jq -r --arg to "$to" --arg subject "$subject" '
+    [.data[] | select(any(.to[]; . == $to or endswith("<" + $to + ">")))
+             | select($subject == "" or .subject == $subject)][0]
+    | if . == null then empty else "subject: \(.subject)\n\(.text_body)" end')"
+  [ -n "$found" ] && { printf '%s\n' "$found"; exit 0; }
+  sleep 0.5
+done
+echo "mail: no email to $to${subject:+ with subject $subject} in $BASE_URL/dev/mailbox" >&2
+exit 1

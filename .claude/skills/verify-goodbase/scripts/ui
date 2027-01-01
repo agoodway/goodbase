@@ -19,8 +19,12 @@ exactly one element unless the command says otherwise.
   click <selector>            Click, then wait for navigation or LiveView to settle.
   accept <selector>           Click, and accept the browser confirm dialog the click
                               opens. (click dismisses such a dialog.)
+  check <selector>            Tick a checkbox, or leave it ticked. Waits for LiveView.
+  uncheck <selector>          Untick a checkbox, or leave it unticked. Waits for LiveView.
   fill <selector> <value>     Replace the value of an input.
   select <selector> <value>   Choose an option of a <select> by value.
+  focus <selector>            Move keyboard focus to the element, for press. Use it on
+                              a control something else covers, such as a fixed button.
   press <key>                 Press a key in the focused element (Enter, Tab, ...).
   wait <selector>             Wait up to 10 s for the element to be visible.
   gone <selector>             Wait up to 10 s for no visible match.
@@ -36,7 +40,9 @@ exactly one element unless the command says otherwise.
   reset                       Clear cookies and storage (signs the browser out).
   browser-path                Print the Chromium binary launch will use.
 
-Relative <file> paths are resolved against the run folder.`;
+Relative <file> paths are resolved against the run folder.
+VERIFY_BROWSER=2 runs the command in the second browser, which has its own
+cookies, so a second person can stay signed in there.`;
 
 function which(name) {
   return execFileSync("which", [name], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
@@ -93,16 +99,42 @@ function instance() {
   return env;
 }
 
+// Counts main-frame navigation requests that have started but not yet
+// committed a new document. A LiveView form with phx-trigger-action posts
+// the real form only after its event, and while the server answers (a
+// password check takes a while) the old page sits idle, so settle must
+// wait for that navigation too. Start it before the action.
+function watchNavigation(page) {
+  let pending = 0;
+  const main = (frame) => frame === page.mainFrame();
+  const started = (request) => {
+    if (request.isNavigationRequest() && main(request.frame())) pending++;
+  };
+  const failed = (request) => {
+    if (request.isNavigationRequest() && main(request.frame())) pending = Math.max(0, pending - 1);
+  };
+  const committed = (frame) => {
+    if (main(frame)) pending = 0;
+  };
+  page.on("request", started);
+  page.on("requestfailed", failed);
+  page.on("framenavigated", committed);
+  return { pending: () => pending > 0 };
+}
+
 // After an action: let a navigation finish, wait for LiveView (when the page
 // has one) to be connected with no event in flight, then wait until the DOM
 // has been still for 300 ms, so a patch that follows an event has landed.
-async function settle(page) {
+async function settle(page, navigation) {
   const idle = () =>
     page.evaluate(
       () =>
         new Promise((resolve, reject) => {
           const deadline = setTimeout(() => reject(new Error("timeout")), 10000);
           const ready = () => {
+            // A form with phx-trigger-action is about to post natively and
+            // leave the page, so the page is not settled yet.
+            if (document.querySelector("form[phx-trigger-action]")) return false;
             const main = document.querySelector("[data-phx-main]");
             if (!main) return document.readyState === "complete";
             return (
@@ -129,8 +161,10 @@ async function settle(page) {
     await page.waitForLoadState("load").catch(() => {});
     try {
       await idle();
-      return;
+      if (!navigation || !navigation.pending()) return;
+      await page.waitForEvent("framenavigated", { predicate: (f) => f === page.mainFrame(), timeout: 10000 });
     } catch (error) {
+      if (/Timeout/.test(error.message)) fail(`navigation did not finish at ${page.url()}`);
       // A navigation replaced the page while we watched it: watch the new one.
       if (!/context was destroyed|navigation|Target closed/i.test(error.message)) {
         fail(`page did not settle at ${page.url()}`);
@@ -158,7 +192,11 @@ async function main() {
     if (args.length < n) fail(`${command} needs ${n} argument(s); see scripts/ui help`);
   };
 
-  const browser = await playwright().chromium.connectOverCDP(`http://127.0.0.1:${env.CDP_PORT}`);
+  const slot = process.env.VERIFY_BROWSER || "1";
+  if (!["1", "2"].includes(slot)) fail(`VERIFY_BROWSER is ${slot}; use 1 or 2`);
+  const port = slot === "2" ? env.CDP_PORT_2 : env.CDP_PORT;
+  if (!port) fail("this run has no second browser: launch it again with the current scripts/launch");
+  const browser = await playwright().chromium.connectOverCDP(`http://127.0.0.1:${port}`);
   const context = browser.contexts()[0];
   // An installed browser extension can open its own tab first.
   const page =
@@ -177,12 +215,14 @@ async function main() {
       console.log(`title ${await page.title()}`);
       break;
     }
-    case "click":
+    case "click": {
       need(1);
+      const navigation = watchNavigation(page);
       await page.locator(args[0]).click();
-      await settle(page);
+      await settle(page, navigation);
       console.log(`url ${page.url()}`);
       break;
+    }
     case "accept": {
       need(1);
       let seen = false;
@@ -190,12 +230,19 @@ async function main() {
         seen = true;
         return dialog.accept();
       });
+      const navigation = watchNavigation(page);
       await page.locator(args[0]).click();
-      await settle(page);
+      await settle(page, navigation);
       if (!seen) fail(`no dialog opened on ${args[0]}; use click`);
       console.log(`url ${page.url()}`);
       break;
     }
+    case "check":
+    case "uncheck":
+      need(1);
+      await page.locator(args[0]).setChecked(command === "check");
+      await settle(page);
+      break;
     case "fill":
       need(2);
       await page.locator(args[0]).fill(args[1]);
@@ -204,12 +251,18 @@ async function main() {
       need(2);
       await page.locator(args[0]).selectOption(args[1]);
       break;
-    case "press":
+    case "focus":
       need(1);
+      await page.locator(args[0]).focus();
+      break;
+    case "press": {
+      need(1);
+      const navigation = watchNavigation(page);
       await page.keyboard.press(args[0]);
-      await settle(page);
+      await settle(page, navigation);
       console.log(`url ${page.url()}`);
       break;
+    }
     case "wait":
       need(1);
       await page.locator(args[0]).waitFor({ state: "visible" });

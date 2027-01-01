@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Runs one query against this run's database in a read-only transaction and
+# prints the rows unaligned, fields joined by |, such as t|f.
+# Usage: scripts/sql "<query>"
+. "$(dirname "$0")/lib.sh"
+load_instance || exit 1
+query="${1:?usage: sql \"<query>\"}"
+PGPASSWORD=postgres PGOPTIONS='-c default_transaction_read_only=on' \
+  psql -h localhost -U postgres -X -At -v ON_ERROR_STOP=1 -c "$query" "$DB"

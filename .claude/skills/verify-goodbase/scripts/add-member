@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Makes <email> a member of <account> (a slug, such as acme-corp) holding only
+# <role> (a role name, such as Admin), through the pages a person uses: it
+# registers <email> on the sign-up page, confirms it from the emailed link, then
+# signs in as the seed owner user@example.com and adds the person on the Add
+# user form. It never writes to the database.
+#
+# It ends signed out. On stdout it prints only MEMBERSHIP_ID=<id> and
+# USER_ID=<id>, so eval "$(scripts/add-member ...)" sets both; progress goes to
+# stderr. Sign in as the person afterwards with scripts/sign-in <email>.
+# Usage: scripts/add-member <email> <account> <role>
+. "$(dirname "$0")/lib.sh"
+load_instance || exit 1
+[ $# = 3 ] || { echo "usage: add-member <email> <account slug> <role name>" >&2; exit 1; }
+email="$1" account="$2" role="$3"
+ui() { "$SCRIPTS/ui" "$@"; }
+say() { echo "add-member: $*" >&2; }
+die() { say "$*"; exit 1; }
+
+owner_form() {
+  ui reset > /dev/null
+  ui goto /users/log-in > /dev/null
+  ui fill '#login_form_password input[name="user[email]"]' user@example.com
+  ui fill '#login_form_password input[name="user[password]"]' password1234password1234
+  ui click 'role=button[name="Log in only this time"]' > /dev/null
+  [ "$(ui text '#flash-info' 2> /dev/null)" = "Welcome back!" ] || die "the seed owner user@example.com could not sign in"
+
+  ui goto "/dashboard/accounts/$account/users/new" > /dev/null
+  case "$(ui url)" in
+    */dashboard/accounts/"$account"/users/new) ;;
+    *) die "user@example.com cannot add users to $account: /users/new went to $(ui url)" ;;
+  esac
+  pattern="$(printf '%s' "$role" | sed 's/[]\/.*+?^$(){}|[]/\\&/g')"
+  box="#account-user-form >> role=checkbox[name=/^$pattern( |\$)/]"
+  [ "$(ui count "$box")" = 1 ] || die "$account has no role named $role on the Add user form"
+}
+
+owner_form
+
+ui reset > /dev/null
+ui goto /users/register > /dev/null
+ui fill '#registration_form input[name="user[email]"]' "$email"
+ui click 'role=button[name="Create an account"]' > /dev/null
+case "$(ui url)" in
+  */users/log-in) ;;
+  *) die "sign-up refused $email: $(ui text '#registration_form' | tr '\n' ' '). Use an address no one has registered" ;;
+esac
+
+link=""
+for _ in $(seq 1 20); do
+  link="$("$SCRIPTS/mail-link" "$email" 2> /dev/null || true)"
+  [ -n "$link" ] && break
+  sleep 0.5
+done
+[ -n "$link" ] || die "no confirmation email to $email in /dev/mailbox"
+ui goto "$link" > /dev/null
+ui click 'role=button[name="Confirm and log in only this time"]' > /dev/null
+[ "$(ui count '#flash-info')" = 1 ] && [ "$(ui text '#flash-info')" = "User confirmed successfully." ] ||
+  die "confirming $email did not show User confirmed successfully."
+say "registered and confirmed $email"
+
+owner_form
+ui fill '#account-user-form input[type=email]' "$email"
+boxes="$(ui count '#account-user-form input[type=checkbox]')"
+for i in $(seq 0 $((boxes - 1))); do ui uncheck "#account-user-form input[type=checkbox] >> nth=$i"; done
+ui check "$box"
+ui click '#account-user-form >> role=button[name="Add user"]' > /dev/null
+[ "$(ui text '#flash-info' 2> /dev/null)" = "User added to account." ] ||
+  die "the Add user form did not add $email: $(ui text '#account-user-form' | tr '\n' ' ')"
+
+row="$(PGPASSWORD=postgres PGOPTIONS="-c default_transaction_read_only=on" psql -h localhost -U postgres -At -v email="$email" -v slug="$account" "$DB" <<'SQL'
+select au.id, u.id, string_agg(r.name, ',' order by r.name)
+from account_users au
+join users u on u.id = au.user_id
+join accounts a on a.id = au.account_id
+join account_user_roles aur on aur.account_user_id = au.id
+join roles r on r.id = aur.role_id
+where u.email = :'email' and a.slug = :'slug'
+group by au.id, u.id
+SQL
+)"
+IFS='|' read -r membership user roles <<< "$row"
+[ "$roles" = "$role" ] || die "$email holds roles '$roles' in $account, not $role"
+say "added $email to $account as $role"
+
+ui reset > /dev/null
+say "signed out; sign in as $email with scripts/sign-in $email"
+echo "MEMBERSHIP_ID=$membership"
+echo "USER_ID=$user"

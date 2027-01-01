@@ -22,8 +22,9 @@ $S/launch
 `launch` creates everything the run owns, then prints `RUN_DIR` and `BASE_URL`:
 
 - A new database `goodbase_verify_<time>_<pid>`, built from nothing by the repo's own `mix setup` (create, migrate, seed, build assets) with `DATABASE_URL` pointing at it. The dev database `goodbase_dev` is never touched, and neither is a worktree's own `BRANCH_DB` database.
+- `catalog.json` in the run folder: the feature catalog from `mix goodbase.units --json`, with each unit, its outcomes, and the recipes that label a step with each outcome (`recipes` on the outcome; `no_browser_step` lists the rest).
 - `mix phx.server` in `MIX_ENV=dev` on a free port. Dev is the verification target: it has the local mailbox at `/dev/mailbox`, and it recompiles on each request, so the running code is always the checkout.
-- A headless Chromium with one tab, which `$S/ui` drives.
+- Two headless Chromiums, each with one tab and its own cookies. `$S/ui` drives the first, and the second when `VERIFY_BROWSER=2` is set, so two people can be signed in at once. Neither loads Tidewave's dev toolbar, which would cover the dashboard's account switcher.
 
 Ready means `launch: ready` was printed: the log-in page and both asset bundles answered 200 and the browser accepts commands. First launch after a dependency change takes minutes; later ones about 15 seconds. On failure `launch` names the log to read (`setup.log`, `server.log` or `browser.log` in the run folder); run `$S/cleanup` before trying again.
 
@@ -56,7 +57,9 @@ $S/ui text '#dashboard-account-name'     # also: attr, count, url
 $S/ui wait '#debug-log-entries tr'       # also: gone
 $S/ui select '#debug-log-filters select >> nth=0' error
 $S/ui post /users/log-in 'user[foo]=bar' # form POST as the signed-in browser
-$S/ui accept '#delete-role-<role id>'    # click, and accept the confirm dialog
+$S/ui check '#permission-members-view'   # also: uncheck; both wait for LiveView
+$S/ui focus '#some-button'; $S/ui press Enter   # for a control a fixed element covers
+$S/ui accept '#some-button'              # click, and accept a browser confirm dialog
 $S/ui snapshot log-in/01-form.aria.txt   # ARIA tree + URL, into the run folder
 $S/ui screenshot log-in/01-form.png
 $S/ui reset                              # clear cookies: signed out
@@ -66,23 +69,26 @@ $S/ui reset                              # clear cookies: signed out
 - `goto`, `click` and `press` return once navigation has finished and LiveView is connected and idle. No sleeps are needed.
 - A failed command exits 1 with one line on stderr. That is a finding: snapshot the page and read it before retrying.
 - To learn a page you have no recipe for, `snapshot` it and read the file.
-- Sign in as the seed user with the three log-in lines above (recipe and variants in [`features/log-in.md`](features/log-in.md)). Start each feature from `$S/ui reset`.
+- Sign in as anyone with `$S/sign-in <email>`, which follows an emailed log-in link; the seed user's password form is in [`features/log-in.md`](features/log-in.md). Start each feature from `$S/ui reset`.
+- A second person comes from `eval "$($S/add-member <email> <account slug> <role name>)"`, which registers them and adds them on the Add user form through the browser, then signs out. [`features/README.md`](features/README.md#people) has the details.
 - A `click` on a control that opens a browser confirm dialog dismisses the dialog, so nothing happens. Use `accept` there. `accept` fails when no dialog opens.
 - The JSON API, the OAuth endpoints and the MCP endpoint are driven with `curl` against `BASE_URL` (from `<run folder>/instance.env`). Only the OAuth consent step needs the browser. `$S/callback <port> [count] &` stands in for an OAuth client's loopback redirect address, so the browser lands on a real page and `$S/ui url` prints the address with its `code` or `error`.
-- Email (magic links, confirmations) is read at `/dev/mailbox`, which lists what this instance sent.
-- Side effects are checked in this run's database: `PGPASSWORD=postgres psql -h localhost -U postgres -Atc "<sql>" "$DB"`, with `DB` from `<run folder>/instance.env`. Read only; never write to it to set up or fake a state.
+- Email is read with `$S/mail <address> [subject]` and links in it with `$S/mail-link <address>`; `/dev/mailbox` lists what this instance sent.
+- Side effects are checked in this run's database with `$S/sql "<query>"`, which runs read-only. Never write to the database to set up or fake a state.
 
-The recipes, entry points and expected end states for each feature are in [`features/`](features/README.md). Read its README, then the file for the feature you are proving. Drive every entry point the feature file lists that your change could affect; a proof through one convenient entry point is incomplete.
+The recipes, entry points and expected end states for each feature are in [`features/`](features/README.md), and a product's own recipes in `app/apps/<app>/verify/`. Read the README, then the recipe for the feature you are proving. Drive every entry point the recipe lists that your change could affect; a proof through one convenient entry point is incomplete.
+
+A recipe step that proves a unit outcome carries its label, such as `(members.add: success)`. When your change touches a unit, find its outcomes in `catalog.json` and drive the steps labelled with them. An outcome with no labelled step has no browser proof yet; write a step for it when the browser is the place to prove it.
 
 ## Evidence
 
 Every run writes to `.verify/goodbase/<run-id>/` at the repo root (`RUN_DIR`, created by `launch`). `<run-id>` is the UTC launch time and the short commit SHA, such as `20261207T193737Z-a1b2c3d` (`nocommit` in a repo without commits). `launch` adds `.verify/` to the root `.gitignore`, so evidence is never committed.
 
-Per feature, save under `<feature-id>/` with numbered names (`01-form.png`, `02-signed-in.aria.txt`):
+Per recipe, save under `<recipe-id>/` with numbered names (`01-form.png`, `02-signed-in.aria.txt`):
 
 - A screenshot and an ARIA snapshot of the state before the action and of the state after it.
 - The output of the `ui` commands that assert something (`text`, `count`, `goto` status), redirected to a `.txt` file.
-- For a side effect, the `psql` query and its output.
+- For a side effect, the `sql` query and its output.
 - For an HTTP call, the status and body, with access tokens, refresh tokens, authorization codes and API keys cut out.
 
 `launch` already keeps `server.log`, `setup.log`, `browser.log` and `instance.env` there.
@@ -94,14 +100,18 @@ Proof standards:
 - Verify side effects (rows, emails in `/dev/mailbox`) next to what is visible.
 - A feature whose precondition is missing is `failed`, with the reason. Never weaken a journey to make it pass, and never report an entry point as verified through a different one.
 
-Finish by writing `<run folder>/run.md`. It opens with this YAML front matter, then a free Markdown index (one section per feature: what was driven, what was seen, which files prove it):
+Finish by writing two files to the run folder: `run.md`, which says what the run proved, and `units.json`, which says which unit outcomes it proved. Write both for every run, whether or not it followed a scenario set.
+
+When the run follows a scenario set (a `qa-scenarios/2` file, such as one goodflows stores for a change request), copy the file byte for byte to `scenarios.md` in the run folder with `cp` before you drive anything, and never edit the copy.
+
+`run.md` opens with this YAML front matter, goodflows' `verify-run-notes/1` format, then a free Markdown index (one section per scenario or recipe: what was driven, what was seen, which files prove it):
 
 ```yaml
 ---
-format: "gs-verify-run-notes/1"
+format: "verify-run-notes/1"
 set:
   path: "[path of the scenario set file from the repository root]"
-  sha256: "[64 lowercase hex characters]"
+  sha256: "[SHA-256 of scenarios.md in this run folder]"
 commit: "[full SHA the app was built from]"
 branch: "[branch, or null without the quotes]"
 dirty: false
@@ -114,9 +124,9 @@ results:
     failed_step: "3"
     reason: "[what failed, or why it did not run, or null without the quotes]"
     evidence:
-      - "03-cancel.png"
+      - "account-users/03-cancel.png"
 features:
-  - id: "[feature ID]"
+  - id: "account-users"
     entry_point: "[entry point]"
     result: passed
 drift: []
@@ -124,12 +134,30 @@ drift: []
 ```
 
 - The file starts with a line that holds only `---`, and the front matter ends at the next such line.
-- `format` is `"gs-verify-run-notes/1"`. Quote every string with double quotes. Numbers, `true`, `false`, `null`, and the result values stay bare.
-- `set` names the scenario set the run drove, when it came from a file: its `path` from the repository root, and `sha256`, the lowercase SHA-256 of the copy saved as `scenarios.md` in the run folder. Leave `set` out when the run drove no set from a file.
-- `commit` is the full SHA the app was built from (`git rev-parse HEAD`); in a repo without commits write `"none"`. `dirty` is `true` when `git status --porcelain` printed anything, and `changed_files` then lists those paths. Otherwise `dirty` is `false` and `changed_files` is `[]`.
+- Quote every string with double quotes. Numbers, `true`, `false`, `null`, and the result values stay bare. No YAML anchors or aliases.
+- `set` names the scenario set the run followed: its `path` from the repository root, and `sha256`, the lowercase SHA-256 of `scenarios.md` (`sha256sum scenarios.md`). Leave `set` out when the run followed no set.
+- `commit` is the full SHA the app was built from (`git rev-parse HEAD`). `dirty` is `true` when `git status --porcelain` printed anything, and `changed_files` then lists those paths. Otherwise `dirty` is `false` and `changed_files` is `[]`.
 - `started_at` (`STARTED_AT` in `instance.env`) and `finished_at` are UTC times in RFC 3339.
-- `results` has exactly one entry per scenario id in `scenarios.md`, or is `[]` when the run drove no scenario set. `id` is the scenario's integer id. `result` is `passed`, `failed`, or `not_run`. `failed_step` is the step number as a quoted string, such as `"3"`, or `null`. `reason` says what failed or why the scenario did not run, or is `null` for a passed one. `evidence` lists the proving files, as paths relative to the run folder.
-- `features` lists each feature driven, with its feature ID (the file name in `features/` without `.md`), entry point, and `passed` or `failed`, or is `[]`. `drift` lists each place the feature map no longer matched the app, as a string, or is `[]`.
+- `results` has exactly one entry per scenario in `scenarios.md`, by its id, or is `[]` when the run followed no set. `result` is `passed`, `failed`, or `not_run`. `failed_step` is the step number as a quoted string, such as `"3"`, or `null`. `reason` says what failed or why the scenario did not run, or is `null` for a passed one. `evidence` lists the proving files, as paths relative to the run folder; each holds at least one byte.
+- `features` has one entry per recipe driven, even one driven through several entry points: its recipe ID (its file name without `.md`, such as `account-users` or `shop-members`), `entry_point` naming the entry points driven, and `passed`, or `failed` when any of its drives failed. It is `[]` when the run drove no recipe. Unit names never go here; they go in `units.json`. `drift` lists each place a recipe no longer matched the app, as a string, or is `[]`.
+
+`units.json` has one entry per labelled step in the recipes the run drove, one for each label when a step has two:
+
+```json
+{
+  "commit": "[the same full SHA as run.md]",
+  "steps": [
+    {"recipe": "account-users", "step": "Add", "unit": "members.add", "outcome": "success",
+     "entry_point": "/dashboard/accounts/acme-corp/users", "result": "passed", "reason": null,
+     "evidence": ["account-users/03-added.png"]}
+  ]
+}
+```
+
+- `step` is the step's bold name in the recipe, and `unit` and `outcome` its label. `result` is `passed`, `failed`, or `not_run`, for a labelled step of a driven recipe that the run skipped. `reason` says what failed or why the step did not run, or is `null` for a passed one.
+- `steps` is `[]` when no recipe driven has a labelled step.
+
+With goodflows installed, `goodflows cr validate <run folder>` checks a run that followed a set, and `goodflows cr runs upload <run folder>` stores it with its change request. Goodbase needs neither, and a run without a set stays local.
 
 ## Cleanup
 
@@ -137,7 +165,7 @@ drift: []
 $S/cleanup
 ```
 
-Run it at the end of every run, and after every failed launch or abandoned attempt. It stops the server and browser that `launch` started (by their recorded process groups, never by name), drops this run's `goodbase_verify_*` database, and removes the browser's scratch profile. It keeps the run folder and never removes `.verify/`. It is safe to run twice. Afterwards, confirm `run.md` and the artifacts are still in the run folder.
+Run it at the end of every run, and after every failed launch or abandoned attempt. It stops the server and browser that `launch` started (by their recorded process groups, never by name), drops this run's `goodbase_verify_*` database, and removes the browser's scratch profile. It keeps the run folder and never removes `.verify/`. It is safe to run twice. Afterwards, confirm `run.md`, `units.json` and the artifacts are still in the run folder.
 
 ## Helpers
 
@@ -145,7 +173,12 @@ All in `scripts/`, all executable, all locating the repo themselves:
 
 - `launch`: start a disposable instance. No arguments. `VERIFY_KEEP_CURRENT=1` starts it beside a live run.
 - `doctor`: read-only health check of that instance. No arguments.
-- `ui <command> [args]`: one browser action. `ui help` for the list.
+- `ui <command> [args]`: one browser action. `ui help` for the list. `VERIFY_BROWSER=2` runs it in the second browser.
+- `sign-in <email>`: sign the browser in as `email` with an emailed link, confirming the address when needed.
+- `add-member <email> <account slug> <role name>`: register `email` and add them to the account with that one role, through the pages, then sign out. Prints `MEMBERSHIP_ID=` and `USER_ID=` lines for `eval`.
+- `mail <address> [subject]`: print the newest email to `address`, waiting up to 10 seconds when a subject is given.
+- `sql "<query>"`: run a read-only query on the run's database.
+- `mail-link <address>`: print the sign-in or confirmation link from the newest email to `address`. The mailbox page shows the body in a frame that `ui` can't read.
 - `callback <port> [count]`: answer `count` requests (default 1) on `127.0.0.1:<port>` and print each request target. It exits after the last one, or after 300 seconds.
 - `cleanup`: tear the instance down, keep the evidence. No arguments.
 - `lib.sh`: shared by `launch`, `doctor` and `cleanup`; not run directly.
