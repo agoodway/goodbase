@@ -44,6 +44,7 @@ Start with [DESIGN.md](../DESIGN.md) before changing UI pages or components. For
 - [Analytics](features/analytics.md). Track page views and events locally with GoodAnalytics.
 - [Error tracking](features/error-tracking.md). Capture errors in Postgres, forward to GoodIssues Cloud, and configure OpenTelemetry and health checks.
 - [Change data capture](features/cdc/README.md). Stream PostgreSQL logical replication changes and configure [triggers](features/cdc/triggers.md), [actions](features/cdc/actions.md), [routine summaries](features/cdc/routine-summaries.md), [service workflows](features/cdc/service-workflows.md), and [integration testing](features/cdc/integration-testing.md).
+- [Observability](../app/apps/goodbase_observability/README.md). Record outcomes and latency by minute and build for each operation the feature catalog names.
 - [Search](features/search/README.md). Run full-text and pgvector retrieval with guides for [operations](features/search/operations.md) and [evaluation](features/search/evaluation.md).
 
 ## MCP and AI interfaces

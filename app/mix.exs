@@ -212,7 +212,34 @@ defmodule GoodBase.Umbrella.MixProject do
       "ecto.migrate": ["goodbase.migrate"],
       "ecto.rollback": ["goodbase.rollback"],
       "phx.server": ["goodbase.plugins.assets", "phx.server"]
-    ]
+    ] ++ observability_setup_alias()
+  end
+
+  # Mix only finds the tasks of selected apps, and this one selects its own app.
+  defp observability_setup_alias do
+    app = :goodbase_observability
+
+    if app in GoodBase.UmbrellaApps.all_apps(__DIR__) and
+         app not in GoodBase.UmbrellaApps.active_apps(__DIR__) do
+      ["goodbase.observability.setup": &select_and_set_up_observability/1]
+    else
+      []
+    end
+  end
+
+  defp select_and_set_up_observability(args) do
+    {_, status} =
+      System.cmd("mix", ["goodbase.observability.setup" | args],
+        cd: __DIR__,
+        env: [
+          {"GOODBASE_APPS", "goodbase,goodbase_web,goodbase_observability"},
+          {"GOODBASE_EXCLUDE_APPS", nil}
+        ],
+        into: IO.stream(:stdio, :line),
+        stderr_to_stdout: true
+      )
+
+    if status != 0, do: exit({:shutdown, status})
   end
 
   defp validate_selection(_args) do

@@ -202,7 +202,10 @@ Register idempotent post-migration hooks in `config/user_app.exs`, or through
 keyword-merged `config :goodbase, :extra_release_tasks` from optional apps.
 Each hook runs inside `Ecto.Migrator.with_repo(GoodBase.Repo, ...)` without
 starting the full app and must return `:ok` or `{:ok, _}`. Any other return
-value raises and aborts the deploy:
+value raises and aborts the deploy. A signed deployment runs each hook inside a
+transaction, so a hook that migrates its own schema needs a separate process.
+Observability [provisions its storage](../../app/apps/goodbase_observability/README.md#turn-it-on-in-a-release-with-a-shared-database)
+this way while collection is enabled. To add your own:
 
 ```elixir
 config :goodbase, GoodBase.Release,
