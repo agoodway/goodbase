@@ -116,7 +116,13 @@ defmodule GoodBase.Search.RestoreTest do
     Process.unlink(restored)
 
     try do
-      Ecto.Migrator.run(Repo, GoodBase.Release.migration_paths(Repo), :up,
+      # Only the apps search needs. A product's migrations may grant permissions of
+      # plugins this suite sets aside.
+      paths =
+        for app <- [:goodbase, :goodbase_search],
+            do: Application.app_dir(app, "priv/repo/migrations")
+
+      Ecto.Migrator.run(Repo, paths, :up,
         all: true,
         log: false,
         log_migrations_sql: false,
