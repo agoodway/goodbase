@@ -12,7 +12,8 @@ defmodule GoodBase.DomainExtensions do
     storage_uploader: {GoodBase.Storage.Uploader, :extra_storage_uploaders},
     hook_source: {GoodBase.Hooks.Source, :extra_hook_sources},
     hook_provider: {GoodBase.Hooks.Provider, :extra_hook_providers},
-    rule_provider: {nil, :extra_rule_providers}
+    rule_provider: {nil, :extra_rule_providers},
+    feature_source: {GoodBase.Features.Source, :extra_feature_sources}
   }
 
   @doc "A host entry with the same stable key replaces or disables a native slot."

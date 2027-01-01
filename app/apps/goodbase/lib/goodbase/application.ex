@@ -21,6 +21,7 @@ defmodule GoodBase.Application do
     GoodBase.Hooks.validate!(&validate_domains!/1)
     GoodBase.Workloads.commit!(GoodBase.Plugins.catalog().selected_workloads)
     RedactedLog.attach()
+    GoodBase.Features.publish!()
 
     GoodBase.DebugLog.register(
       capture: [

@@ -4,7 +4,7 @@ defmodule GoodBase.Plugins.Registration do
   @mounts ~w(public_router admin_router browser_router pre_parser_plug)a
   @installation @domain ++
                   ~w(public_router admin_router admin_navigation pre_parser_plug socket root_head root_body browser_plug account_on_mount user_menu command_palette_provider)a
-  @new @installation ++ [:workload_source, :pgflow_group]
+  @new @installation ++ [:workload_source, :feature_source, :pgflow_group]
   @kinds @new ++
            ~w(permission_feature mcp_component browser_router post_session_plug navigation assets api_router channel settings secret_slots services runtime workload data_migration vault_namespace)a
   @doc "All known kinds, including those without an installed consumer."
@@ -62,7 +62,7 @@ defmodule GoodBase.Plugins.Registration do
 
   defp parse!(p, row, validators) do
     kind = row[:kind]
-    validate!(kind in p.allowed_kinds, "#{p.id}.allowed_kinds")
+    validate!(kind in p.allowed_kinds, "#{p.id}.allowed_kinds#{admission_fix(kind)}")
     path = "#{p.id}.#{kind}"
     validator = validators[kind]
 
@@ -92,6 +92,15 @@ defmodule GoodBase.Plugins.Registration do
     r = normalize(r)
     validate!(validator.validate!(r) == :ok, path)
     r
+  end
+
+  # A plugin version that registers a new kind stops products that upgrade to it.
+  defp admission_fix(kind) do
+    if kind in kinds(),
+      do:
+        ": it registers a #{inspect(kind)}, which its :extra_plugins entry doesn't allow. " <>
+          "Add #{inspect(kind)} to the entry's allowed_kinds in config/user_app.exs",
+      else: ""
   end
 
   defp validate_ownership!(p, r, path) do
@@ -172,17 +181,18 @@ defmodule GoodBase.Plugins.Registration do
     Map.fetch!(actions, action)
   end
 
+  @callbacks %{
+    hook_source: {:hooks, 0},
+    hook_provider: {:handlers, 0},
+    rule_provider: {:choices, 0},
+    workload_source: {:workloads, 0},
+    feature_source: {:feature, 0},
+    pgflow_group: {:definitions, 0}
+  }
+
   defp validate_callbacks!(%{kind: kind, options: %{module: module} = opts}) do
     callback =
-      case kind do
-        :hook_source -> {:hooks, 0}
-        :hook_provider -> {:handlers, 0}
-        :rule_provider -> {:choices, 0}
-        :workload_source -> {:workloads, 0}
-        :pgflow_group -> {:definitions, 0}
-        k when k in [:root_head, :root_body] -> {opts.function, 1}
-        _ -> nil
-      end
+      if kind in [:root_head, :root_body], do: {opts.function, 1}, else: @callbacks[kind]
 
     if callback do
       {name, arity} = callback
@@ -199,6 +209,7 @@ defmodule GoodBase.Plugins.Registration do
                 :data_migration,
                 :vault_namespace,
                 :workload_source,
+                :feature_source,
                 :browser_plug,
                 :account_on_mount
               ],

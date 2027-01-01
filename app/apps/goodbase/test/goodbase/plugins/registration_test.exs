@@ -83,7 +83,11 @@ defmodule GoodBase.Plugins.RegistrationTest do
     record = Map.put(@record, :allowed_kinds, [:data_migration])
     Process.put(Plugin, [row])
     GoodBase.TestEnv.put_env_on_exit(:goodbase, GoodBase.Plugins, registration_validators: [])
-    assert_raise ArgumentError, ~r/allowed_kinds/, fn -> build([@record]) end
+
+    assert_raise ArgumentError,
+                 ~r/allowed_kinds: .*Add :data_migration to .*config\/user_app\.exs/,
+                 fn -> build([@record]) end
+
     assert_raise ArgumentError, ~r/unsupported/, fn -> build([record]) end
 
     GoodBase.TestEnv.put_env_on_exit(:goodbase, GoodBase.Plugins,

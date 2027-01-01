@@ -41,13 +41,15 @@ defmodule GoodBaseWeb.RouterRegistry do
 
   alias GoodBase.Plugins.{ActivationCatalog, Registration, Store}
 
+  @plugin_kinds [:browser_router, :admin_router, :public_router, :api_router]
+
   @doc "Installed declarations for generation or dispatch, independent of account state."
   @spec registrations(Registration.kind()) :: [Registration.t()]
   def registrations(kind), do: Registration.list(GoodBase.Plugins.current(), kind)
 
   @doc "Finds the registration whose Phoenix router handles the request."
   def lookup(catalog, kind, conn)
-      when kind in [:browser_router, :admin_router, :public_router, :api_router] do
+      when kind in @plugin_kinds do
     Registration.list(catalog, kind)
     |> Enum.find(fn row -> __MODULE__.match?(row.options.module, conn) end)
   end
@@ -69,7 +71,7 @@ defmodule GoodBaseWeb.RouterRegistry do
   @doc "Checks a candidate against all configured host claims."
   def validate_catalog!(catalog) do
     routes =
-      for kind <- [:browser_router, :admin_router, :public_router, :api_router],
+      for kind <- @plugin_kinds,
           row <- Registration.list(catalog, kind),
           claim <- route_claims(row.options.module, row.plugin_id <> "." <> row.key) do
         unless Enum.any?(
@@ -101,15 +103,27 @@ defmodule GoodBaseWeb.RouterRegistry do
   @doc "Checks new claims without changing precedence between existing routers."
   def validate!(claims), do: validate!(claims, MapSet.new())
 
-  defp validate!(claims, defaults) do
-    host =
-      [GoodBaseWeb.Router] ++
-        GoodBaseWeb.BrowserRouter.routers() ++
-        GoodBaseWeb.BrowserRouter.extra_routers() ++
-        routers(:api_router, :extra_api_routers) ++
-        routers(:public_browser_router, :extra_public_browser_routers)
+  @doc """
+  Every router the host dispatches to: Goodbase's, the product's and optional
+  apps' browser, public and API routers, then installed plugins' routers.
+  """
+  @spec all() :: [module()]
+  def all do
+    host = host()
+    plugins = for kind <- @plugin_kinds, row <- registrations(kind), do: row.options.module
+    Enum.uniq(host ++ plugins)
+  end
 
-    routes = Enum.flat_map(host, &route_claims(&1, "host #{inspect(&1)}"))
+  defp host do
+    [GoodBaseWeb.Router] ++
+      GoodBaseWeb.BrowserRouter.routers() ++
+      GoodBaseWeb.BrowserRouter.extra_routers() ++
+      routers(:api_router, :extra_api_routers) ++
+      routers(:public_browser_router, :extra_public_browser_routers)
+  end
+
+  defp validate!(claims, defaults) do
+    routes = Enum.flat_map(host(), &route_claims(&1, "host #{inspect(&1)}"))
 
     names =
       for config <- [:api_channels, :extra_api_channels],

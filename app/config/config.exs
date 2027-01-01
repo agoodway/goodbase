@@ -462,6 +462,16 @@ end
 
 config :goodbase, :extra_workloads, goodbase_web: GoodBaseWeb.Application
 
+config :goodbase, :extra_feature_sources,
+  goodbase_web: [
+    GoodBaseWeb.Features.Members,
+    GoodBaseWeb.Features.Account,
+    GoodBaseWeb.Features.Notifications
+  ]
+
+# Catalog mistakes raise in development and test. Production logs and skips them.
+config :goodbase, GoodBase.Features, strict: config_env() != :prod
+
 # Configures the endpoint
 config :goodbase_web, GoodBaseWeb.Endpoint,
   url: [host: "localhost"],
@@ -894,6 +904,7 @@ config :goodbase, GoodBase.Plugins,
     runtime: GoodBase.Plugins.Runtime,
     workload: GoodBase.PgFlow,
     workload_source: GoodBase.Workloads.Source,
+    feature_source: GoodBase.DomainExtensions,
     pgflow_group: GoodBase.PgFlow.PluginGroup,
     vault_namespace: GoodBase.Vault.Registry
   ]
