@@ -152,6 +152,7 @@ end
 
 if app_enabled?.(:goodbase_observability) do
   config :goodbase_observability, GoodBase.Observability, enabled: false
+  config :goodbase, GoodBase.Features, counts: GoodBase.Observability.Counts
 
   config :goodbase, :extra_release_tasks,
     observability: {GoodBase.Observability.Release, :post_migrate}

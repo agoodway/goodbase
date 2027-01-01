@@ -23,10 +23,22 @@ defmodule GoodBase.Observability.Plugin do
   @doc false
   def handle(_, _, _, _), do: {:error, :unavailable}
 
-  @doc "The host starts the runtime after installation admission."
+  @doc "The host mounts the report and starts the runtime after installation admission."
   @spec registrations() :: [map()]
   def registrations do
     [
+      %{
+        kind: :admin_router,
+        key: "observability",
+        capability: nil,
+        options: %{module: GoodBase.ObservabilityWeb.Router, prefix: "/admin/observability"}
+      },
+      %{
+        kind: :admin_navigation,
+        key: "observability",
+        capability: nil,
+        options: %{item: :observability, path: "/admin/observability", label: "Observability"}
+      },
       %{
         kind: :workload_source,
         key: "retention",

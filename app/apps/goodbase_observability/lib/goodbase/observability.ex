@@ -8,7 +8,11 @@ defmodule GoodBase.Observability do
   use Supervisor
 
   require Logger
-  alias GoodBase.Observability.{Metrics, Repo, Storage}
+  alias GoodBase.Observability.{Metrics, Repo, Storage, Summary}
+
+  @doc "Returns observed invitation outcomes and coverage for a current superadmin."
+  @spec summary(term(), keyword()) :: {:ok, map()} | {:error, atom()}
+  defdelegate summary(scope, opts), to: Summary, as: :run
 
   @doc "Starts without waiting for metrics storage."
   @spec start_link(map()) :: Supervisor.on_start()
