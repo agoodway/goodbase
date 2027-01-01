@@ -582,6 +582,12 @@ defmodule Mix.Tasks.Goodbase.Gen.App do
 
     config :goodbase_web, :brand, name: "#{opts.brand}", mark: "#{opts.mark}"
 
+    # List the app's GoodBase.Features.Source modules here, such as
+    # `#{opts.app}: [#{opts.module}.Features.Orders]`. Each declares units and their
+    # outcomes. Tag the tests that prove each outcome, call run_unit in them,
+    # then check with `mix goodbase.units`.
+    config :goodbase, :extra_feature_sources, #{opts.app}: []
+
     config :goodbase_web, :dashboard_nav,
       account: [
         items: [
@@ -613,6 +619,10 @@ defmodule Mix.Tasks.Goodbase.Gen.App do
     3. Add more MCP tools to apps/#{opts.app} anytime with:
 
         mix goodbase.gen.mcp_tool list_items --app #{opts.app}
+
+    4. Declare what the app does as units in a GoodBase.Features.Source, list
+       it under :extra_feature_sources in config/user_app.runtime.exs, tag the
+       tests that prove each outcome, and run `mix goodbase.units` after `mix test`.
     """)
   end
 end

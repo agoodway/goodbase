@@ -25,6 +25,7 @@ defmodule GoodBase.DataCase do
       import Ecto.Changeset
       import Ecto.Query
       import GoodBase.DataCase
+      import GoodBase.Features.Testing, only: [run_unit: 2, run_unit: 3]
     end
   end
 

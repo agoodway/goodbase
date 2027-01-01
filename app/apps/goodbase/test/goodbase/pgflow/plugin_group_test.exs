@@ -104,6 +104,8 @@ defmodule GoodBase.PgFlow.PluginGroupTest do
     TestEnv.put_env_on_exit(:goodbase, :extra_pgflow_jobs, [])
     TestEnv.put_env_on_exit(:goodbase, :extra_pgflow_flows, [])
     TestEnv.put_env_on_exit(:goodbase, :extra_pgflow_consumers, [])
+    # A product's own jobs and flows, from config/user_app.exs.
+    TestEnv.put_env_on_exit(:goodbase, Executor, [])
     TestEnv.put_env_on_exit(:goodbase, PgFlow, repo: GoodBase.Repo)
     TestEnv.put_env_on_exit(:goodbase, :selected_workloads, MapSet.new([@key]))
     :ok
@@ -568,6 +570,8 @@ defmodule GoodBase.PgFlow.PluginGroupTransactionBoundaryTest do
     TestEnv.put_env_on_exit(:goodbase, :extra_pgflow_jobs, [])
     TestEnv.put_env_on_exit(:goodbase, :extra_pgflow_flows, [])
     TestEnv.put_env_on_exit(:goodbase, :extra_pgflow_consumers, [])
+    # A product's own jobs and flows, from config/user_app.exs.
+    TestEnv.put_env_on_exit(:goodbase, Executor, [])
     TestEnv.put_env_on_exit(:goodbase, PgFlow, repo: Repo)
     TestEnv.put_env_on_exit(:goodbase, :selected_workloads, MapSet.new([@key]))
 

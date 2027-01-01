@@ -7,6 +7,9 @@ end
 active_apps = GoodBase.UmbrellaApps.active_apps(Path.expand("..", __DIR__))
 app_enabled? = &(&1 in active_apps)
 
+# Records each test tagged with a unit and outcome for mix goodbase.units.
+config :ex_unit, formatters: [ExUnit.CLIFormatter, GoodBase.Features.ResultsFormatter]
+
 # Only in tests, remove the complexity from the password hashing algorithm
 config :bcrypt_elixir, :log_rounds, 1
 

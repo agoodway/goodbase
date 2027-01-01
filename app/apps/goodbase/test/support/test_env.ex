@@ -7,10 +7,13 @@ defmodule GoodBase.TestEnv do
   alias Ecto.Adapters.SQL.Sandbox
   alias ExUnit.Callbacks
 
+  @host_plugins {__MODULE__, :host_plugins}
+
   @doc """
   Clears host-admitted `:extra_plugins` for the duration of a test suite and
   restores them in `ExUnit.after_suite/1`, so core and staying-platform suites
   assert against a clean host baseline regardless of which plugins are selected.
+  `with_host_plugins/1` still reads the plugins the host installed.
   """
   @spec isolate_host_plugins() :: :ok
   def isolate_host_plugins do
@@ -18,6 +21,7 @@ defmodule GoodBase.TestEnv do
 
     if plugins != [] do
       runtime = GoodBase.Hooks.runtime()
+      :persistent_term.put(@host_plugins, runtime.plugins)
       Application.put_env(:goodbase, :extra_plugins, [])
 
       ExUnit.after_suite(fn _ ->
@@ -29,6 +33,19 @@ defmodule GoodBase.TestEnv do
     end
 
     :ok
+  end
+
+  @doc """
+  Runs `fun` in this process against the plugins the host installed before
+  `isolate_host_plugins/0` cleared them, such as for checks of the catalog the
+  product ships. Other processes stay isolated.
+  """
+  @spec with_host_plugins((-> result)) :: result when result: term()
+  def with_host_plugins(fun) do
+    case :persistent_term.get(@host_plugins, nil) do
+      nil -> fun.()
+      plugins -> GoodBase.Plugins.with_candidate(plugins, fun)
+    end
   end
 
   @doc """

@@ -144,6 +144,13 @@ defmodule Mix.Tasks.Goodbase.Gen.AppTest do
     assert runtime[:goodbase_web][:dashboard_nav][:account][:items][String.to_atom(app)][:label] ==
              "Widgetly"
 
+    # The app registers no units yet, and the catalog check passes with it.
+    sources = runtime[:goodbase][:extra_feature_sources]
+    assert sources == [{String.to_atom(app), []}]
+    configured = Application.get_env(:goodbase, :extra_feature_sources, [])
+    TestEnv.put_env_on_exit(:goodbase, :extra_feature_sources, configured ++ sources)
+    assert %{problems: []} = GoodBase.Features.Catalog.build(strict: true)
+
     # Generated files are already formatted
     assert File.read!(Path.join(app_dir, "lib/#{app}/mcp/tools.ex")) =~ "run(fn _args, state ->"
     assert File.read!(Path.join(app_dir, "lib/#{app}_web/router.ex")) =~ ~s(live "/widget-app)

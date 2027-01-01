@@ -29,6 +29,7 @@ defmodule GoodBaseWeb.ConnCase do
       import Plug.Conn
       import Phoenix.ConnTest
       import GoodBaseWeb.ConnCase
+      import GoodBase.Features.Testing, only: [run_unit: 2, run_unit: 3]
     end
   end
 

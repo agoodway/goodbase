@@ -13,9 +13,8 @@ defmodule GoodBase.DataMigration.PluginSyncTest do
   @cap "receive_events"
 
   setup do
-    Repo.query!(
-      "UPDATE plugin_installations SET status='removed' WHERE plugin_id='test.failover.installation'"
-    )
+    # Committed by other suites: the failover test, or a product's test_helper that installs its plugins.
+    Repo.query!("UPDATE plugin_installations SET status='removed'")
 
     :ok
   end
