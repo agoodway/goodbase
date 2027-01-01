@@ -11,6 +11,7 @@ defmodule GoodBase.Runtime.Production.Access.Approvals do
   import Ecto.Query
 
   alias GoodBase.Accounts.{Account, Scope, User}
+  alias GoodBase.Oauth.GrantLifecycle
   alias GoodBase.Repo
   alias GoodBase.Runtime.Production.Access.Principal
   alias GoodBase.Runtime.Production.{Audit, Fields, Policy, Release}
@@ -27,6 +28,22 @@ defmodule GoodBase.Runtime.Production.Access.Approvals do
           | :not_found
           | :audit_unavailable
           | :store_unavailable
+
+  @type login :: %{
+          grant_id: binary(),
+          email: String.t(),
+          client: String.t(),
+          signed_in_at: DateTime.t(),
+          approvals: [
+            %{
+              grant_id: binary(),
+              account_id: binary(),
+              account: String.t(),
+              approved_by: String.t() | nil,
+              expires_at: DateTime.t()
+            }
+          ]
+        }
 
   @doc "Approve a login for one account. Approving it again starts a new hour."
   @spec approve(Scope.t(), binary(), binary()) :: {:ok, struct()} | {:error, error()}
@@ -68,6 +85,102 @@ defmodule GoodBase.Runtime.Production.Access.Approvals do
         {0, _} -> {:error, :not_found}
       end
     end)
+  end
+
+  @doc """
+  Every login that can be approved, newest first, with the accounts it may
+  read now. Only a superadmin's live `api:read` logins appear.
+  """
+  @spec logins(Scope.t()) :: {:ok, [login()]} | {:error, error()}
+  def logins(scope) do
+    guarded(scope, fn ->
+      approvals = Enum.group_by(current(), & &1.grant_id)
+
+      for id <- Repo.all(from(u in User, where: u.superadmin, select: u.id), @db),
+          login <- Repo.all(live(id), @db) do
+        Map.put(login, :approvals, Map.get(approvals, login.grant_id, []))
+      end
+      |> Enum.sort_by(& &1.signed_in_at, {:desc, DateTime})
+    end)
+  end
+
+  defp live(user_id) do
+    from([_, g, c, u] in GrantLifecycle.live_pairs(user_id),
+      where: g.scopes == ^["api:read"],
+      distinct: g.id,
+      select: %{grant_id: g.id, email: u.email, client: c.name, signed_in_at: g.inserted_at}
+    )
+  end
+
+  defp current do
+    Repo.all(
+      from(a in Approval,
+        join: account in Account,
+        on: account.id == a.account_id,
+        left_join: by in User,
+        on: by.id == a.approved_by,
+        where: a.expires_at > ^DateTime.utc_now(:second),
+        order_by: account.name,
+        select: %{
+          grant_id: a.grant_id,
+          account_id: account.id,
+          account: account.name,
+          approved_by: by.email,
+          expires_at: a.expires_at
+        }
+      ),
+      @db
+    )
+  end
+
+  @doc "Up to 20 active recorded accounts whose name or slug contains the text."
+  @spec accounts(Scope.t(), String.t()) :: {:ok, [Account.t()]} | {:error, error()}
+  def accounts(scope, text) do
+    guarded(scope, fn ->
+      with {:ok, policy} <- policy() do
+        Repo.all(
+          from(a in recorded_accounts(policy),
+            where:
+              fragment("position(lower(?) in lower(?)) > 0", ^text, a.name) or
+                fragment("position(lower(?) in lower(?)) > 0", ^text, a.slug),
+            order_by: [a.name, a.id],
+            limit: 20
+          ),
+          @db
+        )
+      end
+    end)
+  end
+
+  @doc "The active recorded account with this slug."
+  @spec account(Scope.t(), String.t()) :: {:ok, Account.t()} | {:error, error()}
+  def account(scope, slug) do
+    guarded(scope, fn ->
+      with {:ok, policy} <- policy() do
+        Repo.one(from(a in recorded_accounts(policy), where: a.slug == ^slug), @db) ||
+          {:error, :not_recorded}
+      end
+    end)
+  end
+
+  defp recorded_accounts(policy) do
+    active = from(a in Account, where: a.status == :active)
+
+    case Policy.settings(policy) do
+      [{:all, _}] -> active
+      listed -> where(active, [a], a.id in ^Enum.map(listed, &elem(&1, 0)))
+    end
+  end
+
+  defp guarded(scope, read) do
+    with {:ok, _} <- superadmin(scope) do
+      case read.() do
+        {:error, _} = error -> error
+        value -> {:ok, value}
+      end
+    end
+  rescue
+    _ in [DBConnection.ConnectionError, Postgrex.Error] -> {:error, :store_unavailable}
   end
 
   defp change(scope, grant_id, account_id, event, write) do

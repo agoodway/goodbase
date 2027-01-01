@@ -235,6 +235,10 @@ config :goodbase_web, :admin_nav,
         setup: [label: "Setup", path: "/admin/setup"],
         components: [label: "Components", path: "/admin/components"]
       ] ++
+        if(app_enabled?.(:goodbase_runtime),
+          do: [runtime: [label: "Runtime access", path: "/admin/runtime"]],
+          else: []
+        ) ++
         if(app_enabled?.(:goodbase_search) and config_env() != :test,
           do: [search: [label: "Search", path: "/admin/search"]],
           else: []
@@ -956,6 +960,9 @@ if app_enabled?.(:goodbase_runtime) do
   end
 
   config :goodbase_web, :extra_api_routers, runtime: GoodBase.RuntimeWeb.ApiRouter
+  config :goodbase_web, :extra_browser_routers, runtime: GoodBase.RuntimeWeb.Router
+  config :goodbase_web, :unit_examples, GoodBase.RuntimeWeb.UnitExamples
+
   config :goodbase_web, :pre_parser_plugs, runtime: {GoodBase.RuntimeWeb.Ingress, []}
 end
 
