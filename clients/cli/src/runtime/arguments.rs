@@ -51,6 +51,17 @@ fn domain_flag(op: &str, flag: &str) -> bool {
             | ("observations" | "incidents", "--action" | "--cursor")
             | ("incidents", "--occurrence")
             | ("nodes" | "observations" | "incidents", "--limit")
+            | (
+                "operation-examples",
+                "--operation"
+                    | "--revision"
+                    | "--outcome"
+                    | "--build"
+                    | "--from"
+                    | "--to"
+                    | "--limit"
+                    | "--cursor"
+            )
     ) || (is_production(op) && matches!(flag, "--env" | "--account" | "--deployment" | "--reason"))
 }
 
@@ -166,7 +177,8 @@ impl<'a> Arguments<'a> {
                 _ => return Err(Failure::Invalid),
             }
         }
-        if production && !seen.contains("--production") {
+        // Operation examples exist only in production, so the flag is optional there.
+        if production && op != "operation-examples" && !seen.contains("--production") {
             return Err(Failure::Invalid);
         }
         Ok(parsed)

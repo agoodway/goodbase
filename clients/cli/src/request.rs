@@ -140,7 +140,7 @@ pub(crate) fn add_query(path: &mut String, query: Option<&str>) {
     path.push_str(query);
 }
 
-/// Percent-encodes an ID so it stays one path segment whatever it holds.
+/// Percent-encodes an ID so it stays one path segment or query value whatever it holds.
 /// Dots are encoded too, so `..` can never be read as "the parent path".
 pub(crate) fn encode(id: &str) -> String {
     let mut encoded = String::with_capacity(id.len());

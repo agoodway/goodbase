@@ -67,6 +67,7 @@ const OPERATIONS: &[(&str, Option<Handler>)] = &[
     ("observation", production::HANDLER),
     ("incidents", production::HANDLER),
     ("incident", production::HANDLER),
+    ("operation-examples", production::HANDLER),
 ];
 
 fn select(argv: &[String]) -> Option<(&'static str, Option<Handler>, &[String])> {
@@ -87,7 +88,7 @@ fn select(argv: &[String]) -> Option<(&'static str, Option<Handler>, &[String])>
 fn is_production(operation: &str) -> bool {
     matches!(
         operation,
-        "nodes" | "observations" | "observation" | "incidents" | "incident"
+        "nodes" | "observations" | "observation" | "incidents" | "incident" | "operation-examples"
     )
 }
 

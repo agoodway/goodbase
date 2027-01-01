@@ -559,7 +559,7 @@ mod tests {
     fn defaults_match_the_dispatch_kind() {
         for resource in all() {
             if let Command::LocalRuntime = resource {
-                assert_eq!(resource.operations.len(), 5);
+                assert_eq!(resource.operations.len(), 6);
                 for operation in resource.operations {
                     assert_eq!(operation.method.as_str(), "GET");
                     assert!(operation.requires_api_key);

@@ -1,9 +1,9 @@
 use super::{
-    MAX_BYTES, Reply,
-    request::{Read, handle, label, observation, token, uuid},
+    MAX_BYTES, Reply, contract,
+    request::{Read, build, handle, label, observation, outcome, token, uuid},
     scope,
 };
-use chrono::DateTime;
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use std::fmt::Write;
@@ -487,11 +487,137 @@ fn evidence(row: &Evidence, read: &Read, human: &mut String) -> Option<()> {
     Some(())
 }
 
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Examples {
+    requested: [String; 2],
+    // Null is meaningful here, so an absent key is an error.
+    #[serde(deserialize_with = "Option::deserialize")]
+    searchable: Option<[String; 2]>,
+    examples: Vec<Example>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Example {
+    incident_id: String,
+    release_id: String,
+    action: String,
+    duration_us: u64,
+    operation: Operation,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Operation {
+    status: String,
+    name: String,
+    revision: u64,
+    build_id: String,
+    duration_us: u64,
+    outcome: String,
+    completed_at: String,
+}
+
+fn instant(s: &str) -> Option<DateTime<Utc>> {
+    utc(s)
+        .then(|| DateTime::parse_from_rfc3339(s).ok())?
+        .map(|at| at.to_utc())
+}
+
+fn examples(data: &Examples, read: &Read, human: &mut String) -> Option<()> {
+    let window = read.window.as_ref()?;
+    if data.requested != [window.from, window.to] || data.examples.len() > read.limit {
+        return None;
+    }
+    writeln!(
+        human,
+        "operation {} revision {}",
+        window.operation, window.revision
+    )
+    .ok()?;
+    if let Some(outcome) = window.outcome {
+        writeln!(human, "outcome {outcome}").ok()?;
+    }
+    if let Some(build) = window.build {
+        writeln!(human, "build {build}").ok()?;
+    }
+    writeln!(human, "requested {} to {}", window.from, window.to).ok()?;
+    let searchable = if let Some([from, to]) = &data.searchable {
+        let (start, end) = (instant(from)?, instant(to)?);
+        if start >= end || start < instant(window.from)? || end > instant(window.to)? {
+            return None;
+        }
+        writeln!(human, "searchable {from} to {to}").ok()?;
+        Some(start..end)
+    } else {
+        writeln!(human, "searchable none").ok()?;
+        None
+    };
+    if data.examples.is_empty() {
+        writeln!(human, "No retained examples for this account and window.").ok()?;
+    }
+    for row in &data.examples {
+        let found = &row.operation;
+        if !handle(&row.incident_id, "inc_")
+            || !label(&row.release_id)
+            || !label(&row.action)
+            || row.duration_us > 86_400_000_000
+            || found.status != "complete"
+            || found.name != window.operation
+            || found.revision != u64::from(window.revision)
+            || !build(&found.build_id)
+            || window.build.is_some_and(|s| s != found.build_id)
+            || !outcome(&found.outcome)
+            || window.outcome.is_some_and(|s| s != found.outcome)
+            || found.duration_us > row.duration_us + 1
+            || found.completed_at.len() != 27
+            || !searchable
+                .as_ref()?
+                .contains(&instant(&found.completed_at)?)
+        {
+            return None;
+        }
+        writeln!(
+            human,
+            "{}  release {}  build {}  {}  handler_us {}  operation_us {}  {}  completed {}",
+            row.incident_id,
+            row.release_id,
+            found.build_id,
+            row.action,
+            row.duration_us,
+            found.duration_us,
+            found.outcome,
+            found.completed_at
+        )
+        .ok()?;
+    }
+    writeln!(
+        human,
+        "Examples expire with their incidents, within 24 hours."
+    )
+    .ok()?;
+    if !data.examples.is_empty() {
+        writeln!(
+            human,
+            "Incident detail: {} runtime incident ID --production --env {}{} --deployment {} --reason {}",
+            crate::APP.bin_name,
+            read.env,
+            read.account.map(|s| format!(" --account {s}")).unwrap_or_default(),
+            read.deployment,
+            read.reason
+        )
+        .ok()?;
+    }
+    Some(())
+}
+
 pub(super) fn render(read: &Read, body: &[u8]) -> Option<Reply> {
     match read.operation {
         "nodes" => decode(read, body, directory),
         "observations" | "incidents" => decode(read, body, page),
         "observation" | "incident" => decode(read, body, evidence),
+        "operation_examples" => decode(read, body, examples),
         _ => None,
     }
 }
@@ -508,8 +634,7 @@ fn decode<T: DeserializeOwned + Serialize>(
     if v.version != 1
         || !v.ok
         || v.profile != "production"
-        || v.schema != "runtime.production.v1"
-        || v.redaction != "prod-v1"
+        || (v.schema.as_str(), v.redaction.as_str()) != contract(read.operation)
         || v.operation != read.operation
         || v.deployment != read.deployment
         || v.runtime_id.as_deref() != read.node
@@ -568,11 +693,21 @@ fn decode<T: DeserializeOwned + Serialize>(
         )
         .ok()?;
     }
+    if read.window.is_some() && !v.coverage.complete {
+        writeln!(human, "Coverage has gaps, so examples may be missing.").ok()?;
+    }
     if !v.omitted.is_empty() {
         writeln!(human, "omitted {}", v.omitted.join(", ")).ok()?;
     }
     if let Some(cursor) = v.next_cursor {
         writeln!(human, "next_cursor {cursor}").ok()?;
+        if read.window.is_some() {
+            writeln!(
+                human,
+                "Next page: repeat with the same options and --cursor."
+            )
+            .ok()?;
+        }
     }
     Some(Reply { envelope, human })
 }

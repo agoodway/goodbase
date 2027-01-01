@@ -283,7 +283,7 @@ fn fixture(read: &Read, status: u16, body: String, expected: &str) -> Result<Rep
     for header in [
         "authorization: bearer fake_fixture",
         "x-goodbase-account: tenant",
-        "x-runtime-deployment: shop-prod",
+        &format!("x-runtime-deployment: {}", read.deployment),
         "x-runtime-reason: investigation",
         "cache-control: no-store",
         "accept: application/json",
@@ -294,20 +294,31 @@ fn fixture(read: &Read, status: u16, body: String, expected: &str) -> Result<Rep
     result
 }
 
-#[test]
-fn production_responses_match_the_phoenix_endpoint() {
+/// A response the Phoenix endpoint test checks against its real output.
+fn shared(name: &str) -> Vec<u8> {
     let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../contracts/fixtures/production");
+    std::fs::read(fixtures.join(format!("{name}.json"))).unwrap()
+}
+
+#[test]
+fn production_responses_match_the_phoenix_endpoint() {
     for op in [
         "nodes",
         "observations",
         "observation",
         "incidents",
         "incident",
+        "operation-examples",
     ] {
-        let body = std::fs::read(fixtures.join(format!("{op}.json"))).unwrap();
+        let body = shared(wire(op));
         let expected: Value = serde_json::from_slice(&body).unwrap();
         let mut argv = args("--production --env prod --deployment test --reason investigation");
+        if op == "operation-examples" {
+            argv.extend(args(
+                "--operation members.invite --build build+1 --from 2026-06-01T12:00:00Z --to 2026-06-01T13:00:00Z",
+            ));
+        }
         if let Some(node) = expected["runtime_id"].as_str() {
             argv.push(format!("--node={node}"));
         }
@@ -664,4 +675,328 @@ fn an_expired_sign_in_is_renewed_before_a_read() {
         assert_eq!(target.err(), Some(code));
         assert_eq!(refresh, "refresh_old");
     }
+}
+
+const BUILD: &str = "v1.2+sha:ab@ci-7_x";
+const WINDOW: &str = "--env prod --deployment shop-prod --reason investigation --operation members.invite --build v1.2+sha:ab@ci-7_x --from 2026-12-13T14:00:00Z --to 2026-12-13T16:00:00Z";
+
+fn operation_examples() -> Value {
+    let mut body = envelope(
+        "operation_examples",
+        json!({
+            "requested":["2026-12-13T14:00:00Z","2026-12-13T16:00:00Z"],
+            "searchable":["2026-12-13T14:30:00.000001Z","2026-12-13T16:00:00Z"],
+            "examples":[{
+                "incident_id":INC,"release_id":"rel-1","action":"members.add","duration_us":940000,
+                "operation":{"status":"complete","name":"members.invite","revision":1,"build_id":BUILD,
+                    "duration_us":940001,"outcome":"rejected","completed_at":"2026-12-13T15:00:10.123456Z"}
+            }]
+        }),
+    );
+    body["schema"] = json!("runtime.operation_examples.v1");
+    body["redaction"] = json!("prod-operation-v1");
+    body
+}
+
+#[test]
+fn operation_examples_send_one_encoded_get() {
+    let encoded = "/operation-examples?operation=members.invite&revision=1&build=v1%2E2%2Bsha%3Aab%40ci-7_x&from=2026-12-13T14%3A00%3A00Z&to=2026-12-13T16%3A00%3A00Z";
+    let mut body = operation_examples();
+    body["next_cursor"] = json!("p_2");
+    for (extra, query) in [
+        ("", ""),
+        (
+            "--production --limit 25 --cursor=p_1",
+            "&limit=25&cursor=p_1",
+        ),
+    ] {
+        let argv = args(&format!("{WINDOW} {extra}"));
+        let read = Read::parse("operation-examples", &argv).unwrap();
+        let path = format!("{encoded}{query}");
+        let reply = fixture(&read, 200, body.to_string(), &path).unwrap();
+        assert_eq!(reply.envelope, body);
+        for text in [
+            INC,
+            BUILD,
+            "handler_us 940000  operation_us 940001  rejected",
+            "expire",
+            "runtime incident ID --production --env prod",
+            "next_cursor p_2",
+            "Next page",
+        ] {
+            assert!(reply.human.contains(text), "{text}");
+        }
+    }
+}
+
+#[test]
+fn populated_operation_examples_page_over_http() {
+    let window = "--env prod --deployment test --reason investigation --operation members.invite --build build+1 --from 2026-06-01T12:00:00Z --to 2026-06-01T13:00:00Z --limit 1";
+    let path = "/operation-examples?operation=members.invite&revision=1&build=build%2B1&from=2026-06-01T12%3A00%3A00Z&to=2026-06-01T13%3A00%3A00Z&limit=1";
+    let first: Value = serde_json::from_slice(&shared("operation_examples_page")).unwrap();
+    let argv = args(window);
+    let read = Read::parse("operation-examples", &argv).unwrap();
+    let reply = fixture(&read, 200, first.to_string(), path).unwrap();
+    assert_eq!(reply.envelope, first);
+    let id = first["data"]["examples"][0]["incident_id"]
+        .as_str()
+        .unwrap();
+    assert!(reply.human.contains(id));
+    let cursor = reply.envelope["next_cursor"].as_str().unwrap();
+    assert!(reply.human.contains(&format!("next_cursor {cursor}")));
+
+    let mut last = first.clone();
+    last["next_cursor"] = Value::Null;
+    last["data"]["examples"][0]["incident_id"] = json!(INC);
+    last["data"]["examples"][0]["operation"]["completed_at"] = json!("2026-06-01T12:59:20.123456Z");
+    let argv = args(&format!("{window} --cursor {cursor}"));
+    let read = Read::parse("operation-examples", &argv).unwrap();
+    let path = format!("{path}&cursor={cursor}");
+    let reply = fixture(&read, 200, last.to_string(), &path).unwrap();
+    assert_eq!(reply.envelope, last);
+    assert!(reply.human.contains(INC));
+    assert!(!reply.human.contains("next_cursor"));
+}
+
+#[test]
+fn operation_examples_search_any_build_unless_one_is_named() {
+    let base = "--env prod --deployment shop-prod --reason investigation --operation orders.checkout --from 2026-12-13T14:00:00Z --to 2026-12-13T16:00:00Z";
+    let span = "from=2026-12-13T14%3A00%3A00Z&to=2026-12-13T16%3A00%3A00Z";
+    let mut body = operation_examples();
+    let example = body["data"]["examples"][0].clone();
+    for (build, outcome) in [("build-a", "rejected"), ("build-b", "accepted")] {
+        let mut row = example.clone();
+        row["operation"]["name"] = json!("orders.checkout");
+        row["operation"]["revision"] = json!(2);
+        row["operation"]["build_id"] = json!(build);
+        row["operation"]["outcome"] = json!(outcome);
+        body["data"]["examples"].as_array_mut().unwrap().push(row);
+    }
+    body["data"]["examples"].as_array_mut().unwrap().remove(0);
+
+    let argv = args(&format!("{base} --revision 2"));
+    let read = Read::parse("operation-examples", &argv).unwrap();
+    let path = format!("/operation-examples?operation=orders.checkout&revision=2&{span}");
+    let reply = fixture(&read, 200, body.to_string(), &path).unwrap();
+    assert!(reply.human.contains("build build-a") && reply.human.contains("build build-b"));
+
+    // The same rows break a search for one outcome, or for the default revision.
+    let argv = args(&format!("{base} --revision 2 --outcome accepted"));
+    let read = Read::parse("operation-examples", &argv).unwrap();
+    assert!(response::render(&read, body.to_string().as_bytes()).is_none());
+    body["data"]["examples"].as_array_mut().unwrap().remove(0);
+    let path =
+        format!("/operation-examples?operation=orders.checkout&revision=2&outcome=accepted&{span}");
+    fixture(&read, 200, body.to_string(), &path).unwrap();
+    let argv = args(base);
+    let read = Read::parse("operation-examples", &argv).unwrap();
+    assert!(response::render(&read, body.to_string().as_bytes()).is_none());
+}
+
+#[test]
+fn operation_example_filters_are_checked_before_sign_in() {
+    let refused = |flags: &str| {
+        matches!(
+            run_with("operation-examples", &args(flags), |_, _| panic!(
+                "unexpected credential resolution"
+            )),
+            Err(Failure::Invalid)
+        )
+    };
+    for required in [
+        "--env prod",
+        "--deployment shop-prod",
+        "--reason investigation",
+        "--operation members.invite",
+        "--from 2026-12-13T14:00:00Z",
+        "--to 2026-12-13T16:00:00Z",
+    ] {
+        assert!(refused(&WINDOW.replace(required, "")), "{required}");
+    }
+    for extra in [
+        "--limit 0",
+        "--limit 26",
+        "--cursor a&b",
+        "--cursor a.b",
+        "--operation Other",
+        "--operation a..b",
+        "--revision 0",
+        "--revision 01",
+        "--revision 2147483648",
+        "--outcome other",
+        "--action save",
+        "--node x",
+        "--worktree .",
+        "--account ../other",
+        INC,
+    ] {
+        assert!(refused(&format!("{WINDOW} {extra}")), "{extra}");
+    }
+    for reason in ["incident", "verification"] {
+        assert!(
+            refused(&WINDOW.replace("investigation", reason)),
+            "{reason}"
+        );
+    }
+    for build in ["unknown", "a/b", "a%2Bb", "é", &"a".repeat(129)] {
+        assert!(refused(&WINDOW.replace(BUILD, build)), "{build}");
+    }
+    for from in [
+        "2026-12-13T16:00:00Z",
+        "2026-12-13T17:00:00Z",
+        "2026-12-06T15:59:00Z",
+        "2026-12-13T14:00:01Z",
+        "2026-12-13T14:00:00.000Z",
+        "2026-12-13T14:00:00+00:00",
+        "2026-12-13t14:00:00Z",
+        "2026-12-13T14:00Z",
+        "2026-02-30T14:00:00Z",
+    ] {
+        assert!(
+            refused(&WINDOW.replace("2026-12-13T14:00:00Z", from)),
+            "{from}"
+        );
+    }
+    let week = WINDOW.replace("2026-12-13T14:00:00Z", "2026-12-06T16:00:00Z");
+    assert!(Read::parse("operation-examples", &args(&week)).is_some());
+    let now = DateTime::<Utc>::from(SystemTime::now());
+    let minute = |offset| {
+        (now + chrono::TimeDelta::minutes(offset))
+            .format("%Y-%m-%dT%H:%M:00Z")
+            .to_string()
+    };
+    assert!(refused(
+        &WINDOW
+            .replace("2026-12-13T14:00:00Z", &minute(-5))
+            .replace("2026-12-13T16:00:00Z", &minute(2))
+    ));
+}
+
+#[test]
+fn operation_examples_reject_anything_outside_the_contract() {
+    let argv = args(WINDOW);
+    let read = Read::parse("operation-examples", &argv).unwrap();
+    let valid = operation_examples();
+    let accepted = |body: &Value| response::render(&read, body.to_string().as_bytes()).is_some();
+    assert!(accepted(&valid));
+    for (pointer, value) in [
+        ("/operation", json!("operation-examples")),
+        ("/schema", json!("runtime.production.v1")),
+        ("/redaction", json!("prod-v1")),
+        ("/runtime_id", json!(NODE)),
+        ("/coverage/scope", json!("production_directory")),
+        ("/data/requested/0", json!("2026-12-13T14:01:00Z")),
+        ("/data/requested/1", Value::Null),
+        ("/data/searchable", Value::Null),
+        ("/data/searchable/0", json!("2026-12-13T13:59:59Z")),
+        ("/data/searchable/0", json!("2026-12-13T16:00:00Z")),
+        ("/data/searchable/1", json!("2026-12-13T16:00:01Z")),
+        ("/data/examples", Value::Null),
+        ("/data/examples/0/incident_id", json!(OBS)),
+        ("/data/examples/0/release_id", json!("a b")),
+        ("/data/examples/0/action", json!("save\u{1b}[0m")),
+        ("/data/examples/0/duration_us", Value::Null),
+        ("/data/examples/0/duration_us", json!(1.5)),
+        ("/data/examples/0/duration_us", json!(939999)),
+        ("/data/examples/0/duration_us", json!(86_400_000_001_u64)),
+        ("/data/examples/0/operation", json!({"status":"incomplete"})),
+        ("/data/examples/0/operation/status", json!("ambiguous")),
+        ("/data/examples/0/operation/name", json!("members.remove")),
+        ("/data/examples/0/operation/revision", json!(2)),
+        ("/data/examples/0/operation/build_id", json!("other")),
+        ("/data/examples/0/operation/outcome", json!("SECRET")),
+        (
+            "/data/examples/0/operation/completed_at",
+            json!("2026-12-13T15:00:10Z"),
+        ),
+        (
+            "/data/examples/0/operation/completed_at",
+            json!("2026-12-13T14:30:00.000000Z"),
+        ),
+        (
+            "/data/examples/0/operation/completed_at",
+            json!("2026-12-13T16:00:00.000000Z"),
+        ),
+    ] {
+        let mut body = valid.clone();
+        *body.pointer_mut(pointer).unwrap() = value;
+        assert!(!accepted(&body), "{pointer}");
+    }
+    for pointer in [
+        "",
+        "/data",
+        "/data/examples/0",
+        "/data/examples/0/operation",
+    ] {
+        let mut body = valid.clone();
+        body.pointer_mut(pointer).unwrap()["email"] = json!("SECRET");
+        assert!(!accepted(&body), "{pointer}");
+    }
+    for (pointer, keys) in [
+        ("/data", &["requested", "searchable", "examples"][..]),
+        (
+            "/data/examples/0",
+            &[
+                "incident_id",
+                "release_id",
+                "action",
+                "duration_us",
+                "operation",
+            ],
+        ),
+        (
+            "/data/examples/0/operation",
+            &[
+                "status",
+                "name",
+                "revision",
+                "build_id",
+                "duration_us",
+                "outcome",
+                "completed_at",
+            ],
+        ),
+    ] {
+        for key in keys {
+            let mut body = valid.clone();
+            let object = body.pointer_mut(pointer).unwrap().as_object_mut().unwrap();
+            object.remove(*key).unwrap();
+            assert!(!accepted(&body), "{pointer}/{key}");
+        }
+    }
+    let mut body = valid.clone();
+    body["data"]["examples"] = json!(vec![valid["data"]["examples"][0].clone(); 11]);
+    assert!(!accepted(&body));
+}
+
+#[test]
+fn empty_operation_examples_report_expiry_and_gaps() {
+    let argv = args(WINDOW);
+    let read = Read::parse("operation-examples", &argv).unwrap();
+    let mut body = operation_examples();
+    body["data"]["searchable"] = Value::Null;
+    body["data"]["examples"] = json!([]);
+    body["status"] = json!("partial");
+    body["coverage"]["complete"] = json!(false);
+    body["coverage"]["gaps"] = json!([{"code":"expired","source":null,"omitted":null}]);
+    let reply = response::render(&read, body.to_string().as_bytes()).unwrap();
+    assert_eq!(reply.envelope, body);
+    for text in [
+        "No retained examples for this account and window.",
+        "expire",
+        "gap expired",
+        "examples may be missing",
+    ] {
+        assert!(reply.human.contains(text), "{text}");
+    }
+    assert!(!reply.human.contains("runtime incident ID"));
+}
+
+#[test]
+fn operation_example_failures_keep_their_contract() {
+    let reply = error("operation-examples", "forbidden", Instant::now());
+    assert_eq!(reply.envelope["operation"], "operation_examples");
+    assert_eq!(reply.envelope["schema"], "runtime.operation_examples.v1");
+    assert_eq!(reply.envelope["redaction"], "prod-operation-v1");
+    assert_eq!(reply.envelope["coverage"]["scope"], "production_incident");
 }

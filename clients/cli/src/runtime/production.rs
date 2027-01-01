@@ -116,15 +116,32 @@ fn server_error(status: u16, body: &[u8]) -> &'static str {
     }
 }
 
+/// The operation name in the envelope, where the command name uses a hyphen.
+fn wire(operation: &str) -> &str {
+    match operation {
+        "operation-examples" => "operation_examples",
+        _ => operation,
+    }
+}
+
+fn contract(op: &str) -> (&'static str, &'static str) {
+    match op {
+        "operation_examples" => ("runtime.operation_examples.v1", "prod-operation-v1"),
+        _ => ("runtime.production.v1", "prod-v1"),
+    }
+}
+
 fn scope(op: &str) -> &'static str {
     match op {
         "observations" | "observation" => "production_node",
-        "incidents" | "incident" => "production_incident",
+        "incidents" | "incident" | "operation_examples" => "production_incident",
         _ => "production_directory",
     }
 }
 
 pub(super) fn error(operation: &str, code: &'static str, started: Instant) -> Reply {
+    let operation = wire(operation);
+    let (schema, redaction) = contract(operation);
     let message = match code {
         "configuration" => {
             "Sign in to one HTTPS environment with --scopes api:read, without overrides or an account default. Name the account with --account."
@@ -160,7 +177,7 @@ pub(super) fn error(operation: &str, code: &'static str, started: Instant) -> Re
     Reply {
         envelope: json!({
             "version":1,"operation":operation,"ok":false,"profile":"production",
-            "schema":"runtime.production.v1","redaction":"prod-v1","status":"error",
+            "schema":schema,"redaction":redaction,"status":"error",
             "request_id":null,"worktree_id":null,"runtime_id":null,"data":null,
             "captured_at": DateTime::<Utc>::from(SystemTime::now()).to_rfc3339_opts(SecondsFormat::Millis,true),
             "duration_ms":started.elapsed().as_millis(),

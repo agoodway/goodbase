@@ -2,8 +2,10 @@ use crate::{
     args::Args,
     config::{self, Config, StoredLogin},
     oauth::{self, Unusable},
+    request::encode,
 };
-use std::{collections::HashMap, path::PathBuf};
+use chrono::{DateTime, SecondsFormat, TimeDelta, Utc};
+use std::{collections::HashMap, path::PathBuf, time::SystemTime};
 use ureq::http::{HeaderValue, uri::Authority};
 
 pub(super) fn label(s: &str) -> bool {
@@ -35,6 +37,98 @@ pub(super) fn uuid(s: &str) -> bool {
         .eq([8, 4, 4, 4, 12])
 }
 
+pub(super) fn build(s: &str) -> bool {
+    (1..=128).contains(&s.len())
+        && s != "unknown"
+        && s.bytes().all(|b| {
+            b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b':' | b'@' | b'+' | b'-')
+        })
+}
+
+/// A whole UTC minute, written exactly as `YYYY-MM-DDTHH:MM:00Z`.
+fn minute(s: &str) -> Option<DateTime<Utc>> {
+    let at = DateTime::parse_from_rfc3339(s).ok()?.to_utc();
+    (s.ends_with(":00Z") && at.to_rfc3339_opts(SecondsFormat::Secs, true) == s).then_some(at)
+}
+
+/// A dotted lowercase name, such as `orders.checkout`.
+fn operation(s: &str) -> bool {
+    s.len() <= 80
+        && s.split('.').all(|part| {
+            !part.is_empty()
+                && part
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+        })
+}
+
+fn revision(s: &str) -> Option<u32> {
+    (!s.starts_with('0') && s.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| s.parse().ok())?
+        .filter(|n| *n <= i32::MAX as u32)
+}
+
+pub(super) fn outcome(s: &str) -> bool {
+    matches!(
+        s,
+        "success"
+            | "accepted"
+            | "invalid"
+            | "rejected"
+            | "cancelled"
+            | "failed"
+            | "unknown"
+            | "exception"
+    )
+}
+
+/// One operation's examples in a half-open window of closed UTC minutes.
+pub(super) struct Window<'a> {
+    pub operation: &'a str,
+    pub revision: u32,
+    pub outcome: Option<&'a str>,
+    pub build: Option<&'a str>,
+    pub from: &'a str,
+    pub to: &'a str,
+}
+
+impl<'a> Window<'a> {
+    fn take(flags: &mut HashMap<&str, &'a str>) -> Option<Self> {
+        let window = Self {
+            operation: flags.remove("--operation").filter(|s| operation(s))?,
+            revision: flags.remove("--revision").map_or(Some(1), revision)?,
+            outcome: flags.remove("--outcome"),
+            build: flags.remove("--build"),
+            from: flags.remove("--from")?,
+            to: flags.remove("--to")?,
+        };
+        if !window.outcome.is_none_or(outcome) || !window.build.is_none_or(build) {
+            return None;
+        }
+        let (from, to) = (minute(window.from)?, minute(window.to)?);
+        (from < to && to - from <= TimeDelta::days(7) && to <= SystemTime::now().into())
+            .then_some(window)
+    }
+
+    fn path(&self) -> String {
+        let mut path = format!(
+            "/operation-examples?operation={}&revision={}",
+            self.operation, self.revision
+        );
+        for (key, value) in [
+            ("outcome", self.outcome),
+            ("build", self.build),
+            ("from", Some(self.from)),
+            ("to", Some(self.to)),
+        ] {
+            if let Some(value) = value {
+                path.push_str(&format!("&{key}={}", encode(value)));
+            }
+        }
+        path
+    }
+}
+
 pub(super) struct Read<'a> {
     pub operation: &'a str,
     pub env: &'a str,
@@ -45,6 +139,7 @@ pub(super) struct Read<'a> {
     pub id: Option<&'a str>,
     pub action: Option<&'a str>,
     pub occurrence: Option<&'a str>,
+    pub window: Option<Window<'a>>,
     pub limit: usize,
     pub path: String,
 }
@@ -70,6 +165,14 @@ impl<'a> Read<'a> {
         if node.is_some_and(|s| !handle(s, "ri_")) {
             return None;
         }
+        let window = if operation == "operation-examples" {
+            if reason != "investigation" {
+                return None;
+            }
+            Some(Window::take(&mut flags)?)
+        } else {
+            None
+        };
         let mut path = match (operation, node, id) {
             ("nodes", None, None) => "/nodes".into(),
             ("observations", Some(n), None) => format!("/nodes/{n}/observations"),
@@ -78,13 +181,14 @@ impl<'a> Read<'a> {
             }
             ("incidents", None, None) => "/incidents".into(),
             ("incident", None, Some(i)) if handle(i, "inc_") => format!("/incidents/{i}"),
+            ("operation-examples", None, None) => window.as_ref()?.path(),
             _ => return None,
         };
         let mut limit = 10;
         let mut action = None;
         let mut occurrence = None;
         if id.is_none() {
-            let mut separator = '?';
+            let mut separator = if window.is_some() { '&' } else { '?' };
             for flag in ["--action", "--occurrence", "--limit", "--cursor"] {
                 let Some(value) = flags.remove(flag) else {
                     continue;
@@ -100,7 +204,8 @@ impl<'a> Read<'a> {
                     {
                         limit = value.parse().ok().filter(|n| (1..=25).contains(n))?;
                     }
-                    "cursor" if operation != "nodes" => (),
+                    "cursor"
+                        if operation != "nodes" && (window.is_none() || !value.contains('.')) => {}
                     _ => return None,
                 }
                 if !token(value) {
@@ -111,7 +216,7 @@ impl<'a> Read<'a> {
             }
         }
         flags.is_empty().then_some(Self {
-            operation,
+            operation: super::wire(operation),
             env,
             account,
             deployment,
@@ -120,6 +225,7 @@ impl<'a> Read<'a> {
             id,
             action,
             occurrence,
+            window,
             limit,
             path,
         })

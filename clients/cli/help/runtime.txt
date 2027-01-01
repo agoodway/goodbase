@@ -79,6 +79,17 @@ Production reads require these four options on every request
   observation ID --node NODE
   incidents [--action NAME] [--occurrence UUID] [--limit N] [--cursor TOKEN]
   incident ID
+  operation-examples --operation NAME --from MINUTE --to MINUTE
+                     [--revision N] [--outcome OUTCOME] [--build BUILD]
+                     [--limit N] [--cursor TOKEN]
+    List retained slow or failed page events that timed one operation, such as
+    orders.checkout. The revision defaults to 1. OUTCOME is success, accepted,
+    invalid, rejected, cancelled, failed, unknown or exception. Without --build
+    it searches every build, and each example names its own.
+    MINUTE is a finished UTC minute such as 2026-12-24T09:30:00Z. The window
+    excludes --to and spans at most 7 days, but examples expire with their
+    incidents within 24 hours. Open one with incident ID. This read requires
+    --reason investigation, and --production is optional.
 
   Lists default to 10 rows and accept 1..25. Use --json for the full
   projection. Partial reads succeed and report coverage gaps.

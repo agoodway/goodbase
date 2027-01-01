@@ -1889,6 +1889,255 @@
         "title": "SearchGroup",
         "type": "object"
       },
+      "RuntimeOperationExamplesResponse": {
+        "properties": {
+          "as_of": {
+            "type": "string"
+          },
+          "captured_at": {
+            "type": "string"
+          },
+          "coverage": {
+            "properties": {
+              "complete": {
+                "type": "boolean"
+              },
+              "gaps": {
+                "items": {
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "scope": {
+                "enum": [
+                  "production_incident"
+                ],
+                "type": "string"
+              },
+              "truncated": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "scope",
+              "complete",
+              "truncated",
+              "gaps"
+            ],
+            "type": "object"
+          },
+          "data": {
+            "additionalProperties": false,
+            "properties": {
+              "examples": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "action": {
+                      "type": "string"
+                    },
+                    "duration_us": {
+                      "description": "Duration of the enclosing LiveView handler.",
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "incident_id": {
+                      "type": "string"
+                    },
+                    "operation": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "build_id": {
+                          "type": "string"
+                        },
+                        "completed_at": {
+                          "type": "string"
+                        },
+                        "duration_us": {
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "outcome": {
+                          "enum": [
+                            "success",
+                            "accepted",
+                            "invalid",
+                            "rejected",
+                            "cancelled",
+                            "failed",
+                            "unknown",
+                            "exception"
+                          ],
+                          "type": "string"
+                        },
+                        "revision": {
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "status": {
+                          "enum": [
+                            "complete"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "status",
+                        "name",
+                        "revision",
+                        "build_id",
+                        "duration_us",
+                        "outcome",
+                        "completed_at"
+                      ],
+                      "type": "object"
+                    },
+                    "release_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "incident_id",
+                    "release_id",
+                    "action",
+                    "duration_us",
+                    "operation"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 25,
+                "type": "array"
+              },
+              "requested": {
+                "description": "Requested UTC window: from, to.",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              "searchable": {
+                "description": "Part of the requested UTC window that could be searched, or null.",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "nullable": true,
+                "type": "array"
+              }
+            },
+            "required": [
+              "requested",
+              "searchable",
+              "examples"
+            ],
+            "type": "object"
+          },
+          "deployment": {
+            "type": "string"
+          },
+          "duration_ms": {
+            "type": "integer"
+          },
+          "error": {
+            "nullable": true,
+            "type": "object"
+          },
+          "next_cursor": {
+            "maxLength": 2048,
+            "nullable": true,
+            "type": "string"
+          },
+          "ok": {
+            "enum": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "omitted": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "operation": {
+            "enum": [
+              "operation_examples"
+            ],
+            "type": "string"
+          },
+          "profile": {
+            "enum": [
+              "production"
+            ],
+            "type": "string"
+          },
+          "redaction": {
+            "enum": [
+              "prod-operation-v1"
+            ],
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "runtime_id": {
+            "nullable": true,
+            "type": "string"
+          },
+          "schema": {
+            "enum": [
+              "runtime.operation_examples.v1"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "complete",
+              "partial"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "enum": [
+              1
+            ],
+            "type": "integer"
+          },
+          "worktree_id": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "ok",
+          "operation",
+          "profile",
+          "schema",
+          "redaction",
+          "status",
+          "request_id",
+          "deployment",
+          "runtime_id",
+          "worktree_id",
+          "captured_at",
+          "duration_ms",
+          "as_of",
+          "coverage",
+          "omitted",
+          "next_cursor",
+          "data",
+          "error"
+        ],
+        "title": "RuntimeOperationExamplesResponse",
+        "type": "object"
+      },
       "ServiceAccountCredentialListResponse": {
         "properties": {
           "data": {
@@ -5896,6 +6145,190 @@
           },
           "kind": "query",
           "resource": "account_usage"
+        }
+      }
+    },
+    "/api/v1/runtime/production/operation-examples": {
+      "get": {
+        "callbacks": {},
+        "description": "Requires HTTPS and a superadmin's OAuth access token with exactly api:read, whose login a superadmin has approved for this account. Everyone else is refused, including the account's owner, service accounts and admin API keys.",
+        "operationId": "GoodBase.RuntimeWeb.ProductionController.operation_examples",
+        "parameters": [
+          {
+            "description": "",
+            "in": "header",
+            "name": "X-Runtime-Deployment",
+            "required": true,
+            "schema": {
+              "maxLength": 96,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "",
+            "in": "header",
+            "name": "X-Runtime-Reason",
+            "required": true,
+            "schema": {
+              "enum": [
+                "investigation"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Slug of the account to read.",
+            "in": "header",
+            "name": "X-Goodbase-Account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "maximum": 25,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Operation name, such as members.invite.",
+            "in": "query",
+            "name": "operation",
+            "required": true,
+            "schema": {
+              "maxLength": 80,
+              "pattern": "^[a-z0-9_]+(\\.[a-z0-9_]+)*$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "",
+            "in": "query",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "",
+            "in": "query",
+            "name": "outcome",
+            "required": false,
+            "schema": {
+              "enum": [
+                "success",
+                "accepted",
+                "invalid",
+                "rejected",
+                "cancelled",
+                "failed",
+                "unknown",
+                "exception"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Core build label. Omit it to search every build. Percent-encode a plus sign as %2B.",
+            "in": "query",
+            "name": "build",
+            "required": false,
+            "schema": {
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:@+-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Inclusive UTC minute.",
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:00Z$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exclusive UTC minute, at most seven days after from and not in the future.",
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:00Z$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 2048,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuntimeOperationExamplesResponse"
+                }
+              }
+            },
+            "description": "Production read"
+          },
+          "400": {
+            "description": "Invalid request or cursor"
+          },
+          "401": {
+            "description": "Invalid credentials"
+          },
+          "403": {
+            "description": "Read denied"
+          },
+          "404": {
+            "description": "Unavailable resource"
+          },
+          "406": {
+            "description": "JSON required"
+          },
+          "409": {
+            "description": "Incompatible version"
+          },
+          "429": {
+            "description": "Read limit reached"
+          },
+          "503": {
+            "description": "Production read unavailable"
+          },
+          "504": {
+            "description": "Deadline expired"
+          }
+        },
+        "summary": "List retained examples of one operation",
+        "tags": [
+          "Runtime"
+        ],
+        "x-access": {
+          "scope": "api:read",
+          "superadmin_login": true
         }
       }
     },

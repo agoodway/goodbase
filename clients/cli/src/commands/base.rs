@@ -47,6 +47,11 @@ pub static RUNTIME: Resource = Resource {
         ),
         op("incidents", Get, "/runtime/production/incidents"),
         op("incident", Get, "/runtime/production/incidents/{id}"),
+        op(
+            "operation-examples",
+            Get,
+            "/runtime/production/operation-examples",
+        ),
     ],
 };
 

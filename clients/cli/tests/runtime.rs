@@ -181,11 +181,12 @@ fn production_validation_stays_in_the_selected_profile() {
         ("observation", "production_node"),
         ("incidents", "production_incident"),
         ("incident", "production_incident"),
+        ("operation-examples", "production_incident"),
     ] {
         for flag in ["--target=local", "--account=private", "--production"] {
             let reply = failure(&[verb, flag, "--json"], 1);
             assert_eq!(reply["profile"], "production");
-            assert_eq!(reply["operation"], verb);
+            assert_eq!(reply["operation"], verb.replace('-', "_"));
             assert_eq!(reply["coverage"]["scope"], scope);
             assert_eq!(reply["error"]["code"], "invalid_request");
         }
