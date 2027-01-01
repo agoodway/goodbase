@@ -58,6 +58,9 @@ the five identity flags and `--proof`. After it succeeds,
 `/app/bin/setup-check --json` runs on the same verified web Machine with a
 120 second limit.
 
+The app reads its commit's test results from `unit_results/<revision>.json`,
+which `just deploy` stages in the build context ([test results](deployment.md#test-results)).
+
 The final line of `/app/bin/data-migrations status` must be a flat JSON object
 from the durable ledger containing the five identity fields with an integer
 `generation`, plus `build_id`, `migration_plan_digest`, `migrate`, `postdeploy`,

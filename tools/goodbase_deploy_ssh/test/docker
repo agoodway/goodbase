@@ -80,6 +80,8 @@ elif op == "run":
     for key, value in identity.items():
         assert "GOODBASE_DEPLOY_" + key.upper() + "=" + str(value) in args
     if "-d" in args:
+        # The running app finds its commit's test results by this variable.
+        assert "GOODBASE_DEPLOY_REVISION=" + release["revision"] in args
         if option("--name").endswith("worker"):
             if fault == "first_worker":
                 sys.exit(1)

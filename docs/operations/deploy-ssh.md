@@ -77,6 +77,9 @@ also receives the identity flags and `--proof`. After postdeploy, the
 `release.env` and returns its exit code and last line. Older controllers answer
 unsupported, which only warns. Match the [runner contract](deploy-runner.md).
 
+Every container also gets `GOODBASE_DEPLOY_REVISION`. The app reads its commit's test results from `unit_results/<revision>.json`,
+which `just deploy` stages in the build context ([test results](deployment.md#test-results)).
+
 From `tools/goodbase_deploy_ssh/` on Linux with Elixir 1.18+, GNU `timeout`,
 Python 3.10+ and `flock` installed, run:
 

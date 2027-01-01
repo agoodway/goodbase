@@ -1,6 +1,6 @@
 defmodule GoodBase.Deploy.CLI do
   @moduledoc "Runs one deployment command against a named environment from one trusted machine."
-  alias GoodBase.Deploy.{Runner, Settings}
+  alias GoodBase.Deploy.{Runner, Settings, UnitResults}
 
   @reporting ["deploy", "resume", "rollback"]
 
@@ -58,8 +58,10 @@ defmodule GoodBase.Deploy.CLI do
     1
   end
 
-  def execute(["deploy"], a, t), do: Runner.deploy(a, reporting("deploy", t))
-  def execute(["resume", id], a, t), do: Runner.resume(a, reporting("resume", t), id)
+  def execute(["deploy"], a, t), do: ship(t, fn -> Runner.deploy(a, reporting("deploy", t)) end)
+
+  def execute(["resume", id], a, t),
+    do: ship(t, fn -> Runner.resume(a, reporting("resume", t), id) end)
 
   def execute(["rollback", id], a, t),
     do: Runner.deploy(a, reporting("rollback", Map.put(t, :rollback, id)))
@@ -80,6 +82,39 @@ defmodule GoodBase.Deploy.CLI do
 
   def reporting(_, t), do: t
 
+  # A build ships the commit's test results; a rollback reuses an image that
+  # already carries its own.
+  defp ship(%{results: results} = t, deploy) do
+    {result, shipped} = UnitResults.with_staged(results, t.revision, deploy)
+
+    IO.puts(
+      :stderr,
+      if(shipped.included,
+        do: "Unit results: the release carries #{shipped.file}.",
+        else:
+          "Unit results: none shipped, because #{shipped.reason}. The release says it has none."
+      )
+    )
+
+    with {:ok, report} <- result, do: {:ok, Map.put(report, :unit_results, shipped)}
+  end
+
+  @doc """
+  Where the deploy finds the commit's test results: `GOODBASE_TEST_RESULTS`,
+  relative to `app/`, else `app/_build/test/unit_results`, as `mix test` writes them.
+  """
+  def results(env, changes) do
+    app = Path.expand("app")
+
+    source =
+      case env["GOODBASE_TEST_RESULTS"] do
+        blank when blank in [nil, ""] -> Path.join(app, "_build/test/unit_results")
+        dir -> Path.expand(dir, app)
+      end
+
+    %{app: app, source: source, dirty: String.trim(changes) != ""}
+  end
+
   defp run("init", args, sources) do
     name = List.first(args)
     with {:ok, result} <- Settings.init(name, sources), do: {:ok, init_message(name, result)}
@@ -91,6 +126,8 @@ defmodule GoodBase.Deploy.CLI do
     with {:ok, adapter, target} <- Settings.target(name, sources, revision()),
          :ok <- require_clean_build(command, target) do
       announce(command, target, Settings.overrides(sources))
+      {changes, 0} = System.cmd("git", ["status", "--porcelain", "--", "app"])
+      target = Map.put(target, :results, results(sources.env, changes))
       execute([command | Enum.drop(args, 1)], adapter, target)
     end
   end

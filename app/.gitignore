@@ -40,3 +40,6 @@ erl_crash.dump
 *.swp
 *.swo
 .vscode/
+
+# Test results a deploy copies into the release for its commit
+/rel/overlays/unit_results/

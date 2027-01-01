@@ -154,9 +154,10 @@ defmodule GoodBase.Deploy.CLITest do
   end
 
   test "status and verification read the original intent without creating a new generation",
-       %{sources: sources} do
+       %{sources: sources, tmp_dir: home} do
     {:ok, _} = Settings.init("production", sources)
     {:ok, a, t} = Settings.target("production", sources, "abc")
+    t = Map.put(t, :results, %{app: home, source: home, dirty: false})
     assert {:error, :missing} = CLI.execute(["status"], a, t)
     assert {:error, :missing} = CLI.execute(["verify"], a, t)
     assert {:error, :config} = CLI.execute(["unknown"], a, t)
@@ -300,11 +301,13 @@ defmodule GoodBase.Deploy.CLITest do
   end
 
   test "deploy prints the setup line and status shows the stored setup evidence", %{
-    sources: sources
+    sources: sources,
+    tmp_dir: home
   } do
     {:ok, _} = Settings.init("production", sources)
     {:ok, _, t} = Settings.target("production", sources, "abc")
-    t = Map.put(t, :provider, :ssh)
+    results = %{app: home, source: home, dirty: false}
+    t = Map.merge(t, %{provider: :ssh, results: results})
 
     run = fn args ->
       capture_io(fn -> send(self(), {:code, CLI.output(CLI.execute(args, SetupAdapter, t))}) end)
@@ -332,5 +335,79 @@ defmodule GoodBase.Deploy.CLITest do
     assert err =~ "strict setup check failed (setup)"
     refute err =~ "blocked"
     refute err =~ "Deployment stopped"
+  end
+
+  # Builds and rolls out without a provider, and reports what the build saw
+  # in the overlay the release copies.
+  defmodule Built do
+    @behaviour GoodBase.Deploy.Adapter
+    # The target is a Fly one, whose provider runs migrations.
+    def migration_mode, do: :provider
+    def preflight(_t, _r), do: :ok
+    def run(_t, _r, _phase), do: :ok
+    def rollout(_t, _r), do: :ok
+    def await_ready(_t, _r), do: :ok
+
+    def prepare(t) do
+      overlay = Path.join(t.results.app, "rel/overlays/unit_results")
+      send(t.owner, {:built, File.ls(overlay)})
+      digest = String.duplicate("a", 64)
+
+      {:ok,
+       %{
+         build_id: "build-1",
+         digest: "sha256:" <> digest,
+         plugin_fingerprint: String.duplicate("b", 64),
+         migration_plan_digest: String.duplicate("c", 64),
+         image: "registry.example/demo@sha256:" <> digest,
+         revision: t.revision
+       }}
+    end
+
+    def status(%{release: r}) do
+      machine = %{digest: r.digest, revision: r.revision, checks: :passed, state: :running}
+
+      {:ok,
+       %{
+         release: r,
+         postdeploy: :ok,
+         machines: [Map.put(machine, :group, :web), Map.put(machine, :group, :worker)]
+       }}
+    end
+  end
+
+  @sha String.duplicate("e5", 20)
+
+  test "a deploy without results succeeds and says so; one with results builds with that file",
+       %{sources: sources, tmp_dir: dir} do
+    {:ok, _} = Settings.init("production", sources)
+    {:ok, _, t} = Settings.target("production", sources, @sha)
+    source = Path.join(dir, "results")
+    File.mkdir_p!(source)
+    t = Map.merge(t, %{owner: self(), results: %{app: dir, source: source, dirty: false}})
+
+    stderr =
+      capture_io(:stderr, fn ->
+        assert {:ok, %{unit_results: %{included: false, reason: reason}}} =
+                 CLI.execute(["deploy"], Built, t)
+
+        assert reason =~ "has no test run of e5e5e5e"
+      end)
+
+    assert stderr =~ "Unit results: none shipped, because"
+    assert_received {:built, {:error, :enoent}}
+
+    run =
+      ~s({"format":1,"commit":"#{@sha}","run_at":"2026-12-26T12:00:00Z","partial":false,"results":[]})
+
+    File.write!(Path.join(source, @sha <> ".json"), run)
+
+    capture_io(:stderr, fn ->
+      assert {:ok, %{unit_results: %{included: true}}} = CLI.execute(["deploy"], Built, t)
+    end)
+
+    assert_received {:built, {:ok, [name]}}
+    assert name == @sha <> ".json"
+    refute File.exists?(Path.join(dir, "rel/overlays/unit_results"))
   end
 end

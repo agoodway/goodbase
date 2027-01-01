@@ -1,0 +1,54 @@
+name: Goodbase tests
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      MIX_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: "27.3.4"
+          elixir-version: "1.19.4"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            app/deps
+            app/_build
+          key: mix-test-${{ runner.os }}-${{ hashFiles('app/mix.lock') }}
+      - name: Fetch dependencies
+        working-directory: app
+        run: mix deps.get
+      # One full run in one job. A partitioned or filtered run is partial,
+      # and nothing merges partial runs into a full one.
+      - name: Run every test and record this commit's unit results
+        working-directory: app
+        env:
+          GOODBASE_TEST_RESULTS: ${{ runner.temp }}/unit_results
+          GOODBASE_TEST_COMMIT: ${{ github.sha }}
+        run: mix test
+      # Failed tests are results too, so keep them unless the run was cancelled.
+      # Download this artifact on the deploying machine before `just deploy`.
+      - name: Keep the full run for this commit's deploy
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-results-${{ github.sha }}
+          path: ${{ runner.temp }}/unit_results/${{ github.sha }}.json
+          if-no-files-found: warn
+          retention-days: 90

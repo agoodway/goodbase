@@ -156,6 +156,32 @@ controller. Run `just deploy-rollback ENVIRONMENT PRIOR_ID`. Rollback issues a n
 image and retains the schema, journal, and completed effects. Prefer a forward fix
 for incompatible changes.
 
+## Test results
+
+Each release carries the test results of the commit it was built from, so the
+admin units page shows whether that commit is tested. `mix test`, run from
+`app/` on a committed checkout, writes a full run to
+`app/_build/test/unit_results/<sha>.json`. `just deploy` and `just deploy-resume`
+copy that one file to `unit_results/<sha>.json` in the release root, and the app
+finds its commit in `GOODBASE_DEPLOY_REVISION`, which Fly and SSH deploys both
+set. A rollback reuses an image that already carries its own.
+
+The deploy ships nothing when `app/` has uncommitted changes, when the commit has
+only a partial run, or when the file is not that commit's full run. It still
+succeeds, prints the reason, and reports `unit_results` with `included: false`.
+
+If CI runs the tests, get its file onto the deploying machine and name its folder
+in `GOODBASE_TEST_RESULTS`. The tests workflow that the `gb-setup` skill installs
+keeps each commit's full run as the artifact `unit-results-<sha>`:
+
+```sh
+gh run download --name "unit-results-$(git rev-parse HEAD)" --dir /tmp/unit_results
+GOODBASE_TEST_RESULTS=/tmp/unit_results just deploy production
+```
+
+In another CI, run `mix test` with `GOODBASE_TEST_RESULTS=<dir>` and
+`GOODBASE_TEST_COMMIT=<full sha>`, and keep `<dir>/<sha>.json`.
+
 ## Setup check
 
 After postdeploy succeeds and the fleet verifies, the coordinator runs
