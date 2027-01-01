@@ -103,12 +103,14 @@ defmodule GoodBase.Accounts.Lifecycle do
 
     @doc "Runs eligible native checks and retains the same context and runtime for staging."
     @spec check(Runtime.t(), Scope.t()) :: {:ok, snapshot()} | {:error, term()}
-    def check(rt, scope) do
+    @spec check(Runtime.t(), Scope.t(), (term() -> term())) ::
+            {:ok, snapshot()} | {:error, term()}
+    def check(rt, scope, veto \\ &Function.identity/1) do
       ctx = Context.account!(scope)
 
       case Dispatcher.check(rt, ctx, @check, %{}) do
         :ok -> {:ok, {rt, ctx}}
-        {:error, %Error{code: :rejected, reason: reason}} -> {:error, reason}
+        {:error, %Error{code: :rejected, reason: reason}} -> {:error, veto.(reason)}
         result -> result
       end
     end
@@ -343,15 +345,18 @@ defmodule GoodBase.Accounts.Lifecycle do
     end
   end
 
-  @doc "Preserves the original lifecycle arguments and checks native guards with locked grants."
+  @doc "Checks native guards with locked grants. Only explicit vetoes pass through the mapper."
   @spec check_invitation(Scope.t(), list()) :: {:ok, Invitation.snapshot()} | {:error, term()}
-  def check_invitation(native_scope, args) do
+  @spec check_invitation(Scope.t(), list(), (term() -> term())) ::
+          {:ok, Invitation.snapshot()} | {:error, term()}
+  def check_invitation(native_scope, args, veto \\ &Function.identity/1) do
     modules = hooks()
     rt = GoodBase.Hooks.runtime()
     :ok = Invitation.validate_overlap!(rt, modules)
 
-    with :ok <- run_legacy(modules, :before_invite_member, args) do
-      Invitation.check(rt, native_scope)
+    case run_legacy(modules, :before_invite_member, args) do
+      :ok -> Invitation.check(rt, native_scope, veto)
+      {:error, reason} -> {:error, veto.(reason)}
     end
   end
 

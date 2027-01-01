@@ -11,12 +11,21 @@ defmodule GoodBaseWeb.CorrelationHook do
   adds `on_mount GoodBaseWeb.CorrelationHook` to get the same behaviour.
   """
 
+  @doc "Marks only locally generated HTTP request IDs as trusted for operation events."
+  @spec generate_request_id() :: String.t()
+  def generate_request_id do
+    id = Plug.RequestId.generate()
+    Logger.metadata(goodbase_correlation_id: id)
+    id
+  end
+
   @doc """
   Sets a fresh `request_id` when the socket is connected and none is set.
   """
   def on_mount(:default, _params, _session, socket) do
     if Phoenix.LiveView.connected?(socket) and is_nil(Logger.metadata()[:request_id]) do
-      Logger.metadata(request_id: generate())
+      id = generate()
+      Logger.metadata(request_id: id, goodbase_correlation_id: id)
     end
 
     {:cont, socket}

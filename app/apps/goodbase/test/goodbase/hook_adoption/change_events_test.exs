@@ -86,10 +86,15 @@ defmodule GoodBase.HookAdoption.ChangeEventsTest do
              Accounts.lock_account_member(scope, member.id)
 
     refute Repo.reload!(member).locked_at
+    event = [:goodbase, :operation, :stop]
+    ref = :telemetry_test.attach_event_handlers(self(), [event])
+    on_exit(fn -> :telemetry.detach(ref) end)
 
     assert {:error, %Hooks.Error{code: :staging_failed}} =
              Accounts.delete_account_member(scope, member.id)
 
+    assert_received {^event, ^ref, _, %{name: "members.remove", outcome: :failed, revision: 1}}
+    refute_received {^event, ^ref, _, _}
     assert Repo.reload!(member)
     refute_received {:committed, _, _}
   end

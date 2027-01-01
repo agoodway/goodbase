@@ -161,8 +161,16 @@ defmodule GoodBaseWeb.AccountUsersLiveTest do
       assert has_element?(view, "#account-user-modal #account-user-form")
       assert has_element?(view, "#account-user-form input#role-#{member_role.id}[checked]")
 
+      event = [:goodbase, :operation, :stop]
+      ref = :telemetry_test.attach_event_handlers(self(), [event])
+      on_exit(fn -> :telemetry.detach(ref) end)
       view |> form("#account-user-form", %{"email" => invited.email}) |> render_submit()
 
+      assert_received {^event, ^ref, _, %{name: "members.invite", outcome: :success} = metadata}
+      assert metadata.correlation_id =~ ~r/\A[A-Za-z0-9_-]{16}\z/
+      refute_received {^event, ^ref, _, _}
+      refute inspect(metadata) =~ invited.email
+      refute inspect(metadata) =~ member_role.id
       assert_patch(view, users_path(ctx.account))
       assert has_element?(view, "#account-users", invited.email)
       assert render(view) =~ "User added to account."
@@ -289,8 +297,19 @@ defmodule GoodBaseWeb.AccountUsersLiveTest do
       {:ok, view, _html} = live(conn, users_path(ctx.account))
 
       view |> element("#remove-#{other.membership.id}") |> render_click()
+      event = [:goodbase, :operation, :stop]
+      ref = :telemetry_test.attach_event_handlers(self(), [event])
+      on_exit(fn -> :telemetry.detach(ref) end)
       html = view |> element("#confirm-remove-user-confirm") |> render_click()
 
+      assert_received {^event, ^ref, _,
+                       %{name: "members.remove", outcome: :success, revision: 1} = metadata}
+
+      assert metadata.correlation_id =~ ~r/\A[A-Za-z0-9_-]{16}\z/
+      refute_received {^event, ^ref, _, _}
+      refute inspect(metadata) =~ other.membership.id
+      refute inspect(metadata) =~ other.user.id
+      refute inspect(metadata) =~ other.user.email
       assert html =~ "User removed from account."
       refute has_element?(view, "#account-users", other.user.email)
       assert has_element?(view, "#account-users-count", "1 user")

@@ -298,10 +298,25 @@ defmodule GoodBase.Notifications do
   Marks the scope's user's unread notifications read: those in `ids` (1 to
   500), or all of them. Ids outside the inbox are ignored. Returns the count
   marked and tells the user's other pages (`subscribe/1`).
+
+  `notifications.mark_read` revision 1 measures this call. Marking none is
+  `:success`, and a malformed selection is `:invalid`.
   """
   @spec mark_read(Scope.t(), %{ids: [String.t()]} | %{all: true}) ::
           {:ok, non_neg_integer()} | {:error, {:invalid, :ids}}
   def mark_read(%Scope{} = scope, selection) do
+    GoodBase.Instrumentation.operation(
+      scope,
+      "notifications.mark_read",
+      [classify: &mark_outcome/1],
+      fn -> mark_selected(scope, selection) end
+    )
+  end
+
+  defp mark_outcome({:ok, _}), do: :success
+  defp mark_outcome({:error, {:invalid, :ids}}), do: :invalid
+
+  defp mark_selected(scope, selection) do
     with {:ok, query} <- mark_query(scope, selection) do
       {count, _} = Repo.update_all(query, set: [read_at: DateTime.utc_now()])
 

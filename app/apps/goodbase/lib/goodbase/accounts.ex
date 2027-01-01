@@ -508,10 +508,27 @@ defmodule GoodBase.Accounts do
 
   @doc """
   Updates the scope's account's settings (`time_zone`). Needs `account:manage`.
+
+  `account.update_settings` revision 1 measures this call. A changeset error is
+  `:invalid` and a permission denial `:rejected`. Other errors are `:failed`.
   """
   @spec update_account_settings(Scope.t(), map()) ::
           {:ok, Account.t()} | {:error, Ecto.Changeset.t() | :unauthorized}
   def update_account_settings(%Scope{} = scope, attrs) when is_map(attrs) do
+    GoodBase.Instrumentation.operation(
+      scope,
+      "account.update_settings",
+      [classify: &settings_outcome/1],
+      fn -> save_account_settings(scope, attrs) end
+    )
+  end
+
+  defp settings_outcome({:ok, _}), do: :success
+  defp settings_outcome({:error, %Ecto.Changeset{}}), do: :invalid
+  defp settings_outcome({:error, :unauthorized}), do: :rejected
+  defp settings_outcome({:error, _}), do: :failed
+
+  defp save_account_settings(scope, attrs) do
     Authorization.change_permissions(scope, "account:manage", fn _resolved ->
       account = Repo.get!(Account, scope.account.id)
 
@@ -1349,25 +1366,52 @@ defmodule GoodBase.Accounts do
   membership with its user. The error changeset is the user's (a bad email) or
   the membership's (already a member: a `:user_id` error with
   `constraint: :unique`). A role of another account is `:not_found`.
+
+  `members.invite` revision 1 measures this call, before email delivery or
+  an outer transaction's commit. Validation and foreign roles are `:invalid`,
+  permission denials `:rejected`, and lifecycle vetoes `:unknown`. Other
+  errors are `:failed`. A returned membership is `:success`.
   """
   @spec invite_user_to_account(Scope.t(), String.t(), [String.t()]) ::
           {:ok, AccountUser.t()} | {:error, term()}
   def invite_user_to_account(%Scope{} = scope, email, role_ids)
       when is_binary(email) and is_list(role_ids) do
+    GoodBase.Instrumentation.operation(
+      scope,
+      "members.invite",
+      [classify: &invite_outcome/1],
+      fn ->
+        invite_member(scope, email, role_ids)
+      end
+    )
+    |> case do
+      {:error, {:invitation_hook, reason}} -> {:error, reason}
+      result -> result
+    end
+  end
+
+  defp invite_outcome({:ok, _}), do: :success
+  defp invite_outcome({:error, :unauthorized}), do: :rejected
+  defp invite_outcome({:error, :not_found}), do: :invalid
+  defp invite_outcome({:error, %Ecto.Changeset{}}), do: :invalid
+  defp invite_outcome({:error, {:invitation_hook, _}}), do: :unknown
+  defp invite_outcome({:error, _}), do: :failed
+
+  defp invite_member(scope, email, role_ids) do
     Authorization.change_permissions(scope, "members:invite", fn resolved ->
       with {:ok, roles} <- invite_roles(scope, resolved, role_ids),
-           {:ok, invitation} <-
-             Lifecycle.check_invitation(Map.merge(scope, resolved), [
-               scope,
-               email,
-               [role_ids: role_ids]
-             ]),
+           {:ok, invitation} <- check_invitation(scope, resolved, email, role_ids),
            {:ok, user} <- find_or_register_user(email),
            {:ok, account_user} <-
              create_account_user(%{account_id: scope.account.id, user_id: user.id}) do
         finish_invitation(scope, account_user, user, roles, invitation)
       end
     end)
+  end
+
+  defp check_invitation(scope, resolved, email, role_ids) do
+    args = [scope, email, [role_ids: role_ids]]
+    Lifecycle.check_invitation(Map.merge(scope, resolved), args, &{:invitation_hook, &1})
   end
 
   defp finish_invitation(scope, account_user, user, roles, invitation) do
@@ -1432,34 +1476,57 @@ defmodule GoodBase.Accounts do
   caller must cover every role the member holds, so only an owner removes an
   Owner holder. You cannot remove yourself, and the last Owner holder cannot
   be removed.
+
+  `members.remove` revision 1 measures this call, before an outer
+  transaction's commit. A malformed, unknown or foreign id, removing yourself
+  and the last Owner holder are `:invalid`, permission denials `:rejected`,
+  and lifecycle vetoes `:unknown`. Other errors are `:failed`. A removed
+  membership is `:success`.
   """
   @spec delete_account_member(Scope.t(), String.t()) ::
           :ok | {:error, term()}
   def delete_account_member(%Scope{} = scope, account_user_id) do
-    result =
-      Authorization.change_permissions(scope, "members:remove", fn resolved ->
-        with {:ok, target} <- Authorization.lock_member(scope, account_user_id),
-             :ok <- guard_not_self(scope, target),
-             :ok <- Authorization.guard_member_change(resolved, target),
-             :ok <- guard_owner_leaving(scope, target) do
-          delete_member(scope, Map.merge(scope, resolved), target)
-        end
-      end)
-
-    case result do
+    GoodBase.Instrumentation.operation(
+      scope,
+      "members.remove",
+      [classify: &remove_outcome/1],
+      fn -> remove_member(scope, account_user_id) end
+    )
+    |> case do
       {:ok, {deleted, pages}} ->
         GoodBase.Views.broadcast_personal(deleted.account_id, deleted.user_id, pages)
+
+      {:error, {:member_hook, reason}} ->
+        {:error, reason}
 
       {:error, reason} ->
         {:error, reason}
     end
   end
 
+  defp remove_outcome({:ok, _}), do: :success
+  defp remove_outcome({:error, :unauthorized}), do: :rejected
+
+  defp remove_outcome({:error, reason}) when reason in [:not_found, :self, :last_owner],
+    do: :invalid
+
+  defp remove_outcome({:error, {:member_hook, _}}), do: :unknown
+  defp remove_outcome({:error, _}), do: :failed
+
+  defp remove_member(scope, account_user_id) do
+    Authorization.change_permissions(scope, "members:remove", fn resolved ->
+      with {:ok, target} <- Authorization.lock_member(scope, account_user_id),
+           :ok <- guard_not_self(scope, target),
+           :ok <- Authorization.guard_member_change(resolved, target),
+           :ok <- guard_owner_leaving(scope, target) do
+        delete_member(scope, Map.merge(scope, resolved), target)
+      end
+    end)
+  end
+
   # Returns the page types whose personal views went with the member, to broadcast once committed.
   defp delete_member(scope, locked_scope, target) do
-    guard_lifecycle!(
-      Lifecycle.run_member_hooks(:before_delete_member, scope, locked_scope, target)
-    )
+    guard_lifecycle!(member_hooks(:before_delete_member, scope, locked_scope, target))
 
     :ok = GoodBase.Notifications.delete_member_data(target.account_id, target.user_id)
     {:ok, pages} = GoodBase.Views.delete_personal_views(target.account_id, target.user_id)
@@ -1469,11 +1536,20 @@ defmodule GoodBase.Accounts do
         metadata: %{"user_id" => target.user_id}
       )
 
-    with :ok <- Lifecycle.run_member_hooks(:after_delete_member, scope, locked_scope, target),
+    with :ok <- member_hooks(:after_delete_member, scope, locked_scope, target),
          {:ok, deleted} <- Repo.delete(target),
          :ok <- Lifecycle.MemberEvents.emit(locked_scope, deleted, :removed) do
       emit(:member_removed, member_metadata(deleted))
       {:ok, {deleted, pages}}
+    end
+  end
+
+  # Tags vetoes so `remove_outcome/1` can tell them from hook runtime failures.
+  defp member_hooks(callback, scope, locked_scope, target) do
+    case Lifecycle.run_member_hooks(callback, scope, locked_scope, target) do
+      {:error, %GoodBase.Hooks.Error{}} = error -> error
+      {:error, reason} -> {:error, {:member_hook, reason}}
+      :ok -> :ok
     end
   end
 

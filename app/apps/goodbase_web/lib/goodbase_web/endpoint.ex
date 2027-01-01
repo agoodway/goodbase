@@ -85,7 +85,7 @@ defmodule GoodBaseWeb.Endpoint do
     param_key: "request_logger",
     cookie_key: "request_logger"
 
-  plug Plug.RequestId
+  plug Plug.RequestId, generator: &GoodBaseWeb.CorrelationHook.generate_request_id/0
   plug GoodBaseWeb.AuditRequestInfo
   plug Plug.Telemetry, event_prefix: [:phoenix, :endpoint]
   plug GoodBaseWeb.Plugs.EndpointPlugs

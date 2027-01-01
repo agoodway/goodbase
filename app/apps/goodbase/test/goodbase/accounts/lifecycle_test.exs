@@ -1,5 +1,6 @@
 defmodule GoodBase.Accounts.LifecycleTest do
   use GoodBase.DataCase, async: false
+  use Mimic
   import GoodBase.AccountsFixtures
   alias GoodBase.{Accounts, Authorization, TestEnv}
   alias GoodBase.Accounts.{Account, Lifecycle, Scope}
@@ -61,11 +62,18 @@ defmodule GoodBase.Accounts.LifecycleTest do
           ],
           do: [:goodbase, :accounts, event]
 
+    events = [[:goodbase, :operation, :stop] | events]
     id = make_ref()
     :ok = :telemetry.attach_many(id, events, &__MODULE__.handle_event/4, self())
     on_exit(fn -> :telemetry.detach(id) end)
     %{scope: scope, account: account, user: user}
   end
+
+  def handle_event([_, :operation, :stop], _, %{name: "members.invite", outcome: outcome}, pid),
+    do: send(pid, {:invite_outcome, outcome})
+
+  def handle_event([_, :operation, :stop], _, %{name: "members.remove"} = metadata, pid),
+    do: send(pid, {:remove_event, metadata})
 
   def handle_event([_, _, event], _, metadata, pid),
     do: send(pid, {event, metadata, Repo.in_transaction?()})
@@ -187,12 +195,149 @@ defmodule GoodBase.Accounts.LifecycleTest do
     stale = GoodBase.AuthorizationFixtures.account_scope_fixture(user, account)
     assert :ok = Accounts.delete_account_member(scope, admin.id)
     assert {:error, :unauthorized} = Accounts.invite_user_to_account(stale, email, [])
+    assert_received {:invite_outcome, :rejected}
     member = user_fixture()
     account_user_fixture(member, account, :member)
     denied = GoodBase.AuthorizationFixtures.account_scope_fixture(member, account)
     assert {:error, :unauthorized} = Accounts.invite_user_to_account(denied, email, [])
     refute_received {:guard, :first, _, _, _, _}
     refute Accounts.get_user_by_email(email)
+  end
+
+  test "duplicate membership and malformed email are validation failures", %{scope: scope} do
+    for email <- [scope.user.email, "invalid"] do
+      assert {:error, %Ecto.Changeset{}} = Accounts.invite_user_to_account(scope, email, [])
+      assert_received {:invite_outcome, :invalid}
+    end
+  end
+
+  defmodule Missing do
+    use GoodBase.Accounts.Lifecycle
+    def before_invite_member(_, _, _), do: {:error, :not_found}
+  end
+
+  test "role validation and a hook veto return the same error but have distinct outcomes", %{
+    scope: scope
+  } do
+    TestEnv.put_env_on_exit(:goodbase, Accounts, lifecycle_hooks: [Missing])
+    email = unique_user_email()
+    foreign = Authorization.template_role(account_fixture().id, "member")
+    assert {:error, :not_found} = Accounts.invite_user_to_account(scope, email, [foreign.id])
+    assert_received {:invite_outcome, :invalid}
+    assert {:error, :not_found} = Accounts.invite_user_to_account(scope, email, [])
+    assert_received {:invite_outcome, :unknown}
+    refute Accounts.get_user_by_email(email)
+  end
+
+  defmodule KeepMember do
+    use GoodBase.Accounts.Lifecycle
+    def before_delete_member(_, _), do: {:error, :not_found}
+  end
+
+  test "member removal has one terminal event per outcome and names no member", %{
+    scope: scope,
+    account: account
+  } do
+    member_user = user_fixture()
+    member = account_user_fixture(member_user, account, :member)
+    kept_user = user_fixture()
+    kept = account_user_fixture(kept_user, account, :member)
+    denied = GoodBase.AuthorizationFixtures.account_scope_fixture(member_user, account)
+    foreign = account_user_fixture(user_fixture(), account_fixture(), :member)
+    picked = [member.id, member_user.id, member_user.email, kept.id, kept_user.id, foreign.id]
+
+    cases = [
+      {:rejected, {:error, :unauthorized},
+       fn -> Accounts.delete_account_member(denied, kept.id) end},
+      {:invalid, {:error, :not_found},
+       fn -> Accounts.delete_account_member(scope, foreign.id) end},
+      {:invalid, {:error, :not_found},
+       fn -> Accounts.delete_account_member(scope, "not-a-uuid") end},
+      {:invalid, {:error, :self},
+       fn -> Accounts.delete_account_member(scope, scope.account_user.id) end},
+      {:success, :ok, fn -> Accounts.delete_account_member(scope, member.id) end},
+      {:unknown, {:error, :not_found},
+       fn ->
+         TestEnv.put_env_on_exit(:goodbase, Accounts, lifecycle_hooks: [KeepMember])
+         Accounts.delete_account_member(scope, kept.id)
+       end}
+    ]
+
+    for {outcome, result, call} <- cases do
+      assert call.() == result
+      assert_received {:remove_event, %{outcome: ^outcome, version: 1, revision: 1} = metadata}
+      refute_received {:remove_event, _}
+      for input <- picked, do: refute(inspect(metadata) =~ input)
+    end
+
+    refute Repo.reload(member)
+    assert Repo.reload!(kept)
+  end
+
+  test "a direct invitation emits one terminal event for its own membership only", %{
+    scope: scope,
+    account: account,
+    user: user
+  } do
+    {:ok, second} = Accounts.create_account_with_owner(%{name: "Second"}, user)
+    {:ok, other} = Authorization.load_scope(Scope.for_user(user), second)
+    id = make_ref()
+    events = for phase <- [:start, :stop, :exception], do: [:goodbase, :operation, phase]
+    config = {self(), scope, other}
+    :ok = :telemetry.attach_many(id, events, &__MODULE__.match_invitation/4, config)
+    on_exit(fn -> :telemetry.detach(id) end)
+
+    assert {:ok, _} = Accounts.invite_user_to_account(scope, unique_user_email(), [])
+    assert_received {:matched, :start, operation, true, false}
+    assert_received {:matched, :stop, ^operation, true, false}
+    refute_received {:matched, _, _, _, _}
+    assert_received {:member_invited, %{account_id: account_id}, false}
+    assert account_id == account.id
+
+    assert {:error, :cancel} =
+             Repo.transact(fn ->
+               assert {:ok, _} = Accounts.invite_user_to_account(other, unique_user_email(), [])
+               {:error, :cancel}
+             end)
+
+    assert_received {:matched, :start, operation, false, true}
+    assert_received {:matched, :stop, ^operation, false, true}
+    refute_received {:matched, _, _, _, _}
+    assert_received {:invite_outcome, :success}
+    assert_received {:invite_outcome, :success}
+    refute_received {:invite_outcome, _}
+    refute_received {:member_invited, _, _}
+  end
+
+  def match_invitation([_, _, phase], _, %{name: "members.invite"} = metadata, config) do
+    {pid, first, second} = config
+
+    [first, second] =
+      for %{account: account, user: user, account_user: member} <- [first, second] do
+        GoodBase.Instrumentation.current_scope_matches?(
+          metadata.operation_id,
+          account.id,
+          user.id,
+          member.id
+        )
+      end
+
+    send(pid, {:matched, phase, metadata.operation_id, first, second})
+  end
+
+  test "later delivery failure does not change the invitation outcome", %{
+    scope: scope,
+    account: account
+  } do
+    assert {:ok, membership} = Accounts.invite_user_to_account(scope, unique_user_email(), [])
+    stub(GoodBase.Mailer, :deliver, fn _ -> {:error, :offline} end)
+
+    assert {:error, :offline} =
+             Accounts.deliver_account_user_added_notification(membership, account, "/dashboard")
+
+    assert Enum.any?(Accounts.list_account_members(account.id), &(&1.id == membership.id))
+    assert_received {:invite_outcome, :success}
+    refute_received {:invite_outcome, _}
   end
 
   test "legacy exceptions propagate before registration", %{scope: scope} do
@@ -366,6 +511,7 @@ defmodule GoodBase.Accounts.LifecycleTest do
     TestEnv.put_env_on_exit(:goodbase, Accounts, lifecycle_hooks: [])
     RecordingCallback.script("seat", {:error, :full})
     assert {:error, :full} = Accounts.invite_user_to_account(scope, email, [])
+    assert_received {:invite_outcome, :unknown}
     assert_received {:called, _, _, _, true}
     refute Accounts.get_user_by_email(email)
     refute_received {:committed, _, _}
@@ -392,11 +538,15 @@ defmodule GoodBase.Accounts.LifecycleTest do
                      {:error, :cancel}
                    end)
 
+          assert_received {:invite_outcome, :success}
+
         :staging ->
           Process.put(:staging_failure, true)
 
           assert {:error, %GoodBase.Hooks.Error{code: :staging_failed}} =
                    Accounts.invite_user_to_account(scope, email, [])
+
+          assert_received {:invite_outcome, :failed}
       end
 
       assert [] = Repo.query!("SELECT * FROM invitation_intents").rows
@@ -475,6 +625,7 @@ defmodule GoodBase.Accounts.LifecycleTest do
     assert {:error, %GoodBase.Hooks.Error{code: :selection_failed, key: "accounts.member.invite"}} =
              Accounts.invite_user_to_account(scope, email, [])
 
+    assert_received {:invite_outcome, :failed}
     assert trace() == [:first, :last]
     refute Accounts.get_user_by_email(email)
     assert [_] = Accounts.list_account_members(account.id)

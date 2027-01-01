@@ -3,6 +3,10 @@ defmodule GoodBase.Release.Protocol do
   alias GoodBase.DataMigration.{Deployment, PluginSource}
 
   @build System.get_env("GOODBASE_BUILD_ID")
+  @doc "The build embedded in this artifact, independent of the current rollout."
+  @spec build_id() :: String.t() | nil
+  def build_id, do: @build
+
   @doc "Recompile when the image build identifier changes."
   @spec __mix_recompile__?() :: boolean()
   def __mix_recompile__?, do: @build != System.get_env("GOODBASE_BUILD_ID")
