@@ -1,6 +1,6 @@
 defmodule GoodBase.Runtime.Production.Reads do
   @moduledoc """
-  Trusted production read composition. Start once per boot, after History.
+  Trusted production read composition. Start once per boot, after EventBuffer.
   Only the ingress process sees the authenticated caller. No handler sends bytes.
   RELEASE renews each bound account with heartbeat/3 every Directory.heartbeat_ms/0.
   """
@@ -20,7 +20,7 @@ defmodule GoodBase.Runtime.Production.Reads do
   def heartbeat(server, account_id, lease) do
     state = GenServer.call(server, :config)
 
-    with true <- Process.alive?(state.history),
+    with true <- Process.alive?(state.buffer),
          true <- Lease.valid?(lease, Policy.pin(state.policy), account_id),
          :ok <- Directory.heartbeat(directory(state, lease), account_id) do
       GenServer.call(server, {:registered, account_id, lease})
@@ -81,7 +81,7 @@ defmodule GoodBase.Runtime.Production.Reads do
   @impl true
   def init(opts) do
     with {:ok, policy} <- Policy.fetch(opts),
-         true <- is_pid(opts[:history]) and node(opts[:history]) == node(),
+         true <- is_pid(opts[:buffer]) and node(opts[:buffer]) == node(),
          true <- Fields.id?(opts[:runtime_id], "ri_") and Fields.label?(opts[:release_id]),
          <<_::256>> <- opts[:cursor_key],
          true <- is_nil(opts[:transport]) or Forward.enabled?(opts[:transport]),
@@ -91,7 +91,7 @@ defmodule GoodBase.Runtime.Production.Reads do
       config = %{
         server: self(),
         policy: policy,
-        history: opts[:history],
+        buffer: opts[:buffer],
         limits: Policy.limits(policy),
         runtime_id: opts[:runtime_id],
         release_id: opts[:release_id],
@@ -182,7 +182,7 @@ defmodule GoodBase.Runtime.Production.Reads do
 
   defp serving?(%{runtime_id: boot} = state, %{runtime_id: boot} = row) do
     lease = GenServer.call(state.server, {:lease, row.account_id}, 100)
-    Process.alive?(state.history) and Lease.valid?(lease, row.policy, row.account_id)
+    Process.alive?(state.buffer) and Lease.valid?(lease, row.policy, row.account_id)
   end
 
   defp serving?(_, _), do: true

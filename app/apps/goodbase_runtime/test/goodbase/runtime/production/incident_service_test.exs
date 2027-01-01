@@ -6,9 +6,9 @@ defmodule GoodBase.Runtime.Production.IncidentServiceTest do
   alias GoodBase.Repo
   alias GoodBase.Runtime.Observation.Emitter.Context
   alias GoodBase.Runtime.Production.Access.Lease
-  alias GoodBase.Runtime.Production.{Audit, History, IncidentService, Policy, TenantGrant}
+  alias GoodBase.Runtime.Production.{Audit, EventBuffer, IncidentService, Policy, TenantGrant}
   alias GoodBase.Runtime.Production.Audit.Event
-  alias GoodBase.Runtime.Production.History.Admission
+  alias GoodBase.Runtime.Production.EventBuffer.Admission
   alias GoodBase.Runtime.Production.IncidentService.Cursor
   alias GoodBase.Runtime.Production.Storage.{AccessEvent, Incident, IncidentLink, PolicyPin}
 
@@ -60,11 +60,11 @@ defmodule GoodBase.Runtime.Production.IncidentServiceTest do
     }
 
     common = [policy: policy, runtime_id: runtime]
-    history = start_supervised!({History, common ++ [grace_ms: Map.get(tags, :grace, 0)]})
+    buffer = start_supervised!({EventBuffer, common ++ [grace_ms: Map.get(tags, :grace, 0)]})
     lease = start_supervised!({Lease, policy: policy, account_id: b.id, sources: sources})
 
     {:ok, binding} =
-      History.bind(history, b.id, lease, %{
+      EventBuffer.bind(buffer, b.id, lease, %{
         {"Settings", "save"} => "save",
         {"Settings", "update"} => "update"
       })
@@ -74,7 +74,7 @@ defmodule GoodBase.Runtime.Production.IncidentServiceTest do
         {IncidentService,
          common ++
            [
-             history: history,
+             buffer: buffer,
              links: tags[:links],
              leases: %{b.id => lease},
              release_id: "release-1",
@@ -116,7 +116,7 @@ defmodule GoodBase.Runtime.Production.IncidentServiceTest do
     %{
       server: server,
       policy: policy,
-      history: history,
+      buffer: buffer,
       binding: binding,
       get: grant.(p, :incident),
       list: grant.(p, :incidents),
@@ -183,11 +183,11 @@ defmodule GoodBase.Runtime.Production.IncidentServiceTest do
         end
 
       producer = fn -> data end
-      assert :ok = History.stage(c.binding, context, producer)
-      if n == 3, do: assert(:ok == History.stage(c.binding, context, producer))
+      assert :ok = EventBuffer.stage(c.binding, context, producer)
+      if n == 3, do: assert(:ok == EventBuffer.stage(c.binding, context, producer))
     end
 
-    assert {:error, :not_found} = History.list(c.history, c.list)
+    assert {:error, :not_found} = EventBuffer.list(c.buffer, c.list)
     trigger
   end
 
@@ -249,7 +249,7 @@ defmodule GoodBase.Runtime.Production.IncidentServiceTest do
              :sealed
            ]
 
-    stop_supervised!(History)
+    stop_supervised!(EventBuffer)
     stop_supervised!(Lease)
     assert {:ok, reply} = detail(c, id)
     assert reply.data["attachment"] == %{"state" => "unavailable", "occurrence_id" => nil}
@@ -324,7 +324,7 @@ defmodule GoodBase.Runtime.Production.IncidentServiceTest do
     stop_supervised!(Lease)
 
     assert {:error, :unbound} =
-             History.stage(c.binding, Map.put(c.scope, :root_id, Context.id("root_")), fn ->
+             EventBuffer.stage(c.binding, Map.put(c.scope, :root_id, Context.id("root_")), fn ->
                flunk()
              end)
 
@@ -387,16 +387,16 @@ defmodule GoodBase.Runtime.Production.IncidentServiceTest do
     assert {:ok, reply} = detail(c, id)
     stop_supervised!(IncidentService)
     stop_supervised!(Lease)
-    stop_supervised!(History)
+    stop_supervised!(EventBuffer)
     common = [policy: c.policy, runtime_id: Context.id("ri_")]
-    history = start_supervised!({History, common})
+    buffer = start_supervised!({EventBuffer, common})
 
     replacement =
       start_supervised!(
         {IncidentService,
          common ++
            [
-             history: history,
+             buffer: buffer,
              leases: %{},
              release_id: "replacement",
              cursor_key: :crypto.strong_rand_bytes(32)

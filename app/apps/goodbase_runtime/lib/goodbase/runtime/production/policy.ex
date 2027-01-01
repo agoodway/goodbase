@@ -7,7 +7,7 @@ defmodule GoodBase.Runtime.Production.Policy do
   """
 
   alias GoodBase.Runtime.Production.Fields
-  alias GoodBase.Runtime.Production.History.Projection
+  alias GoodBase.Runtime.Production.EventBuffer.Projection
 
   @ceilings %{
     history_seconds: 60,

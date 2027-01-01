@@ -12,7 +12,7 @@ defmodule GoodBase.RuntimeWeb.ApiRouterTest do
   alias GoodBase.Oauth.GrantLifecycle
   alias GoodBase.Runtime.Observation.Emitter.Context
   alias GoodBase.Runtime.Production.Access.Lease
-  alias GoodBase.Runtime.Production.{Audit, Fields, History, IncidentService, Policy, Reads}
+  alias GoodBase.Runtime.Production.{Audit, Fields, EventBuffer, IncidentService, Policy, Reads}
   alias GoodBase.Runtime.Production.Audit.Admission
   alias GoodBase.Runtime.Production.Directory.Storage
   alias GoodBase.Runtime.Production.Storage.{AccessEvent, Approval, PolicyPin}
@@ -563,14 +563,16 @@ defmodule GoodBase.RuntimeWeb.ApiRouterTest do
 
     Repo.insert!(struct!(PolicyPin, Policy.pin(policy)))
     node = Context.id("ri_")
-    history = start_supervised!({History, policy: policy, runtime_id: node, grace_ms: 0})
+    buffer = start_supervised!({EventBuffer, policy: policy, runtime_id: node, grace_ms: 0})
     sources = %{pin: fn -> Storage.pin("test") end, ledger_ready: &Audit.ready/0}
     lease = start_supervised!({Lease, policy: policy, account_id: account.id, sources: sources})
-    {:ok, binding} = History.bind(history, account.id, lease, %{{"Settings", "save"} => "save"})
+
+    {:ok, binding} =
+      EventBuffer.bind(buffer, account.id, lease, %{{"Settings", "save"} => "save"})
 
     opts = [
       policy: policy,
-      history: history,
+      buffer: buffer,
       runtime_id: node,
       release_id: "release",
       cursor_key: :crypto.strong_rand_bytes(32)
@@ -647,7 +649,7 @@ defmodule GoodBase.RuntimeWeb.ApiRouterTest do
         end
 
       producer = fn -> data end
-      assert :ok = History.stage(c.binding, context, producer)
+      assert :ok = EventBuffer.stage(c.binding, context, producer)
     end
   end
 end

@@ -9,7 +9,7 @@ defmodule GoodBase.Runtime.Production.ReadsTest do
   alias GoodBase.Accounts.{Scope, User}
   alias GoodBase.Runtime.Observation.Emitter.Context
   alias GoodBase.Runtime.Production.Access.{Approvals, Lease}
-  alias GoodBase.Runtime.Production.{Audit, History, Policy, Reads}
+  alias GoodBase.Runtime.Production.{Audit, EventBuffer, Policy, Reads}
   alias GoodBase.Runtime.Production.Directory.{Registration, Storage}
   alias GoodBase.Runtime.Production.Reads.Cursor
   alias GoodBase.Runtime.Production.Storage.{AccessEvent, NodeRegistration, PolicyPin, Quota}
@@ -67,9 +67,9 @@ defmodule GoodBase.Runtime.Production.ReadsTest do
   defp boot(c, opts \\ []) do
     id = Context.id("ri_")
 
-    history =
-      start_supervised!({History, policy: c.policy, runtime_id: id, grace_ms: 0},
-        id: {id, :history}
+    buffer =
+      start_supervised!({EventBuffer, policy: c.policy, runtime_id: id, grace_ms: 0},
+        id: {id, :buffer}
       )
 
     sources = %{pin: fn -> Storage.pin("test") end, ledger_ready: &Audit.ready/0}
@@ -82,14 +82,14 @@ defmodule GoodBase.Runtime.Production.ReadsTest do
           )
 
         {:ok, handle} =
-          History.bind(history, tenant.id, lease, %{{"Settings", "save"} => "orders.save"})
+          EventBuffer.bind(buffer, tenant.id, lease, %{{"Settings", "save"} => "orders.save"})
 
         {tenant.id, %{lease: lease, handle: handle}}
       end
 
     options = [
       policy: c.policy,
-      history: history,
+      buffer: buffer,
       runtime_id: id,
       release_id: "release",
       cursor_key: :crypto.strong_rand_bytes(32)
@@ -132,7 +132,7 @@ defmodule GoodBase.Runtime.Production.ReadsTest do
           "emitter_seq" => Integer.to_string(n)
         })
 
-      assert :ok = History.stage(handle, ctx, fn -> project(event, phase) end)
+      assert :ok = EventBuffer.stage(handle, ctx, fn -> project(event, phase) end)
     end
   end
 
@@ -174,7 +174,7 @@ defmodule GoodBase.Runtime.Production.ReadsTest do
     }
 
     for reason <- [:sampling, :overload],
-        do: assert(:ok == History.record_loss(handle, ctx, reason))
+        do: assert(:ok == EventBuffer.record_loss(handle, ctx, reason))
 
     assert {:ok, :partial, page} = read(boot, c.a, :observations)
     codes = Enum.map(page["coverage"]["gaps"], & &1["code"])

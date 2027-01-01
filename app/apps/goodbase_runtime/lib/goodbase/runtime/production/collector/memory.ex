@@ -1,6 +1,6 @@
 defmodule GoodBase.Runtime.Production.Collector.Memory do
   @moduledoc """
-  Samples the collector and History writer outside the emitter. Process memory
+  Samples the collector and EventBuffer outside the emitter. Process memory
   excludes ref-counted binaries and ETS reports words. Count shared binaries
   once across both processes and include the staging and both binding tables.
   """

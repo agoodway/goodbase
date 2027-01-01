@@ -3,7 +3,7 @@ defmodule GoodBase.Runtime.Production.IncidentService.Cut do
 
   alias GoodBase.Repo
   alias GoodBase.Runtime.Production.Access.Collection
-  alias GoodBase.Runtime.Production.History.Capture
+  alias GoodBase.Runtime.Production.EventBuffer.Capture
 
   @doc "Acquire only the subscribed terminal's root, rechecking the pin under lock."
   @spec acquire(map(), reference(), map()) :: {:ok, map()} | {:error, atom()}
@@ -14,7 +14,7 @@ defmodule GoodBase.Runtime.Production.IncidentService.Cut do
     Repo.transact(
       fn ->
         with {:ok, grant} <- Collection.capture(ctx.policy, binding, ctx.sources) do
-          Capture.request(state.history, {:cut, ticket, grant})
+          Capture.request(state.buffer, {:cut, ticket, grant})
         end
       end,
       log: false,

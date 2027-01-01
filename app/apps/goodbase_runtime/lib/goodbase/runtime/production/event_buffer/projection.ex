@@ -1,4 +1,4 @@
-defmodule GoodBase.Runtime.Production.History.Projection do
+defmodule GoodBase.Runtime.Production.EventBuffer.Projection do
   @moduledoc """
   Counts-only prod-v1 projection. Input is an unstamped EMIT projection, or
   a lazy producer of one. Rebuild even Event structs before entering ingress.

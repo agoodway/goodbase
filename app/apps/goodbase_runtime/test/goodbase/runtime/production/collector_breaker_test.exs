@@ -3,7 +3,7 @@ defmodule GoodBase.Runtime.Production.CollectorBreakerTest do
 
   alias GoodBase.Accounts.{Account, AccountUser, Scope, User}
   alias GoodBase.Runtime.Production.Access.Lease
-  alias GoodBase.Runtime.Production.{Collector, History, Policy, TenantGrant}
+  alias GoodBase.Runtime.Production.{Collector, EventBuffer, Policy, TenantGrant}
   alias GoodBase.Runtime.Production.Collector.Breaker
   alias Phoenix.LiveView.Socket
 
@@ -148,7 +148,7 @@ defmodule GoodBase.Runtime.Production.CollectorBreakerTest do
       save(ctx.a)
       save(ctx.b)
       assert %{mode: :closed} = check(ctx, 90)
-      assert {:error, :not_found} = History.list(ctx.writer, ctx.a.grant)
+      assert {:error, :not_found} = EventBuffer.list(ctx.writer, ctx.a.grant)
       assert %{observations: [_]} = page(ctx, ctx.b)
       stop_supervised!(ctx.b.id)
       assert %{mode: :detached} = check(ctx, 160)
@@ -171,7 +171,7 @@ defmodule GoodBase.Runtime.Production.CollectorBreakerTest do
   end
 
   defp page(ctx, tenant) do
-    assert {:ok, page} = History.list(ctx.writer, tenant.grant)
+    assert {:ok, page} = EventBuffer.list(ctx.writer, tenant.grant)
     page
   end
 
@@ -204,7 +204,7 @@ defmodule GoodBase.Runtime.Production.CollectorBreakerTest do
 
     writer =
       start_supervised!(
-        {History, [grace_ms: 0, clock: fn -> 0 end, utc: fn -> scenario.now end] ++ opts}
+        {EventBuffer, [grace_ms: 0, clock: fn -> 0 end, utc: fn -> scenario.now end] ++ opts}
       )
 
     sources = %{
@@ -220,7 +220,7 @@ defmodule GoodBase.Runtime.Production.CollectorBreakerTest do
         lease =
           start_supervised!({Lease, policy: policy, account_id: id, sources: sources}, id: id)
 
-        {:ok, binding} = History.bind(writer, id, lease)
+        {:ok, binding} = EventBuffer.bind(writer, id, lease)
 
         request =
           TenantGrant.bind(

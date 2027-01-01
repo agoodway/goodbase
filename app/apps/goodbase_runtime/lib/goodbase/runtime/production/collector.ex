@@ -1,7 +1,7 @@
 defmodule GoodBase.Runtime.Production.Collector do
   @moduledoc """
   Owns the node's synchronous production telemetry subscription. Start after
-  History.bind/4 with one writer generation and a map of account IDs to
+  EventBuffer.bind/4 with one writer generation and a map of account IDs to
   {lease, binding}. Losing a lease removes only that tenant. Rebinding
   requires a new collector generation.
   """
@@ -11,8 +11,8 @@ defmodule GoodBase.Runtime.Production.Collector do
   alias GoodBase.Runtime.Observation.Emitter.Context
   alias GoodBase.Runtime.Production.Access.Lease
   alias GoodBase.Runtime.Production.Collector.{Breaker, Callback, Memory}
-  alias GoodBase.Runtime.Production.{Fields, History, Policy}
-  alias GoodBase.Runtime.Production.History.Admission
+  alias GoodBase.Runtime.Production.{EventBuffer, Fields, Policy}
+  alias GoodBase.Runtime.Production.EventBuffer.Admission
 
   @events [
     [:goodbase, :repo, :query]
@@ -151,7 +151,7 @@ defmodule GoodBase.Runtime.Production.Collector do
     if Enum.all?(@events, &attached?(&1, state.subscription)) do
       {:noreply, state}
     else
-      for_each_binding(state, &History.record_loss(&1, &2, :handler_down))
+      for_each_binding(state, &EventBuffer.record_loss(&1, &2, :handler_down))
       {:noreply, %{state | subscription: attach(state.table, state.clock)}}
     end
   end

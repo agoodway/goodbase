@@ -1,7 +1,7 @@
 defmodule GoodBase.Runtime.Production.Reads.Live do
   @moduledoc "Only sealed PASSIVE cuts enter the production projection."
   alias GoodBase.Runtime.Diagnostics.Reducer.Database
-  alias GoodBase.Runtime.Production.{History, Policy, TenantGrant}
+  alias GoodBase.Runtime.Production.{EventBuffer, Policy, TenantGrant}
   alias GoodBase.Runtime.Production.Reads.{Cursor, Envelope}
 
   @doc "Project an authorized, normalized directory request on the selected boot."
@@ -25,7 +25,7 @@ defmodule GoodBase.Runtime.Production.Reads.Live do
   end
 
   defp list(state, grant, request, cursor, opts) do
-    with {:ok, page} <- History.list(state.history, grant, opts) do
+    with {:ok, page} <- EventBuffer.list(state.buffer, grant, opts) do
       rows = Enum.map(page.observations, &evidence(&1, state.release_id))
       losses = Enum.map(Map.keys(page.losses), &loss/1)
       gaps = if opts.limit < request.params["limit"], do: [:byte_limit | losses], else: losses
@@ -66,7 +66,7 @@ defmodule GoodBase.Runtime.Production.Reads.Live do
   defp loss(_), do: :dropped
 
   defp detail(state, grant, request) do
-    with {:ok, cut} <- History.get(state.history, grant, request.params["id"]) do
+    with {:ok, cut} <- EventBuffer.get(state.buffer, grant, request.params["id"]) do
       events = Enum.map(cut.events, &event/1)
 
       data =

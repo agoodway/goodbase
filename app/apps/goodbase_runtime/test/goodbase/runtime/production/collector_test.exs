@@ -8,7 +8,7 @@ defmodule GoodBase.Runtime.Production.CollectorTest do
   alias GoodBase.AccountsFixtures
   alias GoodBase.AuthorizationFixtures
   alias GoodBase.Runtime.Production.Access.Lease
-  alias GoodBase.Runtime.Production.{Collector, History, Policy, TenantGrant}
+  alias GoodBase.Runtime.Production.{Collector, EventBuffer, Policy, TenantGrant}
   alias GoodBase.Runtime.SettingsSave
   alias GoodBaseWeb.{AccountSettingsLive, AccountUserFormComponent}
   alias Phoenix.LiveView.Socket
@@ -45,7 +45,7 @@ defmodule GoodBase.Runtime.Production.CollectorTest do
 
     writer =
       start_supervised!(
-        {History,
+        {EventBuffer,
          [capacity: Map.get(tags, :capacity, 512), grace_ms: 0, utc: fn -> scenario.now end] ++
            opts}
       )
@@ -60,7 +60,7 @@ defmodule GoodBase.Runtime.Production.CollectorTest do
           start_supervised!({Lease, policy: policy, account_id: id, sources: sources}, id: id)
 
         {:ok, account} = Policy.account(policy, Policy.pin(policy), id)
-        {:ok, binding} = History.bind(writer, id, lease, account.aliases)
+        {:ok, binding} = EventBuffer.bind(writer, id, lease, account.aliases)
 
         grant = fn op ->
           grant(policy, %{principal | account_id: id}, runtime, op, scenario.now)
@@ -100,13 +100,13 @@ defmodule GoodBase.Runtime.Production.CollectorTest do
   end
 
   defp list(tenant) do
-    assert {:ok, page} = History.list(tenant.writer, tenant.list)
+    assert {:ok, page} = EventBuffer.list(tenant.writer, tenant.list)
     page.observations
   end
 
   defp detail(tenant) do
     assert [row] = list(tenant)
-    assert {:ok, detail} = History.get(tenant.writer, tenant.get, row.observation_id)
+    assert {:ok, detail} = EventBuffer.get(tenant.writer, tenant.get, row.observation_id)
     detail
   end
 
@@ -122,7 +122,7 @@ defmodule GoodBase.Runtime.Production.CollectorTest do
     assert left.action == "a.save"
     assert right.action == "b.save"
     refute left.root_id == right.root_id
-    assert {:error, :not_found} = History.get(a.writer, a.get, right.observation_id)
+    assert {:error, :not_found} = EventBuffer.get(a.writer, a.get, right.observation_id)
 
     for cut <- [left, right] do
       assert %{phase: "stop", duration_us: duration} = cut.terminal
@@ -221,7 +221,7 @@ defmodule GoodBase.Runtime.Production.CollectorTest do
       emit(@stop, %{duration: 1}, invalid)
     end
 
-    assert {:ok, %{losses: losses}} = History.list(a.writer, a.list)
+    assert {:ok, %{losses: losses}} = EventBuffer.list(a.writer, a.list)
     assert losses == %{}
     alternate = AccountsFixtures.account_user_fixture(b.user, a.account)
     switched = %{scope | user: b.user, account_user: alternate}
@@ -364,7 +364,7 @@ defmodule GoodBase.Runtime.Production.CollectorTest do
       refute_received {:operation, _, _}
 
       assert [row] = Enum.filter(list(a), &(&1.action == "members.invite.save"))
-      assert {:ok, cut} = History.get(a.writer, a.get, row.observation_id)
+      assert {:ok, cut} = EventBuffer.get(a.writer, a.get, row.observation_id)
       assert %{phase: "stop"} = cut.terminal
       assert Enum.any?(cut.events, &(&1["kind"] == "db.query"))
       refute Jason.encode!(cut.events) =~ "invited@example.com"
@@ -421,8 +421,10 @@ defmodule GoodBase.Runtime.Production.CollectorTest do
       :sys.resume(a.writer)
     end
 
-    assert {:ok, %{observations: [], losses: %{ingress_busy: 2}}} = History.list(a.writer, a.list)
-    assert {:ok, %{losses: losses}} = History.list(b.writer, b.list)
+    assert {:ok, %{observations: [], losses: %{ingress_busy: 2}}} =
+             EventBuffer.list(a.writer, a.list)
+
+    assert {:ok, %{losses: losses}} = EventBuffer.list(b.writer, b.list)
     assert losses == %{}
   end
 
@@ -437,7 +439,10 @@ defmodule GoodBase.Runtime.Production.CollectorTest do
     :sys.get_state(collector)
     query()
     emit(@stop, %{duration: 1}, meta)
-    assert {:ok, %{observations: [], losses: %{handler_down: 1}}} = History.list(a.writer, a.list)
+
+    assert {:ok, %{observations: [], losses: %{handler_down: 1}}} =
+             EventBuffer.list(a.writer, a.list)
+
     SettingsSave.save(a)
     assert detail(a).action == "a.save"
   end
@@ -449,7 +454,7 @@ defmodule GoodBase.Runtime.Production.CollectorTest do
     query()
     emit(@stop, %{duration: 1}, meta)
     SettingsSave.save(a)
-    assert {:error, :not_found} = History.list(a.writer, a.list)
+    assert {:error, :not_found} = EventBuffer.list(a.writer, a.list)
     SettingsSave.save(b)
     assert detail(b).action == "b.save"
     stop_supervised!(Collector)

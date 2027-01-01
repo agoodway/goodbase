@@ -1,10 +1,10 @@
-defmodule GoodBase.Runtime.Production.HistoryTest do
+defmodule GoodBase.Runtime.Production.EventBufferTest do
   use ExUnit.Case, async: true
 
   alias GoodBase.Accounts.Account
   alias GoodBase.Runtime.Observation.Event
   alias GoodBase.Runtime.Production.Access.Lease
-  alias GoodBase.Runtime.Production.{History, Policy, TenantGrant}
+  alias GoodBase.Runtime.Production.{EventBuffer, Policy, TenantGrant}
 
   @secret "secret-raw-input"
   @aliases %{{"Settings", "save"} => "orders.save"}
@@ -29,7 +29,7 @@ defmodule GoodBase.Runtime.Production.HistoryTest do
       utc: fn -> DateTime.add(scenario.now, :atomics.get(time, 1), :microsecond) end
     ]
 
-    server = start_supervised!({History, opts})
+    server = start_supervised!({EventBuffer, opts})
 
     sources = %{
       pin: fn -> pin end,
@@ -51,7 +51,7 @@ defmodule GoodBase.Runtime.Production.HistoryTest do
             id: id
           )
 
-        {:ok, binding} = History.bind(server, id, lease, @aliases)
+        {:ok, binding} = EventBuffer.bind(server, id, lease, @aliases)
 
         context = %{
           deployment: pin.deployment,
@@ -140,10 +140,10 @@ defmodule GoodBase.Runtime.Production.HistoryTest do
   end
 
   defp stage(tenant, phase, n),
-    do: History.stage(tenant.binding, tenant.context, fn -> event(tenant, phase, n) end)
+    do: EventBuffer.stage(tenant.binding, tenant.context, fn -> event(tenant, phase, n) end)
 
   defp list(tenant, opts \\ %{}) do
-    assert {:ok, result} = History.list(tenant.server, tenant.list, opts)
+    assert {:ok, result} = EventBuffer.list(tenant.server, tenant.list, opts)
     result
   end
 
@@ -154,7 +154,7 @@ defmodule GoodBase.Runtime.Production.HistoryTest do
   end
 
   test "only an exact current tenant binding may run even the projector", %{a: a, b: b} do
-    assert {:error, :unbound} = History.bind(a.server, a.context.account_id, b.lease)
+    assert {:error, :unbound} = EventBuffer.bind(a.server, a.context.account_id, b.lease)
 
     for context <- [
           nil,
@@ -166,7 +166,8 @@ defmodule GoodBase.Runtime.Production.HistoryTest do
           %{a.context | epoch: handle("ep_", 9)},
           %{a.context | root_id: @secret}
         ] do
-      assert {:error, :unbound} = History.stage(a.binding, context, fn -> send(self(), :ran) end)
+      assert {:error, :unbound} =
+               EventBuffer.stage(a.binding, context, fn -> send(self(), :ran) end)
     end
 
     refute_received :ran
@@ -186,10 +187,12 @@ defmodule GoodBase.Runtime.Production.HistoryTest do
           Map.put(payload, "root_id", handle("root_", 3)),
           put_in(payload, ["attrs", "connected"], false)
         ] do
-      assert {:error, :projection} = History.stage(a.binding, a.context, fn -> bad end)
+      assert {:error, :projection} = EventBuffer.stage(a.binding, a.context, fn -> bad end)
     end
 
-    assert {:error, :projection} = History.stage(a.binding, a.context, fn -> raise @secret end)
+    assert {:error, :projection} =
+             EventBuffer.stage(a.binding, a.context, fn -> raise @secret end)
+
     assert %{observations: [], losses: %{projection: 7}} = list(a)
   end
 
@@ -212,26 +215,27 @@ defmodule GoodBase.Runtime.Production.HistoryTest do
     assert cut.terminal.duration_us == 940_000
     assert foreign.terminal.phase == "exception"
     refute cut.observation_id == foreign.observation_id
-    assert {:ok, detail} = History.get(c.server, a.get, cut.observation_id, cut.revision)
+    assert {:ok, detail} = EventBuffer.get(c.server, a.get, cut.observation_id, cut.revision)
     assert Enum.map(detail.events, & &1["seq"]) == ~w(1 2 3 4)
     assert Enum.map(detail.events, & &1["emitter_seq"]) == ~w(1 2 3 4)
     assert Enum.at(detail.events, 1)["attrs"]["query_us"] == 10_000
     refute Jason.encode!(detail) =~ @secret
     assert :ok = stage(a, "point", 6)
-    assert {:ok, ^detail} = History.get(c.server, a.get, cut.observation_id)
+    assert {:ok, ^detail} = EventBuffer.get(c.server, a.get, cut.observation_id)
     assert %{late: 1} = list(a).losses
     assert %{} == list(b).losses
 
     for id <- [foreign.observation_id, "unknown"] do
-      assert {:error, :not_found} = History.get(c.server, a.get, id)
+      assert {:error, :not_found} = EventBuffer.get(c.server, a.get, id)
     end
 
-    assert {:error, :not_found} = History.get(c.server, a.list, cut.observation_id)
+    assert {:error, :not_found} = EventBuffer.get(c.server, a.list, cut.observation_id)
 
     assert {:error, :not_found} =
-             History.list(c.server, %{a.list | policy: %{a.list.policy | generation: 8}})
+             EventBuffer.list(c.server, %{a.list | policy: %{a.list.policy | generation: 8}})
 
-    assert {:error, :not_found} = History.list(c.server, %{a.list | expires_at: a.list.issued_at})
+    assert {:error, :not_found} =
+             EventBuffer.list(c.server, %{a.list | expires_at: a.list.issued_at})
   end
 
   @tag capacity: 2
@@ -266,13 +270,13 @@ defmodule GoodBase.Runtime.Production.HistoryTest do
     assert :ok = stage(%{a | context: %{a.context | root_id: handle("root_", 2)}}, "start", 5)
 
     assert {:error, :snapshot_changed} =
-             History.get(c.server, a.get, cut.observation_id, cut.revision)
+             EventBuffer.get(c.server, a.get, cut.observation_id, cut.revision)
 
     assert {:ok, %{coverage: %{evicted: 1}, events: [%{"seq" => "2"}]}} =
-             History.get(c.server, a.get, cut.observation_id)
+             EventBuffer.get(c.server, a.get, cut.observation_id)
 
     :atomics.put(c.time, 1, 1_000_000)
-    assert {:error, :not_found} = History.get(c.server, a.get, cut.observation_id)
+    assert {:error, :not_found} = EventBuffer.get(c.server, a.get, cut.observation_id)
     assert %{eviction: 1, expired: 1} = list(a).losses
   end
 
@@ -315,7 +319,7 @@ defmodule GoodBase.Runtime.Production.HistoryTest do
       :sys.resume(c.server)
     end
 
-    assert {:error, :not_found} = History.list(c.server, c.a.list)
+    assert {:error, :not_found} = EventBuffer.list(c.server, c.a.list)
     assert list(c.b) == other
 
     second = %{c.b | context: %{c.b.context | root_id: handle("root_", 2)}}
@@ -328,7 +332,7 @@ defmodule GoodBase.Runtime.Production.HistoryTest do
   test "a delayed lease timer cannot authorize a read or a commit", c do
     [cut] = capture(c.a).observations
     :atomics.put(c.time, 2, 5000)
-    assert {:error, :not_found} = History.get(c.server, c.a.get, cut.observation_id)
+    assert {:error, :not_found} = EventBuffer.get(c.server, c.a.get, cut.observation_id)
     assert {:error, :unbound} = stage(c.a, "start", 5)
     :atomics.put(c.time, 2, 0)
     assert %{observations: [_], losses: %{}} = capture(c.b)
@@ -347,18 +351,18 @@ defmodule GoodBase.Runtime.Production.HistoryTest do
     refute last.root_id in [first.root_id, third.context.root_id]
     assert list(c.a, %{action: "other"}).observations == []
     assert length(list(c.a, %{action: "orders.save"}).observations) == 3
-    assert {:error, :invalid_request} = History.list(c.server, c.a.list, %{limit: 26})
+    assert {:error, :invalid_request} = EventBuffer.list(c.server, c.a.list, %{limit: 26})
   end
 
   test "a new epoch invalidates stale producer handles and all old cuts", c do
     [cut] = capture(c.a).observations
-    stop_supervised!(History)
-    server = start_supervised!({History, c.opts})
-    assert {:ok, binding} = History.bind(server, c.a.context.account_id, c.a.lease)
+    stop_supervised!(EventBuffer)
+    server = start_supervised!({EventBuffer, c.opts})
+    assert {:ok, binding} = EventBuffer.bind(server, c.a.context.account_id, c.a.lease)
     refute binding.epoch == c.a.binding.epoch
     assert {:error, :unbound} = stage(c.a, "start", 1)
-    assert {:error, :unbound} = History.stage(binding, c.a.context, fn -> raise @secret end)
-    assert {:error, :not_found} = History.get(server, c.a.get, cut.observation_id)
+    assert {:error, :unbound} = EventBuffer.stage(binding, c.a.context, fn -> raise @secret end)
+    assert {:error, :not_found} = EventBuffer.get(server, c.a.get, cut.observation_id)
   end
 
   @tag limits: %{node_bytes: 1024}
@@ -375,7 +379,7 @@ defmodule GoodBase.Runtime.Production.HistoryTest do
              capture(c.a)
 
     assert {:ok, %{events: [%{"phase" => "stop", "seq" => "2"}]}} =
-             History.get(c.server, c.a.get, cut.observation_id)
+             EventBuffer.get(c.server, c.a.get, cut.observation_id)
   end
 
   @tag limits: %{node_events_per_second: 8}
@@ -401,10 +405,10 @@ defmodule GoodBase.Runtime.Production.HistoryTest do
     assert :ok = stage(a, "start", 1)
     assert :ok = stage(a, "point", 2)
     assert :ok = stage(a, "point", 2)
-    assert :ok = History.record_loss(a.binding, a.context, :handler_down)
+    assert :ok = EventBuffer.record_loss(a.binding, a.context, :handler_down)
 
     assert :ok =
-             History.stage(a.binding, a.context, fn ->
+             EventBuffer.stage(a.binding, a.context, fn ->
                Map.put(event(a, "point", 3), "parent_span_id", handle("sp_", 7))
              end)
 
@@ -414,7 +418,10 @@ defmodule GoodBase.Runtime.Production.HistoryTest do
              list(a)
 
     assert cut.coverage.dropped == 3
-    assert {:ok, %{events: [first, db, last]}} = History.get(c.server, a.get, cut.observation_id)
+
+    assert {:ok, %{events: [first, db, last]}} =
+             EventBuffer.get(c.server, a.get, cut.observation_id)
+
     refute first["emitter_id"] == handle("em_", 1)
     assert first["emitter_id"] == last["emitter_id"]
     assert db["event_id"] == handle("ev_", 2)
@@ -426,7 +433,7 @@ defmodule GoodBase.Runtime.Production.HistoryTest do
 
     producer =
       Task.async(fn ->
-        History.stage(c.a.binding, c.a.context, fn ->
+        EventBuffer.stage(c.a.binding, c.a.context, fn ->
           send(parent, :projecting)
 
           receive do
@@ -439,7 +446,7 @@ defmodule GoodBase.Runtime.Production.HistoryTest do
     :sys.suspend(c.a.lease)
 
     try do
-      assert {:error, :not_found} = History.list(c.server, c.a.list)
+      assert {:error, :not_found} = EventBuffer.list(c.server, c.a.list)
       assert Process.alive?(c.a.lease)
       send(producer.pid, :resume)
       assert {:error, :unbound} = Task.await(producer)
@@ -459,7 +466,7 @@ defmodule GoodBase.Runtime.Production.HistoryTest do
 
     key = :crypto.strong_rand_bytes(32)
     {:ok, row} = Event.stage(c.a.binding.epoch, query, %{}, {:epoch_hmac, key})
-    assert :ok = History.stage(c.a.binding, c.a.context, fn -> row end)
+    assert :ok = EventBuffer.stage(c.a.binding, c.a.context, fn -> row end)
     assert :ok = stage(c.a, "stop", 3)
     assert [%{coverage: %{equality: :disabled}}] = list(c.a).observations
     state = :sys.get_state(c.server)

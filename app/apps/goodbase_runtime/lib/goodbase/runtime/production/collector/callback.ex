@@ -8,9 +8,9 @@ defmodule GoodBase.Runtime.Production.Collector.Callback do
   alias GoodBase.Accounts.{Account, AccountUser, Scope, User}
   alias GoodBase.Runtime.Observation.Emitter.Context
   alias GoodBase.Runtime.Observation.Repo
-  alias GoodBase.Runtime.Production.{Collector, Fields, History}
+  alias GoodBase.Runtime.Production.{Collector, EventBuffer, Fields}
   alias GoodBase.Runtime.Production.Collector.Breaker
-  alias GoodBase.Runtime.Production.History.Admission
+  alias GoodBase.Runtime.Production.EventBuffer.Admission
   alias Phoenix.LiveView.Socket
 
   @max_age System.convert_time_unit(60, :second, :native)
@@ -163,7 +163,7 @@ defmodule GoodBase.Runtime.Production.Collector.Callback do
         Process.put(@exception, Map.take(frame, [:subscription, :ref, :root, :started, :failure]))
       end
     else
-      _ -> History.record_loss(binding, context, :context_lost)
+      _ -> EventBuffer.record_loss(binding, context, :context_lost)
     end
   end
 
@@ -182,7 +182,7 @@ defmodule GoodBase.Runtime.Production.Collector.Callback do
 
           System.monotonic_time() - frame.started > @max_age ->
             Process.delete(@key)
-            History.record_loss(binding, context, :context_lost)
+            EventBuffer.record_loss(binding, context, :context_lost)
 
           true ->
             {:ok, %{frame | seq: frame.seq + 1, subscription: sub}, binding, context}
@@ -199,7 +199,7 @@ defmodule GoodBase.Runtime.Production.Collector.Callback do
 
   defp discard(previous, sub) do
     with {:ok, _, binding, context} <- current(previous, sub) do
-      History.record_loss(binding, context, :context_lost)
+      EventBuffer.record_loss(binding, context, :context_lost)
     end
   end
 

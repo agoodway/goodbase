@@ -1,4 +1,4 @@
-defmodule GoodBase.Runtime.Production.History.Capture do
+defmodule GoodBase.Runtime.Production.EventBuffer.Capture do
   @moduledoc """
   Single monitored incident subscriber. The writer retains the terminal under
   a bounded ticket even if its ring row is evicted during reservation. Only
@@ -7,7 +7,7 @@ defmodule GoodBase.Runtime.Production.History.Capture do
   alias GoodBase.Runtime.Observation.Emitter.Context
   alias GoodBase.Runtime.Production.Access.Lease
   alias GoodBase.Runtime.Production.{Fields, Policy}
-  alias GoodBase.Runtime.Production.History.Ring
+  alias GoodBase.Runtime.Production.EventBuffer.Ring
   alias GoodBase.Runtime.Production.Incidents.{Admission, Rules}
 
   @doc "Send a private subscription, ticket, cut or accounting request to the writer."

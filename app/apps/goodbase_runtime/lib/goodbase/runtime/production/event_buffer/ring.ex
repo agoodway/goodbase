@@ -1,4 +1,4 @@
-defmodule GoodBase.Runtime.Production.History.Ring do
+defmodule GoodBase.Runtime.Production.EventBuffer.Ring do
   @moduledoc """
   One lease's FIFO and root index. The node writer owns all partitions and
   checks the net cost of tenant eviction before applying any mutation.
@@ -7,7 +7,7 @@ defmodule GoodBase.Runtime.Production.History.Ring do
 
   alias GoodBase.Runtime.Observation.Emitter.Context
   alias GoodBase.Runtime.Observation.Event
-  alias GoodBase.Runtime.Production.History.Admission
+  alias GoodBase.Runtime.Production.EventBuffer.Admission
 
   @doc "Create an empty tenant history with an independent sequence and seal watermark."
   def new(handle) do

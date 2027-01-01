@@ -1,7 +1,7 @@
 defmodule GoodBase.Runtime.Production.IncidentService do
   @moduledoc """
   One consumer per passive writer. Supply :policy, :runtime_id, :release_id,
-  :history, :leases (account ID to lease pid) and a deployment :cursor_key
+  :buffer, :leases (account ID to lease pid) and a deployment :cursor_key
   of 32 random bytes. Optional :sources overrides account/1 and ledger_ready/0.
   The optional :links coordinator implements IncidentService.Links. No sink
   is selected by default. Use read/3 only inside authenticated Audit.read/5.
@@ -12,7 +12,7 @@ defmodule GoodBase.Runtime.Production.IncidentService do
   alias GoodBase.Repo
   alias GoodBase.Runtime.Production.Access.Lease
   alias GoodBase.Runtime.Production.{Audit, Incidents, Policy, TenantGrant}
-  alias GoodBase.Runtime.Production.History.Capture
+  alias GoodBase.Runtime.Production.EventBuffer.Capture
   alias GoodBase.Runtime.Production.IncidentService.{Cut, Links, Reader}
 
   @minute 60_000
@@ -39,13 +39,13 @@ defmodule GoodBase.Runtime.Production.IncidentService do
   @impl true
   def init(opts) do
     leases = Keyword.fetch!(opts, :leases)
-    history = Keyword.fetch!(opts, :history)
+    buffer = Keyword.fetch!(opts, :buffer)
     key = Keyword.fetch!(opts, :cursor_key)
     ctx = context(opts, leases)
     subscribe = {:subscribe, ctx.pin, ctx.runtime_id, opts[:release_id], leases}
 
     with <<_::256>> <- key,
-         :ok <- Capture.request(history, subscribe) do
+         :ok <- Capture.request(buffer, subscribe) do
       for {_, pid} <- leases, do: Process.monitor(pid)
       Process.send_after(self(), :maintain, @minute)
       Links.wake(opts[:links], ctx.pin.deployment)
@@ -53,7 +53,7 @@ defmodule GoodBase.Runtime.Production.IncidentService do
       {:ok,
        %{
          ctx: ctx,
-         history: history,
+         buffer: buffer,
          leases: leases,
          key: key,
          links: opts[:links],
@@ -144,7 +144,7 @@ defmodule GoodBase.Runtime.Production.IncidentService do
   defp current?({fence, stamp}), do: :atomics.get(fence, 1) == stamp
 
   defp reserve(state, ticket, fence) do
-    with {:ok, event} <- Capture.request(state.history, {:terminal, ticket}) do
+    with {:ok, event} <- Capture.request(state.buffer, {:terminal, ticket}) do
       result =
         if current?(fence), do: Incidents.reserve(state.ctx, event), else: {:error, :overload}
 
@@ -194,7 +194,7 @@ defmodule GoodBase.Runtime.Production.IncidentService do
   end
 
   defp finish(state, ticket) do
-    Capture.request(state.history, {:release, ticket})
+    Capture.request(state.buffer, {:release, ticket})
     %{state | jobs: Map.delete(state.jobs, ticket)}
   end
 
@@ -218,7 +218,7 @@ defmodule GoodBase.Runtime.Production.IncidentService do
   defp rejected(state, _, _), do: state
 
   defp collect(state) do
-    case Capture.request(state.history, :drops) do
+    case Capture.request(state.buffer, :drops) do
       {:ok, drops} -> Enum.reduce(drops, state, &drop/2)
       _ -> state
     end

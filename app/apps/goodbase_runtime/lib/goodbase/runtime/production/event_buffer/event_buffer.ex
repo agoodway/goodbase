@@ -1,4 +1,4 @@
-defmodule GoodBase.Runtime.Production.History do
+defmodule GoodBase.Runtime.Production.EventBuffer do
   @moduledoc """
   Passive node writer for a single runtime and policy generation. Start only
   in the production composition. Bind each authorized account's Access.Lease
@@ -14,7 +14,7 @@ defmodule GoodBase.Runtime.Production.History do
   alias GoodBase.Runtime.Observation.Store.Ingress
   alias GoodBase.Runtime.Production.Access.Lease
   alias GoodBase.Runtime.Production.{Fields, Policy, TenantGrant}
-  alias GoodBase.Runtime.Production.History.{Admission, Capture, Projection, Reader, Ring}
+  alias GoodBase.Runtime.Production.EventBuffer.{Admission, Capture, Projection, Reader, Ring}
 
   @type context :: %{
           deployment: binary(),

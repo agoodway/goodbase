@@ -16,7 +16,7 @@ defmodule GoodBase.Runtime.Production.Release do
     Collector,
     Directory,
     Fields,
-    History,
+    EventBuffer,
     IncidentService,
     Links,
     Policy,
@@ -72,13 +72,13 @@ defmodule GoodBase.Runtime.Production.Release do
 
   defp start(policy, pin, opts) do
     common = [policy: policy, runtime_id: Context.id("ri_")]
-    {:ok, history} = History.start_link(common)
-    bindings = bind(policy, pin, history)
+    {:ok, buffer} = EventBuffer.start_link(common)
+    bindings = bind(policy, pin, buffer)
     leases = Map.new(bindings, fn {id, {lease, _}} -> {id, lease} end)
     links = links(policy, pin, leases)
 
     shared =
-      common ++ [history: history, release_id: opts[:release_id], cursor_key: opts[:cursor_key]]
+      common ++ [buffer: buffer, release_id: opts[:release_id], cursor_key: opts[:cursor_key]]
 
     {:ok, service} = IncidentService.start_link(shared ++ [leases: leases, links: links])
 
@@ -103,13 +103,13 @@ defmodule GoodBase.Runtime.Production.Release do
     %{leases: leases, reads: reads}
   end
 
-  defp bind(policy, pin, history) do
+  defp bind(policy, pin, buffer) do
     sources = %{pin: fn -> Storage.pin(pin.deployment) end, ledger_ready: &Audit.ready/0}
 
     Map.new(Policy.account_ids(policy), fn id ->
       {:ok, account} = Policy.account(policy, pin, id)
       {:ok, lease} = Lease.start_link(policy: policy, account_id: id, sources: sources)
-      {:ok, binding} = History.bind(history, id, lease, Map.get(account, :aliases, %{}))
+      {:ok, binding} = EventBuffer.bind(buffer, id, lease, Map.get(account, :aliases, %{}))
       {id, {lease, binding}}
     end)
   end

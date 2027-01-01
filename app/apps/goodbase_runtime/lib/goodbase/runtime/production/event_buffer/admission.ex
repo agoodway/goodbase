@@ -1,4 +1,4 @@
-defmodule GoodBase.Runtime.Production.History.Admission do
+defmodule GoodBase.Runtime.Production.EventBuffer.Admission do
   @moduledoc """
   Local generation handles. Only the writer publishes bindings. Producers
   never call the lease server, wait on the writer or send event messages.
@@ -6,7 +6,7 @@ defmodule GoodBase.Runtime.Production.History.Admission do
 
   alias GoodBase.Runtime.Observation.Store.Ingress
   alias GoodBase.Runtime.Production.{Fields, Policy, RateWindow}
-  alias GoodBase.Runtime.Production.History.Projection
+  alias GoodBase.Runtime.Production.EventBuffer.Projection
 
   @reasons ~w(rate_limit ingress_busy oversize projection capacity duplicate unconfirmed late
               expired eviction context_lost handler_down overload sampling)a
