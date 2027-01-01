@@ -35,6 +35,8 @@ defmodule GoodBase.Runtime.Observation.Event do
         }
   @type result :: {:ok, t()} | {:error, :projection | :oversize}
   @max_seq 9_223_372_036_854_775_807
+  @max_seq_bytes byte_size(Integer.to_string(@max_seq))
+  @reserved_bytes byte_size(~s(,"seq":"")) + @max_seq_bytes
 
   @doc "Validates a public projection and reserves the widest commit sequence plus private bytes."
   @spec stage(binary(), payload(), Schema.labels(), equality()) :: result()
@@ -101,7 +103,7 @@ defmodule GoodBase.Runtime.Observation.Event do
   def commit(%__MODULE__{payload: data} = row, _, seq)
       when seq in 1..@max_seq and not is_map_key(data, "seq") do
     value = Integer.to_string(seq)
-    bytes = row.bytes - byte_size(Integer.to_string(@max_seq)) + byte_size(value)
+    bytes = row.bytes - @max_seq_bytes + byte_size(value)
     {:ok, %{row | payload: Map.put(data, "seq", value), bytes: bytes}}
   end
 
@@ -114,8 +116,7 @@ defmodule GoodBase.Runtime.Observation.Event do
 
   defp build(epoch, payload, labels, visibility, key, limit) do
     if Schema.id?(epoch, "ep_") and Schema.valid?(payload, labels) do
-      reserved = Map.put(payload, "seq", Integer.to_string(@max_seq))
-      bytes = IO.iodata_length(Jason.encode_to_iodata!(reserved)) + if(key, do: 32, else: 0)
+      bytes = json_bytes(payload) + @reserved_bytes + if(key, do: 32, else: 0)
 
       if bytes <= limit do
         {:ok,
@@ -133,6 +134,34 @@ defmodule GoodBase.Runtime.Observation.Event do
       {:error, :projection}
     end
   end
+
+  @doc "Exact compact JSON size of a validated event or supplement, without building the JSON."
+  @spec encoded_bytes(map()) :: pos_integer()
+  def encoded_bytes(payload), do: json_bytes(payload)
+
+  defp json_bytes(value) when is_binary(value) do
+    if unescaped?(value),
+      do: byte_size(value) + 2,
+      else: IO.iodata_length(Jason.encode_to_iodata!(value))
+  end
+
+  defp json_bytes(value) when is_integer(value), do: byte_size(Integer.to_string(value))
+  defp json_bytes(true), do: 4
+  defp json_bytes(false), do: 5
+  defp json_bytes([]), do: 2
+  defp json_bytes(value) when is_map(value) and map_size(value) == 0, do: 2
+
+  defp json_bytes(value) when is_list(value),
+    do: Enum.reduce(value, 1, &(json_bytes(&1) + 1 + &2))
+
+  defp json_bytes(value) when is_map(value) do
+    :maps.fold(fn k, v, sum -> json_bytes(k) + json_bytes(v) + 2 + sum end, 1, value)
+  end
+
+  defp unescaped?(<<c, rest::binary>>) when c >= 0x20 and c not in [?", ?\\],
+    do: unescaped?(rest)
+
+  defp unescaped?(rest), do: rest == <<>>
 
   defp copy(value) when is_binary(value), do: :binary.copy(value)
   defp copy(value) when is_list(value), do: Enum.map(value, &copy/1)

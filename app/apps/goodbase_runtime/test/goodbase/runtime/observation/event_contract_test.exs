@@ -1,7 +1,7 @@
 defmodule GoodBase.Runtime.Observation.EventContractTest do
   use ExUnit.Case, async: true
 
-  alias GoodBase.Runtime.Observation.{Cut, Event, Revision}
+  alias GoodBase.Runtime.Observation.{Cut, Event, Revision, Schema}
 
   @fixtures Path.expand("../../../fixtures/events", __DIR__)
   @view "GoodBaseWeb.AccountSettingsLive"
@@ -261,6 +261,107 @@ defmodule GoodBase.Runtime.Observation.EventContractTest do
     assert {:ok, committed} = Event.commit(row, ctx.selected.epoch, 9_223_372_036_854_775_807)
     assert committed.bytes == row.bytes
     assert {:ok, %{"duration_us" => 0}} = Event.public(committed)
+  end
+
+  test "scalar checks agree with their regex and calendar definitions", ctx do
+    event = hd(ctx.rows).payload |> Map.delete("seq")
+    valid? = fn key, value -> Schema.valid?(Map.put(event, key, value), @labels) end
+
+    id = fn v ->
+      byte_size(v) == 35 and String.starts_with?(v, "ev_") and
+        Regex.match?(~r/\A[0-9a-f]{32}\z/, binary_part(v, 3, 32))
+    end
+
+    decimal = fn v ->
+      byte_size(v) in 1..19 and Regex.match?(~r/\A[1-9][0-9]*\z/, v) and
+        String.to_integer(v) <= 9_223_372_036_854_775_807
+    end
+
+    utc = fn v ->
+      with 27 <- byte_size(v),
+           {:ok, %{microsecond: {_, 6}} = at, 0} <- DateTime.from_iso8601(v) do
+        DateTime.to_iso8601(at) == v
+      else
+        _ -> false
+      end
+    end
+
+    decimals = ~w(1 9 0 01 +1 -1 1_0 1000000000000000000 9223372036854775806
+                  9223372036854775807 9223372036854775808 9999999999999999999
+                  10000000000000000000) ++ [""]
+
+    dates =
+      for y <- ~w(0000 0001 1900 2000 2024 2026 9999),
+          m <- ~w(00 01 02 04 12 13),
+          d <- ~w(00 01 28 29 30 31 32),
+          do: "#{y}-#{m}-#{d}T15:00:01.000000Z"
+
+    times =
+      for t <- ~w(00:00:00.000000Z 23:59:59.999999Z 24:00:00.000000Z 23:60:00.000000Z
+                  23:59:60.000000Z 15:00:01,000000Z 15:00:01.000000z 15:00:01.0000000
+                  15:00:01.0+00:00 15:00:01.00000Z 15:00:01.0000000Z),
+          do: "2026-12-13T" <> t
+
+    odd = ["2026-12-13 15:00:01.000000Z", "-2026-12-13T15:00:01.00000Z"]
+
+    for {key, seeds, expected} <- [
+          {"event_id", [event["event_id"], "sp_" <> String.duplicate("a", 32)], id},
+          {"emitter_seq", decimals, decimal},
+          {"at", [event["at"] | dates ++ times ++ odd], utc}
+        ],
+        seed <- seeds,
+        value <- [seed, seed <> "\n" | mutations(seed)] do
+      assert {key, value, valid?.(key, value)} == {key, value, expected.(value)}
+    end
+
+    for key <- ~w(event_id emitter_seq at), value <- [nil, 1, [], %{}, <<1::4>>] do
+      refute valid?.(key, value)
+    end
+  end
+
+  test "definition handles agree with their regex", ctx do
+    {_, point} = Map.pop!(ctx.private["trace"]["point"], "seq")
+    labels = %{{"beam.call", "mfa"} => MapSet.new([point["attrs"]["mfa"]])}
+
+    for n <- -1..120, value <- ["d#{n}", "d0#{n}", "D#{n}", "d#{n}\n", "#{n}"] do
+      expected = Regex.match?(~r/\Ad([1-9]|1[0-6])\z/, value)
+      changed = put_in(point, ["attrs", "definition_id"], value)
+      assert {value, Schema.valid?(changed, labels)} == {value, expected}
+    end
+  end
+
+  test "the byte charge equals the encoded JSON for every escape and value shape", ctx do
+    event = ctx.rows |> Enum.at(4) |> Map.fetch!(:payload) |> Map.drop(["seq", "flags"])
+    max = 9_223_372_036_854_775_807
+    labels = for(c <- 0..0x7F, do: "a" <> <<c>> <> "b") ++ ["é", "\u2028", "😀", ~S("\"), "/"]
+
+    changes =
+      Enum.map(labels, &put_in(event, ["attrs", "repo"], &1)) ++
+        for(n <- [0, 9, 10, max], do: Map.put(event, "duration_us", n)) ++
+        for flags <- [[], ["redacted"], ["redacted", "timing_missing"]],
+            do: Map.put(event, "flags", flags)
+
+    empty =
+      event |> Map.delete("duration_us") |> Map.merge(%{"kind" => "async.work", "attrs" => %{}})
+
+    empty = Map.merge(empty, %{"phase" => "start", "evidence" => "propagated"})
+    connected = hd(ctx.rows).payload |> Map.delete("seq")
+    booleans = for value <- [true, false], do: put_in(connected, ["attrs", "connected"], value)
+    allowed = Map.put(@labels, {"db.query", "repo"}, MapSet.new(["GoodBase.Repo" | labels]))
+
+    for payload <- [empty | changes ++ booleans] do
+      assert {:ok, row} = Event.stage(ctx.selected.epoch, payload, allowed)
+      assert row.payload == payload
+      assert row.bytes == byte_size(Jason.encode!(Map.put(payload, "seq", "#{max}")))
+    end
+  end
+
+  defp mutations(value) do
+    for at <- 0..(byte_size(value) - 1)//1,
+        byte <- [0, ?\n, ?/, ?0, ?9, ?:, ?@, ?A, ?`, ?a, ?f, ?g, 0xFF] do
+      binary_part(value, 0, at) <>
+        <<byte>> <> binary_part(value, at + 1, byte_size(value) - at - 1)
+    end
   end
 
   test "owner-only points cannot enter EMIT, recent, targeted or window projections", ctx do

@@ -11,6 +11,7 @@ defmodule GoodBase.Runtime.Observation.Schema do
         }
 
   @max 9_223_372_036_854_775_807
+  @max_decimal Integer.to_string(@max)
   @common %{
     "event_id" => {:id, "ev_"},
     "span_id" => {:id, "sp_"},
@@ -68,7 +69,8 @@ defmodule GoodBase.Runtime.Observation.Schema do
     }
   }
   @points ~w(db.query domain.event job.enqueue job.signal beam.call)
-  @fields Map.merge(@common, @optional) |> Map.keys() |> Kernel.++(~w(kind phase attrs))
+  @typed Map.merge(@common, @optional)
+  @fields Map.keys(@typed) ++ ~w(kind phase attrs)
 
   @doc "Checks an unstamped projection. Commit sequence and read annotations are forbidden."
   @spec valid?(term(), labels()) :: boolean()
@@ -90,11 +92,16 @@ defmodule GoodBase.Runtime.Observation.Schema do
   @doc "Checks the fixed-width lowercase grammar for a single 128-bit handle."
   @spec id?(term(), binary()) :: boolean()
   def id?(id, prefix) when is_binary(id) and byte_size(id) == byte_size(prefix) + 32 do
-    String.starts_with?(id, prefix) and
-      Regex.match?(~r/\A[0-9a-f]{32}\z/, binary_part(id, byte_size(prefix), 32))
+    case id do
+      <<^prefix::binary, hex::binary>> -> hex?(hex)
+      _ -> false
+    end
   end
 
   def id?(_, _), do: false
+
+  defp hex?(<<c, rest::binary>>) when c in ?0..?9 or c in ?a..?f, do: hex?(rest)
+  defp hex?(rest), do: rest == <<>>
 
   defp attributes?(schema, kind, attrs, labels) do
     Enum.all?(attrs, fn {key, value} ->
@@ -106,10 +113,30 @@ defmodule GoodBase.Runtime.Observation.Schema do
   end
 
   defp fields?(event) do
-    Enum.all?(Map.keys(event), &(&1 in @fields)) and
-      Enum.all?(@common, fn {k, t} -> scalar?(t, event[k]) end) and
-      Enum.all?(@optional, fn {k, t} -> not Map.has_key?(event, k) or scalar?(t, event[k]) end) and
+    common?(event) and Enum.all?(Map.to_list(event), &field?/1) and
       (event["phase"] != "start" or not Map.has_key?(event, "duration_us"))
+  end
+
+  defp common?(%{
+         "event_id" => _,
+         "span_id" => _,
+         "emitter_id" => _,
+         "emitter_seq" => _,
+         "at" => _,
+         "mono_us" => _,
+         "evidence" => _
+       }),
+       do: true
+
+  defp common?(_), do: false
+
+  defp field?({key, _}) when key in ["kind", "phase", "attrs"], do: true
+
+  defp field?({key, value}) do
+    case @typed do
+      %{^key => type} -> scalar?(type, value)
+      _ -> false
+    end
   end
 
   defp phase?(kind, phase) when kind in @points, do: phase == "point"
@@ -161,28 +188,43 @@ defmodule GoodBase.Runtime.Observation.Schema do
 
   defp approved?(_, _, _, _, _), do: false
 
+  @doc "Checks a canonical UTC timestamp with exactly six fractional digits."
+  @spec timestamp?(term()) :: boolean()
+  def timestamp?(value), do: scalar?(:utc, value)
+
   defp scalar?({:id, prefix}, v), do: id?(v, prefix)
   defp scalar?(:boolean, v), do: is_boolean(v)
   defp scalar?(:uint, v), do: is_integer(v) and v in 0..@max
 
-  defp scalar?(:decimal, v) when is_binary(v) and byte_size(v) in 1..19 do
-    Regex.match?(~r/\A[1-9][0-9]*\z/, v) and String.to_integer(v) <= @max
+  # Equal-width decimals compare in numeric order.
+  defp scalar?(:decimal, <<first, rest::binary>> = v)
+       when first in ?1..?9 and byte_size(v) <= byte_size(@max_decimal) do
+    digits?(rest) and (byte_size(v) < byte_size(@max_decimal) or v <= @max_decimal)
   end
 
-  defp scalar?(:utc, v) when is_binary(v) and byte_size(v) == 27 do
-    case DateTime.from_iso8601(v) do
-      {:ok, %{microsecond: {_, 6}} = at, 0} -> DateTime.to_iso8601(at) == v
-      _ -> false
-    end
+  # Accepts only the exact form DateTime.to_iso8601/1 emits at microsecond precision.
+  defp scalar?(
+         :utc,
+         <<y1, y2, y3, y4, ?-, m1, m2, ?-, d1, d2, ?T, h1, h2, ?:, min1, min2, ?:, s1, s2, ?.,
+           micros::binary-size(6), ?Z>>
+       ) do
+    digits?(<<y1, y2, y3, y4, m1, m2, d1, d2, h1, h2, min1, min2, s1, s2, micros::binary>>) and
+      pair(h1, h2) < 24 and pair(min1, min2) < 60 and pair(s1, s2) < 60 and
+      Calendar.ISO.valid_date?(pair(y1, y2) * 100 + pair(y3, y4), pair(m1, m2), pair(d1, d2))
   end
 
-  defp scalar?(:definition, v) when is_binary(v) and byte_size(v) in 2..3,
-    do: Regex.match?(~r/\Ad([1-9]|1[0-6])\z/, v)
+  defp scalar?(:definition, <<?d, n>>), do: n in ?1..?9
+  defp scalar?(:definition, <<?d, ?1, n>>), do: n in ?0..?6
 
   defp scalar?(:flags, v) when is_list(v), do: flags?(v, @flags)
   defp scalar?(%Range{} = range, v), do: is_integer(v) and v in range
   defp scalar?(values, v) when is_list(values), do: v in values
   defp scalar?(_, _), do: false
+
+  defp digits?(<<c, rest::binary>>) when c in ?0..?9, do: digits?(rest)
+  defp digits?(rest), do: rest == <<>>
+
+  defp pair(tens, ones), do: (tens - ?0) * 10 + ones - ?0
 
   defp flags?([], _), do: true
 
