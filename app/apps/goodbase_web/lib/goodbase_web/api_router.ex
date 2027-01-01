@@ -80,6 +80,9 @@ defmodule GoodBaseWeb.ApiRouter do
     scope = if route.verb in [:get, :head], do: "api:read", else: "api:write"
 
     case ApiAccess.rule(route.plug, route.plug_opts) do
+      %{superadmin_login: true, scope: ^scope} ->
+        :ok
+
       %{user_scoped: false, superadmin: false, cross_account: false, permission: p, scope: ^scope}
       when is_binary(p) ->
         :ok
@@ -89,6 +92,10 @@ defmodule GoodBaseWeb.ApiRouter do
               "#{row.plugin_id}.api_router #{route.path} requires account permission and matching scope"
     end
   end
+
+  defp action_grant(%{superadmin_login: true, scope: scope})
+       when scope in ["api:read", "api:write"],
+       do: {scope, :superadmin_login}
 
   defp action_grant(%{
          user_scoped: false,
@@ -133,11 +140,11 @@ defmodule GoodBaseWeb.ApiRouter do
   end
 
   defp pin_member_action(scope, row, rule, action) do
-    case {row.policy_actions[action], action_grant(rule)} do
+    case {host_grant(row, rule, action), action_grant(rule)} do
       {{"api:read", :membership}, {"api:read", :membership}} ->
         GoodBaseWeb.PluginMount.membership(scope, row)
 
-      {{grant, :superadmin}, {grant, :superadmin}} ->
+      {{scope_name, kind}, {scope_name, kind}} when kind in [:superadmin, :superadmin_login] ->
         if GoodBaseWeb.PluginMount.superadmin?(scope) and
              row in RouterRegistry.registrations(:api_router),
            do: Plugins.Activation.resolve(:installation, row.plugin_id, row.capability),
@@ -147,6 +154,12 @@ defmodule GoodBaseWeb.ApiRouter do
         {:error, :unavailable}
     end
   end
+
+  # Only a superadmin can use such a login, so the host need not name the action.
+  defp host_grant(%{policy_actions: nil}, %{superadmin_login: true} = rule, _),
+    do: action_grant(rule)
+
+  defp host_grant(row, _, action), do: row.policy_actions[action]
 
   @prefixes ["/api/v1" | Application.compile_env(:goodbase_web, :extra_api_prefixes, [])]
 

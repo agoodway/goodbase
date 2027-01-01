@@ -33,6 +33,7 @@ defmodule GoodBaseWeb.AccountProfiles.ApiOperations do
   @doc "Installation and user-only actions do not depend on an account policy."
   def classify(:public), do: :public
   def classify(%Rule{superadmin: true}), do: :operator
+  def classify(%Rule{superadmin_login: true}), do: :operator
   def classify(%Rule{user_scoped: true}), do: :user
   def classify(%Rule{cross_account: true}), do: :cross_account
   def classify(%Rule{}), do: :account

@@ -63,6 +63,40 @@ defmodule GoodBase.Authorization.RuleTest do
     end
   end
 
+  test "validate_options!/2 accepts superadmin_login: true with a scope and nothing else" do
+    assert Rule.validate_options!("access :x", scope: :read, superadmin_login: true) ==
+             {:read, nil, [superadmin_login: true]}
+
+    for extra <- [
+          [permission: nil],
+          [permission: "a:b"],
+          [superadmin: true],
+          [cross_account: true],
+          [user_scoped: true],
+          [service_account: false]
+        ] do
+      assert_raise ArgumentError, ~r/access :x/, fn ->
+        Rule.validate_options!("access :x", [scope: :read, superadmin_login: true] ++ extra)
+      end
+    end
+  end
+
+  test "a superadmin login rule admits only a superadmin acting as themselves" do
+    rule = Rule.new("api", :read, nil, superadmin_login: true)
+    scope = %Scope{user: %User{superadmin: true}}
+    assert Rule.permitted?(rule, scope)
+
+    for refused <- [
+          %Scope{user: %User{superadmin: false}, owner?: true},
+          %Scope{},
+          %{scope | impersonator: %{}},
+          %{scope | admin_api_key: %{id: "k", cross_account: true}},
+          %{scope | service_account: %ServiceAccount{}}
+        ] do
+      refute Rule.permitted?(rule, refused)
+    end
+  end
+
   test "validate_options!/2 accepts user_scoped: true without permission and rejects conflicts" do
     assert Rule.validate_options!("access :x", scope: :read, user_scoped: true) ==
              {:read, nil, [superadmin: false, user_scoped: true]}

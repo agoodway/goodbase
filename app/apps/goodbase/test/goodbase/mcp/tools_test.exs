@@ -78,6 +78,17 @@ defmodule GoodBase.MCP.ToolsTest do
       end
     end
 
+    test "rejects superadmin_login: true, which only API actions can check" do
+      assert_raise ArgumentError, ~r/superadmin_login: true is for API actions/, fn ->
+        Code.compile_string("""
+        defmodule GoodBase.MCP.ToolsTest.BadAccess9 do
+          use GoodBase.MCP.Tools
+          access "x", scope: :read, superadmin_login: true
+        end
+        """)
+      end
+    end
+
     test "rejects superadmin: true combined with permission: or unknown options" do
       assert_raise ArgumentError, ~r/superadmin: true/, fn ->
         Code.compile_string("""

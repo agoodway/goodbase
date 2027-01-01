@@ -33,6 +33,7 @@ defmodule GoodBase.Authorization.Rule do
     :registration,
     :service_account,
     superadmin: false,
+    superadmin_login: false,
     cross_account: false,
     user_scoped: false
   ]
@@ -43,13 +44,22 @@ defmodule GoodBase.Authorization.Rule do
           registration: GoodBase.Plugins.Registration.t() | nil,
           permission: String.t() | nil,
           superadmin: boolean(),
+          superadmin_login: boolean(),
           cross_account: boolean(),
           user_scoped: boolean(),
           service_account: boolean() | nil
         }
 
   @kinds [:read, :write]
-  @option_keys [:scope, :permission, :superadmin, :cross_account, :user_scoped, :service_account]
+  @option_keys [
+    :scope,
+    :permission,
+    :superadmin,
+    :superadmin_login,
+    :cross_account,
+    :user_scoped,
+    :service_account
+  ]
 
   @doc "The scope kinds a rule may name."
   @spec kinds() :: [kind()]
@@ -71,6 +81,7 @@ defmodule GoodBase.Authorization.Rule do
       scope: scope_name(channel, kind),
       permission: permission,
       superadmin: Keyword.get(opts, :superadmin, false),
+      superadmin_login: Keyword.get(opts, :superadmin_login, false),
       cross_account: Keyword.get(opts, :cross_account, false),
       user_scoped: Keyword.get(opts, :user_scoped, false),
       service_account: opts[:service_account]
@@ -109,6 +120,11 @@ defmodule GoodBase.Authorization.Rule do
   When `superadmin: true` or `user_scoped: true`, `permission:` must be omitted
   or `nil`, and they cannot be combined with each other or with `cross_account: true`.
   `superadmin: true` also rejects `service_account: true`.
+
+  `superadmin_login: true` stands alone with `scope:`. It admits only a
+  superadmin's own OAuth login, which names an account it need not belong to.
+  The login gets no permission in that account, so the action must decide what
+  it may read.
   Unknown options raise.
   """
   @spec validate_options!(String.t(), term()) :: {kind(), String.t() | nil, keyword()}
@@ -120,6 +136,21 @@ defmodule GoodBase.Authorization.Rule do
 
     reject_unknown_options!(label, opts)
     scope = fetch_scope!(label, opts)
+
+    if fetch_boolean!(label, opts, :superadmin_login, false),
+      do: superadmin_login!(label, scope, opts),
+      else: declared_options!(label, scope, opts)
+  end
+
+  defp superadmin_login!(label, scope, opts) do
+    if Keyword.keys(opts) -- [:scope, :superadmin_login] != [] do
+      raise ArgumentError, "#{label}: superadmin_login: true can only be combined with scope:"
+    end
+
+    {scope, nil, [superadmin_login: true]}
+  end
+
+  defp declared_options!(label, scope, opts) do
     cross_account = fetch_boolean!(label, opts, :cross_account, false)
     user_scoped = fetch_boolean!(label, opts, :user_scoped, false)
     superadmin = fetch_boolean!(label, opts, :superadmin, false)
@@ -212,7 +243,7 @@ defmodule GoodBase.Authorization.Rule do
       unknown ->
         raise ArgumentError,
               "#{label}: unknown option(s) #{inspect(Enum.uniq(unknown))}; " <>
-                "expected :scope with :permission, superadmin: true, or user_scoped: true"
+                "expected :scope with :permission, superadmin: true, superadmin_login: true, or user_scoped: true"
     end
   end
 
@@ -312,6 +343,9 @@ defmodule GoodBase.Authorization.Rule do
   defp granted?(%__MODULE__{superadmin: true}, %{impersonator: %{}}), do: false
   defp granted?(%__MODULE__{superadmin: true}, %{user: %{superadmin: true}}), do: true
   defp granted?(%__MODULE__{superadmin: true}, _scope), do: false
+
+  defp granted?(%__MODULE__{superadmin_login: true}, scope),
+    do: Scope.superadmin?(scope) and is_nil(scope.admin_api_key)
 
   defp granted?(
          %__MODULE__{cross_account: true},

@@ -172,6 +172,10 @@ defmodule GoodBase.MCP.Tools do
 
     {scope, permission, rule_opts} = Rule.validate_options!("access #{inspect(tool)}", opts)
 
+    if Keyword.get(rule_opts, :superadmin_login, false),
+      do:
+        raise(ArgumentError, "access #{inspect(tool)}: superadmin_login: true is for API actions")
+
     if match?("plugin:" <> _, permission) and Keyword.get(rule_opts, :cross_account, false),
       do: raise(ArgumentError, "plugin tools cannot declare cross_account access")
 

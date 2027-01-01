@@ -19,6 +19,11 @@ defmodule GoodBaseWeb.ApiAccess do
   - `service_account:` says whether a service account may call the action. An
     action with a permission accepts one unless it says `false`. An action with
     `permission: nil` refuses one unless it says `true`.
+  - `superadmin_login: true` replaces `permission:`. It admits only a
+    superadmin's own OAuth login, for any active account named in
+    `X-Goodbase-Account`. It assigns that account but leaves `:current_scope`
+    without one, so the login gains no account permission. The action decides
+    what the login may read.
 
   `use GoodBaseWeb.ApiAccess` adds this module as a plug to the controller,
   after the plugs above it. It runs after `GoodBaseWeb.Plugs.ApiAuth` has
@@ -496,6 +501,21 @@ defmodule GoodBaseWeb.ApiAccess do
 
       true ->
         assign(conn, :api_access_rule, rule)
+    end
+  end
+
+  # Refuse everyone else before the lookup, so nobody can probe for accounts.
+  defp authorize_oauth_token(conn, %Rule{superadmin_login: true} = rule, scopes, scope) do
+    with {:scope, true} <- {:scope, Rule.scope_granted?(rule, scopes)},
+         {:permitted, true} <- {:permitted, Rule.permitted?(%{rule | registration: nil}, scope)},
+         {:ok, %Account{} = account} <- resolve_target_account(conn) do
+      conn
+      |> assign(:current_account, account)
+      |> assign(:api_access_rule, rule)
+    else
+      {:scope, false} -> insufficient_scope(conn, rule.scope)
+      {:permitted, false} -> error(conn, :forbidden, :"403")
+      {:error, status, detail} -> json_error(conn, status, detail)
     end
   end
 

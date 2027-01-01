@@ -96,6 +96,8 @@ defmodule GoodBaseWeb.ApiSpec do
           without selecting an account, and `X-Goodbase-Account` is not allowed.
         - `superadmin`: when `true`, the caller must be a superadmin and
           `X-Goodbase-Account` is not allowed.
+        - `superadmin_login`: when `true`, only a superadmin's OAuth access token may
+          call this operation. `X-Goodbase-Account` may name any active account.
         - `cross_account`: when `true`, a cross-account admin API key may call
           this operation with `X-Goodbase-Account: <slug>`.
         """
@@ -198,6 +200,10 @@ defmodule GoodBaseWeb.ApiSpec do
   end
 
   defp maybe_put_superadmin(access, %{superadmin: true}), do: Map.put(access, "superadmin", true)
+
+  defp maybe_put_superadmin(access, %{superadmin_login: true}),
+    do: Map.put(access, "superadmin_login", true)
+
   defp maybe_put_superadmin(access, _rule), do: access
 
   defp maybe_put_cross_account(access, %{cross_account: true}),

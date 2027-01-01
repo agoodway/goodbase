@@ -7,5 +7,6 @@ defmodule UserAppWeb.SuperadminApiRouter do
 
     get "/admin/check", AdminCheckController, :index
     post "/admin/check", AdminCheckController, :create
+    get "/admin/account", AdminCheckController, :account
   end
 end

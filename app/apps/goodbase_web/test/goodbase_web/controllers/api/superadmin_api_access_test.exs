@@ -44,6 +44,41 @@ defmodule GoodBaseWeb.SuperadminApiAccessTest do
     end
   end
 
+  test "a superadmin login names any active account without joining it", %{
+    conn: conn,
+    owner: owner,
+    account: account
+  } do
+    get = fn token, slug ->
+      conn
+      |> api(token)
+      |> put_req_header("x-goodbase-account", slug)
+      |> get("/api/v1/admin/account")
+    end
+
+    superadmin = superadmin_fixture()
+    token = oauth_access_token_fixture(superadmin)
+
+    assert token |> get.(account.slug) |> json_response(200) ==
+             %{"account" => account.slug, "member" => false}
+
+    assert token |> get.("missing") |> json_response(404)
+    assert conn |> api(token) |> get("/api/v1/admin/account") |> json_response(400)
+
+    # Everyone else gets one answer, whether or not the account exists.
+    {_, admin_key} = admin_api_key_fixture(superadmin, cross_account: true)
+
+    for refused <- [oauth_access_token_fixture(owner), admin_key],
+        slug <- [account.slug, "missing"] do
+      assert refused |> get.(slug) |> json_response(403)
+    end
+
+    assert conn
+           |> api(service_account_api_key_fixture(account))
+           |> get("/api/v1/admin/account")
+           |> json_response(403)
+  end
+
   test "validate_routes/0 accepts superadmin routes and ApiSpec emits x-access superadmin" do
     assert ApiAccess.validate_routes() == :ok
 
@@ -54,6 +89,12 @@ defmodule GoodBaseWeb.SuperadminApiAccessTest do
              "scope" => "api:read",
              "permission" => nil,
              "superadmin" => true
+           }
+
+    assert spec.paths["/api/v1/admin/account"].get.extensions["x-access"] == %{
+             "scope" => "api:read",
+             "permission" => nil,
+             "superadmin_login" => true
            }
 
     me_op = spec.paths["/api/v1/me"].get
