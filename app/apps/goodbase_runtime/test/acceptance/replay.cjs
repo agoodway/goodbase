@@ -36,10 +36,11 @@ function attributed(report, trial, side) {
     return queries.length === trial.metrics?.["db.queries"]?.value &&
       queries.every(q => q.source?.kind === "callsite" && q.source.line > 0 && q.source.path)
   }
+  // Permission checks also read, equally on both sides, so count only the writes and repeated reads.
+  const updates = queries.filter(q => q.operation === "UPDATE")
   const groups = report.findings?.filter(f => f.code === "db.repeat")
   if (side === "after") {
-    return groups?.length === 0 && queries.length === 1 &&
-      queries[0].operation === "UPDATE" && site(queries[0].source, batched)
+    return groups?.length === 0 && updates.length === 1 && site(updates[0].source, batched)
   }
   const group = groups?.[0]
   return groups?.length === 1 && group.owner === focus.span_id &&
@@ -47,7 +48,7 @@ function attributed(report, trial, side) {
     group.missing_sites === 0 && group.omitted_sites === 0 &&
     group.sites?.length === 1 && group.sites[0].count === 12 && site(group.sites[0], repeated) &&
     trial.metrics?.["db.repeat"]?.refs?.some(r => r.kind === "finding" && r.id === group.id) &&
-    queries.length === 25 && queries.filter(q => q.operation === "UPDATE").length === 12 &&
+    updates.length === 12 &&
     queries.filter(q => q.operation === "SELECT" && site(q.source, repeated)).length === 12
 }
 

@@ -77,7 +77,7 @@ trap 'exit 1' INT TERM
 mkdir -p "$tmp/app/_build" "$tmp/home"
 # Pin the executable even if another Cargo invocation changes features mid-run.
 cp "$cli/target/debug/goodbase" "$tmp/goodbase"
-cp -a --reflink=auto apps config deps mix.exs mix.lock umbrella_apps.exs "$tmp/app/"
+cp -a --reflink=auto apps config deps mix.exs mix.lock umbrella_apps.exs uuid_compat.exs "$tmp/app/"
 cp -a --reflink=auto _build/{esbuild-linux-x64,tailwind-linux-x64-*} "$tmp/app/_build/"
 if [[ -d _build/test/lib ]]; then
   mkdir -p "$tmp/app/_build/test"

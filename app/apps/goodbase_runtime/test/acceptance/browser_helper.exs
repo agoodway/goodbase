@@ -173,11 +173,7 @@ defmodule GoodBase.Runtime.BrowserAcceptance do
 
     {samples, outcomes} = results |> Enum.drop(plan["warmups"]) |> Enum.unzip()
 
-    manifest = %{
-      schema: "gb.runtime.manifest.v1",
-      workload: plan,
-      samples: samples
-    }
+    manifest = WorkloadAdapters.manifest(plan, samples)
 
     File.write!(
       Path.join(dir, "fixture.json"),

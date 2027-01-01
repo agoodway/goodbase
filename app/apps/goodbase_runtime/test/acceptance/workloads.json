@@ -1,6 +1,7 @@
 [
   {
     "id": "account.zone.save",
+    "unit": "account.update_settings",
     "version": 1,
     "driver": "playwright.v1",
     "fixture": "admin.utc.v1",
@@ -14,6 +15,7 @@
   },
   {
     "id": "notifications.mark_all_read",
+    "unit": "notifications.mark_read",
     "version": 1,
     "driver": "playwright.v1",
     "fixture": "member.two_unread.v1",
@@ -27,6 +29,7 @@
   },
   {
     "id": "notifications.batch",
+    "unit": "notifications.mark_read",
     "version": 1,
     "driver": "playwright.v1",
     "fixture": "member.twelve_unread.control.v1",

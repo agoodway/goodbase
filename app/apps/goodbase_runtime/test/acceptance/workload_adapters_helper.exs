@@ -4,6 +4,11 @@ defmodule GoodBase.Runtime.WorkloadAdapters do
   import GoodBase.AccountsFixtures
   alias GoodBase.Repo
 
+  # `unit` belongs to the registry. A frozen run's manifest is a closed contract.
+  def manifest(plan, samples) do
+    %{schema: "gb.runtime.manifest.v1", workload: Map.delete(plan, "unit"), samples: samples}
+  end
+
   def result(id, confirmation, database) when database in [true, false, :unknown] do
     browser = Map.fetch!(%{"ok" => true, "failed" => false, "unknown" => nil}, confirmation)
 

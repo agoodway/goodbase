@@ -1,8 +1,8 @@
 --- a/app/apps/goodbase/lib/goodbase/notifications.ex
 +++ b/app/apps/goodbase/lib/goodbase/notifications.ex
-@@ -300,15 +300,7 @@
-           {:ok, non_neg_integer()} | {:error, {:invalid, :ids}}
-   def mark_read(%Scope{} = scope, selection) do
+@@ -318,15 +318,7 @@
+
+   defp mark_selected(scope, selection) do
      with {:ok, query} <- mark_query(scope, selection) do
 -      ids = Repo.all(select(query, [n], n.id))
 -      now = DateTime.utc_now()

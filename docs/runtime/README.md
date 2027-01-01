@@ -146,13 +146,14 @@ as private.
 
 List the [registered workloads](../../app/apps/goodbase_runtime/test/acceptance/workloads.json)
 with `app/apps/goodbase_runtime/test/acceptance/browser.sh list`. That command
-prints the JSON plans without starting a VM. Choose a workload by ID.
+prints the JSON plans without starting a VM. Choose a workload by ID, or by the
+[unit](../../app/AGENTS.md#add-a-unit-wrap-declare-tag-check) it replays.
 
-| Workload | Observed action | Independent check |
-| --- | --- | --- |
-| `account.zone.save`, default | Admin changes a UTC account to Chicago and sees the saved selection and flash | Reread the account time zone |
-| `notifications.mark_all_read` | Member marks two unread notifications as read and sees an empty inbox | Reload both rows and check both read timestamps |
-| `notifications.batch` | Member marks 12 unread notifications as read and sees an empty inbox | Reload all 12 rows and confirm a second member's notification remains unread |
+| Workload | Unit | Observed action | Independent check |
+| --- | --- | --- | --- |
+| `account.zone.save`, default | `account.update_settings` | Admin changes a UTC account to Chicago and sees the saved selection and flash | Reread the account time zone |
+| `notifications.mark_all_read` | `notifications.mark_read` | Member marks two unread notifications as read and sees an empty inbox | Reload both rows and check both read timestamps |
+| `notifications.batch` | `notifications.mark_read` | Member marks 12 unread notifications as read and sees an empty inbox | Reload all 12 rows and confirm a second member's notification remains unread |
 
 ### Investigate with the shipped CLI
 
@@ -278,7 +279,7 @@ as supplied.
 Read `result.json` for the overall verdict. Each measured baseline must
 attribute 12 repeated reads to the same lookup in `Notifications.mark_read/2`,
 and each candidate must locate the single scoped update. The verifier applies
-`policy.json` to the frozen runs, requiring fewer queries, no repeat groups,
+`policy.json` to the frozen runs, requiring 24 fewer queries, no repeat groups,
 and at least a 20% reduction in both median callback time and median database
 time. See `compare.json` for values, references, and coverage gaps. The
 negative control in `missing.json` must report trial two as missing and return
@@ -352,7 +353,9 @@ Keep registration in the trusted checkout under
 `app/apps/goodbase_runtime/test/acceptance/`.
 
 1. Add a unique plan to `workloads.json` with its exact connected LiveView
-   module and event. Version the plan when the fixture, action, or checks
+   module and event. Set `unit` to the unit whose page it drives, and declare
+   that unit first if it has none. A test fails when the unit is unknown or none
+   of its `routes` opens that LiveView. Version the plan when the fixture, action, or checks
    change. The driver passes approved labels to the disposable recorder only.
 2. Register the fixture ID with `fixture/1` in `workload_adapters_helper.exs`.
    Return a setup function taking the smoke-test delay flag and a zero-argument
