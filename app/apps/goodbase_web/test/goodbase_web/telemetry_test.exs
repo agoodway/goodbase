@@ -13,6 +13,10 @@ defmodule GoodBaseWeb.TelemetryTest do
     def metrics(_arg), do: []
   end
 
+  defmodule OtherMetrics do
+    def metrics, do: []
+  end
+
   setup do
     original = Application.get_env(:goodbase_web, Telemetry)
     original_registered = Telemetry.registered_metrics()
@@ -30,6 +34,26 @@ defmodule GoodBaseWeb.TelemetryTest do
   defp names(metrics), do: Enum.map(metrics, &Enum.join(&1.name, "."))
 
   describe "register_metrics/1" do
+    test "concurrent writers preserve each owner's registration" do
+      for operation <- [:register_metrics, :unregister_metrics] do
+        tasks =
+          for module <- [Metrics, OtherMetrics] do
+            Task.async(fn ->
+              receive do
+                :go -> apply(Telemetry, operation, [module])
+              end
+            end)
+          end
+
+        Enum.each(tasks, &send(&1.pid, :go))
+        assert [:ok, :ok] = Task.await_many(tasks)
+
+        for module <- [Metrics, OtherMetrics] do
+          assert module in Telemetry.registered_metrics() == (operation == :register_metrics)
+        end
+      end
+    end
+
     test "adds a module's metrics to metrics/0" do
       refute "my_app.import.rows" in names(Telemetry.metrics())
 

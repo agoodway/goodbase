@@ -73,11 +73,10 @@ defmodule GoodBaseWeb.Telemetry do
 
     tag = if is_nil(owner), do: module, else: owner
     entry = {tag, module}
-    entries = raw_entries()
 
-    # Writing a persistent term triggers a global GC, so skip a no-op.
-    unless entry in entries, do: :persistent_term.put(@registered, entries ++ [entry])
-    :ok
+    update_entries(fn entries ->
+      if entry in entries, do: entries, else: entries ++ [entry]
+    end)
   end
 
   @doc """
@@ -86,19 +85,25 @@ defmodule GoodBaseWeb.Telemetry do
   """
   @spec unregister_metrics(term()) :: :ok
   def unregister_metrics(owner_or_module) do
-    entries = raw_entries()
-
-    remaining =
+    update_entries(fn entries ->
       Enum.reject(entries, fn
         {owner, module} -> owner == owner_or_module or module == owner_or_module
         module -> module == owner_or_module
       end)
+    end)
+  end
 
-    if remaining != entries do
-      :persistent_term.put(@registered, remaining)
-    end
-
-    :ok
+  defp update_entries(update) do
+    :global.trans(
+      {@registered, self()},
+      fn ->
+        entries = raw_entries()
+        updated = update.(entries)
+        if updated != entries, do: :persistent_term.put(@registered, updated)
+        :ok
+      end,
+      [node()]
+    )
   end
 
   @doc "Returns the modules registered via `register_metrics/1,2`."
@@ -116,10 +121,7 @@ defmodule GoodBaseWeb.Telemetry do
 
   @doc "Forgets every module given to `register_metrics/1`. For tests."
   @spec reset_registered_metrics() :: :ok
-  def reset_registered_metrics do
-    :persistent_term.erase(@registered)
-    :ok
-  end
+  def reset_registered_metrics, do: update_entries(fn _ -> [] end)
 
   @doc """
   Every metric: upstream's own, then each registered module's.
