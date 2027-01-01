@@ -11,7 +11,7 @@ defmodule GoodBase.Runtime.Production.IncidentService do
   alias GoodBase.Accounts.Account
   alias GoodBase.Repo
   alias GoodBase.Runtime.Production.Access.Lease
-  alias GoodBase.Runtime.Production.{Audit, Incidents, Policy, TenantGrant}
+  alias GoodBase.Runtime.Production.{Audit, Incidents, OperationDrops, Policy, TenantGrant}
   alias GoodBase.Runtime.Production.EventBuffer.Capture
   alias GoodBase.Runtime.Production.IncidentService.{Cut, Links, Reader}
 
@@ -60,6 +60,7 @@ defmodule GoodBase.Runtime.Production.IncidentService do
          jobs: %{},
          drops: %{},
          suppression: %{},
+         operation_drops: %{},
          since: DateTime.utc_now()
        }}
     else
@@ -95,10 +96,21 @@ defmodule GoodBase.Runtime.Production.IncidentService do
 
   @impl true
   def handle_call({:reader, grant}, _, state) do
-    state =
-      if match?(%{binding: %{operation: :incidents}}, grant), do: collect(state), else: state
+    account = get_in(grant, [:binding, :account_id])
 
-    reader = Map.take(state, [:ctx, :key, :links, :suppression, :since])
+    state =
+      case grant do
+        %{binding: %{operation: op}} when op in [:incidents, :operation_examples] ->
+          collect(state, account)
+
+        _ ->
+          state
+      end
+
+    reader =
+      Map.take(state, [:ctx, :key, :links, :suppression, :since])
+      |> Map.put(:operation_drops, Map.take(state.operation_drops, [account]))
+
     {:reply, reader, state}
   end
 
@@ -126,13 +138,15 @@ defmodule GoodBase.Runtime.Production.IncidentService do
 
   def handle_info({:DOWN, _, :process, lease, _}, %{lease: lease} = state) do
     next =
-      Enum.reduce(state.jobs, state, fn {ticket, _}, acc -> finish(acc, ticket) end)
+      Enum.reduce(state.jobs, state, fn {ticket, job}, acc ->
+        acc |> lost(job.event) |> finish(ticket)
+      end)
 
     {:noreply, next}
   end
 
   def handle_info(:maintain, state) do
-    next = state |> collect() |> flush()
+    next = state |> collect(:maintain) |> flush()
     Incidents.sweep(state.ctx)
     Links.wake(state.links, state.ctx.pin.deployment)
     Process.send_after(self(), :maintain, @minute)
@@ -151,7 +165,7 @@ defmodule GoodBase.Runtime.Production.IncidentService do
           acquire(state, ticket, %{id: id, event: event, earlier: nil, fence: fence})
 
         {:error, reason} ->
-          state |> rejected(event, reason) |> finish(ticket)
+          state |> lost(event) |> rejected(event, reason) |> finish(ticket)
 
         _ ->
           finish(state, ticket)
@@ -163,7 +177,7 @@ defmodule GoodBase.Runtime.Production.IncidentService do
 
   defp cancel(state, ticket, job) do
     Incidents.seal(state.ctx, job.id, job.event, :cancelled)
-    state |> rejected(job.event, :overload) |> finish(ticket)
+    state |> lost(job.event) |> rejected(job.event, :overload) |> finish(ticket)
   end
 
   defp acquire(state, ticket, job) do
@@ -180,14 +194,16 @@ defmodule GoodBase.Runtime.Production.IncidentService do
         cut = Cut.build(job.event, snapshot, job.earlier, state.ctx.limits.account_events)
 
         case Incidents.seal(state.ctx, job.id, job.event, cut, fn -> current?(job.fence) end) do
-          {:ok, %{state: :sealed}} -> Links.wake(state.links, state.ctx.pin.deployment)
-          _ -> :ok
+          {:ok, %{state: :sealed}} ->
+            Links.wake(state.links, state.ctx.pin.deployment)
+            finish(state, ticket)
+
+          _ ->
+            state |> lost(job.event) |> finish(ticket)
         end
 
-        finish(state, ticket)
-
       _ ->
-        finish(state, ticket)
+        state |> lost(job.event) |> finish(ticket)
     end
   end
 
@@ -215,10 +231,29 @@ defmodule GoodBase.Runtime.Production.IncidentService do
 
   defp rejected(state, _, _), do: state
 
-  defp collect(state) do
-    case Capture.request(state.buffer, :drops) do
-      {:ok, drops} -> Enum.reduce(drops, state, &drop/2)
-      _ -> state
+  defp lost(state, event) do
+    drops = OperationDrops.record(state.operation_drops, state.ctx.policy, event)
+    %{state | operation_drops: drops}
+  end
+
+  defp collect(state, scope) do
+    state =
+      case Capture.request(state.buffer, {:drops, scope}) do
+        {:ok, counts, history} ->
+          merged = OperationDrops.merge(state.operation_drops, history)
+          Enum.reduce(counts, %{state | operation_drops: merged}, &drop/2)
+
+        _ ->
+          state
+      end
+
+    if scope == :maintain do
+      update_in(
+        state.operation_drops,
+        &OperationDrops.prune(&1, state.ctx.limits.retention_seconds, DateTime.utc_now())
+      )
+    else
+      state
     end
   end
 

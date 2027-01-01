@@ -21,6 +21,7 @@ defmodule GoodBase.RuntimeWeb.ApiRouter do
     get("/nodes/:node/observations/:id", ProductionController, :observation, log: false)
     get("/incidents", ProductionController, :incidents, log: false)
     get("/incidents/:id", ProductionController, :incident, log: false)
+    get("/operation-examples", ProductionController, :operation_examples, log: false)
   end
 
   defp start_attempt(%{private: %{runtime_read: {_, request, _}}} = conn, _) do

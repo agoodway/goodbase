@@ -9,7 +9,7 @@ defmodule GoodBase.Runtime.Production.AuditTest do
   alias GoodBase.Accounts.User
   alias GoodBase.Runtime.Production.Access.Gate
   alias GoodBase.Runtime.Production.{Audit, Fields, Policy, TenantGrant}
-  alias GoodBase.Runtime.Production.Audit.{Ingress, Maintenance, Store}
+  alias GoodBase.Runtime.Production.Audit.{Admission, Ingress, Maintenance, Store}
   alias GoodBase.Runtime.Production.Storage.AccessEvent
   alias GoodBase.Runtime.ProductionReader
   alias GoodBaseWeb.Plugs.ApiAuth
@@ -231,6 +231,44 @@ defmodule GoodBase.Runtime.Production.AuditTest do
     assert rows() == []
   end
 
+  test "a ledger without operation examples fails closed for that operation only" do
+    Repo.query!(
+      "ALTER TABLE runtime_access_events ADD CONSTRAINT old_ledger CHECK (operation <> 'operation_examples') NOT VALID"
+    )
+
+    assert capture_log(fn ->
+             assert %{status: 503, halted: true} = ingress(:operation_examples)
+           end) =~ "Runtime audit unavailable"
+
+    assert :ok = Audit.ready()
+    refute ingress(:incidents).halted
+    assert [%{operation: :incidents}] = rows()
+  end
+
+  test "operation examples keep a resource-free admission denial sample" do
+    Admission.init()
+    assert :ok = Admission.denied(:operation_examples, 403, true)
+
+    assert [["operation_examples", "forbidden"]] =
+             Repo.query!("SELECT operation, reason FROM runtime_ingress_denials").rows
+
+    assert rows() == []
+  end
+
+  test "interrupted operation examples are reconciled" do
+    Repo.query!(
+      """
+      INSERT INTO runtime_access_events (request_id, operation, disposition, at)
+      VALUES ($1, 'operation_examples', 'attempt',
+              (statement_timestamp() AT TIME ZONE 'UTC') - interval '31 seconds')
+      """,
+      ["req_" <> String.duplicate("1", 32)]
+    )
+
+    assert {:ok, 1} = Maintenance.reconcile()
+    assert [_, %{operation: :operation_examples, disposition: :interrupted}] = rows()
+  end
+
   test "denial remains denied on terminal failure" do
     reject("denied")
 
@@ -413,6 +451,38 @@ defmodule GoodBase.Runtime.Production.AuditTest do
       assert initial.request_id != attempt.request_id
       assert complete.request_id == attempt.request_id
       assert complete.disposition == :complete
+    end
+
+    test "operation examples record the reader and never an incident", c do
+      c = %{
+        c
+        | conn: %{c.conn | private: Map.delete(c.conn.private, :runtime_audit)},
+          request: %{c.request | operation: :operation_examples}
+      }
+
+      assert {:ok, :complete, :result} =
+               read(c, fn _, _ ->
+                 {:ok, :complete, :result, %{bytes: 8, gap_codes: []}}
+               end)
+
+      assert %{
+               operation: :operation_examples,
+               disposition: :complete,
+               purpose: :investigation,
+               bytes: 8,
+               runtime_id: nil,
+               incident_id: nil,
+               observation_id: nil
+             } = event = List.last(rows())
+
+      assert event.grant_id == c.access.grant.id
+
+      assert {:error, :interrupted} =
+               read(c, fn _, _ ->
+                 {:ok, :complete, :secret, %{bytes: 8, gap_codes: [], incident_id: c.id}}
+               end)
+
+      assert Enum.all?(rows(), &is_nil(&1.incident_id))
     end
 
     test "a real terminal insert failure withholds the payload", c do

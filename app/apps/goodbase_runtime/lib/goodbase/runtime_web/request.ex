@@ -1,8 +1,8 @@
 defmodule GoodBase.RuntimeWeb.Request do
-  @moduledoc "Closed HTTP input for the five production reads."
+  @moduledoc "Closed HTTP input for the production reads."
   import Plug.Conn
   alias GoodBase.Runtime.Production.Access.Gate
-  alias GoodBase.Runtime.Production.Fields
+  alias GoodBase.Runtime.Production.{Fields, OperationFilters}
   alias GoodBaseWeb.BearerToken
 
   @reasons %{
@@ -15,7 +15,8 @@ defmodule GoodBase.RuntimeWeb.Request do
     observations: ~w(action limit cursor),
     incidents: ~w(action occurrence limit cursor),
     observation: [],
-    incident: []
+    incident: [],
+    operation_examples: ~w(operation revision outcome build from to limit cursor)
   }
 
   @doc "Parse each value exactly once, without merging query and path parameters."
@@ -26,9 +27,11 @@ defmodule GoodBase.RuntimeWeb.Request do
          true <- Fields.label?(deployment),
          [purpose] <- get_req_header(conn, "x-runtime-reason"),
          {:ok, reason} <- Map.fetch(@reasons, purpose),
+         true <- operation != :operation_examples or reason == :investigation,
          true <- bounded?(conn, deployment, purpose),
          true <- valid_path?(operation, path),
-         {:ok, filters} <- query(conn.query_string, @filters[operation]) do
+         {:ok, filters} <- query(conn.query_string, @filters[operation]),
+         true <- valid_filters?(operation, filters) do
       request = %{
         deployment: deployment,
         reason: reason,
@@ -81,6 +84,12 @@ defmodule GoodBase.RuntimeWeb.Request do
   defp valid_path?(:incident, path), do: Fields.id?(path["id"], "inc_")
   defp valid_path?(_, _), do: true
 
+  # The read validates the original strings again, so discard the normalized window.
+  defp valid_filters?(:operation_examples, filters),
+    do: match?({:ok, _}, OperationFilters.parse(filters, DateTime.utc_now()))
+
+  defp valid_filters?(_, _), do: true
+
   defp query(raw, allowed) do
     Enum.reduce_while(URI.query_decoder(raw), {:ok, %{}}, fn {key, value}, {:ok, args} ->
       with true <- key in allowed and not Map.has_key?(args, key),
@@ -102,4 +111,7 @@ defmodule GoodBase.RuntimeWeb.Request do
 
   defp filter("action", value), do: if(Fields.label?(value), do: {:ok, value})
   defp filter("occurrence", value), do: if(Fields.uuid?(value), do: {:ok, value})
+
+  defp filter(key, value) when key in ~w(operation revision outcome build from to),
+    do: {:ok, value}
 end

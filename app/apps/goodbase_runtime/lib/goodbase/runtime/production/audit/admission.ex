@@ -7,7 +7,7 @@ defmodule GoodBase.Runtime.Production.Audit.Admission do
   alias GoodBase.Runtime.Production.RateWindow
 
   @buckets 4096
-  @operations [:nodes, :observations, :observation, :incidents, :incident]
+  @operations [:nodes, :observations, :observation, :incidents, :incident, :operation_examples]
   @reasons [:unauthenticated, :forbidden, :invalid_request, :rate_limited, :store_unavailable]
   @samples for(op <- @operations, reason <- @reasons, do: {op, reason})
            |> Enum.with_index(1)

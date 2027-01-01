@@ -14,6 +14,7 @@ defmodule GoodBase.RuntimeWeb.ProductionController do
   access(:observation, scope: :read, superadmin_login: true)
   access(:incidents, scope: :read, superadmin_login: true)
   access(:incident, scope: :read, superadmin_login: true)
+  access(:operation_examples, scope: :read, superadmin_login: true)
 
   operation(:nodes, Schemas.operation(:nodes, "List reachable Runtime nodes"))
 
@@ -25,6 +26,11 @@ defmodule GoodBase.RuntimeWeb.ProductionController do
   operation(:observation, Schemas.operation(:observation, "Read one sealed observation"))
   operation(:incidents, Schemas.operation(:incidents, "List sealed production incidents"))
   operation(:incident, Schemas.operation(:incident, "Read one sealed incident"))
+
+  operation(
+    :operation_examples,
+    Schemas.operation(:operation_examples, "List retained examples of one operation")
+  )
 
   @doc "Discover eligible Runtime nodes for the authenticated tenant."
   @spec nodes(Plug.Conn.t(), map()) :: Plug.Conn.t()
@@ -45,6 +51,10 @@ defmodule GoodBase.RuntimeWeb.ProductionController do
   @doc "Read a retained incident and its current attachment status."
   @spec incident(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def incident(conn, _params), do: read(conn, :incident)
+
+  @doc "List one operation's retained examples in a UTC window."
+  @spec operation_examples(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def operation_examples(conn, _params), do: read(conn, :operation_examples)
 
   defp read(conn, action) do
     {pid, %{operation: ^action} = request, args} = conn.private.runtime_read

@@ -33,8 +33,11 @@ defmodule GoodBase.Runtime.Production.Operator do
   @spec provision(keyword(), :absent | pos_integer()) :: result()
   def provision(options, expected) do
     case Policy.parse(options) do
-      {:ok, policy} -> provision_pin(Policy.pin(policy), expected)
-      _ -> {:error, :invalid_policy}
+      {:ok, policy} ->
+        provision_pin(Policy.pin(policy), expected, Policy.limits(policy).retention_seconds)
+
+      _ ->
+        {:error, :invalid_policy}
     end
   end
 
@@ -55,27 +58,28 @@ defmodule GoodBase.Runtime.Production.Operator do
     end
   end
 
-  defp provision_pin(pin, :absent) do
+  defp provision_pin(pin, :absent, retention) do
     transact(fn ->
       opts = [on_conflict: :nothing, conflict_target: [:deployment]] ++ @opts
 
-      case Repo.insert_all(PolicyPin, [pin], opts) do
+      case Repo.insert_all(PolicyPin, [Map.put(pin, :retention_seconds, retention)], opts) do
         {1, _} -> audit(pin)
         {0, _} -> retry(locked(pin.deployment), pin)
       end
     end)
   end
 
-  defp provision_pin(pin, expected) when expected in @generations and expected < pin.generation do
+  defp provision_pin(pin, expected, retention)
+       when expected in @generations and expected < pin.generation do
     transact(fn ->
       case locked(pin.deployment) do
-        %{generation: ^expected} -> replace(pin)
+        %{generation: ^expected} -> replace(pin, retention)
         current -> retry(current, pin)
       end
     end)
   end
 
-  defp provision_pin(_, _), do: {:error, :invalid_generation}
+  defp provision_pin(_, _, _), do: {:error, :invalid_generation}
 
   @doc "Disable only the named generation. A disabled pin stays in place until rotation."
   @spec disable(binary(), pos_integer()) :: result()
@@ -90,7 +94,7 @@ defmodule GoodBase.Runtime.Production.Operator do
   defp disable_pin(%{generation: generation, enabled: false}, generation), do: {:ok, :unchanged}
 
   defp disable_pin(%{generation: generation} = pin, generation),
-    do: replace(%{pin | enabled: false})
+    do: replace(%{pin | enabled: false}, nil)
 
   defp disable_pin(_, _), do: {:error, :conflict}
 
@@ -101,11 +105,33 @@ defmodule GoodBase.Runtime.Production.Operator do
   defp retry(pin, pin), do: {:ok, :unchanged}
   defp retry(_, _), do: {:error, :conflict}
 
-  defp replace(pin) do
-    query = from(p in PolicyPin, where: p.deployment == ^pin.deployment)
+  defp replace(pin, retention) do
+    query =
+      from(p in PolicyPin, where: p.deployment == ^pin.deployment) |> retention_change(retention)
+
     fields = [generation: pin.generation, digest: pin.digest, enabled: pin.enabled]
     {1, _} = Repo.update_all(query, [set: fields], @opts)
     audit(pin)
+  end
+
+  defp retention_change(query, nil), do: query
+
+  defp retention_change(query, seconds) do
+    from(p in query,
+      update: [
+        set: [
+          retention_seconds: ^seconds,
+          retention_uncertain_before:
+            fragment(
+              "CASE WHEN ? IS NULL OR ? < ? THEN statement_timestamp() AT TIME ZONE 'UTC' ELSE ? END",
+              p.retention_seconds,
+              p.retention_seconds,
+              ^seconds,
+              p.retention_uncertain_before
+            )
+        ]
+      ]
+    )
   end
 
   defp audit(pin) do
@@ -133,6 +159,8 @@ defmodule GoodBase.Runtime.Production.Operator do
            AND has_column_privilege('runtime_policy_pins', 'generation', 'UPDATE')
            AND has_column_privilege('runtime_policy_pins', 'digest', 'UPDATE')
            AND has_column_privilege('runtime_policy_pins', 'enabled', 'UPDATE')
+           AND has_column_privilege('runtime_policy_pins', 'retention_seconds', 'UPDATE')
+           AND has_column_privilege('runtime_policy_pins', 'retention_uncertain_before', 'UPDATE')
         """,
         [],
         @opts

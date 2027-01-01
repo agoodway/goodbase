@@ -2,11 +2,21 @@ defmodule GoodBase.Runtime.Production.IncidentService.Reader do
   @moduledoc "Tenant-scoped durable reads. The writer and original lease need not exist."
   import Ecto.Query
   alias GoodBase.Repo
-  alias GoodBase.Runtime.Production.{Fields, Policy, TenantGrant}
-  alias GoodBase.Runtime.Production.IncidentService.{Cursor, Links, Projection}
-  alias GoodBase.Runtime.Production.Storage.{Incident, IncidentLink}
+
+  alias GoodBase.Runtime.Production.{
+    Fields,
+    OperationDrops,
+    OperationFilters,
+    Policy,
+    TenantGrant
+  }
+
+  alias GoodBase.Runtime.Production.IncidentService.{Cursor, Examples, Links, Projection}
+  alias GoodBase.Runtime.Production.Storage.{Incident, IncidentLink, PolicyPin}
 
   @db [log: false, telemetry_event: nil, timeout: 750]
+  # Policy's hard account_incidents ceiling. A lowered limit can leave older rows above it.
+  @account_incidents 50
 
   @doc "Validate the operation and page, then check visibility again after projecting."
   @spec read(map(), TenantGrant.grant(), map()) :: {:ok, map()} | {:error, atom()}
@@ -72,7 +82,75 @@ defmodule GoodBase.Runtime.Production.IncidentService.Reader do
     end
   end
 
+  defp fetch(:operation_examples, state, grant, args, now) do
+    with {:ok, filters} <- OperationFilters.parse(args, now),
+         {:ok, page} <- Cursor.open(state.key, grant, filters, now),
+         {:ok, rows} <- snapshot(grant.binding, page.as_of),
+         true <- visible?(state.ctx, grant, rows, now) do
+      window = Examples.searchable(filters, page.as_of, state.ctx.limits.retention_seconds)
+      gaps = coverage(state, grant.binding, filters, window, page.as_of)
+      {shown, reply} = Examples.page(rows, filters, page, window, gaps)
+      {:ok, shown, reply}
+    end
+  end
+
   defp fetch(_, _, _, _, _), do: {:error, :invalid_request}
+
+  defp coverage(state, binding, filters, window, as_of) do
+    %{policy: policy, pin: pin} = state.ctx
+    {:ok, account} = Policy.account(policy, pin, binding.account_id)
+    operation = {filters["operation"], String.to_integer(filters["revision"])}
+    captures = Policy.captures(account)
+    others = for {action, other} <- captures, other != operation, do: action
+
+    %{
+      generation: pin.generation,
+      captures: captures,
+      dropped?:
+        OperationDrops.dropped?(
+          state.operation_drops,
+          binding.account_id,
+          {operation, filters["build"]},
+          window,
+          as_of
+        ),
+      incomplete?: uncertain?(binding, {pin.generation, others}, window, as_of)
+    }
+  end
+
+  defp uncertain?(_, _, nil, _), do: false
+
+  defp uncertain?(binding, {generation, others}, {start, _}, as_of) do
+    # A claim has neither a build nor a callback start until it seals. Check only
+    # existence, including claims that sealed after the page watermark.
+    claims =
+      from(i in Incident.scoped(binding),
+        where:
+          i.projection == "prod-operation-v1" and i.schema_version == "runtime.production.v1",
+        where: i.generation != ^generation or is_nil(i.action) or i.action not in ^others,
+        where: i.reserved_at <= ^as_of and i.triggered_at >= ^start,
+        where: i.state in [:pending, :abandoned] or i.sealed_at > ^as_of,
+        where: i.expires_at > fragment("statement_timestamp() AT TIME ZONE 'UTC'")
+      )
+
+    earlier_policy =
+      from(p in PolicyPin,
+        where: p.deployment == ^binding.deployment and p.retention_uncertain_before > ^start
+      )
+
+    Repo.exists?(claims, @db) or Repo.exists?(earlier_policy, @db)
+  end
+
+  defp snapshot(binding, as_of) do
+    query =
+      from(i in Incident.visible(binding),
+        where: i.sealed_at <= ^as_of,
+        limit: ^(@account_incidents + 1)
+      )
+
+    rows = Repo.all(query, @db)
+    if length(rows) > @account_incidents, do: {:error, :store_unavailable}, else: {:ok, rows}
+  end
 
   defp missing(binding, id) do
     incompatible =

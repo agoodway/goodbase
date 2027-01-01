@@ -424,7 +424,7 @@ defmodule GoodBase.Runtime.Production.ContractTest do
         expires_at: c.a.window.until
     }
 
-    for op <- [:incidents, :incident],
+    for op <- [:incidents, :incident, :operation_examples],
         do: assert({:ok, %{actor: :human}} = read(c, request(page, op), page))
 
     assert {:error, :forbidden} = read(c, request(page, :nodes), page)
@@ -436,6 +436,25 @@ defmodule GoodBase.Runtime.Production.ContractTest do
       changed = Map.merge(page, borrowed)
       assert {:error, :forbidden} = read(c, request(changed, :incident), changed)
     end
+  end
+
+  test "operation examples need no boot and the investigation reason", c do
+    req = request(c.b, :operation_examples)
+    assert {:ok, %{binding: ^req} = grant} = read(c, req, c.b)
+    assert :ok = TenantGrant.visible(grant, c.active, c.incident.id, c.incident, c.now)
+    foreign = %{c.incident | account_id: c.a.account_id}
+    assert c.hidden.result == TenantGrant.visible(grant, c.active, foreign.id, foreign, c.now)
+    assert c.hidden.result == TenantGrant.visible(grant, c.active, c.second.id, c.second, c.now)
+
+    for bad <- [
+          %{req | reason: :incident},
+          %{req | reason: :verification},
+          %{req | runtime_id: c.second.runtime_id}
+        ] do
+      assert {:error, :forbidden} = read(c, bad, c.b)
+    end
+
+    assert {:error, :forbidden} = read(c, req, Map.merge(c.b, c.revocation))
   end
 
   test "revocation at delivery blocks the reader independently of capture", c do

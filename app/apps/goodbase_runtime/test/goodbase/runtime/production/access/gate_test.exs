@@ -80,7 +80,14 @@ defmodule GoodBase.Runtime.Production.Access.GateTest do
   test "an approved superadmin login reads an account it does not belong to", c do
     refute Accounts.get_account_user(c.user, c.account)
 
-    for operation <- [:nodes, :observations, :observation, :incidents, :incident] do
+    for operation <- [
+          :nodes,
+          :observations,
+          :observation,
+          :incidents,
+          :incident,
+          :operation_examples
+        ] do
       boot = if operation in [:observations, :observation], do: c.scenario.trigger.runtime_id
       request = %{c.request | operation: operation, runtime_id: boot}
 
@@ -223,6 +230,12 @@ defmodule GoodBase.Runtime.Production.Access.GateTest do
     end
   end
 
+  test "examples may only be read to investigate", c do
+    examples = put_in(c.request.operation, :operation_examples)
+    assert {:ok, :complete, :evidence} = read(examples)
+    for reason <- [:incident, :verification], do: denied(put_in(examples.request.reason, reason))
+  end
+
   test "the account's owner cannot read, even with an approval row and a superadmin's scope", c do
     owner = user_fixture()
     {:ok, account} = Accounts.create_account_with_owner(%{name: "Owned"}, owner)
@@ -244,7 +257,7 @@ defmodule GoodBase.Runtime.Production.Access.GateTest do
     end
 
     test "reads retained evidence of any recorded account without an approval", c do
-      for operation <- [:incidents, :incident] do
+      for operation <- [:incidents, :incident, :operation_examples] do
         assert {:ok, :complete, grant} =
                  read(put_in(c.request.operation, operation), &{:ok, :complete, &1})
 

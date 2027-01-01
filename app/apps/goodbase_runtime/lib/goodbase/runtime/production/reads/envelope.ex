@@ -9,14 +9,16 @@ defmodule GoodBase.Runtime.Production.Reads.Envelope do
   @spec build(TenantGrant.grant(), map(), map()) :: map()
   def build(grant, request, result) do
     reader = grant.binding
+    examples? = reader.operation == :operation_examples
 
     %{
       "version" => 1,
       "ok" => true,
       "error" => nil,
       "profile" => "production",
-      "schema" => "runtime.production.v1",
-      "redaction" => "prod-v1",
+      "schema" =>
+        if(examples?, do: "runtime.operation_examples.v1", else: "runtime.production.v1"),
+      "redaction" => if(examples?, do: "prod-operation-v1", else: "prod-v1"),
       "worktree_id" => nil,
       "runtime_id" => reader.runtime_id,
       "operation" => Atom.to_string(reader.operation),

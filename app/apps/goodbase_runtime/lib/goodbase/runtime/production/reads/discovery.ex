@@ -41,7 +41,8 @@ defmodule GoodBase.Runtime.Production.Reads.Discovery do
       "nodes" => page.nodes,
       "partial" => page.partial,
       "truncated" => page.truncated,
-      "capabilities" => if(state.incidents, do: caps ++ ~w(incidents incident), else: caps),
+      "capabilities" =>
+        if(state.incidents, do: caps ++ ~w(incidents incident operation_examples), else: caps),
       "limits" => %{
         "history_seconds" => limits.history_seconds,
         "history_events" => min(limits.account_events, limits.node_events),

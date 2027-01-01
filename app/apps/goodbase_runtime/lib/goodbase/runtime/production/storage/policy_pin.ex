@@ -8,6 +8,8 @@ defmodule GoodBase.Runtime.Production.Storage.PolicyPin do
     field(:generation, :integer)
     field(:digest, :string)
     field(:enabled, :boolean, default: false)
+    field(:retention_seconds, :integer)
+    field(:retention_uncertain_before, :utc_datetime_usec)
   end
 
   @doc "Selects the exact map compared by Policy.account/3, including the kill switch."

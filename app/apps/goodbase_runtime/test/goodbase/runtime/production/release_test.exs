@@ -2,12 +2,12 @@ defmodule GoodBase.Runtime.Production.ReleaseTest do
   use GoodBaseWeb.ConnCase, async: false
   import Ecto.Query, only: [from: 2]
   import ExUnit.CaptureLog
-  alias GoodBase.Accounts.Account
-  alias GoodBase.{Features, Repo, TestEnv}
+  alias GoodBase.Accounts.{Account, Scope}
+  alias GoodBase.{AccountsFixtures, Features, Repo, TestEnv}
   alias GoodBase.Runtime.{Identity, Production, SettingsSave}
   alias GoodBase.Runtime.Local.Listener
   alias GoodBase.Runtime.Production.Access.Lease
-  alias GoodBase.Runtime.Production.{Collector, Operator, Policy, Reads, Release}
+  alias GoodBase.Runtime.Production.{Collector, Examples, Operator, Policy, Reads, Release}
   alias GoodBase.Runtime.Production.Storage.{Incident, NodeRegistration}
   alias GoodBase.Runtime.Tracing.Manager
 
@@ -223,6 +223,41 @@ defmodule GoodBase.Runtime.Production.ReleaseTest do
     assert settings.aliases[{inspect(SendLive), "send"}] == "acme.units.send"
   end
 
+  @tag capture_log: true
+  test "examples keep the booted policy after app env changes, and a stale pin is refused", c do
+    policy = capture_policy(c, %{"members.add" => [slow_ms: 750]})
+    {:ok, booted} = Policy.parse(policy)
+    assert {:ok, :applied} = Operator.provision(policy, :absent)
+    owner = start_supervised!(Release)
+    eventually(fn -> Process.whereis(Reads) end)
+    assert {:ok, %{digest: digest}} = active_pin()
+    assert digest == Policy.pin(booted).digest
+
+    superadmin = Scope.for_user(AccountsFixtures.superadmin_fixture())
+    account = Repo.get!(Account, c.tenant.id)
+    to = %{DateTime.utc_now() | second: 0, microsecond: {0, 0}}
+    window = %{from: DateTime.add(to, -3600), to: to}
+    search = fn -> Examples.search(superadmin, account, {"members.invite", 1}, %{}, window) end
+
+    for env <- [
+          [enabled: false],
+          Keyword.merge(c.policy, policy_version: 2, limits: %{response_bytes: 1_024})
+        ] do
+      Application.put_env(:goodbase_runtime, Production, env)
+      assert {:ok, %{digest: ^digest}} = active_pin()
+      assert Examples.status({"members.invite", 1}) == :ok
+      assert {:ok, %{captures?: true, limits: limits}} = search.()
+      assert limits == Policy.limits(booted)
+    end
+
+    # The node keeps its policy, but the next read checks the pin and refuses.
+    :sys.suspend(owner)
+    assert {:ok, :applied} = Operator.disable(c.policy[:deployment], 1)
+    assert {:error, :policy_unavailable} = search.()
+    assert {:ok, %{digest: ^digest}} = active_pin()
+    :sys.resume(owner)
+  end
+
   test "Policy.parse is called only at boot and by Operator" do
     lib = Path.expand("../../../../lib", __DIR__)
 
@@ -242,6 +277,10 @@ defmodule GoodBase.Runtime.Production.ReleaseTest do
     policy = Keyword.put(c.policy, :accounts, [tenant])
     Application.put_env(:goodbase_runtime, Production, policy)
     policy
+  end
+
+  defp active_pin do
+    with {:ok, policy} <- Release.active(), do: {:ok, Policy.pin(policy)}
   end
 
   defp slow_settings do

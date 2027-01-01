@@ -27,7 +27,8 @@
       "observations",
       "observation",
       "incidents",
-      "incident"
+      "incident",
+      "operation_examples"
     ],
     "limits": {
       "history_events": 1000,

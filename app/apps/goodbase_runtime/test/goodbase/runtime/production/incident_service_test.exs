@@ -12,6 +12,7 @@ defmodule GoodBase.Runtime.Production.IncidentServiceTest do
     Audit,
     EventBuffer,
     IncidentService,
+    OperationDrops,
     Policy,
     TenantGrant
   }
@@ -175,6 +176,60 @@ defmodule GoodBase.Runtime.Production.IncidentServiceTest do
 
   defp native(us), do: System.convert_time_unit(us, :microsecond, :native)
 
+  defp stage_invite(c, invite, offset \\ -1) do
+    {component, action} = @form
+    binding = %{c.binding | anchor_us: c.binding.anchor_us + offset * 1_000_000}
+    frame = %{root: Context.id("root_"), span: Context.id("sp_"), emitter: Context.id("em_")}
+    source = {:live_component, component, action}
+
+    for {input, n, detail} <- [
+          {{source, :start, nil, nil}, 1, nil},
+          {{source, :stop, 1_000_000, nil}, 2, invite}
+        ],
+        do: assert(:ok = Fixtures.record(binding, Map.put(frame, :seq, n), input, detail: detail))
+
+    assert {:error, :not_found} = EventBuffer.list(c.buffer, c.list)
+  end
+
+  defp invite(completed) do
+    %{@invite | "completed_at" => DateTime.to_iso8601(%{completed | microsecond: {0, 6}})}
+  end
+
+  defp minute, do: %{DateTime.utc_now(:second) | second: 0}
+
+  defp reader(c), do: GenServer.call(c.server, {:reader, c.list})
+
+  defp dropped?(c, build, window, as_of),
+    do:
+      OperationDrops.dropped?(
+        reader(c).operation_drops,
+        c.scope.account_id,
+        {{"members.invite", 1}, build},
+        window,
+        as_of
+      )
+
+  defp search_gaps(c, {from, to}, build \\ "build-42") do
+    grant = put_in(c.list, [:binding, :operation], :operation_examples)
+
+    args = %{
+      "operation" => "members.invite",
+      "revision" => "1",
+      "build" => build,
+      "from" => DateTime.to_iso8601(from),
+      "to" => DateTime.to_iso8601(to)
+    }
+
+    assert {:ok, reply} = IncidentService.read(c.server, grant, args)
+    Enum.map(reply.coverage["gaps"], & &1["code"])
+  end
+
+  defp eventually(check, tries \\ 100)
+  defp eventually(check, 0), do: check.()
+
+  defp eventually(check, tries),
+    do: check.() || (Process.sleep(10) && eventually(check, tries - 1))
+
   defp list(c, args \\ %{}), do: IncidentService.read(c.server, c.list, args)
   defp detail(c, id), do: IncidentService.read(c.server, c.get, %{"id" => id})
 
@@ -192,6 +247,85 @@ defmodule GoodBase.Runtime.Production.IncidentServiceTest do
 
     maintain(c)
     assert %{gap_codes: ["expired"], count: 1} = Repo.get_by!(AccessEvent, operation: :drops)
+  end
+
+  @tag invite: true
+  test "an invitation drop outlives the audit flush, only for its tenant, build and window", c do
+    to = minute()
+    window = {DateTime.add(to, -60), to}
+    stage_invite(c, invite(DateTime.add(to, -30)), 30)
+
+    assert "dropped" in search_gaps(c, window)
+    refute "dropped" in search_gaps(c, window, "build-43")
+    maintain(c)
+    assert {:ok, %{data: %{"suppression" => %{"count" => nil}}}} = list(c)
+    assert "dropped" in search_gaps(c, window)
+
+    now = DateTime.utc_now()
+    assert dropped?(c, "build-42", window, now)
+    refute dropped?(c, "build-43", window, now)
+    refute dropped?(c, "build-42", {DateTime.add(to, -120), DateTime.add(to, -60)}, now)
+    refute dropped?(c, "build-42", {DateTime.add(to, -60), DateTime.add(to, -30)}, now)
+    refute dropped?(c, "build-42", nil, now)
+    refute dropped?(c, "build-42", window, DateTime.add(now, -60))
+
+    other = c.foreign.binding.account_id
+
+    refute OperationDrops.dropped?(
+             reader(c).operation_drops,
+             other,
+             {{"members.invite", 1}, "build-42"},
+             window,
+             now
+           )
+  end
+
+  @tag invite: true
+  test "suppression of another action is not an invitation drop", c do
+    stage(c, "update", 30)
+    assert {:ok, %{data: %{"suppression" => %{"count" => 1}}}} = list(c)
+    assert reader(c).operation_drops == %{}
+  end
+
+  @tag invite: true
+  test "a drop at the writer keeps its own completion and survives the writer", c do
+    to = minute()
+    kept = DateTime.add(to, -90)
+    lost = DateTime.add(to, -30)
+    stage_invite(c, invite(kept))
+    stage_invite(c, invite(lost))
+    assert {:ok, %{data: %{"suppression" => %{"last_reason" => "cooldown"}}}} = list(c)
+    maintain(c)
+    stop_supervised!(EventBuffer)
+
+    now = DateTime.utc_now()
+    assert dropped?(c, "build-42", {DateTime.add(to, -60), to}, now)
+    refute dropped?(c, "build-42", {DateTime.add(to, -120), DateTime.add(to, -60)}, now)
+  end
+
+  # The longest grace, so the incident cannot seal before the lease stops.
+  @tag invite: true, grace: 5000
+  test "lease loss records the pending invitation as dropped", c do
+    to = minute()
+    stage_invite(c, invite(DateTime.add(to, -30)))
+    assert {:ok, %{data: %{"incidents" => []}}} = list(c)
+    window = {DateTime.add(to, -60), to}
+    refute dropped?(c, "build-42", window, DateTime.utc_now())
+    stop_supervised!(Lease)
+    # The service can hear of the lease's exit after this process does.
+    assert eventually(fn -> dropped?(c, "build-42", window, DateTime.utc_now()) end)
+  end
+
+  @tag invite: true, capture_log: true
+  test "a failed seal records the invitation as dropped without an audit suppression", c do
+    Repo.query!(
+      "ALTER TABLE runtime_access_events ADD CONSTRAINT fail_seal CHECK (operation <> 'sealed') NOT VALID"
+    )
+
+    to = minute()
+    stage_invite(c, invite(DateTime.add(to, -30)))
+    assert {:ok, %{data: %{"suppression" => %{"count" => nil}}}} = list(c)
+    assert dropped?(c, "build-42", {DateTime.add(to, -60), to}, DateTime.utc_now())
   end
 
   @tag links: Recovering

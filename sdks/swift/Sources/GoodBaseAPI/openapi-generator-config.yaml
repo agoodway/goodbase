@@ -85,6 +85,7 @@
       "GoodBaseWeb.Api.V1.MeController.show",
       "setAdminFeatureFlagEnabled",
       "getAccountUsage",
+      "GoodBase.RuntimeWeb.ProductionController.operation_examples",
       "GoodBase.SearchWeb.Api.SearchController.search",
       "setAdminFeatureFlagRollout",
       "GoodBaseWeb.Api.V1.PluginController.installed",

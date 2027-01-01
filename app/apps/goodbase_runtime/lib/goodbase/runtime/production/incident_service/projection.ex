@@ -1,7 +1,8 @@
 defmodule GoodBase.Runtime.Production.IncidentService.Projection do
   @moduledoc """
   Closed counts-only PRODCLI projection of persisted v1 evidence. Internal
-  operation detail is validated, then left out of every incident reply.
+  operation detail is validated, then left out of every incident reply. Only
+  example/1 returns it.
   """
 
   alias GoodBase.Runtime.Production.{Fields, OperationDetail}
@@ -11,28 +12,34 @@ defmodule GoodBase.Runtime.Production.IncidentService.Projection do
 
   @gaps ~w(startup eviction sampling attribution_loss collector_overflow node_loss clock_uncertainty source_absent incomplete_scan missing_timing missing_prehistory missing_follow_on event_limit)
   @sources ~w(complete partial unavailable unverified)
-  @audit ~w(startup eviction sampling attribution_loss collector_overflow node_loss clock_uncertainty source_absent event_limit expired)a
+  @audit ~w(startup eviction sampling attribution_loss collector_overflow node_loss clock_uncertainty source_absent event_limit expired dropped)a
 
   @doc "Return the stored cut and live attachment state with the verified detail ID."
   @spec detail(struct(), module() | nil, DateTime.t()) :: map()
   def detail(row, links, now) do
     data = evidence(row, Links.statuses(links, [row]), true)
-    stored = row.evidence["coverage"]
-    gaps = Enum.map(stored["gaps"], &gap(&1, stored["omitted"]))
-    gaps = attachment_gap([data], gaps)
+    reply(data, coverage(row, data), now, nil, %{incident_id: row.id})
+  end
 
-    coverage = %{
-      "scope" => "production_incident",
-      "complete" => stored["complete"] and gaps == [],
-      "truncated" => boolean(stored["truncated"]),
-      "requested" => interval(stored["requested"]),
-      "observed" => interval(stored["observed"]),
-      "intervals" => nil,
-      "sources" => sources(stored["sources"]),
-      "gaps" => gaps
-    }
+  @doc "Validate the whole stored cut, then return its operation example and stored gap codes."
+  @spec example(struct()) :: {map(), [binary()]}
+  def example(row) do
+    data = evidence(row, %{row.id => :off}, true)
+    gaps = Enum.map(coverage(row, data)["gaps"], & &1["code"])
 
-    reply(data, coverage, now, nil, %{incident_id: row.id})
+    example =
+      data
+      |> Map.take(~w(incident_id release_id action duration_us))
+      |> Map.put("operation", row.evidence["operation"])
+
+    {example, gaps}
+  end
+
+  @doc "Wrap selected operation examples with the search's own known gaps."
+  @spec examples(map(), [binary()], DateTime.t(), binary() | nil) :: map()
+  def examples(data, codes, as_of, next) do
+    gaps = Enum.map(codes, &marker(&1, nil, nil))
+    reply(data, %{page_coverage(gaps) | "requested" => data["requested"]}, as_of, next, %{})
   end
 
   @doc "Return sealed summaries without event samples or occurrence identifiers from stale links."
@@ -42,7 +49,35 @@ defmodule GoodBase.Runtime.Production.IncidentService.Projection do
     items = Enum.map(rows, &evidence(&1, statuses, false))
     gaps = attachment_gap(items, if(expired, do: [marker("expired", nil, nil)], else: []))
 
-    coverage = %{
+    data = %{
+      "incidents" => items,
+      "observations" => nil,
+      "runtime_id" => nil,
+      "suppression" => suppression
+    }
+
+    reply(data, page_coverage(gaps), as_of, next, %{})
+  end
+
+  defp coverage(row, data) do
+    stored = row.evidence["coverage"]
+    gaps = Enum.map(stored["gaps"], &gap(&1, stored["omitted"]))
+    gaps = attachment_gap([data], gaps)
+
+    %{
+      "scope" => "production_incident",
+      "complete" => stored["complete"] and gaps == [],
+      "truncated" => boolean(stored["truncated"]),
+      "requested" => interval(stored["requested"]),
+      "observed" => interval(stored["observed"]),
+      "intervals" => nil,
+      "sources" => sources(stored["sources"]),
+      "gaps" => gaps
+    }
+  end
+
+  defp page_coverage(gaps) do
+    %{
       "scope" => "production_incident",
       "complete" => gaps == [],
       "truncated" => false,
@@ -52,15 +87,6 @@ defmodule GoodBase.Runtime.Production.IncidentService.Projection do
       "sources" => nil,
       "gaps" => gaps
     }
-
-    data = %{
-      "incidents" => items,
-      "observations" => nil,
-      "runtime_id" => nil,
-      "suppression" => suppression
-    }
-
-    reply(data, coverage, as_of, next, %{})
   end
 
   defp reply(data, coverage, at, next, ids) do

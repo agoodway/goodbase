@@ -1,5 +1,6 @@
 defmodule GoodBase.RuntimeWeb.Schemas do
   @moduledoc "Production Runtime response and shared read parameters."
+  alias GoodBase.Runtime.Production.OperationDetail
   alias OpenApiSpex.Schema
 
   defmodule Response do
@@ -106,7 +107,97 @@ defmodule GoodBase.RuntimeWeb.Schemas do
     })
   end
 
+  defmodule OperationExamplesResponse do
+    @moduledoc "Production envelope for retained examples of one operation."
+    require OpenApiSpex
+
+    @string %Schema{type: :string}
+    @interval %Schema{type: :array, items: @string, minItems: 2, maxItems: 2}
+    @operation %Schema{
+      type: :object,
+      required: ~w(status name revision build_id duration_us outcome completed_at)a,
+      additionalProperties: false,
+      properties: %{
+        status: %Schema{type: :string, enum: ["complete"]},
+        name: @string,
+        revision: %Schema{type: :integer, minimum: 1},
+        build_id: @string,
+        duration_us: %Schema{type: :integer, minimum: 0},
+        outcome: %Schema{
+          type: :string,
+          enum: OperationDetail.outcomes()
+        },
+        completed_at: @string
+      }
+    }
+    @data %Schema{
+      type: :object,
+      required: [:requested, :searchable, :examples],
+      additionalProperties: false,
+      properties: %{
+        requested: %{@interval | description: "Requested UTC window: from, to."},
+        searchable: %{
+          @interval
+          | nullable: true,
+            description: "Part of the requested UTC window that could be searched, or null."
+        },
+        examples: %Schema{
+          type: :array,
+          maxItems: 25,
+          items: %Schema{
+            type: :object,
+            required: [:incident_id, :release_id, :action, :duration_us, :operation],
+            additionalProperties: false,
+            properties: %{
+              incident_id: @string,
+              release_id: @string,
+              action: @string,
+              duration_us: %Schema{
+                type: :integer,
+                minimum: 0,
+                description: "Duration of the enclosing LiveView handler."
+              },
+              operation: @operation
+            }
+          }
+        }
+      }
+    }
+
+    @envelope Response.schema()
+    @coverage @envelope.properties.coverage
+
+    OpenApiSpex.schema(%{
+      @envelope
+      | title: "RuntimeOperationExamplesResponse",
+        "x-struct": nil,
+        properties:
+          Map.merge(@envelope.properties, %{
+            operation: %Schema{type: :string, enum: ["operation_examples"]},
+            schema: %Schema{type: :string, enum: ["runtime.operation_examples.v1"]},
+            redaction: %Schema{type: :string, enum: ["prod-operation-v1"]},
+            coverage: %{
+              @coverage
+              | properties: %{
+                  @coverage.properties
+                  | scope: %Schema{type: :string, enum: ["production_incident"]}
+                }
+            },
+            data: @data
+          })
+    })
+  end
+
   @label %Schema{type: :string, maxLength: 96, pattern: "^[A-Za-z0-9][A-Za-z0-9_.-]*$"}
+  @operation_name %Schema{
+    type: :string,
+    maxLength: 80,
+    pattern: "^[a-z0-9_]+(\\.[a-z0-9_]+)*$"
+  }
+  @minute %Schema{
+    type: :string,
+    pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:00Z$"
+  }
   @headers [
     "X-Runtime-Deployment": [in: :header, required: true, schema: @label],
     "X-Runtime-Reason": [
@@ -149,9 +240,9 @@ defmodule GoodBase.RuntimeWeb.Schemas do
       summary: summary,
       description:
         "Requires HTTPS and a superadmin's OAuth access token with exactly api:read, whose login a superadmin has approved for this account. Everyone else is refused, including the account's owner, service accounts and admin API keys.",
-      parameters: @headers ++ parameters(name),
+      parameters: headers(name) ++ parameters(name),
       responses: [
-        ok: {"Production read", "application/json", Response},
+        ok: {"Production read", "application/json", response(name)},
         bad_request: "Invalid request or cursor",
         unauthorized: "Invalid credentials",
         forbidden: "Read denied",
@@ -164,6 +255,18 @@ defmodule GoodBase.RuntimeWeb.Schemas do
       ]
     ]
   end
+
+  defp response(:operation_examples), do: OperationExamplesResponse
+  defp response(_), do: Response
+
+  defp headers(:operation_examples) do
+    put_in(@headers, [:"X-Runtime-Reason", :schema], %Schema{
+      type: :string,
+      enum: ["investigation"]
+    })
+  end
+
+  defp headers(_), do: @headers
 
   defp parameters(:nodes), do: @limit
   defp parameters(:observations), do: @node ++ @page
@@ -190,4 +293,40 @@ defmodule GoodBase.RuntimeWeb.Schemas do
         schema: %Schema{type: :string, pattern: "^inc_[0-9a-f]{32}$"}
       ]
     ]
+
+  defp parameters(:operation_examples) do
+    @limit ++
+      [
+        operation: [
+          required: true,
+          description: "Operation name, such as members.invite.",
+          schema: @operation_name
+        ],
+        revision: [
+          required: true,
+          schema: %Schema{type: :integer, minimum: 1, maximum: 2_147_483_647}
+        ],
+        outcome: [schema: %Schema{type: :string, enum: OperationDetail.outcomes()}],
+        build: [
+          description:
+            "Core build label. Omit it to search every build. Percent-encode a plus sign as %2B.",
+          schema: %Schema{type: :string, maxLength: 128, pattern: "^[A-Za-z0-9_.:@+-]+$"}
+        ],
+        from: [required: true, description: "Inclusive UTC minute.", schema: @minute],
+        to: [
+          required: true,
+          description:
+            "Exclusive UTC minute, at most seven days after from and not in the future.",
+          schema: @minute
+        ],
+        cursor: [
+          schema: %Schema{
+            type: :string,
+            minLength: 1,
+            maxLength: 2048,
+            pattern: "^[A-Za-z0-9_-]+$"
+          }
+        ]
+      ]
+  end
 end

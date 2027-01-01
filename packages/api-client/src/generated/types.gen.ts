@@ -817,6 +817,73 @@ export type SearchGroup = {
 };
 
 /**
+ * RuntimeOperationExamplesResponse
+ */
+export type RuntimeOperationExamplesResponse = {
+    as_of: string;
+    captured_at: string;
+    coverage: {
+        complete: boolean;
+        gaps: Array<{
+            [key: string]: unknown;
+        }>;
+        scope: 'production_incident';
+        truncated: boolean;
+    };
+    data: {
+        examples: Array<{
+            action: string;
+            /**
+             * Duration of the enclosing LiveView handler.
+             */
+            duration_us: number;
+            incident_id: string;
+            operation: {
+                build_id: string;
+                completed_at: string;
+                duration_us: number;
+                name: string;
+                outcome: 'success' | 'accepted' | 'invalid' | 'rejected' | 'cancelled' | 'failed' | 'unknown' | 'exception';
+                revision: number;
+                status: 'complete';
+            };
+            release_id: string;
+        }>;
+        /**
+         * Requested UTC window: from, to.
+         */
+        requested: [
+            string,
+            string
+        ];
+        /**
+         * Part of the requested UTC window that could be searched, or null.
+         */
+        searchable: [
+            string,
+            string
+        ] | null;
+    };
+    deployment: string;
+    duration_ms: number;
+    error: {
+        [key: string]: unknown;
+    } | null;
+    next_cursor: string | null;
+    ok: true;
+    omitted: Array<string>;
+    operation: 'operation_examples';
+    profile: 'production';
+    redaction: 'prod-operation-v1';
+    request_id: string;
+    runtime_id: string | null;
+    schema: 'runtime.operation_examples.v1';
+    status: 'complete' | 'partial';
+    version: 1;
+    worktree_id: string | null;
+};
+
+/**
  * ServiceAccountCredentialListResponse
  */
 export type ServiceAccountCredentialListResponse = {
@@ -2491,6 +2558,90 @@ export type GetAccountUsageResponses = {
 };
 
 export type GetAccountUsageResponse = GetAccountUsageResponses[keyof GetAccountUsageResponses];
+
+export type GoodBaseRuntimeWebProductionControllerOperationExamplesData = {
+    body?: never;
+    headers: {
+        'X-Runtime-Deployment': string;
+        'X-Runtime-Reason': 'investigation';
+        /**
+         * Slug of the account to read.
+         */
+        'X-Goodbase-Account': string;
+    };
+    path?: never;
+    query: {
+        limit?: number;
+        /**
+         * Operation name, such as members.invite.
+         */
+        operation: string;
+        revision: number;
+        outcome?: 'success' | 'accepted' | 'invalid' | 'rejected' | 'cancelled' | 'failed' | 'unknown' | 'exception';
+        /**
+         * Core build label. Omit it to search every build. Percent-encode a plus sign as %2B.
+         */
+        build?: string;
+        /**
+         * Inclusive UTC minute.
+         */
+        from: string;
+        /**
+         * Exclusive UTC minute, at most seven days after from and not in the future.
+         */
+        to: string;
+        cursor?: string;
+    };
+    url: '/api/v1/runtime/production/operation-examples';
+};
+
+export type GoodBaseRuntimeWebProductionControllerOperationExamplesErrors = {
+    /**
+     * Invalid request or cursor
+     */
+    400: unknown;
+    /**
+     * Invalid credentials
+     */
+    401: unknown;
+    /**
+     * Read denied
+     */
+    403: unknown;
+    /**
+     * Unavailable resource
+     */
+    404: unknown;
+    /**
+     * JSON required
+     */
+    406: unknown;
+    /**
+     * Incompatible version
+     */
+    409: unknown;
+    /**
+     * Read limit reached
+     */
+    429: unknown;
+    /**
+     * Production read unavailable
+     */
+    503: unknown;
+    /**
+     * Deadline expired
+     */
+    504: unknown;
+};
+
+export type GoodBaseRuntimeWebProductionControllerOperationExamplesResponses = {
+    /**
+     * Production read
+     */
+    200: RuntimeOperationExamplesResponse;
+};
+
+export type GoodBaseRuntimeWebProductionControllerOperationExamplesResponse = GoodBaseRuntimeWebProductionControllerOperationExamplesResponses[keyof GoodBaseRuntimeWebProductionControllerOperationExamplesResponses];
 
 export type GoodBaseSearchWebApiSearchControllerSearchData = {
     /**

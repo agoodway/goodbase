@@ -65,8 +65,9 @@ defmodule GoodBase.Runtime.Production.Audit.Event do
     ids
   end
 
-  defp resource(op, ids) when op in [:nodes, :observations, :incidents] and map_size(ids) == 0,
-    do: ids
+  defp resource(op, ids)
+       when op in [:nodes, :observations, :incidents, :operation_examples] and map_size(ids) == 0,
+       do: ids
 
   @doc "Persist only the deployment and generation of a changed policy."
   def policy(%{deployment: deployment, generation: generation, enabled: enabled})

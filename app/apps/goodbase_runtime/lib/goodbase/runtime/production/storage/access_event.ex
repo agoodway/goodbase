@@ -19,6 +19,7 @@ defmodule GoodBase.Runtime.Production.Storage.AccessEvent do
         :observation,
         :incidents,
         :incident,
+        :operation_examples,
         :login_approved,
         :login_revoked,
         :policy_activated,

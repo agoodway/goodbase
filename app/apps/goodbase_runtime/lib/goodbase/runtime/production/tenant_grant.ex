@@ -15,7 +15,8 @@ defmodule GoodBase.Runtime.Production.TenantGrant do
           grant_generation: pos_integer() | nil,
           token_expires_at: DateTime.t(),
           user_id: binary(),
-          operation: :nodes | :observations | :observation | :incidents | :incident,
+          operation:
+            :nodes | :observations | :observation | :incidents | :incident | :operation_examples,
           reason: :incident | :investigation | :verification,
           runtime_id: binary() | nil
         }
@@ -154,6 +155,9 @@ defmodule GoodBase.Runtime.Production.TenantGrant do
   defp permitted?(%{operation: op, runtime_id: nil}, _) when op in [:incidents, :incident],
     do: true
 
+  defp permitted?(%{operation: :operation_examples, reason: :investigation, runtime_id: nil}, _),
+    do: true
+
   defp permitted?(_, _), do: false
 
   @doc """
@@ -240,7 +244,8 @@ defmodule GoodBase.Runtime.Production.TenantGrant do
        when op in [:observations, :observation], do: observation?(id)
 
   defp target?(%{operation: op, runtime_id: nil}, :incident, boot, id)
-       when op in [:incidents, :incident], do: Fields.id?(boot, "ri_") and Fields.id?(id, "inc_")
+       when op in [:incidents, :incident, :operation_examples],
+       do: Fields.id?(boot, "ri_") and Fields.id?(id, "inc_")
 
   defp target?(_, _, _, _), do: false
 end

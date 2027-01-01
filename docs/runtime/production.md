@@ -1,6 +1,6 @@
 # GoodBase Runtime in production
 
-Production Runtime is off by default. When enabled, it exposes five audited
+Production Runtime is off by default. When enabled, it exposes six audited
 reads of recent LiveView activity and retained incidents. The
 [development workflow](README.md) uses a separate local Unix socket. Production
 never enables that socket or interactive tracing. An unpublished Runtime
@@ -33,7 +33,7 @@ GRANT SELECT ON users, accounts, account_users, oauth_clients, oauth_tokens,
   account_profile_assignments, account_profile_overrides TO runtime_app;
 GRANT SELECT, INSERT, UPDATE ON usage_windows, usage_receipts TO runtime_app;
 GRANT SELECT, UPDATE (lock_anchor) ON runtime_policy_pins TO runtime_app;
-GRANT SELECT, INSERT, UPDATE (generation, digest, enabled)
+GRANT SELECT, INSERT, UPDATE (generation, digest, enabled, retention_seconds, retention_uncertain_before)
   ON runtime_policy_pins TO runtime_operator;
 GRANT INSERT ON runtime_ingress_denials TO runtime_app;
 GRANT INSERT ON runtime_access_events TO runtime_app, runtime_operator;
@@ -446,6 +446,74 @@ with the same filters. Incidents also support `--occurrence UUID` when the sink
 supports reverse lookup. Every request requires
 `Authorization: Bearer <access token>`, `X-Goodbase-Account: <slug>`,
 `X-Runtime-Deployment`, and `X-Runtime-Reason`. The CLI sends all four headers.
+
+### Search one operation's examples
+
+Apply both Runtime ledger migrations and the retention migration before serving
+the endpoint. Retry if a short lock timeout fires. Reapply the operator grant
+above for the two new pin columns. Use the upgraded operator for all subsequent
+policy changes, even during an application rollback. Older operators cannot
+track retention increases. Keep the wider ledger checks on rollback so the
+ledger can retain example searches.
+
+Append the filters copied from
+**Admin → Observability → Investigate in Runtime** to the following command,
+replacing the sample operation, build and times:
+
+```bash
+goodbase runtime operation-examples --production --env prod --account acme \
+  --deployment shop-prod --reason investigation \
+  --operation orders.checkout --outcome failed --build web+42 \
+  --from 2026-12-24T11:00:00Z --to 2026-12-24T11:30:00Z
+```
+
+`GET /api/v1/runtime/production/operation-examples` requires the
+`investigation` reason and takes these filters:
+
+| Filter | Meaning |
+| --- | --- |
+| `operation` | The measured operation, such as `members.invite`. This isn't the unit's ID. Required. |
+| `revision` | The operation's revision. Required in HTTP. The CLI's `--revision` defaults to 1. |
+| `from`, `to` | Closed UTC minutes spanning at most seven days. The start is inclusive and the end exclusive. Required. |
+| `outcome` | `success`, `accepted`, `invalid`, `rejected`, `cancelled`, `failed`, `unknown` or `exception`. Omit it for all of them. |
+| `build` | A case-sensitive build label. Omit it to search every build. Each example names its own in `operation.build_id`. Encode a literal `+` as `%2B` in a direct HTTP query. |
+
+Omit `build` first when you don't know the label. A mistyped operation or build
+returns an empty page, the same as an operation with no examples. The default
+page holds 10 examples. Repeat the same filters and limit with `--cursor` within
+60 seconds for the next page.
+
+`runtime.operation_examples.v1` reports the requested window and the part
+eligible under the current retention policy. A null searchable window means
+the entire window expired. Increasing retention cannot recover old rows. Runtime
+marks windows reaching before an increase or an existing pin's migration as
+`incomplete` until that history ages out. Each example matches the operation completion time, even
+if its handler crossed a minute boundary. The release ID can differ from
+the build label. Use `goodbase runtime incident "$INCIDENT" "${flags[@]}"`
+for the enclosing handler's query evidence and Issues link status.
+
+Only triggered incidents with complete timing qualify. An empty page says
+nothing about the failure rate. Check coverage gaps before interpreting the
+examples. If access or audit fails, repeat the search after resolving the
+error. Do not treat a failed request as an empty page.
+
+- `dropped` means this node observed a suppressed event of this unit during
+  this boot. Audit flushes preserve this history. Each account keeps 512 recent
+  operation, build and minute buckets and merges older ones into one possible loss
+  interval. That interval matches every operation and build, and a drop without
+  detail matches every build. Other
+  nodes, previous boots and events lost before admission are outside this signal.
+- `source_absent` means an incident could have run this operation without timing
+  it. Runtime rules out other actions only for the current policy, and only when
+  that policy captures the operation.
+- `incomplete` also covers pending or abandoned claims of this unit. Until sealing,
+  Runtime cannot determine the build or callback start, so a callback ending
+  after the window could overlap it. The response never includes claim details.
+- If matching incidents change between pages, `expired` signals losses and
+  `incomplete` signals additions. A replacement can produce both. Restart the
+  search for a fresh view.
+
+### Response status
 
 | Status | Meaning |
 | --- | --- |

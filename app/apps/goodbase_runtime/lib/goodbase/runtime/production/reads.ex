@@ -7,7 +7,7 @@ defmodule GoodBase.Runtime.Production.Reads do
   use GenServer
 
   alias GoodBase.Runtime.Production.Access.{Gate, Lease}
-  alias GoodBase.Runtime.Production.{Audit, Directory, Fields, Policy}
+  alias GoodBase.Runtime.Production.{Audit, Directory, Fields, OperationFilters, Policy}
   alias GoodBase.Runtime.Production.Directory.{Forward, Storage}
   alias GoodBase.Runtime.Production.Reads.{Admission, Discovery, Envelope, Live, Principal}
 
@@ -203,8 +203,8 @@ defmodule GoodBase.Runtime.Production.Reads do
   defp expired?(deadline), do: System.monotonic_time(:millisecond) >= deadline
 
   defp dispatch(state, %{binding: %{operation: op}} = grant, request)
-       when op in [:incident, :incidents] do
-    with :ok <- incident_args(op, request.params),
+       when op in [:incident, :incidents, :operation_examples] do
+    with :ok <- incident_args(op, request),
          callback when is_function(callback, 2) <- state.incidents,
          {:ok, %{coverage: %{"scope" => "production_incident"}, summary: summary} = result} <-
            callback.(grant, request.params),
@@ -244,13 +244,30 @@ defmodule GoodBase.Runtime.Production.Reads do
       end)
   end
 
+  defp matches?(:operation_examples, args, %{data: %{"requested" => window, "examples" => rows}})
+       when is_list(rows) do
+    window == [args["from"], args["to"]] and length(rows) <= Map.get(args, "limit", 10) and
+      Enum.all?(rows, fn row ->
+        found = row["operation"]
+
+        Fields.id?(row["incident_id"], "inc_") and found["name"] == args["operation"] and
+          Integer.to_string(found["revision"]) == args["revision"] and
+          Map.get(args, "build", found["build_id"]) == found["build_id"] and
+          Map.get(args, "outcome", found["outcome"]) == found["outcome"]
+      end)
+  end
+
   defp matches?(_, _, _), do: false
 
-  defp incident_args(:incident, %{"id" => id} = args) when map_size(args) == 1 do
+  defp incident_args(:operation_examples, request) do
+    with {:ok, _} <- OperationFilters.parse(request.params, request.now), do: :ok
+  end
+
+  defp incident_args(:incident, %{params: %{"id" => id} = args}) when map_size(args) == 1 do
     if Fields.id?(id, "inc_"), do: :ok, else: {:error, :invalid_request}
   end
 
-  defp incident_args(:incidents, args) when is_map(args) and map_size(args) <= 4 do
+  defp incident_args(:incidents, %{params: args}) when is_map(args) and map_size(args) <= 4 do
     if Enum.all?(args, &filter?/1), do: :ok, else: {:error, :invalid_request}
   end
 

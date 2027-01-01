@@ -6,7 +6,7 @@ defmodule GoodBase.Runtime.Production.Ledger do
 
   alias GoodBase.Runtime.Production.Fields
 
-  @operations [:nodes, :observations, :observation, :incidents, :incident]
+  @operations [:nodes, :observations, :observation, :incidents, :incident, :operation_examples]
   @denials [:unauthenticated, :forbidden, :invalid_request, :rate_limited, :not_found]
   @failures [
     :policy_unavailable,

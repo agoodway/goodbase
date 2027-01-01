@@ -16,8 +16,9 @@ defmodule GoodBase.RuntimeWeb.ApiRouterTest do
   alias GoodBase.Runtime.Production.{Audit, EventBuffer, Fields, IncidentService, Policy, Reads}
   alias GoodBase.Runtime.Production.Audit.Admission
   alias GoodBase.Runtime.Production.Directory.Storage
-  alias GoodBase.Runtime.Production.Storage.{AccessEvent, Approval, PolicyPin}
+  alias GoodBase.Runtime.Production.Storage.{AccessEvent, Approval, Incident, PolicyPin}
   alias GoodBase.Runtime.ProductionReader
+  alias GoodBase.RuntimeWeb.Request
   alias GoodBaseWeb.{ApiSpec, Endpoint}
 
   @prefix "/api/v1/runtime/production"
@@ -47,6 +48,20 @@ defmodule GoodBase.RuntimeWeb.ApiRouterTest do
   defp api(token, path) do
     %{request("", token) | request_path: "/api/v1/" <> path, path_info: ["api", "v1", path]}
   end
+
+  defp window do
+    to = %{DateTime.utc_now(:second) | second: 0}
+
+    %{
+      "operation" => "members.invite",
+      "revision" => "1",
+      "build" => "build+1",
+      "from" => to |> DateTime.add(-3600) |> DateTime.to_iso8601(),
+      "to" => DateTime.to_iso8601(to)
+    }
+  end
+
+  defp examples(args), do: "/operation-examples?" <> URI.encode_query(args)
 
   defp unknown_token, do: Base.encode16(:crypto.strong_rand_bytes(32))
 
@@ -114,7 +129,8 @@ defmodule GoodBase.RuntimeWeb.ApiRouterTest do
           "/nodes/bad/observations",
           "/nodes/bad/observations/id",
           "/incidents",
-          "/incidents/id"
+          "/incidents/id",
+          "/operation-examples"
         ] do
       assert %{status: 404, resp_body: ""} = call(request(path <> "?server=canary"))
     end
@@ -122,7 +138,7 @@ defmodule GoodBase.RuntimeWeb.ApiRouterTest do
     assert Repo.all(AccessEvent) == []
   end
 
-  test "only five account GETs appear in upstream and none in product" do
+  test "only six account GETs appear in upstream and none in product" do
     paths = fn scope ->
       Enum.filter(ApiSpec.spec(scope).paths, fn {name, _} ->
         String.starts_with?(name, @prefix)
@@ -131,7 +147,7 @@ defmodule GoodBase.RuntimeWeb.ApiRouterTest do
 
     assert paths.(:app) == []
     upstream = paths.(:upstream)
-    assert length(upstream) == 5
+    assert length(upstream) == 6
 
     for {_, item} <- upstream do
       assert item.get.extensions["x-access"] == %{
@@ -142,6 +158,113 @@ defmodule GoodBase.RuntimeWeb.ApiRouterTest do
 
       assert Enum.all?([:put, :patch, :post, :delete], &is_nil(Map.get(item, &1)))
     end
+  end
+
+  test "only operation examples use their dedicated response and reason" do
+    for {path, item} <- ApiSpec.spec(:upstream).paths, String.starts_with?(path, @prefix) do
+      examples? = path == @prefix <> "/operation-examples"
+      schema = item.get.responses[200].content["application/json"].schema
+
+      name =
+        if examples?, do: "RuntimeOperationExamplesResponse", else: "RuntimeProductionResponse"
+
+      assert schema."$ref" == "#/components/schemas/" <> name
+
+      reason = Enum.find(item.get.parameters, &(&1.name == :"X-Runtime-Reason"))
+
+      assert reason.schema.enum ==
+               if(examples?, do: ["investigation"], else: ~w(incident investigation verification))
+    end
+  end
+
+  test "operation examples keep the original window strings and convert only the limit" do
+    args = window()
+
+    for {extra, parsed} <- [
+          {%{}, %{}},
+          {%{"limit" => "25", "cursor" => "abc_-9"}, %{"limit" => 25, "cursor" => "abc_-9"}},
+          {%{"operation" => "orders.checkout", "revision" => "2", "outcome" => "accepted"},
+           %{"operation" => "orders.checkout", "revision" => "2", "outcome" => "accepted"}}
+        ] do
+      conn = request(examples(Map.merge(args, extra)))
+      expected = Map.merge(args, parsed)
+      assert {:ok, read, ^expected} = Request.parse(conn, :operation_examples, %{})
+
+      assert read == %{
+               deployment: "test",
+               reason: :investigation,
+               operation: :operation_examples,
+               runtime_id: nil
+             }
+    end
+  end
+
+  test "operation examples reject every query outside the closed window contract" do
+    args = window()
+    valid = examples(args)
+    assert {:ok, _, _} = Request.parse(request(valid), :operation_examples, %{})
+    {:ok, to, 0} = DateTime.from_iso8601(args["to"])
+    at = &(to |> DateTime.add(&1) |> DateTime.to_iso8601())
+
+    changed = [
+      %{"operation" => ""},
+      %{"operation" => "Members.invite"},
+      %{"operation" => "members..invite"},
+      %{"operation" => String.duplicate("a", 81)},
+      %{"revision" => "0"},
+      %{"revision" => "01"},
+      %{"revision" => "1a"},
+      %{"revision" => "2147483648"},
+      %{"outcome" => ""},
+      %{"outcome" => "Success"},
+      %{"build" => ""},
+      %{"build" => "unknown"},
+      %{"build" => "a/b"},
+      %{"build" => <<255>>},
+      %{"from" => at.(-3599)},
+      %{"from" => args["to"]},
+      %{"from" => at.(-8 * 86_400)},
+      %{"from" => String.replace(args["from"], "Z", "+00:00")},
+      %{"from" => String.replace(args["from"], "T", " ")},
+      %{"to" => at.(120)},
+      %{"limit" => "0"},
+      %{"limit" => "26"},
+      %{"limit" => "01"},
+      %{"cursor" => ""},
+      %{"cursor" => "a.b"},
+      %{"action" => "save"}
+    ]
+
+    assert {:ok, _, filters} =
+             Request.parse(request(examples(Map.delete(args, "build"))), :operation_examples, %{})
+
+    refute is_map_key(filters, "build")
+
+    invalid =
+      for(change <- changed, do: examples(Map.merge(args, change))) ++
+        for(key <- Map.keys(args) -- ["build"], do: examples(Map.delete(args, key))) ++
+        for suffix <- ~w(&build=other &%62uild=other &limit=1&limit=1 &limit=%zz &cursor=% &%6=1) do
+          valid <> suffix
+        end ++
+        [String.replace(valid, "build%2B1", "build%2"), String.replace(valid, "%2B", "+")]
+
+    for path <- invalid do
+      assert {:error, 400} == Request.parse(request(path), :operation_examples, %{}), path
+    end
+  end
+
+  test "operation examples require HTTPS, GET and the investigation reason" do
+    conn = request(examples(window()))
+
+    for reason <- ~w(incident verification other) do
+      changed = put_req_header(conn, "x-runtime-reason", reason)
+      assert {:error, 400} = Request.parse(changed, :operation_examples, %{})
+    end
+
+    missing = delete_req_header(conn, "x-runtime-reason")
+    assert {:error, 400} = Request.parse(missing, :operation_examples, %{})
+    assert {:error, 403} = Request.parse(%{conn | scheme: :http}, :operation_examples, %{})
+    assert {:error, 403} = Request.parse(%{conn | method: "HEAD"}, :operation_examples, %{})
   end
 
   defmodule Unpublish do
@@ -201,6 +324,55 @@ defmodule GoodBase.RuntimeWeb.ApiRouterTest do
       assert sealed["observation_id"] == obs
       assert sealed["db"]["query_time_us"] == 100
       assert length(sealed["events"]) == 3
+    end
+
+    test "a retained example search distinguishes an audited empty page from failed delivery",
+         c do
+      filters = window()
+      path = examples(filters)
+      result = call(request(path, c.token))
+      assert result.status == 200, result.resp_body
+      body = Jason.decode!(result.resp_body)
+      assert_schema(body, "RuntimeOperationExamplesResponse", ApiSpec.spec(:upstream))
+      assert stable_fields(body) == stable_fields(fixture("operation_examples"))
+      assert body["data"]["examples"] == []
+      assert body["data"]["requested"] == [filters["from"], filters["to"]]
+      assert body["status"] == "partial"
+      terminal = Repo.get_by!(AccessEvent, request_id: body["request_id"], disposition: :partial)
+      assert terminal.operation == :operation_examples
+      assert terminal.bytes == byte_size(result.resp_body)
+
+      Repo.query!(
+        "ALTER TABLE runtime_access_events ADD CONSTRAINT reject_examples CHECK (disposition <> 'partial') NOT VALID"
+      )
+
+      capture_log(fn ->
+        failed = call(request(path, c.token))
+        assert failed.status == 503
+        refute failed.resp_body =~ "searchable"
+      end)
+    end
+
+    test "retained examples page over HTTP in the shape the CLI decodes", c do
+      filters = Map.put(window(), "limit", "1")
+      {:ok, to, 0} = DateTime.from_iso8601(filters["to"])
+      older = seal_invitation(c, DateTime.add(to, -40))
+      newer = seal_invitation(c, DateTime.add(to, -30))
+      page = &read_envelope(examples(&1), c.token, "RuntimeOperationExamplesResponse")
+      fixture = fixture("operation_examples_page")
+
+      first = page.(filters)
+      assert stable_fields(first) == stable_fields(fixture)
+      assert [example] = first["data"]["examples"]
+      assert example["incident_id"] == newer.id
+      assert example["operation"] == newer.evidence["operation"]
+
+      last = page.(Map.put(filters, "cursor", first["next_cursor"]))
+      assert stable_fields(last) == stable_fields(%{fixture | "next_cursor" => nil})
+      assert [example] = last["data"]["examples"]
+      assert example["incident_id"] == older.id
+      assert example["operation"] == older.evidence["operation"]
+      assert last["as_of"] == first["as_of"]
     end
 
     test "unauthenticated requests use isolated denial accounting before send" do
@@ -320,6 +492,34 @@ defmodule GoodBase.RuntimeWeb.ApiRouterTest do
       assert_sample("unauthenticated")
       assert_sample("invalid_request")
       assert_sample("forbidden")
+    end
+
+    test "operation examples deny bad input, callers and accounts without releasing data", c do
+      path = examples(window())
+      valid = request(path, c.token)
+
+      for conn <- [
+            request("/operation-examples", c.token),
+            request(path <> "&limit=%zz", c.token),
+            put_req_header(valid, "x-runtime-reason", "incident")
+          ] do
+        assert %{status: 400, resp_body: ""} = call(conn)
+      end
+
+      assert %{status: 403} = call(%{valid | scheme: :http})
+      assert %{status: 401} = call(request(path))
+      assert %{status: 401} = call(request(path, unknown_token()))
+
+      other = oauth_access_token_fixture(c.user, scopes: ["api:read"])
+      assert %{status: 403} = call(request(path, other))
+
+      service = service_account_api_key_fixture(c.account, permissions: ["files:view"])
+      alone = delete_req_header(request(path, service), "x-goodbase-account")
+      assert %{status: 403} = call(alone)
+
+      lose(:revoked_approval, c)
+      assert %{status: 403} = call(valid)
+      refute Repo.exists?(from(e in AccessEvent, where: e.disposition in [:complete, :partial]))
     end
 
     test "an unapproved superadmin login and a stale policy release no data", c do
@@ -607,6 +807,86 @@ defmodule GoodBase.RuntimeWeb.ApiRouterTest do
       binding: binding,
       scope: %{deployment: "test", runtime_id: node, account_id: account.id, epoch: binding.epoch}
     }
+  end
+
+  # A sealed row, because a captured one could not complete in an already closed minute.
+  defp seal_invitation(c, at) do
+    completed = %{at | microsecond: {123_456, 6}}
+    triggered = DateTime.add(completed, 100, :millisecond)
+    stamp = DateTime.to_iso8601(triggered)
+    trigger = Context.id("ev_")
+    "ep_" <> hex = epoch = Context.id("ep_")
+
+    evidence = %{
+      "revision" => Context.id("rev_"),
+      "duration_us" => 1_000_000,
+      "threshold_us" => 750_000,
+      "db" => %{
+        "observed_queries" => 0,
+        "timed_queries" => 0,
+        "query_time_us" => 0,
+        "repeated" => nil
+      },
+      "coverage" => %{
+        "requested" => [stamp, stamp],
+        "observed" => [stamp, stamp],
+        "observation_end" => true,
+        "gaps" => [],
+        "sources" => %{"db" => "complete", "liveview" => "complete", "trace" => "disabled"},
+        "complete" => true,
+        "omitted" => 0,
+        "truncated" => false
+      },
+      "events" => [
+        %{
+          "event_id" => trigger,
+          "seq" => "1",
+          "kind" => "lv.event",
+          "phase" => "stop",
+          "at" => stamp,
+          "duration_us" => 1_000_000
+        }
+      ],
+      "operation" => %{
+        "status" => "complete",
+        "name" => "members.invite",
+        "revision" => 1,
+        "build_id" => "build+1",
+        "duration_us" => 940_000,
+        "outcome" => "success",
+        "completed_at" => DateTime.to_iso8601(completed)
+      }
+    }
+
+    %Incident{
+      id: Context.id("inc_"),
+      deployment: "test",
+      account_id: c.account.id,
+      generation: 1,
+      runtime_id: c.node,
+      release_id: "release",
+      epoch: epoch,
+      root_id: Context.id("root_"),
+      rule_id: "save-v1",
+      action: "save",
+      observation_id: Context.id("obs_" <> hex <> "_"),
+      trigger_event_id: trigger,
+      triggered_at: triggered,
+      expires_at: DateTime.add(triggered, 86_400),
+      reserved_at: triggered,
+      pending_until: DateTime.add(triggered, 10),
+      reserved_bytes: 49_152,
+      projection: "prod-operation-v1"
+    }
+    |> Repo.insert!()
+    |> update(
+      state: :sealed,
+      sealed_at: DateTime.add(triggered, 1),
+      reserved_bytes: nil,
+      pending_until: nil,
+      evidence: evidence,
+      encoded_bytes: byte_size(Jason.encode!(evidence))
+    )
   end
 
   defp stage(c) do

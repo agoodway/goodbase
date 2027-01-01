@@ -4,11 +4,12 @@ defmodule GoodBase.Runtime.Production.EventBuffer.Capture do
   a bounded ticket even if its ring row is evicted during reservation. Only
   the subscribing process can redeem tickets. No callback runs in the writer.
   The terminal carries :detail only when the ring retained a supplement.
+  Captured units' drops stay readable here instead of draining with the audit counts.
   """
   alias GoodBase.Runtime.Observation.Emitter.Context
   alias GoodBase.Runtime.Production.Access.Lease
-  alias GoodBase.Runtime.Production.{Fields, Policy}
   alias GoodBase.Runtime.Production.EventBuffer.Ring
+  alias GoodBase.Runtime.Production.{Fields, OperationDrops, Policy}
   alias GoodBase.Runtime.Production.Incidents.{Admission, Rules}
 
   @doc "Send a private subscription, ticket, cut or accounting request to the writer."
@@ -38,7 +39,9 @@ defmodule GoodBase.Runtime.Production.EventBuffer.Capture do
        %{
          owner: owner,
          monitor: Process.monitor(owner),
+         policy: state.policy,
          admission: admission,
+         operation_drops: %{},
          release: release,
          pending: %{}
        }}
@@ -58,9 +61,27 @@ defmodule GoodBase.Runtime.Production.EventBuffer.Capture do
 
   defp dispatch({:release, ticket}, sub, _), do: {:ok, release(sub, ticket)}
 
-  defp dispatch(:drops, sub, _) do
+  defp dispatch({:drops, scope}, sub, _) do
     {drops, admission} = Admission.drain(sub.admission)
-    {{:ok, drops}, %{sub | admission: admission}}
+    history = sub.operation_drops
+
+    {selected, retained} =
+      case scope do
+        :maintain ->
+          retained =
+            OperationDrops.prune(
+              history,
+              Policy.limits(sub.policy).retention_seconds,
+              DateTime.utc_now()
+            )
+
+          {retained, retained}
+
+        account ->
+          {Map.take(history, [account]), history}
+      end
+
+    {{:ok, drops, selected}, %{sub | admission: admission, operation_drops: retained}}
   end
 
   defp dispatch(
@@ -96,7 +117,13 @@ defmodule GoodBase.Runtime.Production.EventBuffer.Capture do
   def cancel(nil), do: nil
 
   def cancel(sub) do
-    Enum.reduce(sub.pending, sub, fn {ticket, _}, acc -> release(acc, ticket) end)
+    Enum.reduce(sub.pending, sub, fn {ticket, event}, acc ->
+      acc |> lost(event) |> release(ticket)
+    end)
+  end
+
+  defp lost(sub, event) do
+    %{sub | operation_drops: OperationDrops.record(sub.operation_drops, sub.policy, event)}
   end
 
   defp release(sub, ticket) do
@@ -148,6 +175,9 @@ defmodule GoodBase.Runtime.Production.EventBuffer.Capture do
       {:ok, ticket, admission} ->
         send(sub.owner, {:incident, ticket, fence})
         %{sub | admission: admission, pending: Map.put(sub.pending, ticket, event)}
+
+      {:error, reason, admission} when reason in [:local_cooldown, :queue_full, :busy] ->
+        lost(%{sub | admission: admission}, event)
 
       {:error, _, admission} ->
         %{sub | admission: admission}

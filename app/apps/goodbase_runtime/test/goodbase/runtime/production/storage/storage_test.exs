@@ -368,6 +368,41 @@ defmodule GoodBase.Runtime.Production.StorageTest do
     Repo.insert!(%{system | operation: :attachment, disposition: :unavailable})
   end
 
+  test "the ledger accepts operation examples only as a read, on every partition", c do
+    [[today, unvalidated]] =
+      Repo.query!("""
+      SELECT (now() AT TIME ZONE 'UTC')::date,
+             (SELECT count(*) FROM pg_constraint WHERE NOT convalidated AND conname IN
+               ('runtime_event_outcome', 'runtime_ingress_denials_operation_check'))
+      """).rows
+
+    assert unvalidated == 0
+
+    for {offset, id} <- [{0, "4"}, {40, "5"}] do
+      day = Date.add(today, offset)
+      Repo.query!("SELECT runtime_access_partition($1)", [day])
+
+      attempt = %AccessEvent{
+        at: DateTime.new!(day, ~T[12:00:00.000000]),
+        request_id: "req_" <> String.duplicate(id, 32),
+        operation: :operation_examples,
+        disposition: :attempt
+      }
+
+      Repo.insert!(attempt)
+
+      reject_insert(%{
+        attempt
+        | disposition: :complete,
+          actor: :system,
+          deployment: c.pin.deployment,
+          generation: c.pin.generation,
+          account_id: c.b.account_id,
+          rule_id: c.trigger.rule_id
+      })
+    end
+  end
+
   defp claim(c), do: claim(c, c.db_now)
 
   defp claim(c, at) do

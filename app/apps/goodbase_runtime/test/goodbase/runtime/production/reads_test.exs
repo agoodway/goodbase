@@ -544,11 +544,59 @@ defmodule GoodBase.Runtime.Production.ReadsTest do
       },
       links: nil,
       suppression: %{},
+      operation_drops: %{},
       since: DateTime.utc_now(),
       key: :crypto.strong_rand_bytes(32)
     }
 
     boot(c, incidents: &Reader.read(state, &1, &2))
+  end
+
+  @tag :shared_grant
+  test "invitation pages bind the same OAuth reader to one account and recheck revocation", c do
+    b = incident_reader(c)
+    stop = %{DateTime.utc_now(:second) | second: 0}
+    start = DateTime.add(stop, -60)
+
+    args = %{
+      "operation" => "members.invite",
+      "revision" => "1",
+      "build" => "B+1",
+      "from" => DateTime.to_iso8601(start),
+      "to" => DateTime.to_iso8601(stop),
+      "limit" => 1
+    }
+
+    invite = %{
+      "status" => "complete",
+      "name" => "members.invite",
+      "revision" => 1,
+      "build_id" => "B+1",
+      "duration_us" => 12,
+      "outcome" => "invalid",
+      "completed_at" => DateTime.to_iso8601(%{start | microsecond: {1, 6}})
+    }
+
+    ids = for _ <- 1..2, do: enriched_incident(c, invite).id
+    other = enriched_incident(%{c | a: c.b}, invite)
+
+    assert {:ok, :partial, page} = read(b, c.a, :operation_examples, args)
+
+    assert %{
+             "schema" => "runtime.operation_examples.v1",
+             "redaction" => "prod-operation-v1",
+             "data" => %{"examples" => [%{"incident_id" => id, "operation" => ^invite}]}
+           } = page
+
+    assert id == Enum.max(ids)
+    assert {:ok, :partial, second} = read(b, c.b, :operation_examples, args)
+    assert [%{"incident_id" => other_id}] = second["data"]["examples"]
+    assert other_id == other.id
+    assert is_binary(page["next_cursor"])
+    next = Map.put(args, "cursor", page["next_cursor"])
+    assert {:error, :invalid_request} = read(b, c.b, :operation_examples, next)
+    assert :ok = ProductionReader.revoke(c.a.access)
+    assert {:error, :forbidden} = read(b, c.a, :operation_examples, next)
   end
 
   test "an enriched incident keeps the v1 envelope and omits its private detail", c do
