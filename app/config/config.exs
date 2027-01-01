@@ -227,6 +227,7 @@ config :goodbase_web, :admin_nav,
       [
         debug_log: [label: "Debug log", path: "/admin/debug-log"],
         workflows: [label: "Workflows", path: "/admin/workflows"],
+        units: [label: "Units", path: "/admin/units"],
         plugins: [label: "Plugins", path: "/admin/plugins"],
         files: [label: "Files", path: "/admin/files"],
         caches: [label: "Caches", path: "/admin/caches"],

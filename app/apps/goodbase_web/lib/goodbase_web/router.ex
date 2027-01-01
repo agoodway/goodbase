@@ -435,6 +435,8 @@ defmodule GoodBaseWeb.Router do
     live "/cluster", ClusterLive, :index
     live "/account-profiles", AccountProfilesLive.Index, :index
     live "/data-migrations", DataMigrationsLive.Index, :index
+    live "/units", UnitsLive.Index, :index
+    live "/units/:id", UnitsLive.Show, :show
     live "/feature-flags", FeatureFlagsLive.Index, :index
     live "/feature-flags/:id", FeatureFlagsLive.Show, :show
     live "/templates", TemplatesLive.Index, :index
