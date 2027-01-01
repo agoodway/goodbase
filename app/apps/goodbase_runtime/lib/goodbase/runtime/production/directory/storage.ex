@@ -1,5 +1,5 @@
 defmodule GoodBase.Runtime.Production.Directory.Storage do
-  @moduledoc "Tenant-scoped Postgres directory. Only a bound local boot can renew a registration."
+  @moduledoc "Deployment-scoped Postgres directory. Only a bound local boot can renew a registration."
   import Ecto.Query
   alias GoodBase.Repo
   alias GoodBase.Runtime.Production.Access.Lease
@@ -33,9 +33,8 @@ defmodule GoodBase.Runtime.Production.Directory.Storage do
     active = Repo.one(query, log: false, telemetry_event: nil)
 
     with %{enabled: true} <- active,
-         true <- Lease.valid?(lease, active, row.account_id),
-         :ok <-
-           Registration.check(row, Registration.scope(active, row.account_id), DateTime.utc_now()) do
+         true <- Lease.valid?(lease, active),
+         :ok <- Registration.check(row, Registration.scope(active), DateTime.utc_now()) do
       upsert(row)
     else
       _ -> :error
@@ -47,19 +46,18 @@ defmodule GoodBase.Runtime.Production.Directory.Storage do
       Repo.query!(
         """
         INSERT INTO runtime_nodes AS n
-          (deployment, account_id, runtime_id, release_id, generation, digest, schema_version,
+          (deployment, runtime_id, release_id, generation, digest, schema_version,
            projection, last_seen_at, expires_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+        VALUES ($1, $2, $3, $4, $5, $6, $7,
                 statement_timestamp() AT TIME ZONE 'UTC',
                 (statement_timestamp() AT TIME ZONE 'UTC') + interval '15 seconds')
-        ON CONFLICT (deployment, account_id, runtime_id) DO UPDATE SET
+        ON CONFLICT (deployment, runtime_id) DO UPDATE SET
           last_seen_at = EXCLUDED.last_seen_at, expires_at = EXCLUDED.expires_at
         WHERE n.release_id = EXCLUDED.release_id AND n.generation = EXCLUDED.generation
           AND n.digest = EXCLUDED.digest
         """,
         [
           row.deployment,
-          Ecto.UUID.dump!(row.account_id),
           row.runtime_id,
           row.release_id,
           row.policy.generation,
@@ -82,7 +80,7 @@ defmodule GoodBase.Runtime.Production.Directory.Storage do
   end
 
   defp list(scope, boot, limit) do
-    query = NodeRegistration.live(scope.policy, scope.account_id)
+    query = NodeRegistration.live(scope.policy)
     query = if boot, do: where(query, [n], n.runtime_id == ^boot), else: query
 
     rows =
@@ -101,9 +99,7 @@ defmodule GoodBase.Runtime.Production.Directory.Storage do
   defp fetch(scope, boot) do
     query =
       from(n in NodeRegistration,
-        where:
-          n.account_id == ^scope.account_id and
-            n.deployment == ^scope.deployment and n.runtime_id == ^boot
+        where: n.deployment == ^scope.deployment and n.runtime_id == ^boot
       )
 
     case Repo.one(timestamp(query), log: false, telemetry_event: nil) do

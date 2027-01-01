@@ -4,9 +4,18 @@ defmodule GoodBase.Runtime.Production.IncidentServiceTest do
   alias Ecto.Adapters.SQL.Sandbox
   alias GoodBase.Accounts.Account
   alias GoodBase.Repo
+  alias GoodBase.Runtime.Fixtures
   alias GoodBase.Runtime.Observation.Emitter.Context
   alias GoodBase.Runtime.Production.Access.Lease
-  alias GoodBase.Runtime.Production.{Audit, EventBuffer, IncidentService, Policy, TenantGrant}
+
+  alias GoodBase.Runtime.Production.{
+    Audit,
+    EventBuffer,
+    IncidentService,
+    Policy,
+    TenantGrant
+  }
+
   alias GoodBase.Runtime.Production.Audit.Event
   alias GoodBase.Runtime.Production.EventBuffer.Admission
   alias GoodBase.Runtime.Production.IncidentService.Cursor
@@ -37,8 +46,12 @@ defmodule GoodBase.Runtime.Production.IncidentServiceTest do
 
     accounts =
       for account <- [a, b] do
-        %{account | rules: [rule, %{rule | id: "update", action: "update", link: :off}]}
+        update = %{rule | id: "update", action: "update", link: :off}
+        %{account | rules: [rule, update]}
       end
+
+    aliases = %{{"Settings", "save"} => "save", {"Settings", "update"} => "update"}
+    accounts = for account <- accounts, do: Map.put(account, :aliases, aliases)
 
     {:ok, policy} =
       Policy.parse(
@@ -50,7 +63,6 @@ defmodule GoodBase.Runtime.Production.IncidentServiceTest do
       )
 
     pin = Policy.pin(policy)
-    Repo.insert!(struct!(PolicyPin, pin))
     runtime = f.trigger.runtime_id
 
     sources = %{
@@ -59,29 +71,17 @@ defmodule GoodBase.Runtime.Production.IncidentServiceTest do
       account: fn id -> %Account{id: id, status: :active} end
     }
 
-    common = [policy: policy, runtime_id: runtime]
-    buffer = start_supervised!({EventBuffer, common ++ [grace_ms: Map.get(tags, :grace, 0)]})
-    lease = start_supervised!({Lease, policy: policy, account_id: b.id, sources: sources})
-
-    {:ok, binding} =
-      EventBuffer.bind(buffer, b.id, lease, %{
-        {"Settings", "save"} => "save",
-        {"Settings", "update"} => "update"
-      })
-
-    server =
-      start_supervised!(
-        {IncidentService,
-         common ++
-           [
-             buffer: buffer,
-             links: tags[:links],
-             leases: %{b.id => lease},
-             release_id: "release-1",
-             cursor_key: :crypto.strong_rand_bytes(32),
-             sources: sources
-           ]}
+    %{buffer: buffer, service: server} =
+      Fixtures.start_production!(policy,
+        runtime_id: runtime,
+        sources: sources,
+        grace_ms: Map.get(tags, :grace, 0),
+        links: tags[:links],
+        release_id: "release-1",
+        collector: false
       )
+
+    {:ok, binding} = EventBuffer.bind(buffer, b.id)
 
     [other, p] = f.principals
 
@@ -116,6 +116,7 @@ defmodule GoodBase.Runtime.Production.IncidentServiceTest do
     %{
       server: server,
       policy: policy,
+      sources: sources,
       buffer: buffer,
       binding: binding,
       get: grant.(p, :incident),
@@ -132,64 +133,27 @@ defmodule GoodBase.Runtime.Production.IncidentServiceTest do
   end
 
   defp stage(c, action \\ "save", offset \\ -1) do
-    root = Context.id("root_")
-    context = Map.put(c.scope, :root_id, root)
-    span = Context.id("sp_")
-    em = Context.id("em_")
+    binding = %{c.binding | anchor_us: c.binding.anchor_us + offset * 1_000_000}
+    frame = %{root: Context.id("root_"), span: Context.id("sp_"), emitter: Context.id("em_")}
     trigger = Context.id("ev_")
+    source = {:live_view, "Settings", action}
+    measurements = %{total_time: native(120), query_time: native(100)}
+    query = %{type: :ecto_sql_query, repo: Repo, query: "SELECT canary", result: {:ok, "canary"}}
+    stop = {source, :stop, 1_000_000, trigger}
 
-    for {phase, n} <- [{"start", 1}, {"point", 2}, {"stop", 3}] do
-      event = %{
-        "kind" => "lv.event",
-        "phase" => phase,
-        "evidence" => "root",
-        "at" => DateTime.to_iso8601(DateTime.add(DateTime.utc_now(), offset)),
-        "mono_us" => n * 500_000,
-        "span_id" => span,
-        "root_id" => root,
-        "emitter_id" => em,
-        "event_id" => if(n == 3, do: trigger, else: Context.id("ev_")),
-        "emitter_seq" => Integer.to_string(n),
-        "attrs" => %{
-          "view" => "Settings",
-          "event" => action,
-          "connected" => true,
-          "assigns" => "canary"
-        }
-      }
+    for {input, n} <- [
+          {{source, :start, nil, nil}, 1},
+          {{:query, measurements, query}, 2},
+          {stop, 3}
+        ],
+        do: assert(:ok = Fixtures.record(binding, Map.put(frame, :seq, n), input))
 
-      data =
-        case n do
-          1 ->
-            event
-
-          2 ->
-            Map.merge(event, %{
-              "kind" => "db.query",
-              "evidence" => "scoped",
-              "parent_span_id" => span,
-              "duration_us" => 120,
-              "span_id" => Context.id("sp_"),
-              "attrs" => %{
-                "operation" => "SELECT",
-                "query_us" => 100,
-                "result" => "ok",
-                "sql" => "canary"
-              }
-            })
-
-          3 ->
-            Map.put(event, "duration_us", 1_000_000)
-        end
-
-      producer = fn -> data end
-      assert :ok = EventBuffer.stage(c.binding, context, producer)
-      if n == 3, do: assert(:ok == EventBuffer.stage(c.binding, context, producer))
-    end
-
+    assert :ok = Fixtures.record(binding, Map.put(frame, :seq, 3), stop)
     assert {:error, :not_found} = EventBuffer.list(c.buffer, c.list)
     trigger
   end
+
+  defp native(us), do: System.convert_time_unit(us, :microsecond, :native)
 
   defp list(c, args \\ %{}), do: IncidentService.read(c.server, c.list, args)
   defp detail(c, id), do: IncidentService.read(c.server, c.get, %{"id" => id})
@@ -316,17 +280,26 @@ defmodule GoodBase.Runtime.Production.IncidentServiceTest do
     assert Repo.all(IncidentLink) == []
   end
 
-  @tag grace: 500
+  @tag grace: 5000
   test "lease loss cancels pending work and blocks further staging", c do
     stage(c)
     assert {:ok, %{data: %{"incidents" => []}}} = list(c)
     assert [%{state: :pending}] = Repo.all(Incident)
     stop_supervised!(Lease)
 
+    frame = %{
+      root: Context.id("root_"),
+      span: Context.id("sp_"),
+      emitter: Context.id("em_"),
+      seq: 1
+    }
+
     assert {:error, :unbound} =
-             EventBuffer.stage(c.binding, Map.put(c.scope, :root_id, Context.id("root_")), fn ->
-               flunk()
-             end)
+             Fixtures.record(
+               c.binding,
+               frame,
+               {{:live_view, "Settings", "save"}, :start, nil, nil}
+             )
 
     assert {:ok, %{data: %{"incidents" => []}}} = list(c)
     assert Repo.all(IncidentLink) == []
@@ -364,7 +337,8 @@ defmodule GoodBase.Runtime.Production.IncidentServiceTest do
   end
 
   defp shed(c) do
-    assert :ok == Admission.shed(c.binding.token, Map.put(c.scope, :root_id, Context.id("root_")))
+    %{bindings: table, slots: slots, node: node} = EventBuffer.source(c.buffer)
+    assert :ok == Admission.shed(table, slots, node)
     IncidentService.shed(c.server)
   end
 
@@ -389,7 +363,8 @@ defmodule GoodBase.Runtime.Production.IncidentServiceTest do
     stop_supervised!(Lease)
     stop_supervised!(EventBuffer)
     common = [policy: c.policy, runtime_id: Context.id("ri_")]
-    buffer = start_supervised!({EventBuffer, common})
+    lease = start_supervised!({Lease, policy: c.policy, sources: c.sources})
+    buffer = start_supervised!({EventBuffer, [lease: lease] ++ common})
 
     replacement =
       start_supervised!(
@@ -397,7 +372,7 @@ defmodule GoodBase.Runtime.Production.IncidentServiceTest do
          common ++
            [
              buffer: buffer,
-             leases: %{},
+             lease: lease,
              release_id: "replacement",
              cursor_key: :crypto.strong_rand_bytes(32)
            ]}

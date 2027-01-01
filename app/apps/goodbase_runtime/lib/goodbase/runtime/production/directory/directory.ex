@@ -5,7 +5,7 @@ defmodule GoodBase.Runtime.Production.Directory do
   No struct, grant or callback is constructed from user input.
 
   Storage must authenticate the registering boot, condition writes on the active
-  pin, enforce unique tenant/boot rows and filter by scope before lookup or limit.
+  pin, enforce one row per boot and filter by scope before lookup or limit.
   List newest first with a stable runtime_id tie break. A non-nil list target
   restricts discovery to that local boot. Replay claims must be atomic per boot
   and retained through the supplied Unix microsecond expiry, even across restarts
@@ -41,14 +41,14 @@ defmodule GoodBase.Runtime.Production.Directory do
           transport: Forward.transport() | nil
         }
 
-  @doc "Schedule heartbeat/2 at this interval only while the production lease is valid."
+  @doc "Schedule heartbeat/1 at this interval only while the production lease is valid."
   @spec heartbeat_ms() :: pos_integer()
   def heartbeat_ms, do: 5_000
 
-  @doc "Refresh only the local registration for one served account."
-  @spec heartbeat(t(), binary()) :: :ok | {:error, atom()}
-  def heartbeat(directory, account_id) do
-    with {:ok, row} <- Registration.build(directory, account_id),
+  @doc "Refresh only the local boot's registration."
+  @spec heartbeat(t()) :: :ok | {:error, atom()}
+  def heartbeat(directory) do
+    with {:ok, row} <- Registration.build(directory),
          :ok <- directory.store.register.(row) do
       :ok
     else
@@ -76,7 +76,7 @@ defmodule GoodBase.Runtime.Production.Directory do
   def discover(_, _, _), do: {:error, :invalid_request}
 
   defp page(directory, grant, limit) do
-    scope = Registration.scope(grant.policy, grant.binding.account_id)
+    scope = Registration.scope(grant.policy)
     local = if not Forward.enabled?(directory.transport), do: directory.runtime_id
 
     case directory.store.list.(scope, local, limit + 1) do
@@ -155,7 +155,7 @@ defmodule GoodBase.Runtime.Production.Directory do
   end
 
   defp resolve(directory, grant) do
-    scope = Registration.scope(grant.policy, grant.binding.account_id)
+    scope = Registration.scope(grant.policy)
     id = grant.binding.runtime_id
 
     case directory.store.fetch.(scope, id) do

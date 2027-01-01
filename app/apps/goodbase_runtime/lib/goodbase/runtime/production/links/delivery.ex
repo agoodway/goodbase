@@ -16,6 +16,10 @@ defmodule GoodBase.Runtime.Production.Links.Delivery do
   @doc "Scan one worker batch. Recheck the candidate and attempt number under row locks."
   @spec scan(map()) :: :ok
   def scan(ctx) do
+    if Lease.valid?(ctx.lease, ctx.pin), do: deliver_due(ctx), else: :ok
+  end
+
+  defp deliver_due(ctx) do
     candidates =
       Repo.all(
         from([i, l] in due(ctx),
@@ -42,18 +46,15 @@ defmodule GoodBase.Runtime.Production.Links.Delivery do
     _, _ -> :ok
   end
 
+  # Every incident of this generation belongs to an account its policy records.
   defp due(ctx) do
-    accounts = active_accounts(ctx.leases)
-
     from(i in Incident,
       join: l in IncidentLink,
       on: l.incident_id == i.id and l.account_id == i.account_id and l.deployment == i.deployment,
       where:
         l.sink == "local" and l.state == :pending and
           l.due_at <= fragment("statement_timestamp() AT TIME ZONE 'UTC'"),
-      where:
-        i.deployment == ^ctx.pin.deployment and i.account_id in ^accounts and
-          i.generation == ^ctx.pin.generation,
+      where: i.deployment == ^ctx.pin.deployment and i.generation == ^ctx.pin.generation,
       where: i.state == :sealed,
       where: i.schema_version == "runtime.production.v1",
       where: i.projection == "prod-v1",
@@ -61,10 +62,6 @@ defmodule GoodBase.Runtime.Production.Links.Delivery do
         i.account_id in subquery(from(a in Account, where: a.status == :active, select: a.id)),
       where: i.expires_at > fragment("statement_timestamp() AT TIME ZONE 'UTC'")
     )
-  end
-
-  defp active_accounts(leases) do
-    for {id, pid} <- leases, is_pid(pid), Process.alive?(pid), do: id
   end
 
   defp transaction(ctx, candidate, operation) do
@@ -147,7 +144,7 @@ defmodule GoodBase.Runtime.Production.Links.Delivery do
   end
 
   defp ensure_lease(ctx, id) do
-    unless Lease.valid?(ctx.leases[id], ctx.pin, id), do: Repo.rollback(:forbidden)
+    unless Lease.valid?(ctx.lease, ctx.pin, id), do: Repo.rollback(:forbidden)
   end
 
   defp attach(ctx, row) do

@@ -10,6 +10,7 @@ defmodule GoodBase.Runtime.Production.Access.ApprovalsTest do
   alias GoodBase.Accounts.{Scope, User}
   alias GoodBase.Runtime.Production.Access.Approvals
   alias GoodBase.Runtime.Production.Audit.Admission
+  alias GoodBase.Runtime.Production.{Operator, Reads, Release}
   alias GoodBase.Runtime.Production.Storage.{AccessEvent, Approval}
 
   setup do
@@ -19,12 +20,25 @@ defmodule GoodBase.Runtime.Production.Access.ApprovalsTest do
     account = account_fixture()
     superadmin = superadmin_fixture()
 
-    put_env_on_exit(:goodbase_runtime, GoodBase.Runtime.Production,
+    policy = [
       enabled: true,
       deployment: "test",
       policy_version: 3,
       accounts: [%{id: account.id, rules: []}]
+    ]
+
+    # Approvals read the policy the running generation booted with.
+    put_env_on_exit(:goodbase_runtime, GoodBase.Runtime.Production, policy)
+
+    put_env_on_exit(:goodbase_runtime, Release,
+      trusted_tls: true,
+      release_id: "test",
+      cursor_key: :crypto.strong_rand_bytes(32)
     )
+
+    {:ok, :applied} = Operator.provision(policy, :absent)
+    start_supervised!(Release)
+    eventually(fn -> Process.whereis(Reads) end)
 
     %{
       account: account,
@@ -35,6 +49,20 @@ defmodule GoodBase.Runtime.Production.Access.ApprovalsTest do
   end
 
   defp login(user, scopes \\ ["api:read"]), do: oauth_access_fixture(user, scopes: scopes).grant
+
+  # Provisioning records its own entry, so only the logins' entries count here.
+  defp ledger do
+    Repo.all(
+      from(e in AccessEvent,
+        where: e.operation in [:login_approved, :login_revoked],
+        order_by: e.at
+      )
+    )
+  end
+
+  defp eventually(fun, n \\ 150)
+  defp eventually(_, 0), do: flunk("Runtime did not start")
+  defp eventually(fun, n), do: fun.() || (Process.sleep(20) && eventually(fun, n - 1))
 
   test "approves a login for an hour, renews it, and records who approved and revoked", c do
     other = superadmin_fixture()
@@ -53,7 +81,7 @@ defmodule GoodBase.Runtime.Production.Access.ApprovalsTest do
     assert Repo.all(Approval) == []
     assert {:error, :not_found} = Approvals.revoke(c.scope, c.grant.id, c.account.id)
 
-    events = Repo.all(from(e in AccessEvent, order_by: e.at))
+    events = ledger()
 
     assert Enum.map(events, &{&1.operation, &1.user_id}) == [
              login_approved: c.superadmin.id,
@@ -86,7 +114,7 @@ defmodule GoodBase.Runtime.Production.Access.ApprovalsTest do
     end
 
     assert [_] = Repo.all(Approval)
-    assert Repo.aggregate(AccessEvent, :count) == 1
+    assert length(ledger()) == 1
   end
 
   test "only a live, read-only login of a superadmin can be approved", c do
@@ -106,18 +134,24 @@ defmodule GoodBase.Runtime.Production.Access.ApprovalsTest do
 
     assert {:error, :not_found} = Approvals.approve(c.scope, "nope", c.account.id)
     assert Repo.all(Approval) == []
-    assert Repo.all(AccessEvent) == []
+    assert ledger() == []
   end
 
   test "only an active recorded account can be named, while Runtime is on", c do
     assert {:error, :not_recorded} =
              Approvals.approve(c.scope, c.grant.id, account_fixture().id)
 
-    Repo.update!(Ecto.Changeset.change(c.account, status: :suspended))
+    suspended = Repo.update!(Ecto.Changeset.change(c.account, status: :suspended))
     assert {:error, :not_recorded} = Approvals.approve(c.scope, c.grant.id, c.account.id)
+    Repo.update!(Ecto.Changeset.change(suspended, status: :active))
+
+    # Configuration changed after boot is never read. A stopped generation is.
     Application.put_env(:goodbase_runtime, GoodBase.Runtime.Production, enabled: false)
+    assert {:ok, _} = Approvals.approve(c.scope, c.grant.id, c.account.id)
+    stop_supervised!(Release)
     assert {:error, :disabled} = Approvals.approve(c.scope, c.grant.id, c.account.id)
-    assert Repo.all(Approval) == []
+    assert {:error, :disabled} = Approvals.revoke(c.scope, c.grant.id, c.account.id)
+    assert [_] = Repo.all(Approval)
   end
 
   @tag capture_log: true

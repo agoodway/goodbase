@@ -1,8 +1,11 @@
 defmodule GoodBase.Runtime.Production.ReleaseTest do
   use GoodBaseWeb.ConnCase, async: false
+  import Ecto.Query, only: [from: 2]
+  alias GoodBase.Accounts.Account
   alias GoodBase.{Repo, TestEnv}
   alias GoodBase.Runtime.{Identity, Production, SettingsSave}
   alias GoodBase.Runtime.Local.Listener
+  alias GoodBase.Runtime.Production.Access.Lease
   alias GoodBase.Runtime.Production.{Collector, Operator, Policy, Reads, Release}
   alias GoodBase.Runtime.Production.Storage.{Incident, NodeRegistration}
   alias GoodBase.Runtime.Tracing.Manager
@@ -55,7 +58,7 @@ defmodule GoodBase.Runtime.Production.ReleaseTest do
     assert {:ok, :applied} = Operator.provision(c.policy, :absent)
     owner = start_supervised!(Release)
     reads = eventually(fn -> Process.whereis(Reads) end)
-    registration = fn -> Repo.get_by!(NodeRegistration, account_id: c.tenant.id) end
+    registration = fn -> Repo.get_by!(NodeRegistration, deployment: c.policy[:deployment]) end
     first = registration.()
 
     Repo.query!("""
@@ -77,23 +80,46 @@ defmodule GoodBase.Runtime.Production.ReleaseTest do
   end
 
   @tag capture_log: true
+  test "a policy for all accounts records one created after boot and follows its status", c do
+    policy =
+      Keyword.merge(c.policy, accounts: :all, rules: c.tenant.rules, aliases: c.tenant.aliases)
+
+    Application.put_env(:goodbase_runtime, Production, policy)
+    assert {:ok, :applied} = Operator.provision(policy, :absent)
+    owner = start_supervised!(Release)
+    eventually(fn -> Process.whereis(Reads) end)
+    slow_settings()
+
+    new = SettingsSave.connect(c)
+    SettingsSave.save(new)
+    eventually(fn -> Repo.get_by(Incident, state: :sealed, account_id: new.account.id) end)
+    assert Repo.aggregate(NodeRegistration, :count) == 1
+
+    # Change only the row, so nothing but the renewal can tell the recorder.
+    %{lease: lease} = :sys.get_state(owner)
+    {:ok, parsed} = Policy.parse(policy)
+    valid? = fn id -> Lease.valid?(lease, Policy.pin(parsed), id) end
+    assert valid?.(new.account.id)
+
+    for status <- [:suspended, :active] do
+      Repo.update_all(from(a in Account, where: a.id == ^new.account.id), set: [status: status])
+      send(lease, :renew)
+      eventually(fn -> valid?.(new.account.id) == (status == :active) end)
+      assert valid?.(c.tenant.id)
+    end
+  end
+
+  @tag capture_log: true
   test "a real slow save seals once and revocation removes discovery and all collectors", c do
     assert {:ok, :applied} = Operator.provision(c.policy, :absent)
     [child] = Production.children()
     owner = start_supervised!(child)
     reads = eventually(fn -> Process.whereis(Reads) end)
     assert is_pid(Process.whereis(Collector))
-    assert Repo.get_by!(NodeRegistration, account_id: c.tenant.id).release_id == "test"
+    assert Repo.get_by!(NodeRegistration, deployment: c.policy[:deployment]).release_id == "test"
     for service <- [Identity, Listener, Manager], do: refute(Process.whereis(service))
 
-    Repo.query!("""
-    CREATE FUNCTION pg_temp.slow_settings() RETURNS trigger LANGUAGE plpgsql AS $$
-    BEGIN PERFORM pg_sleep(0.30); RETURN NEW; END $$
-    """)
-
-    Repo.query!("CREATE TRIGGER slow_settings BEFORE UPDATE OF time_zone ON accounts
-      FOR EACH ROW EXECUTE FUNCTION pg_temp.slow_settings()")
-
+    slow_settings()
     SettingsSave.save(c.session)
 
     incident =
@@ -109,6 +135,30 @@ defmodule GoodBase.Runtime.Production.ReleaseTest do
     eventually(fn -> not Process.alive?(reads) and is_nil(Process.whereis(Collector)) end)
     refute Process.whereis(Reads)
     assert Repo.get!(Incident, incident.id).state == :sealed
+  end
+
+  test "Policy.parse is called only at boot and by Operator" do
+    lib = Path.expand("../../../../lib", __DIR__)
+
+    callers =
+      for file <- Path.wildcard(Path.join(lib, "**/*.ex")),
+          File.read!(file) =~ "Policy.parse(",
+          do: Path.relative_to(file, lib)
+
+    assert Enum.sort(callers) == [
+             "goodbase/runtime/production/operator.ex",
+             "goodbase/runtime/production/release.ex"
+           ]
+  end
+
+  defp slow_settings do
+    Repo.query!("""
+    CREATE FUNCTION pg_temp.slow_settings() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN PERFORM pg_sleep(0.30); RETURN NEW; END $$
+    """)
+
+    Repo.query!("CREATE TRIGGER slow_settings BEFORE UPDATE OF time_zone ON accounts
+      FOR EACH ROW EXECUTE FUNCTION pg_temp.slow_settings()")
   end
 
   defp eventually(fun, n \\ 150)

@@ -4,10 +4,13 @@ defmodule GoodBase.Runtime.Production.Policy do
   Parsing is independent of activation. TLS, storage, audit and lease readiness remain
   separate release gates. The policy decides what is recorded, never who may read it.
   The digest covers normalized limits, aliases and ordered rules.
+
+  `accounts` is a list of accounts with their own settings, or `:all`. Under
+  `:all` every account shares the settings written beside it.
   """
 
-  alias GoodBase.Runtime.Production.Fields
   alias GoodBase.Runtime.Production.EventBuffer.Projection
+  alias GoodBase.Runtime.Production.Fields
 
   @ceilings %{
     history_seconds: 60,
@@ -44,6 +47,9 @@ defmodule GoodBase.Runtime.Production.Policy do
     sweep_batch: 100
   }
 
+  @settings [:rules, :aliases]
+  @max_rules 8
+
   @enforce_keys [:deployment, :generation, :digest, :limits, :accounts]
   defstruct @enforce_keys
   @opaque t :: %__MODULE__{}
@@ -61,13 +67,12 @@ defmodule GoodBase.Runtime.Production.Policy do
          true <- map_size(config) == length(options),
          %{enabled: true, deployment: deployment, policy_version: version, accounts: accounts} <-
            config,
-         true <- closed?(config, [:enabled, :deployment, :policy_version, :accounts, :limits]),
+         true <- closed?(config, keys(accounts)),
          true <- Fields.label?(deployment) and version in 1..9_223_372_036_854_775_807,
          limits = Map.get(config, :limits, %{}),
          true <- valid_limits?(limits),
-         true <- valid_accounts?(accounts) do
+         {:ok, accounts} <- accounts(accounts, config) do
       limits = Map.merge(@ceilings, limits)
-      accounts = Map.new(accounts, &{&1.id, normalize(&1)})
 
       bytes =
         :erlang.term_to_binary({:v1, deployment, version, limits, accounts}, [:deterministic])
@@ -107,17 +112,31 @@ defmodule GoodBase.Runtime.Production.Policy do
     end
   end
 
-  @doc "Fetches a single tenant only under an exact, enabled generation."
+  @doc """
+  Fetches a single tenant only under an exact, enabled generation. A policy for
+  all accounts returns its shared settings for any canonical ID. Whether that
+  account exists and is active is the caller's own check.
+  """
   @spec account(t(), term(), term()) :: {:ok, map()} | :error
   def account(%__MODULE__{} = policy, active, id) do
-    if pin(policy) === active, do: Map.fetch(policy.accounts, id), else: :error
+    if pin(policy) === active, do: fetch_account(policy.accounts, id), else: :error
   end
 
   def account(_, _, _), do: :error
 
-  @doc "Return the configured tenant IDs to bind on this boot, in one deployment."
-  @spec account_ids(t()) :: [binary()]
-  def account_ids(%__MODULE__{accounts: accounts}), do: Map.keys(accounts)
+  defp fetch_account({:all, settings}, id) do
+    if Fields.uuid?(id), do: {:ok, Map.put(settings, :id, id)}, else: :error
+  end
+
+  defp fetch_account(accounts, id), do: Map.fetch(accounts, id)
+
+  @doc """
+  Every distinct set of settings a node must know before an event arrives: one
+  under `:all` for a policy that records all accounts, else one per listed ID.
+  """
+  @spec settings(t()) :: [{:all | binary(), map()}]
+  def settings(%__MODULE__{accounts: {:all, settings}}), do: [{:all, settings}]
+  def settings(%__MODULE__{accounts: accounts}), do: Map.to_list(accounts)
 
   @doc "Effective resource ceilings after applying operator reductions."
   @spec limits(t()) :: map()
@@ -130,20 +149,42 @@ defmodule GoodBase.Runtime.Production.Policy do
       end)
   end
 
-  defp valid_accounts?([_ | _] = accounts) do
-    not List.improper?(accounts) and Enum.all?(accounts, &valid_account?/1) and
-      unique?(accounts, :id)
+  defp keys(:all), do: @settings ++ keys(nil)
+  defp keys(_), do: [:enabled, :deployment, :policy_version, :accounts, :limits]
+
+  defp accounts(:all, config) do
+    with {:ok, settings} <- block(Map.take(config, @settings)), do: {:ok, {:all, settings}}
   end
 
-  defp valid_accounts?(_), do: false
-
-  defp valid_account?(%{id: id, rules: rules} = account) when length(rules) <= 8 do
-    closed?(account, [:id, :rules, :aliases]) and
-      Projection.aliases?(Map.get(account, :aliases, %{})) and
-      Fields.uuid?(id) and Enum.all?(rules, &valid_rule?/1) and unique?(rules, :id)
+  defp accounts([_ | _] = accounts, _) do
+    if not List.improper?(accounts) and Enum.all?(accounts, &account?/1) and
+         unique?(accounts, :id),
+       do: Enum.reduce_while(accounts, {:ok, %{}}, &listed/2),
+       else: :error
   end
 
-  defp valid_account?(_), do: false
+  defp accounts(_, _), do: :error
+
+  defp account?(account), do: is_map(account) and Fields.uuid?(Map.get(account, :id))
+
+  defp listed(%{id: id} = account, {:ok, acc}) do
+    case block(Map.delete(account, :id)) do
+      {:ok, settings} -> {:cont, {:ok, Map.put(acc, id, Map.put(settings, :id, id))}}
+      :error -> {:halt, :error}
+    end
+  end
+
+  defp block(settings) do
+    if valid_settings?(settings), do: {:ok, normalize(settings)}, else: :error
+  end
+
+  defp valid_settings?(%{rules: rules} = settings) when length(rules) <= @max_rules do
+    closed?(settings, @settings) and
+      Projection.aliases?(Map.get(settings, :aliases, %{})) and
+      Enum.all?(rules, &valid_rule?/1) and unique?(rules, :id)
+  end
+
+  defp valid_settings?(_), do: false
 
   defp valid_rule?(%{kind: :slow_liveview, id: id, action: action} = rule) do
     closed?(rule, [:kind, :id, :action, :threshold_ms, :link]) and

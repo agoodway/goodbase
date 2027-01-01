@@ -10,9 +10,10 @@ defmodule GoodBase.RuntimeWeb.ApiRouterTest do
   alias GoodBase.{Accounts, RateLimit, Repo}
   alias GoodBase.Accounts.{Scope, User}
   alias GoodBase.Oauth.GrantLifecycle
+  alias GoodBase.Runtime.Fixtures
   alias GoodBase.Runtime.Observation.Emitter.Context
   alias GoodBase.Runtime.Production.Access.Lease
-  alias GoodBase.Runtime.Production.{Audit, Fields, EventBuffer, IncidentService, Policy, Reads}
+  alias GoodBase.Runtime.Production.{Audit, EventBuffer, Fields, IncidentService, Policy, Reads}
   alias GoodBase.Runtime.Production.Audit.Admission
   alias GoodBase.Runtime.Production.Directory.Storage
   alias GoodBase.Runtime.Production.Storage.{AccessEvent, Approval, PolicyPin}
@@ -56,18 +57,22 @@ defmodule GoodBase.RuntimeWeb.ApiRouterTest do
   end
 
   defp read(path, token, fixture \\ nil) do
+    body = read_envelope(path, token, "RuntimeProductionResponse")
+    if fixture, do: assert(stable_fields(body) == stable_fields(fixture(fixture)))
+    body["data"]
+  end
+
+  defp fixture(name) do
+    root = Path.expand("../../../../../../contracts/fixtures/production", __DIR__)
+    Path.join(root, name <> ".json") |> File.read!() |> Jason.decode!()
+  end
+
+  defp read_envelope(path, token, schema) do
     result = call(request(path, token))
     assert result.status == 200, result.resp_body
     body = Jason.decode!(result.resp_body)
-    assert_schema(body, "RuntimeProductionResponse", ApiSpec.spec(:upstream))
+    assert_schema(body, schema, ApiSpec.spec(:upstream))
     assert body["profile"] == "production"
-
-    if fixture do
-      root = Path.expand("../../../../../../contracts/fixtures/production", __DIR__)
-      expected = Path.join(root, fixture <> ".json") |> File.read!() |> Jason.decode!()
-      assert stable_fields(body) == stable_fields(expected)
-    end
-
     refute result.resp_body =~ "canary"
     refute result.resp_body =~ token
 
@@ -77,12 +82,13 @@ defmodule GoodBase.RuntimeWeb.ApiRouterTest do
     assert attempt.disposition == :attempt
     assert Atom.to_string(terminal.disposition) == body["status"]
     assert terminal.bytes == byte_size(result.resp_body)
-    body["data"]
+    body
   end
 
   defp stable_fields(map) when is_map(map) do
     Map.new(map, fn
       {"duration_ms", ms} when is_integer(ms) and ms >= 0 -> {"duration_ms", :elapsed}
+      {"next_cursor", token} when is_binary(token) -> {"next_cursor", :cursor}
       {key, value} -> {key, stable_fields(value)}
     end)
   end
@@ -558,17 +564,22 @@ defmodule GoodBase.RuntimeWeb.ApiRouterTest do
         enabled: true,
         deployment: "test",
         policy_version: 1,
-        accounts: [%{id: account.id, rules: [rule]}]
+        accounts: [
+          %{id: account.id, rules: [rule], aliases: %{{"Settings", "save"} => "save"}}
+        ]
       )
 
     Repo.insert!(struct!(PolicyPin, Policy.pin(policy)))
     node = Context.id("ri_")
-    buffer = start_supervised!({EventBuffer, policy: policy, runtime_id: node, grace_ms: 0})
     sources = %{pin: fn -> Storage.pin("test") end, ledger_ready: &Audit.ready/0}
-    lease = start_supervised!({Lease, policy: policy, account_id: account.id, sources: sources})
+    lease = start_supervised!({Lease, policy: policy, sources: sources})
 
-    {:ok, binding} =
-      EventBuffer.bind(buffer, account.id, lease, %{{"Settings", "save"} => "save"})
+    buffer =
+      start_supervised!(
+        {EventBuffer, policy: policy, lease: lease, runtime_id: node, grace_ms: 0}
+      )
+
+    {:ok, binding} = EventBuffer.bind(buffer, account.id)
 
     opts = [
       policy: policy,
@@ -578,12 +589,12 @@ defmodule GoodBase.RuntimeWeb.ApiRouterTest do
       cursor_key: :crypto.strong_rand_bytes(32)
     ]
 
-    incidents = start_supervised!({IncidentService, opts ++ [leases: %{account.id => lease}]})
+    incidents = start_supervised!({IncidentService, opts ++ [lease: lease]})
 
     server =
       start_supervised!({Reads, opts ++ [incidents: &IncidentService.read(incidents, &1, &2)]})
 
-    :ok = Reads.heartbeat(server, account.id, lease)
+    :ok = Reads.heartbeat(server, lease)
     Process.register(server, Reads)
 
     %{
@@ -599,57 +610,21 @@ defmodule GoodBase.RuntimeWeb.ApiRouterTest do
   end
 
   defp stage(c) do
-    root = Context.id("root_")
-    context = Map.put(c.scope, :root_id, root)
-    span = Context.id("sp_")
-    em = Context.id("em_")
+    binding = %{c.binding | anchor_us: c.binding.anchor_us - 1_000_000}
+    frame = %{root: Context.id("root_"), span: Context.id("sp_"), emitter: Context.id("em_")}
+    source = {:live_view, "Settings", "save"}
+    measurements = %{total_time: native(120), query_time: native(100)}
+    query = %{type: :ecto_sql_query, repo: Repo, query: "SELECT canary", result: {:ok, "canary"}}
 
-    for {phase, n} <- [{"start", 1}, {"point", 2}, {"stop", 3}] do
-      event = %{
-        "kind" => "lv.event",
-        "phase" => phase,
-        "evidence" => "root",
-        "at" => DateTime.to_iso8601(DateTime.add(DateTime.utc_now(), -1)),
-        "mono_us" => n * 500_000,
-        "span_id" => span,
-        "root_id" => root,
-        "emitter_id" => em,
-        "event_id" => Context.id("ev_"),
-        "emitter_seq" => Integer.to_string(n),
-        "attrs" => %{
-          "view" => "Settings",
-          "event" => "save",
-          "connected" => true,
-          "assigns" => "canary"
-        }
-      }
+    inputs = [
+      {source, :start, nil, nil},
+      {:query, measurements, query},
+      {source, :stop, 1_000_000, nil}
+    ]
 
-      data =
-        case n do
-          1 ->
-            event
-
-          2 ->
-            Map.merge(event, %{
-              "kind" => "db.query",
-              "evidence" => "scoped",
-              "parent_span_id" => span,
-              "duration_us" => 120,
-              "span_id" => Context.id("sp_"),
-              "attrs" => %{
-                "operation" => "SELECT",
-                "query_us" => 100,
-                "result" => "ok",
-                "sql" => "canary"
-              }
-            })
-
-          3 ->
-            Map.put(event, "duration_us", 1_000_000)
-        end
-
-      producer = fn -> data end
-      assert :ok = EventBuffer.stage(c.binding, context, producer)
-    end
+    for {input, n} <- Enum.with_index(inputs, 1),
+        do: assert(:ok = Fixtures.record(binding, Map.put(frame, :seq, n), input))
   end
+
+  defp native(us), do: System.convert_time_unit(us, :microsecond, :native)
 end

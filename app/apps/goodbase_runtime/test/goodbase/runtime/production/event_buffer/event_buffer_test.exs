@@ -1,10 +1,10 @@
 defmodule GoodBase.Runtime.Production.EventBufferTest do
   use ExUnit.Case, async: true
 
-  alias GoodBase.Accounts.Account
-  alias GoodBase.Runtime.Observation.Event
+  alias GoodBase.Runtime.Fixtures
   alias GoodBase.Runtime.Production.Access.Lease
   alias GoodBase.Runtime.Production.{EventBuffer, Policy, TenantGrant}
+  alias GoodBase.Runtime.Production.EventBuffer.Admission
 
   @secret "secret-raw-input"
   @aliases %{{"Settings", "save"} => "orders.save"}
@@ -13,15 +13,23 @@ defmodule GoodBase.Runtime.Production.EventBufferTest do
     {scenario, []} =
       Code.eval_file("../../../../fixtures/production/scenario_helper.exs", __DIR__)
 
+    accounts = Enum.map(scenario.policy[:accounts], &Map.put(&1, :aliases, @aliases))
+    limits = Map.get(tags, :limits, %{})
+
     {:ok, policy} =
-      Policy.parse(Keyword.put(scenario.policy, :limits, Map.get(tags, :limits, %{})))
+      Policy.parse(Keyword.merge(scenario.policy, accounts: accounts, limits: limits))
 
     pin = Policy.pin(policy)
     time = :atomics.new(2, [])
     runtime = scenario.trigger.runtime_id
 
+    sources = %{pin: fn -> pin end, ledger_ready: fn -> :ok end, inactive: fn -> [] end}
+    clock = fn -> :atomics.get(time, 2) end
+    lease = start_supervised!({Lease, policy: policy, sources: sources, clock: clock})
+
     opts = [
       policy: policy,
+      lease: lease,
       runtime_id: runtime,
       capacity: Map.get(tags, :capacity, 512),
       clock: fn -> :atomics.get(time, 1) end,
@@ -31,27 +39,11 @@ defmodule GoodBase.Runtime.Production.EventBufferTest do
 
     server = start_supervised!({EventBuffer, opts})
 
-    sources = %{
-      pin: fn -> pin end,
-      ledger_ready: fn -> :ok end,
-      account: fn id -> %Account{id: id, status: :active} end
-    }
-
     [a, b] =
       Enum.map(scenario.principals, fn p ->
         id = p.account_id
 
-        lease =
-          start_supervised!(
-            {Lease,
-             policy: policy,
-             account_id: id,
-             sources: sources,
-             clock: fn -> :atomics.get(time, 2) end},
-            id: id
-          )
-
-        {:ok, binding} = EventBuffer.bind(server, id, lease, @aliases)
+        {:ok, binding} = EventBuffer.bind(server, id)
 
         context = %{
           deployment: pin.deployment,
@@ -93,54 +85,32 @@ defmodule GoodBase.Runtime.Production.EventBufferTest do
   defp handle(prefix, n),
     do: prefix <> String.pad_leading(String.downcase(Integer.to_string(n, 16)), 32, "0")
 
-  defp event(tenant, phase, n) do
-    base = %{
-      "kind" => "lv.event",
-      "phase" => phase,
-      "evidence" => "root",
-      "at" => "2026-12-13T15:00:01.000000Z",
-      "mono_us" => n,
-      "span_id" => handle("sp_", 1),
-      "event_id" => handle("ev_", n),
-      "root_id" => tenant.context.root_id,
-      "emitter_id" => handle("em_", 1),
-      "emitter_seq" => Integer.to_string(n * 20),
-      "attrs" => %{
-        "view" => "Settings",
-        "event" => "save",
-        "connected" => true,
-        "assigns" => @secret
-      },
-      "unknown" => @secret
+  defp native(us), do: System.convert_time_unit(us, :microsecond, :native)
+
+  defp frame(tenant, n, span \\ handle("sp_", 1)),
+    do: %{root: tenant.context.root_id, span: span, emitter: handle("em_", 1), seq: n}
+
+  defp input("point") do
+    metadata = %{
+      type: :ecto_sql_query,
+      repo: GoodBase.Repo,
+      query: "SELECT " <> @secret,
+      params: [@secret],
+      result: {:ok, @secret}
     }
 
-    case phase do
-      "start" ->
-        base
-
-      "point" ->
-        Map.merge(base, %{
-          "kind" => "db.query",
-          "evidence" => "scoped",
-          "parent_span_id" => base["span_id"],
-          "span_id" => handle("sp_", n),
-          "duration_us" => 12_000,
-          "attrs" => %{
-            "operation" => "SELECT",
-            "result" => "ok",
-            "query_us" => 10_000,
-            "sql" => @secret,
-            "repo" => @secret
-          }
-        })
-
-      _ ->
-        Map.put(base, "duration_us", 940_000)
-    end
+    {:query, %{total_time: native(12_000), query_time: native(10_000)}, metadata}
   end
 
+  defp input("start"), do: {{:live_view, "Settings", "save"}, :start, nil, nil}
+  defp input("stop"), do: {{:live_view, "Settings", "save"}, :stop, 940_000, nil}
+  defp input("exception"), do: {{:live_view, "Settings", "save"}, :exception, 940_000, nil}
+
   defp stage(tenant, phase, n),
-    do: EventBuffer.stage(tenant.binding, tenant.context, fn -> event(tenant, phase, n) end)
+    do: Fixtures.record(tenant.binding, frame(tenant, n), input(phase))
+
+  defp charge(%{token: {table, ref}}, reason),
+    do: Admission.charge(Admission.lookup(table, ref), reason)
 
   defp list(tenant, opts \\ %{}) do
     assert {:ok, result} = EventBuffer.list(tenant.server, tenant.list, opts)
@@ -153,47 +123,30 @@ defmodule GoodBase.Runtime.Production.EventBufferTest do
     list(tenant)
   end
 
-  test "only an exact current tenant binding may run even the projector", %{a: a, b: b} do
-    assert {:error, :unbound} = EventBuffer.bind(a.server, a.context.account_id, b.lease)
-
-    for context <- [
-          nil,
-          %{},
-          b.context,
-          Map.put(a.context, :extra, @secret),
-          %{a.context | deployment: "wrong"},
-          %{a.context | runtime_id: b.context.root_id},
-          %{a.context | epoch: handle("ep_", 9)},
-          %{a.context | root_id: @secret}
-        ] do
-      assert {:error, :unbound} =
-               EventBuffer.stage(a.binding, context, fn -> send(self(), :ran) end)
-    end
-
-    refute_received :ran
-    assert list(a).losses == %{}
-    assert list(b).losses == %{}
+  test "binding an unknown account is refused", %{a: a} do
+    assert {:error, :unbound} = EventBuffer.bind(a.server, Ecto.UUID.generate())
   end
 
-  test "untrusted projections, stale Events and projector failures never enter slots", %{a: a} do
-    payload = event(a, "start", 1)
-    row = %Event{epoch: a.binding.epoch, visibility: :public, payload: payload, bytes: 1}
+  test "untrusted collector frames and inputs never enter slots", %{a: a} do
+    {source, :start, nil, nil} = input("start")
+    good = frame(a, 1)
 
-    for bad <- [
-          %{row | epoch: handle("ep_", 7)},
-          %{row | visibility: {:trace, @secret}},
-          Map.put(payload, "phase", @secret),
-          Map.put(payload, "kind", "beam.call"),
-          Map.put(payload, "root_id", handle("root_", 3)),
-          put_in(payload, ["attrs", "connected"], false)
+    for {binding, bad, data} <- [
+          {a.binding, %{good | seq: 0}, input("start")},
+          {a.binding, %{good | span: @secret}, input("start")},
+          {a.binding, %{good | emitter: handle("sp_", 1)}, input("start")},
+          {%{a.binding | anchor_us: -1}, good, input("start")},
+          {a.binding, good, {put_elem(source, 0, :live_socket), :start, nil, nil}},
+          {a.binding, good, {source, :point, nil, nil}},
+          {a.binding, good, {source, :stop, -1, nil}},
+          {a.binding, good, {source, :exception, 1, @secret}},
+          {a.binding, good, {:query, %{}, %{type: :ecto_sql_query, repo: __MODULE__}}}
         ] do
-      assert {:error, :projection} = EventBuffer.stage(a.binding, a.context, fn -> bad end)
+      assert {:error, :projection} = Fixtures.record(binding, bad, data)
     end
 
-    assert {:error, :projection} =
-             EventBuffer.stage(a.binding, a.context, fn -> raise @secret end)
-
-    assert %{observations: [], losses: %{projection: 7}} = list(a)
+    assert :ets.info(:sys.get_state(a.server).ingress.slots, :size) == 0
+    assert %{observations: [], losses: %{projection: 9}} = list(a)
   end
 
   @tag grace: 500
@@ -287,10 +240,15 @@ defmodule GoodBase.Runtime.Production.EventBufferTest do
     assert page == list(c.a)
   end
 
-  @tag limits: %{event_bytes: 50}
+  # Below the collector's reserved bounds, so admission measures each frame exactly.
+  @tag limits: %{event_bytes: 450}
   test "event byte limit is applied before buffering", c do
-    assert {:error, :oversize} = stage(c.a, "start", 1)
-    assert list(c.a).losses == %{oversize: 1}
+    assert :ok = stage(c.a, "start", 1)
+    assert {:error, :oversize} = stage(c.a, "point", 2)
+    assert :ets.info(:sys.get_state(c.server).ingress.slots, :size) <= 1
+    assert :ok = stage(c.a, "stop", 3)
+    assert %{observations: [%{coverage: %{dropped: 1}}], losses: losses} = list(c.a)
+    assert losses == %{oversize: 1}
   end
 
   @tag limits: %{account_events_per_second: 1, node_events_per_second: 2}
@@ -304,38 +262,77 @@ defmodule GoodBase.Runtime.Production.EventBufferTest do
     assert list(c.b).losses == %{}
   end
 
-  @tag limits: %{node_roots: 2, node_events: 4}, capacity: 2
-  test "lease death purges queued and committed rows without invalidating the other tenant", c do
+  @tag capacity: 2
+  test "lease death purges every tenant's queued and committed rows", c do
     capture(c.a)
-    other = capture(c.b)
+    capture(c.b)
     :sys.suspend(c.server)
 
     try do
       assert :ok = stage(c.a, "point", 4)
-      assert :ok = stage(c.a, "point", 6)
+      assert :ok = stage(c.b, "point", 6)
       GenServer.stop(c.a.lease)
       assert {:error, :unbound} = stage(c.a, "point", 5)
     after
       :sys.resume(c.server)
     end
 
-    assert {:error, :not_found} = EventBuffer.list(c.server, c.a.list)
-    assert list(c.b) == other
+    for tenant <- [c.a, c.b],
+        do: assert({:error, :not_found} = EventBuffer.list(c.server, tenant.list))
 
-    second = %{c.b | context: %{c.b.context | root_id: handle("root_", 2)}}
-    assert :ok = stage(second, "start", 4)
-    assert :ok = stage(second, "stop", 5)
-    assert %{observations: [_, _], losses: %{}} = list(c.b)
+    state = :sys.get_state(c.server)
+    assert %{rings: rings, count: 0, bytes: 0, roots: 0} = state
+    assert rings == %{}
+
+    for table <- EventBuffer.source(c.server).tables, do: assert(:ets.info(table, :size) == 0)
+    assert {:error, :unbound} = EventBuffer.bind(c.server, c.a.context.account_id)
   end
 
-  @tag limits: %{node_roots: 1, node_events: 2, node_bytes: 1024}
+  test "an unresolved renewal defers the tenant's queued rows without revoking its binding", c do
+    :sys.suspend(c.server)
+
+    try do
+      assert :ok = stage(c.a, "start", 1)
+      assert :ok = stage(c.a, "point", 2)
+
+      :sys.replace_state(c.a.lease, fn lease ->
+        :ets.insert(lease.watch, {:start, 0, 4_000})
+        lease
+      end)
+
+      :atomics.put(c.time, 2, 5_001)
+    after
+      :sys.resume(c.server)
+    end
+
+    assert {:error, :unbound} = stage(c.a, "stop", 3)
+    assert {:error, :not_found} = EventBuffer.list(c.server, nil)
+    assert %{count: 0, ingress: %{slots: slots}} = :sys.get_state(c.server)
+    assert :ets.info(slots, :size) == 2
+
+    :sys.replace_state(c.a.lease, fn lease ->
+      :ets.insert(lease.watch, {:start, 4_000, nil})
+      %{lease | start: 4_000}
+    end)
+
+    assert :ok = stage(c.a, "stop", 4)
+    assert %{observations: [cut], losses: losses} = list(c.a)
+    assert losses == %{}
+
+    assert {:ok, %{events: [_, %{"kind" => "db.query"}, _]}} =
+             EventBuffer.get(c.server, c.a.get, cut.observation_id)
+  end
+
   test "a delayed lease timer cannot authorize a read or a commit", c do
     [cut] = capture(c.a).observations
     :atomics.put(c.time, 2, 5000)
+
+    assert {:error, :unbound} = stage(c.a, "stop", 4)
+
     assert {:error, :not_found} = EventBuffer.get(c.server, c.a.get, cut.observation_id)
-    assert {:error, :unbound} = stage(c.a, "start", 5)
+    # Expiry is final, even if the clock says otherwise.
     :atomics.put(c.time, 2, 0)
-    assert %{observations: [_], losses: %{}} = capture(c.b)
+    for tenant <- [c.a, c.b], do: assert({:error, :unbound} = stage(tenant, "start", 5))
   end
 
   test "new seals cannot enter a list traversal even with identical timestamps", c do
@@ -358,10 +355,9 @@ defmodule GoodBase.Runtime.Production.EventBufferTest do
     [cut] = capture(c.a).observations
     stop_supervised!(EventBuffer)
     server = start_supervised!({EventBuffer, c.opts})
-    assert {:ok, binding} = EventBuffer.bind(server, c.a.context.account_id, c.a.lease)
+    assert {:ok, binding} = EventBuffer.bind(server, c.a.context.account_id)
     refute binding.epoch == c.a.binding.epoch
     assert {:error, :unbound} = stage(c.a, "start", 1)
-    assert {:error, :unbound} = EventBuffer.stage(binding, c.a.context, fn -> raise @secret end)
     assert {:error, :not_found} = EventBuffer.get(server, c.a.get, cut.observation_id)
   end
 
@@ -402,17 +398,13 @@ defmodule GoodBase.Runtime.Production.EventBufferTest do
 
   test "only confirmed children commit once, dropped sources are attributed", c do
     a = c.a
-    assert :ok = stage(a, "start", 1)
-    assert :ok = stage(a, "point", 2)
-    assert :ok = stage(a, "point", 2)
-    assert :ok = EventBuffer.record_loss(a.binding, a.context, :handler_down)
-
-    assert :ok =
-             EventBuffer.stage(a.binding, a.context, fn ->
-               Map.put(event(a, "point", 3), "parent_span_id", handle("sp_", 7))
-             end)
-
-    assert :ok = stage(a, "stop", 4)
+    start = put_elem(input("start"), 3, handle("ev_", 1))
+    assert :ok = Fixtures.record(a.binding, frame(a, 1), start)
+    assert :ok = Fixtures.record(a.binding, frame(a, 2), start)
+    assert :ok = stage(a, "point", 3)
+    assert :ok = charge(a.binding, :handler_down)
+    assert :ok = Fixtures.record(a.binding, frame(a, 4, handle("sp_", 7)), input("point"))
+    assert :ok = stage(a, "stop", 5)
 
     assert %{observations: [cut], losses: %{handler_down: 1, unconfirmed: 1, duplicate: 1}} =
              list(a)
@@ -424,28 +416,33 @@ defmodule GoodBase.Runtime.Production.EventBufferTest do
 
     refute first["emitter_id"] == handle("em_", 1)
     assert first["emitter_id"] == last["emitter_id"]
-    assert db["event_id"] == handle("ev_", 2)
+    assert first["event_id"] == handle("ev_", 1)
+    assert db["kind"] == "db.query"
   end
 
-  test "revocation during projection fences even a still-running lease process", c do
+  test "expiry during admission fences even a still-running lease process", c do
     state = :sys.get_state(c.server)
     parent = self()
 
+    # The gate runs after the first lease check and before the row is inserted.
+    active? = fn ->
+      send(parent, :admitting)
+
+      receive do
+        :resume -> true
+      end
+    end
+
     producer =
       Task.async(fn ->
-        EventBuffer.stage(c.a.binding, c.a.context, fn ->
-          send(parent, :projecting)
-
-          receive do
-            :resume -> event(c.a, "start", 1)
-          end
-        end)
+        Fixtures.record(c.a.binding, frame(c.a, 1), input("start"), active?: active?)
       end)
 
-    assert_receive :projecting
+    assert_receive :admitting
     :sys.suspend(c.a.lease)
 
     try do
+      :atomics.put(c.time, 2, 5_000)
       assert {:error, :not_found} = EventBuffer.list(c.server, c.a.list)
       assert Process.alive?(c.a.lease)
       send(producer.pid, :resume)
@@ -456,21 +453,16 @@ defmodule GoodBase.Runtime.Production.EventBufferTest do
     end
   end
 
-  test "counts-only projection rebuilds Event wrappers and discards private equality", c do
-    assert :ok = stage(c.a, "start", 1)
+  test "a collector query keeps only counts, never its SQL, parameters or repo", c do
+    for {phase, n} <- [{"start", 1}, {"point", 2}, {"stop", 3}],
+        do: assert(:ok = stage(c.a, phase, n))
 
-    query =
-      event(c.a, "point", 2)
-      |> Map.delete("unknown")
-      |> update_in(["attrs"], &Map.drop(&1, ~w(sql repo)))
-
-    key = :crypto.strong_rand_bytes(32)
-    {:ok, row} = Event.stage(c.a.binding.epoch, query, %{}, {:epoch_hmac, key})
-    assert :ok = EventBuffer.stage(c.a.binding, c.a.context, fn -> row end)
-    assert :ok = stage(c.a, "stop", 3)
-    assert [%{coverage: %{equality: :disabled}}] = list(c.a).observations
+    assert [%{coverage: %{equality: :disabled}} = cut] = list(c.a).observations
+    assert {:ok, %{events: [_, db, _]}} = EventBuffer.get(c.server, c.a.get, cut.observation_id)
+    assert db["attrs"] == %{"operation" => "SELECT", "result" => "ok", "query_us" => 10_000}
+    assert db["duration_us"] == 12_000
     state = :sys.get_state(c.server)
-    refute :erlang.term_to_binary(state.rings) =~ key
     refute :erlang.term_to_binary(state.rings) =~ @secret
+    refute :erlang.term_to_binary(state.rings) =~ "GoodBase.Repo"
   end
 end

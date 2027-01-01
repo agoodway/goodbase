@@ -7,8 +7,17 @@ defmodule GoodBase.Runtime.Production.CollectorTest do
   alias GoodBase.Accounts.{Impersonation, Scope}
   alias GoodBase.AccountsFixtures
   alias GoodBase.AuthorizationFixtures
+  alias GoodBase.Instrumentation
   alias GoodBase.Runtime.Production.Access.Lease
-  alias GoodBase.Runtime.Production.{Collector, EventBuffer, Policy, TenantGrant}
+
+  alias GoodBase.Runtime.Production.{
+    Collector,
+    EventBuffer,
+    Fields,
+    Policy,
+    TenantGrant
+  }
+
   alias GoodBase.Runtime.SettingsSave
   alias GoodBaseWeb.{AccountSettingsLive, AccountUserFormComponent}
   alias Phoenix.LiveView.Socket
@@ -35,7 +44,7 @@ defmodule GoodBase.Runtime.Production.CollectorTest do
       for {account, action} <- [{%{a | rules: [failure]}, "a.save"}, {b, "b.save"}] do
         Map.put(account, :aliases, %{
           {"GoodBaseWeb.AccountSettingsLive", "save"} => action,
-          {"GoodBaseWeb.AccountUserFormComponent", "save"} => "members.invite.save"
+          {"GoodBaseWeb.AccountUserFormComponent", "save"} => "members.add"
         })
       end
 
@@ -43,31 +52,32 @@ defmodule GoodBase.Runtime.Production.CollectorTest do
     runtime = scenario.trigger.runtime_id
     opts = [policy: policy, runtime_id: runtime]
 
+    sources = %{pin: fn -> Policy.pin(policy) end, ledger_ready: fn -> :ok end}
+    lease = start_supervised!({Lease, policy: policy, sources: sources})
+
     writer =
       start_supervised!(
         {EventBuffer,
-         [capacity: Map.get(tags, :capacity, 512), grace_ms: 0, utc: fn -> scenario.now end] ++
-           opts}
+         [
+           lease: lease,
+           capacity: Map.get(tags, :capacity, 512),
+           grace_ms: 0,
+           utc: fn -> scenario.now end
+         ] ++ opts}
       )
 
-    sources = %{pin: fn -> Policy.pin(policy) end, ledger_ready: fn -> :ok end}
+    for account <- accounts, do: move_anchor(writer, account.id, Map.get(tags, :anchor_offset, 0))
 
     tenants =
       for {session, principal} <- Enum.zip(sessions, scenario.principals) do
         id = session.account.id
-
-        lease =
-          start_supervised!({Lease, policy: policy, account_id: id, sources: sources}, id: id)
-
-        {:ok, account} = Policy.account(policy, Policy.pin(policy), id)
-        {:ok, binding} = EventBuffer.bind(writer, id, lease, account.aliases)
+        {:ok, binding} = EventBuffer.bind(writer, id)
 
         grant = fn op ->
           grant(policy, %{principal | account_id: id}, runtime, op, scenario.now)
         end
 
         Map.merge(session, %{
-          lease: lease,
           binding: binding,
           writer: writer,
           list: grant.(:observations),
@@ -76,9 +86,15 @@ defmodule GoodBase.Runtime.Production.CollectorTest do
       end
 
     [a, b] = tenants
-    bindings = Map.new(tenants, &{&1.account.id, {&1.lease, &1.binding}})
-    collector = start_supervised!({Collector, [bindings: bindings] ++ opts})
+    collector = start_supervised!({Collector, [buffer: writer] ++ opts})
     %{a: a, b: b, collector: collector}
+  end
+
+  # Producers read the boot's UTC anchor with the settings an account binds with.
+  defp move_anchor(writer, id, seconds) do
+    %{bindings: table} = EventBuffer.source(writer)
+    [{key, shared}] = :ets.lookup(table, {:settings, id})
+    :ets.insert(table, {key, Map.update!(shared, :anchor_us, &(&1 + seconds * 1_000_000))})
   end
 
   defp grant(policy, principal, runtime, operation, now) do
@@ -241,6 +257,97 @@ defmodule GoodBase.Runtime.Production.CollectorTest do
     assert list(b) == []
   end
 
+  test "a terminal must repeat every identity field of its start", %{a: a} do
+    meta = Map.put(metadata(a), :component, AccountUserFormComponent)
+
+    [start, stop] =
+      for phase <- [:start, :stop], do: [:phoenix, :live_component, :handle_event, phase]
+
+    other = spawn(fn -> :ok end)
+
+    changes = [
+      {stop, %{meta | telemetry_span_context: make_ref()}},
+      {stop, put_in(meta.socket.transport_pid, other)},
+      {stop, put_in(meta.socket.view, __MODULE__)},
+      {stop, %{meta | component: __MODULE__}},
+      {stop, %{meta | event: "validate"}},
+      {stop, put_in(meta.socket.assigns.current_scope.account_user.id, Ecto.UUID.generate())},
+      {@stop, meta}
+    ]
+
+    for {terminal, changed} <- changes do
+      emit(start, %{}, meta)
+      frame = inspect(Process.get({Collector.Callback, :frame}), limit: :infinity)
+      for private <- [a.account.id, a.user.id, "AccountUserForm"], do: refute(frame =~ private)
+      emit(terminal, %{duration: 1}, changed)
+    end
+
+    assert {:ok, %{observations: [], losses: losses}} = EventBuffer.list(a.writer, a.list)
+    assert losses == %{context_lost: length(changes)}
+  end
+
+  test "members without canonical IDs are ignored before any loss is charged", %{a: a} do
+    meta = metadata(a)
+    scope = meta.socket.assigns.current_scope
+
+    for id <- [nil, "member", String.upcase(scope.account_user.id), scope.account_user.id <> "\n"] do
+      invalid = put_in(meta.socket.assigns.current_scope.account_user.id, id)
+      emit(@start, %{}, invalid)
+      emit(@stop, %{duration: 1}, invalid)
+    end
+
+    assert {:ok, %{observations: [], losses: losses}} = EventBuffer.list(a.writer, a.list)
+    assert losses == %{}
+  end
+
+  test "every opaque ID of a callback is drawn independently", %{a: a} do
+    meta = metadata(a)
+
+    roots =
+      for _ <- 1..20 do
+        emit(@start, %{}, meta)
+        {:ok, _, failure} = Collector.Callback.failure_reference(meta.telemetry_span_context)
+        frame = Process.get({Collector.Callback, :frame})
+        [failure.root_id, failure.trigger_event_id, frame.span, frame.emitter]
+      end
+
+    for ids <- roots, {id, prefix} <- Enum.zip(ids, ~w(root_ ev_ sp_ em_)) do
+      assert Fields.id?(id, prefix)
+    end
+
+    values = roots |> List.flatten() |> Enum.map(&(&1 |> String.split("_") |> List.last()))
+    assert Enum.uniq(values) == values
+  end
+
+  test "opaque IDs use each random byte once and only for the binding that drew it", %{a: a} do
+    key = {Collector.Callback, :identifiers}
+    meta = metadata(a)
+
+    draw = fn ->
+      emit(@start, %{}, meta)
+      frame = Process.get({Collector.Callback, :frame})
+      {_, failure} = frame.failure
+      [frame.root, frame.span, frame.emitter, failure]
+    end
+
+    draw.()
+    {:raw, ref, _} = Process.get(key)
+    bytes = :binary.list_to_bin(Enum.to_list(0..255))
+    Process.put(key, {:raw, ref, bytes})
+    hex = Base.encode16(bytes, case: :lower)
+    ids = for _ <- 1..4, id <- draw.(), do: id |> String.split("_") |> List.last()
+    assert Enum.join(ids) == hex
+    assert Process.get(key) == nil
+
+    # Another binding's batch, then the hex batch that older versions kept.
+    for stale <- [{:raw, make_ref(), bytes}, {ref, hex}] do
+      Process.put(key, stale)
+      draw.()
+      assert {:raw, ^ref, rest} = Process.get(key)
+      assert byte_size(rest) == 448
+    end
+  end
+
   test "an opted-in exception resolves to its exact tenant and terminal in either handler order",
        %{a: a, b: b} do
     tenant = %{deployment: "shop-prod", account_id: a.account.id}
@@ -262,7 +369,7 @@ defmodule GoodBase.Runtime.Production.CollectorTest do
     assert failure.runtime_id == a.get.binding.runtime_id
 
     emit(@start, %{}, meta)
-    stop_supervised!(a.account.id)
+    stop_supervised!(Lease)
     assert :error = Collector.Callback.failure_reference(span)
     refute Collector.Callback.available?(tenant)
   end
@@ -307,6 +414,7 @@ defmodule GoodBase.Runtime.Production.CollectorTest do
 
   test "paused writer cannot block scoped queries and exception metadata stays private", %{a: a} do
     meta = metadata(a)
+    slots = :sys.get_state(a.writer).ingress.slots
     :sys.suspend(a.writer)
 
     try do
@@ -322,6 +430,12 @@ defmodule GoodBase.Runtime.Production.CollectorTest do
       )
 
       query()
+      pending = :ets.tab2list(slots)
+      assert length(pending) == 3
+      encoded = :erlang.term_to_binary(pending)
+      refute encoded =~ @private
+      refute encoded =~ a.user.id
+      refute encoded =~ "AccountSettingsLive"
     after
       :sys.resume(a.writer)
     end
@@ -340,30 +454,66 @@ defmodule GoodBase.Runtime.Production.CollectorTest do
     query()
     emit([:phoenix, :live_component, :handle_event, :stop], %{duration: 1}, meta)
 
-    assert %{action: "members.invite.save", kind: "lv.component_event", events: [_, _, _]} =
+    assert %{action: "members.add", kind: "lv.component_event", events: [_, _, _]} =
              detail(a)
   end
 
   describe "the connected invitation form" do
-    setup %{a: a} do
-      {:ok, view, _} = live(a.conn, "/dashboard/accounts/#{a.account.slug}/users/new")
+    setup %{a: a, b: b} do
+      own = AuthorizationFixtures.account_scope_fixture(a.user, a.account).account_user
+      other = AccountsFixtures.account_user_fixture(a.user, b.account, :admin)
+      form = invitation_form(a.conn, a.account)
       handler = {__MODULE__, make_ref()}
       events = for phase <- [:stop, :exception], do: [:goodbase, :operation, phase]
-      :ok = :telemetry.attach_many(handler, events, &__MODULE__.forward/4, self())
+      :ok = :telemetry.attach_many(handler, events, &__MODULE__.forward/4, {self(), [own, other]})
       on_exit(fn -> :telemetry.detach(handler) end)
-      %{form: element(view, "#account-user-form")}
+      %{form: form}
+    end
+
+    test "one user's saves in two accounts each belong to that account alone",
+         %{a: a, b: b} = c do
+      other_form = invitation_form(a.conn, b.account)
+
+      render_submit(c.form, %{"email" => "first@example.com"})
+
+      assert_received {:operation, :stop, %{name: "members.invite", outcome: :success},
+                       [true, false]}
+
+      refute_received {:operation, _, _, _}
+      assert %{action: "members.add", terminal: %{phase: "stop"}} = left = detail(a)
+      assert list(b) == []
+
+      render_submit(other_form, %{"email" => "second@example.com"})
+
+      assert_received {:operation, :stop, %{name: "members.invite", outcome: :success},
+                       [false, true]}
+
+      refute_received {:operation, _, _, _}
+      assert %{action: "members.add", terminal: %{phase: "stop"}} = right = detail(b)
+      assert detail(a).root_id == left.root_id
+      refute left.root_id == right.root_id
+      assert {:error, :not_found} = EventBuffer.get(a.writer, a.get, right.observation_id)
+      assert {:error, :not_found} = EventBuffer.get(b.writer, b.get, left.observation_id)
+
+      assert member?(a.account, "first@example.com")
+      refute member?(a.account, "second@example.com")
+      assert member?(b.account, "second@example.com")
+      refute member?(b.account, "first@example.com")
     end
 
     test "admits save as the operator action and leaves validate unnamed", %{a: a, b: b} = c do
       render_change(c.form, %{"email" => "draft@example.com"})
       assert %{action: nil, kind: "lv.component_event"} = detail(a)
-      refute_received {:operation, _, _}
+      refute_received {:operation, _, _, _}
 
       render_submit(c.form, %{"email" => "invited@example.com"})
-      assert_received {:operation, :stop, %{name: "members.invite", outcome: :success}}
-      refute_received {:operation, _, _}
 
-      assert [row] = Enum.filter(list(a), &(&1.action == "members.invite.save"))
+      assert_received {:operation, :stop, %{name: "members.invite", outcome: :success},
+                       [true, false]}
+
+      refute_received {:operation, _, _, _}
+
+      assert [row] = Enum.filter(list(a), &(&1.action == "members.add"))
       assert {:ok, cut} = EventBuffer.get(a.writer, a.get, row.observation_id)
       assert %{phase: "stop"} = cut.terminal
       assert Enum.any?(cut.events, &(&1["kind"] == "db.query"))
@@ -374,9 +524,12 @@ defmodule GoodBase.Runtime.Production.CollectorTest do
 
     test "a rejected address is still one admitted save", %{a: a} = c do
       assert render_submit(c.form, %{"email" => "invalid"}) =~ "must have the @ sign"
-      assert_received {:operation, :stop, %{name: "members.invite", outcome: :invalid}}
-      refute_received {:operation, _, _}
-      assert %{action: "members.invite.save", terminal: %{phase: "stop"}} = detail(a)
+
+      assert_received {:operation, :stop, %{name: "members.invite", outcome: :invalid},
+                       [true, false]}
+
+      refute_received {:operation, _, _, _}
+      assert %{action: "members.add", terminal: %{phase: "stop"}} = detail(a)
     end
 
     test "an impersonated save runs the operation but is not admitted", %{a: a} do
@@ -385,24 +538,80 @@ defmodule GoodBase.Runtime.Production.CollectorTest do
       session = conn |> Plug.Conn.get_session(:user_token) |> Accounts.session_token_id()
       opts = [session_token_id: session]
       {:ok, _} = Impersonation.start(Scope.for_user(operator), a.user.id, opts)
-      {:ok, view, _} = live(conn, "/dashboard/accounts/#{a.account.slug}/users/new")
-      form = element(view, "#account-user-form")
 
-      render_submit(form, %{"email" => "impersonated@example.com"})
-      assert_received {:operation, :stop, %{name: "members.invite", impersonating?: true}}
+      conn
+      |> invitation_form(a.account)
+      |> render_submit(%{"email" => "impersonated@example.com"})
+
+      assert_received {:operation, :stop,
+                       %{name: "members.invite", outcome: :success, impersonating?: true},
+                       [false, false]}
+
+      refute_received {:operation, _, _, _}
+      assert member?(a.account, "impersonated@example.com")
       assert list(a) == []
+    end
+
+    test "an unconfirmed member's save succeeds but is admitted only once confirmed", %{a: a} do
+      user = AccountsFixtures.unconfirmed_user_fixture()
+      AccountsFixtures.account_user_fixture(user, a.account, :admin)
+
+      build_conn()
+      |> log_in_user(user)
+      |> invitation_form(a.account)
+      |> render_submit(%{"email" => "unconfirmed@example.com"})
+
+      assert_received {:operation, :stop, %{name: "members.invite", outcome: :success}, _}
+      assert member?(a.account, "unconfirmed@example.com")
+      assert list(a) == []
+
+      {token, _} = AccountsFixtures.generate_user_magic_link_token(user)
+      {:ok, {confirmed, _}} = Accounts.login_user_by_magic_link(token)
+
+      build_conn()
+      |> log_in_user(confirmed)
+      |> invitation_form(a.account)
+      |> render_submit(%{"email" => "confirmed@example.com"})
+
+      assert_received {:operation, :stop, %{name: "members.invite", outcome: :success}, _}
+      assert member?(a.account, "confirmed@example.com")
+      assert %{action: "members.add", terminal: %{phase: "stop"}} = detail(a)
     end
 
     test "a direct context call is one operation and no callback", %{a: a} do
       scope = AuthorizationFixtures.account_scope_fixture(a.user, a.account)
       assert {:ok, _} = Accounts.invite_user_to_account(scope, "direct@example.com", [])
-      assert_received {:operation, :stop, %{name: "members.invite", outcome: :success}}
-      refute_received {:operation, _, _}
+
+      assert_received {:operation, :stop, %{name: "members.invite", outcome: :success},
+                       [true, false]}
+
+      refute_received {:operation, _, _, _}
       assert list(a) == []
     end
   end
 
-  def forward([_, _, phase], _, metadata, pid), do: send(pid, {:operation, phase, metadata})
+  defp invitation_form(conn, account) do
+    {:ok, view, _} = live(conn, "/dashboard/accounts/#{account.slug}/users/new")
+    element(view, "#account-user-form")
+  end
+
+  defp member?(account, email) do
+    Enum.any?(Accounts.list_account_members(account.id), &(&1.user.email == email))
+  end
+
+  def forward([_, _, phase], _, metadata, {pid, memberships}) do
+    matches =
+      for m <- memberships do
+        Instrumentation.current_scope_matches?(
+          metadata.operation_id,
+          m.account_id,
+          m.user_id,
+          m.id
+        )
+      end
+
+    send(pid, {:operation, phase, metadata, matches})
+  end
 
   @tag capacity: 1
   test "full ingress sheds the terminal and the dropped frame cannot leak into later queries", %{
@@ -447,17 +656,18 @@ defmodule GoodBase.Runtime.Production.CollectorTest do
     assert detail(a).action == "a.save"
   end
 
-  test "lease loss cancels in-flight work without disabling the other account", %{a: a, b: b} do
+  test "lease loss cancels in-flight work and detaches for every account", %{a: a, b: b} do
     meta = metadata(a)
     emit(@start, %{}, meta)
-    stop_supervised!(a.account.id)
+    stop_supervised!(Lease)
     query()
     emit(@stop, %{duration: 1}, meta)
-    SettingsSave.save(a)
-    assert {:error, :not_found} = EventBuffer.list(a.writer, a.list)
-    SettingsSave.save(b)
-    assert detail(b).action == "b.save"
-    stop_supervised!(Collector)
+    assert %{mode: :detached} = Collector.status()
+
+    for tenant <- [a, b] do
+      SettingsSave.save(tenant)
+      assert {:error, :not_found} = EventBuffer.list(tenant.writer, tenant.list)
+    end
 
     for name <- [@query, @start, @stop] do
       refute Enum.any?(:telemetry.list_handlers(name), &(&1.id == Collector))

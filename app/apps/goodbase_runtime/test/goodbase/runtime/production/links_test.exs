@@ -46,6 +46,19 @@ defmodule GoodBase.Runtime.Production.LinksTest do
     def reverse_lookup(_, _), do: :ok
   end
 
+  defmodule Receipt do
+    @id "00000000-0000-4000-8003-000000000009"
+    def capabilities(_), do: [:local_performance]
+
+    def attach(_, request) do
+      send(Process.whereis(GoodBase.Runtime.Production.LinksTest), {:attached, request})
+      {:linked, @id}
+    end
+
+    def status(_, _, @id), do: {:linked, @id}
+    def reverse_lookup(_, id), do: if(id == @id, do: :ok, else: :not_found)
+  end
+
   setup do
     owner = Sandbox.start_owner!(Repo, shared: true)
     on_exit(fn -> Sandbox.stop_owner(owner) end)
@@ -58,11 +71,19 @@ defmodule GoodBase.Runtime.Production.LinksTest do
     access = ProductionReader.reader(user, account)
 
     [_, b] = f.policy[:accounts]
-    rules = b.rules ++ [%{id: "fail", kind: :liveview_exception, link: :existing}]
+
+    rules =
+      Enum.map(b.rules, &%{&1 | action: "members.add"}) ++
+        [%{id: "fail", kind: :liveview_exception, link: :existing}]
+
     other = Repo.insert!(%Account{name: "Other", slug: "other-#{n}"})
 
     accounts = [
-      %{id: account.id, rules: rules},
+      %{
+        id: account.id,
+        rules: rules,
+        aliases: %{{"GoodBaseWeb.AccountUserFormComponent", "save"} => "members.add"}
+      },
       %{id: other.id, rules: rules}
     ]
 
@@ -77,13 +98,14 @@ defmodule GoodBase.Runtime.Production.LinksTest do
       ledger_ready: &Audit.ready/0
     }
 
-    lease = start_supervised!({Lease, policy: policy, account_id: account.id, sources: sources})
+    lease = start_supervised!({Lease, policy: policy, sources: sources})
     tenant = %{deployment: pin.deployment, account_id: account.id}
 
     event =
       Map.merge(
         f.terminal,
         Map.merge(tenant, %{
+          action: "members.add",
           epoch: "ep_00000000000000000000000000000001",
           root_id: Context.id("root_"),
           runtime_id: f.trigger.runtime_id,
@@ -104,14 +126,14 @@ defmodule GoodBase.Runtime.Production.LinksTest do
       conn: access.conn,
       pin: pin,
       policy: policy,
-      leases: %{account.id => lease},
+      lease: lease,
       limits: Policy.limits(policy),
       sink: Waiting
     }
   end
 
   defp boot(c, sink) do
-    start_supervised!({Links, policy: c.policy, leases: c.leases, sink: sink})
+    start_supervised!({Links, policy: c.policy, lease: c.lease, sink: sink})
   end
 
   defp seal(c, modes, age \\ 0, phase \\ :stop) do
@@ -247,7 +269,10 @@ defmodule GoodBase.Runtime.Production.LinksTest do
     describe "local sink" do
       setup do
         fixture = Module.concat(["GoodBase", "Issues", "IncidentLinkFixture"])
-        fixture.local()
+        local = fixture.local()
+        # Direct Delivery.scan calls bypass Links.init, which loads the optional adapter.
+        Code.ensure_loaded!(local.sink)
+        local
       end
 
       test "the local sink cannot attach an exception without a trusted provider", c do

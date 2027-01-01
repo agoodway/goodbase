@@ -1,16 +1,19 @@
 defmodule GoodBase.Runtime.Production.Directory.Registration do
-  @moduledoc "Tenant-specific directory predicates and the public projection of a live boot."
+  @moduledoc """
+  Directory predicates and the public projection of a live boot. A boot registers
+  once. Every boot with the same pin records the same accounts, so the pin and the
+  reader's grant decide which accounts it serves.
+  """
 
   alias GoodBase.Runtime.Production.{Fields, Policy}
 
   @ttl_ms 15_000
 
   @doc "The store applies all these predicates before limiting or fetching rows."
-  @spec scope(Policy.pin(), binary()) :: map()
-  def scope(pin, account_id) do
+  @spec scope(Policy.pin()) :: map()
+  def scope(pin) do
     %{
       deployment: pin.deployment,
-      account_id: account_id,
       policy: pin,
       schema: "runtime.production.v1",
       projection: "prod-v1"
@@ -18,16 +21,16 @@ defmodule GoodBase.Runtime.Production.Directory.Registration do
   end
 
   @doc "Constructs only the authenticated local boot's registration."
-  @spec build(map(), binary()) :: {:ok, map()} | {:error, atom()}
-  def build(directory, account_id) do
+  @spec build(map()) :: {:ok, map()} | {:error, atom()}
+  def build(directory) do
     pin = directory.active.()
     now = directory.clock.()
 
-    with {:ok, _} <- Policy.account(directory.policy, pin, account_id),
+    with true <- pin === Policy.pin(directory.policy),
          true <- Fields.id?(directory.runtime_id, "ri_"),
          true <- Fields.label?(directory.release_id) and Fields.utc?(now) do
       {:ok,
-       Map.merge(scope(pin, account_id), %{
+       Map.merge(scope(pin), %{
          runtime_id: directory.runtime_id,
          release_id: directory.release_id,
          last_seen: now,
@@ -46,7 +49,7 @@ defmodule GoodBase.Runtime.Production.Directory.Registration do
         now
       ) do
     cond do
-      not same_tenant?(row, scope) ->
+      row[:deployment] != scope.deployment ->
         {:error, :not_found}
 
       row[:policy] !== scope.policy ->
@@ -67,9 +70,6 @@ defmodule GoodBase.Runtime.Production.Directory.Registration do
   end
 
   def check(_, _, _), do: {:error, :node_unavailable}
-
-  defp same_tenant?(row, scope),
-    do: row[:deployment] == scope.deployment and row[:account_id] == scope.account_id
 
   defp current?(seen, expiry, now) do
     Fields.utc?(seen) and Fields.utc?(expiry) and Fields.utc?(now) and

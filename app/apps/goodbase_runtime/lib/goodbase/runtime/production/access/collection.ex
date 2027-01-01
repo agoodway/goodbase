@@ -1,29 +1,23 @@
 defmodule GoodBase.Runtime.Production.Access.Collection do
   @moduledoc "Account and generation checks shared by passive leases and system captures."
 
+  import Ecto.Query, only: [from: 2]
+
   alias GoodBase.Accounts
   alias GoodBase.Accounts.Account
+  alias GoodBase.Repo
   alias GoodBase.Runtime.Production.{Policy, TenantGrant}
 
   @type sources :: %{
           required(:pin) => (-> Policy.pin()),
           required(:ledger_ready) => (-> :ok | {:error, term()}),
-          optional(:account) => (binary() -> Account.t() | nil)
+          optional(:account) => (binary() -> Account.t() | nil),
+          optional(:inactive) => (-> [binary()])
         }
 
   @doc "Requires a fresh active tenant, matching pin and writable local ledger."
   @spec check(Policy.t(), binary(), sources()) :: {:ok, Policy.pin()} | {:error, :forbidden}
   def check(policy, id, sources) do
-    case probe(policy, id, sources) do
-      {:ok, _} = ok -> ok
-      _ -> {:error, :forbidden}
-    end
-  end
-
-  @doc "Distinguish temporary store failures from definitive revocation on renewal."
-  @spec probe(Policy.t(), binary(), sources()) ::
-          {:ok, Policy.pin()} | {:error, :forbidden | :store_unavailable}
-  def probe(policy, id, sources) do
     account = Map.get(sources, :account, &Accounts.get_account/1)
 
     with active <- sources.pin.(),
@@ -31,6 +25,25 @@ defmodule GoodBase.Runtime.Production.Access.Collection do
          %Account{id: ^id, status: :active} <- account.(id),
          :ok <- sources.ledger_ready.() do
       {:ok, active}
+    else
+      _ -> {:error, :forbidden}
+    end
+  catch
+    _, _ -> {:error, :forbidden}
+  end
+
+  @doc """
+  Check the pin and the ledger for every account at once, and return the IDs of
+  accounts that are not active. Distinguish temporary store failures from
+  definitive revocation.
+  """
+  @spec renew(Policy.t(), sources()) ::
+          {:ok, [binary()]} | {:error, :forbidden | :store_unavailable}
+  def renew(policy, sources) do
+    with true <- sources.pin.() === Policy.pin(policy),
+         inactive when is_list(inactive) <- Map.get(sources, :inactive, &inactive/0).(),
+         :ok <- sources.ledger_ready.() do
+      {:ok, inactive}
     else
       {:error, :audit_unavailable} -> {:error, :store_unavailable}
       _ -> {:error, :forbidden}
@@ -40,6 +53,14 @@ defmodule GoodBase.Runtime.Production.Access.Collection do
   catch
     :exit, {:timeout, _} -> {:error, :store_unavailable}
     _, _ -> {:error, :forbidden}
+  end
+
+  # The partial index accounts_inactive_index holds only these rows.
+  defp inactive do
+    Repo.all(from(a in Account, where: a.status != :active, select: a.id),
+      log: false,
+      telemetry_event: nil
+    )
   end
 
   @doc """

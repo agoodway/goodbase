@@ -12,9 +12,8 @@ defmodule GoodBase.Runtime.Production.Access.Approvals do
 
   alias GoodBase.Accounts.{Account, Scope, User}
   alias GoodBase.Repo
-  alias GoodBase.Runtime.Production
   alias GoodBase.Runtime.Production.Access.Principal
-  alias GoodBase.Runtime.Production.{Audit, Fields, Policy}
+  alias GoodBase.Runtime.Production.{Audit, Fields, Policy, Release}
   alias GoodBase.Runtime.Production.Storage.Approval
 
   @seconds 3_600
@@ -74,13 +73,7 @@ defmodule GoodBase.Runtime.Production.Access.Approvals do
   defp change(scope, grant_id, account_id, event, write) do
     with {:ok, policy} <- policy(),
          true <- Fields.uuid?(grant_id) and Fields.uuid?(account_id) do
-      Repo.transact(fn ->
-        with {:ok, approver} <- superadmin(scope),
-             {:ok, row} <- write.(policy, approver),
-             :ok <- Audit.login(event, Policy.pin(policy), row, approver.id) do
-          {:ok, row}
-        end
-      end)
+      Repo.transact(fn -> recorded_change(scope, policy, event, write) end)
     else
       false -> {:error, :not_found}
       error -> error
@@ -89,10 +82,20 @@ defmodule GoodBase.Runtime.Production.Access.Approvals do
     _ in [DBConnection.ConnectionError, Postgrex.Error] -> {:error, :store_unavailable}
   end
 
+  defp recorded_change(scope, policy, event, write) do
+    with {:ok, approver} <- superadmin(scope),
+         {:ok, row} <- write.(policy, approver),
+         :ok <- Audit.login(event, Policy.pin(policy), row, approver.id) do
+      {:ok, row}
+    end
+  end
+
+  # The policy this node booted with. It only says which accounts are recorded;
+  # who may change an approval is checked on every call.
   defp policy do
-    case Policy.parse(Application.get_env(:goodbase_runtime, Production)) do
+    case Release.active() do
       {:ok, _} = ok -> ok
-      _ -> {:error, :disabled}
+      :error -> {:error, :disabled}
     end
   end
 

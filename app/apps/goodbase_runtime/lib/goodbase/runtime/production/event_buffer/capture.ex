@@ -18,15 +18,14 @@ defmodule GoodBase.Runtime.Production.EventBuffer.Capture do
     :exit, _ -> {:error, :store_unavailable}
   end
 
-  @doc "Run on the writer, matching the subscription to the exact boot and lease processes."
+  @doc "Run on the writer, matching the subscription to the exact boot and lease process."
   @spec handle(term(), pid(), map()) :: {term(), map() | nil}
   def handle(
-        {:subscribe, pin, boot, release, leases},
+        {:subscribe, pin, boot, release, lease},
         owner,
-        %{capture: nil, pin: pin, runtime_id: boot} = state
+        %{capture: nil, pin: pin, runtime_id: boot, lease: lease} = state
       ) do
-    if node(owner) == node() and Fields.label?(release) and is_map(leases) and
-         bound?(state, leases) do
+    if node(owner) == node() and Fields.label?(release) and Lease.valid?(lease, pin) do
       admission =
         Admission.new(%{
           policy: state.policy,
@@ -40,7 +39,6 @@ defmodule GoodBase.Runtime.Production.EventBuffer.Capture do
          monitor: Process.monitor(owner),
          admission: admission,
          release: release,
-         leases: leases,
          pending: %{}
        }}
     else
@@ -52,15 +50,6 @@ defmodule GoodBase.Runtime.Production.EventBuffer.Capture do
     do: dispatch(message, sub, state)
 
   def handle(_, _, state), do: {{:error, :forbidden}, state.capture}
-
-  defp bound?(state, leases) do
-    Enum.all?(leases, fn {id, lease} ->
-      case state.rings[state.accounts[id]] do
-        %{handle: %{lease: ^lease}} -> true
-        _ -> false
-      end
-    end)
-  end
 
   defp dispatch({:terminal, ticket}, sub, _) do
     {Map.fetch(sub.pending, ticket), sub}
@@ -80,8 +69,8 @@ defmodule GoodBase.Runtime.Production.EventBuffer.Capture do
        ) do
     with {:ok, t} <- Map.fetch(sub.pending, ticket),
          true <- binding == trigger(state.policy, t),
-         %{handle: h} = ring <- state.rings[state.accounts[t.account_id]],
-         true <- h.lease == sub.leases[t.account_id] and Lease.valid?(h.lease, pin, t.account_id) do
+         %{} = ring <- state.rings[state.accounts[t.account_id]],
+         true <- Lease.valid?(state.lease, pin, t.account_id) do
       now = state.clock.()
       {{:ok, snapshot(ring, t, now)}, sub}
     else
@@ -101,15 +90,12 @@ defmodule GoodBase.Runtime.Production.EventBuffer.Capture do
     |> Map.merge(%{trigger_event_id: terminal.event_id, rule_id: rule.id, link: rule.link})
   end
 
-  @doc "Forget the revoked lease's queued work without disturbing other partitions."
-  @spec cancel(map() | nil, binary()) :: map() | nil
-  def cancel(nil, _), do: nil
+  @doc "Forget the queued work of a generation that lost its lease."
+  @spec cancel(map() | nil) :: map() | nil
+  def cancel(nil), do: nil
 
-  def cancel(sub, id) do
-    Enum.reduce(sub.pending, %{sub | leases: Map.delete(sub.leases, id)}, fn
-      {ticket, %{account_id: ^id}}, acc -> release(acc, ticket)
-      _, acc -> acc
-    end)
+  def cancel(sub) do
+    Enum.reduce(sub.pending, sub, fn {ticket, _}, acc -> release(acc, ticket) end)
   end
 
   defp release(sub, ticket) do
@@ -126,11 +112,10 @@ defmodule GoodBase.Runtime.Production.EventBuffer.Capture do
       when phase in ["stop", "exception"] do
     h = ring.handle
 
-    with true <- sub.leases[h.account_id] == h.lease,
-         %{terminal: nil} <- old.roots[root],
+    with %{terminal: nil} <- old.roots[root],
          %{terminal: %{} = terminal} = cut <- ring.roots[root],
          {:ok, at, 0} <- DateTime.from_iso8601(terminal.at) do
-      offer(sub, {h.fence, stamp}, %{
+      event = %{
         deployment: h.deployment,
         account_id: h.account_id,
         runtime_id: h.runtime_id,
@@ -146,7 +131,9 @@ defmodule GoodBase.Runtime.Production.EventBuffer.Capture do
         phase: if(phase == "stop", do: :stop, else: :exception),
         action: if(cut.action != "other", do: cut.action),
         duration_us: row["duration_us"]
-      })
+      }
+
+      offer(sub, {h.node.fence, stamp}, event)
     else
       _ -> sub
     end

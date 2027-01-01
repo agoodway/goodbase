@@ -48,7 +48,7 @@ defmodule GoodBase.Runtime.Production.StorageTest do
     for name <- ~w(runtime_nodes_expires_at_index runtime_quotas_expires_at_index
                    runtime_sealed_page runtime_incidents_expires_at_index
                    runtime_incidents_pending_until_index runtime_incident_links_due_at_index
-                   runtime_reverse_link) do
+                   runtime_reverse_link accounts_inactive_index) do
       assert [name] in indexes
     end
   end
@@ -64,13 +64,13 @@ defmodule GoodBase.Runtime.Production.StorageTest do
     reject_insert(%{pin | deployment: "other", digest: "invalid"})
   end
 
-  test "registration is scoped to account, deployment, policy, version and live boot", c do
+  test "registration is one row per boot, scoped to deployment, policy, version and live boot",
+       c do
     node = %NodeRegistration{
       deployment: c.pin.deployment,
       generation: c.pin.generation,
       digest: c.pin.digest,
       runtime_id: c.trigger.runtime_id,
-      account_id: c.b.account_id,
       release_id: "release-v1",
       last_seen_at: c.db_now,
       expires_at: DateTime.add(c.db_now, 15)
@@ -78,7 +78,6 @@ defmodule GoodBase.Runtime.Production.StorageTest do
 
     Repo.insert!(node)
     Repo.insert!(%{node | deployment: "other", release_id: "other"})
-    Repo.insert!(%{node | account_id: c.a.account_id, release_id: "foreign"})
 
     Repo.insert!(%{
       node
@@ -87,8 +86,8 @@ defmodule GoodBase.Runtime.Production.StorageTest do
         expires_at: c.db_now
     })
 
-    assert [%{release_id: "release-v1"}] = Repo.all(NodeRegistration.live(c.pin, c.b.account_id))
-    assert [] = Repo.all(NodeRegistration.live(%{c.pin | generation: 8}, c.b.account_id))
+    assert [%{release_id: "release-v1"}] = Repo.all(NodeRegistration.live(c.pin))
+    assert [] = Repo.all(NodeRegistration.live(%{c.pin | generation: 8}))
     reject_insert(%{node | deployment: "other2", expires_at: DateTime.add(c.db_now, 16)})
   end
 

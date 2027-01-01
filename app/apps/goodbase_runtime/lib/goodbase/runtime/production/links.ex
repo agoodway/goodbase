@@ -1,7 +1,7 @@
 defmodule GoodBase.Runtime.Production.Links do
   @moduledoc """
   Node-local attachment coordinator. Start before IncidentService with the
-  validated :policy, account :leases and trusted local :sink module. Work
+  validated :policy, the node's :lease and trusted local :sink module. Work
   lives in the database. Notifications only accelerate the next bounded scan.
   """
   use GenServer
@@ -63,14 +63,14 @@ defmodule GoodBase.Runtime.Production.Links do
   def init(opts) do
     Process.flag(:trap_exit, true)
     policy = Keyword.fetch!(opts, :policy)
-    leases = Keyword.fetch!(opts, :leases)
+    lease = Keyword.fetch!(opts, :lease)
     sink = Keyword.get(opts, :sink)
     if is_atom(sink), do: Code.ensure_loaded(sink)
 
     ctx = %{
       policy: policy,
       pin: Policy.pin(policy),
-      leases: leases,
+      lease: lease,
       sink: sink,
       limits: Policy.limits(policy)
     }

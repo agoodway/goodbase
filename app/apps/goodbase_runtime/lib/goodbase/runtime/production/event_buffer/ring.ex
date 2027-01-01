@@ -1,6 +1,6 @@
 defmodule GoodBase.Runtime.Production.EventBuffer.Ring do
   @moduledoc """
-  One lease's FIFO and root index. The node writer owns all partitions and
+  One account's FIFO and root index. The node writer owns all partitions and
   checks the net cost of tenant eviction before applying any mutation.
   Sequence numbers are root-relative and never renumber after eviction.
   """
@@ -32,10 +32,9 @@ defmodule GoodBase.Runtime.Production.EventBuffer.Ring do
          {:ok, cut} <- select(ring.roots[root], row.payload, before, state, now),
          {:ok, event} <- Event.commit(row, ring.handle.epoch, cut.rank + 1),
          true <- event.bytes <= limits.account_bytes,
-         next = insert(ring, root, cut, event, now),
+         next = ring |> insert(root, cut, event, now) |> trim(limits),
          true <- fits?(state, ring, next, limits) do
-      evictions = ring.count + 1 - next.count
-      Admission.removed(ring.handle, :eviction, evictions)
+      Admission.removed(ring.handle, :eviction, ring.count + 1 - next.count)
       next
     else
       {:error, reason} -> reject(ring, reason)
@@ -153,14 +152,13 @@ defmodule GoodBase.Runtime.Production.EventBuffer.Ring do
         bytes: ring.bytes + event.bytes,
         roots: Map.put(ring.roots, root, cut)
     }
-    |> trim(ring.handle.limits)
   end
 
-  defp trim(ring, limits)
-       when ring.count > limits.account_events or ring.bytes > limits.account_bytes,
-       do: trim(remove(ring), limits)
-
-  defp trim(ring, _), do: ring
+  defp trim(ring, limits) do
+    if ring.count > limits.account_events or ring.bytes > limits.account_bytes,
+      do: trim(remove(ring), limits),
+      else: ring
+  end
 
   defp remove(ring) do
     {{:value, {_, event}}, rows} = :queue.out(ring.rows)
@@ -183,6 +181,18 @@ defmodule GoodBase.Runtime.Production.EventBuffer.Ring do
         bytes: ring.bytes - event.bytes,
         roots: roots
     }
+  end
+
+  @doc "When `sweep/2` next has something to do, or nil while this history is empty."
+  def due(ring) do
+    # Atoms sort after numbers, so an absent time never wins.
+    case :queue.peek(ring.rows) do
+      {:value, {time, _}} ->
+        min(ring.next_seal, time + ring.handle.limits.history_seconds * 1_000_000)
+
+      :empty ->
+        ring.next_seal
+    end
   end
 
   @doc "Expire retained events and seal any terminal roots whose grace periods have elapsed."

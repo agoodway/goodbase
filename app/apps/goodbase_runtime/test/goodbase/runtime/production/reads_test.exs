@@ -7,12 +7,21 @@ defmodule GoodBase.Runtime.Production.ReadsTest do
   alias Ecto.Adapters.SQL.Sandbox
   alias GoodBase.{Accounts, Repo}
   alias GoodBase.Accounts.{Scope, User}
+  alias GoodBase.Runtime.Fixtures
   alias GoodBase.Runtime.Observation.Emitter.Context
   alias GoodBase.Runtime.Production.Access.{Approvals, Lease}
-  alias GoodBase.Runtime.Production.{Audit, EventBuffer, Policy, Reads}
+  alias GoodBase.Runtime.Production.{Audit, EventBuffer, Policy, Reads, Release}
   alias GoodBase.Runtime.Production.Directory.{Registration, Storage}
+  alias GoodBase.Runtime.Production.EventBuffer.Admission
   alias GoodBase.Runtime.Production.Reads.Cursor
-  alias GoodBase.Runtime.Production.Storage.{AccessEvent, NodeRegistration, PolicyPin, Quota}
+
+  alias GoodBase.Runtime.Production.Storage.{
+    AccessEvent,
+    NodeRegistration,
+    PolicyPin,
+    Quota
+  }
+
   alias GoodBase.Runtime.ProductionReader
 
   setup tags do
@@ -60,31 +69,28 @@ defmodule GoodBase.Runtime.Production.ReadsTest do
       user: user,
       account: account,
       access: access,
-      config: %{id: account.id, rules: []}
+      config: %{id: account.id, rules: [], aliases: %{{"Settings", "save"} => "orders.save"}}
     }
   end
 
   defp boot(c, opts \\ []) do
     id = Context.id("ri_")
 
+    sources = %{pin: fn -> Storage.pin("test") end, ledger_ready: &Audit.ready/0}
+
+    lease =
+      start_supervised!({Lease, policy: c.policy, sources: sources}, id: {id, :lease})
+
     buffer =
-      start_supervised!({EventBuffer, policy: c.policy, runtime_id: id, grace_ms: 0},
+      start_supervised!(
+        {EventBuffer, policy: c.policy, runtime_id: id, lease: lease, grace_ms: 0},
         id: {id, :buffer}
       )
 
-    sources = %{pin: fn -> Storage.pin("test") end, ledger_ready: &Audit.ready/0}
-
-    tenants =
+    handles =
       for tenant <- [c.a, c.b], into: %{} do
-        lease =
-          start_supervised!({Lease, policy: c.policy, account_id: tenant.id, sources: sources},
-            id: {id, tenant.id}
-          )
-
-        {:ok, handle} =
-          EventBuffer.bind(buffer, tenant.id, lease, %{{"Settings", "save"} => "orders.save"})
-
-        {tenant.id, %{lease: lease, handle: handle}}
+        {:ok, handle} = EventBuffer.bind(buffer, tenant.id)
+        {tenant.id, handle}
       end
 
     options = [
@@ -96,64 +102,33 @@ defmodule GoodBase.Runtime.Production.ReadsTest do
     ]
 
     server = start_supervised!({Reads, Keyword.merge(options, opts)}, id: id)
-    for {account, row} <- tenants, do: assert(:ok == Reads.heartbeat(server, account, row.lease))
-    %{server: server, id: id, tenants: tenants}
+    assert :ok == Reads.heartbeat(server, lease)
+    %{server: server, id: id, lease: lease, handles: handles}
   end
 
   defp stage(boot, tenant, count \\ 1) do
-    handle = boot.tenants[tenant.id].handle
+    handle = boot.handles[tenant.id]
+    frame = %{root: Context.id("root_"), span: Context.id("sp_"), emitter: Context.id("em_")}
+    source = {:live_view, "Settings", "save"}
+    measurements = %{total_time: native(42), query_time: native(30)}
 
-    ctx = %{
-      account_id: tenant.id,
-      deployment: "test",
-      runtime_id: boot.id,
-      epoch: handle.epoch,
-      root_id: Context.id("root_")
+    metadata = %{
+      type: :ecto_sql_query,
+      repo: Repo,
+      query: "SELECT never-disclose",
+      result: {:ok, nil}
     }
 
-    base = %{
-      "kind" => "lv.event",
-      "evidence" => "root",
-      "at" => DateTime.utc_now() |> DateTime.to_iso8601(),
-      "span_id" => Context.id("sp_"),
-      "root_id" => ctx.root_id,
-      "emitter_id" => Context.id("em_"),
-      "attrs" => %{"view" => "Settings", "event" => "save", "connected" => true}
-    }
+    query = {:query, measurements, metadata}
 
-    phases = ["start"] ++ List.duplicate("point", count) ++ ["stop"]
+    inputs =
+      [{source, :start, nil, nil}] ++ List.duplicate(query, count) ++ [{source, :stop, 900, nil}]
 
-    for {phase, n} <- Enum.with_index(phases, 1) do
-      event =
-        Map.merge(base, %{
-          "event_id" => Context.id("ev_"),
-          "phase" => phase,
-          "mono_us" => n,
-          "emitter_seq" => Integer.to_string(n)
-        })
-
-      assert :ok = EventBuffer.stage(handle, ctx, fn -> project(event, phase) end)
-    end
+    for {input, n} <- Enum.with_index(inputs, 1),
+        do: assert(:ok = Fixtures.record(handle, Map.put(frame, :seq, n), input))
   end
 
-  defp project(event, "start"), do: event
-  defp project(event, "stop"), do: Map.put(event, "duration_us", 900)
-
-  defp project(event, "point") do
-    Map.merge(event, %{
-      "kind" => "db.query",
-      "evidence" => "scoped",
-      "parent_span_id" => event["span_id"],
-      "span_id" => Context.id("sp_"),
-      "duration_us" => 42,
-      "attrs" => %{
-        "operation" => "SELECT",
-        "result" => "ok",
-        "query_us" => 30,
-        "repo" => "never-disclose"
-      }
-    })
-  end
+  defp native(us), do: System.convert_time_unit(us, :microsecond, :native)
 
   defp read(boot, tenant, operation, args \\ %{}, target \\ nil) do
     id = if operation in [:observations, :observation], do: target || boot.id
@@ -163,18 +138,11 @@ defmodule GoodBase.Runtime.Production.ReadsTest do
 
   test "only the affected tenant sees collector and probe gaps in history and audit", c do
     boot = boot(c)
-    handle = boot.tenants[c.a.id].handle
-
-    ctx = %{
-      account_id: c.a.id,
-      deployment: "test",
-      runtime_id: boot.id,
-      epoch: handle.epoch,
-      root_id: Context.id("root_")
-    }
+    %{token: {table, ref}} = boot.handles[c.a.id]
+    handle = Admission.lookup(table, ref)
 
     for reason <- [:sampling, :overload],
-        do: assert(:ok == EventBuffer.record_loss(handle, ctx, reason))
+        do: assert(:ok == Admission.charge(handle, reason))
 
     assert {:ok, :partial, page} = read(boot, c.a, :observations)
     codes = Enum.map(page["coverage"]["gaps"], & &1["code"])
@@ -190,17 +158,16 @@ defmodule GoodBase.Runtime.Production.ReadsTest do
 
   test "registration recovers after an ahead-of-database heartbeat without hiding the node", c do
     boot = boot(c)
-    lease = boot.tenants[c.a.id].lease
-    row = Repo.get_by!(NodeRegistration, runtime_id: boot.id, account_id: c.a.id)
+    row = Repo.get_by!(NodeRegistration, runtime_id: boot.id)
     future = DateTime.add(row.last_seen_at, 30)
 
     Repo.update!(
       Ecto.Changeset.change(row, last_seen_at: future, expires_at: DateTime.add(future, 15))
     )
 
-    assert :ok = Reads.heartbeat(boot.server, c.a.id, lease)
-    scope = Registration.scope(Policy.pin(c.policy), c.a.id)
-    store = Storage.callbacks(boot.id, "release", lease)
+    assert :ok = Reads.heartbeat(boot.server, boot.lease)
+    scope = Registration.scope(Policy.pin(c.policy))
+    store = Storage.callbacks(boot.id, "release", boot.lease)
     assert {:ok, renewed} = store.fetch.(scope, boot.id)
     assert DateTime.before?(renewed.last_seen, future)
     assert DateTime.diff(renewed.expires_at, renewed.last_seen) == 15
@@ -271,7 +238,7 @@ defmodule GoodBase.Runtime.Production.ReadsTest do
     :atomics.put(offset, 1, 60)
     assert {:error, :invalid_request} = read(b, c.a, :observations, args)
     assert {:ok, :partial, _} = read(b, c.a, :nodes)
-    registration = Repo.get_by!(NodeRegistration, runtime_id: b.id, account_id: c.a.id)
+    registration = Repo.get_by!(NodeRegistration, runtime_id: b.id)
 
     Repo.update!(
       Ecto.Changeset.change(registration,
@@ -301,21 +268,18 @@ defmodule GoodBase.Runtime.Production.ReadsTest do
   test "revocation prevents renewal and disclosure, with a durable denial", c do
     b = boot(c)
     stage(b, c.a)
-    lease = b.tenants[c.a.id].lease
-    assert {:error, :forbidden} = Reads.heartbeat(b.server, c.b.id, lease)
-    GenServer.stop(lease)
-    assert {:error, :forbidden} = Reads.heartbeat(b.server, c.a.id, lease)
-    assert {:error, :not_found} = read(b, c.a, :observations)
-    assert {:ok, :partial, nodes} = read(b, c.a, :nodes)
-    assert nodes["data"]["nodes"] == []
     assert :ok = ProductionReader.revoke(c.b.access)
     assert {:error, :forbidden} = read(b, c.b, :nodes)
     denied = Repo.get_by!(AccessEvent, reason: :forbidden)
     assert Repo.get_by!(AccessEvent, request_id: denied.request_id, disposition: :attempt)
+    GenServer.stop(b.lease)
+    assert {:error, :forbidden} = Reads.heartbeat(b.server, b.lease)
+    assert {:error, :not_found} = read(b, c.a, :observations)
+    assert {:ok, :partial, nodes} = read(b, c.a, :nodes)
+    assert nodes["data"]["nodes"] == []
     Repo.update_all(PolicyPin, set: [enabled: false])
-    assert {:error, :forbidden} = Reads.heartbeat(b.server, c.b.id, b.tenants[c.b.id].lease)
     assert {:error, :policy_unavailable} = read(b, c.a, :nodes)
-    assert Repo.aggregate(NodeRegistration, :count) == 2
+    assert Repo.aggregate(NodeRegistration, :count) == 1
   end
 
   test "an OAuth grant that changes or ends during a read is never disclosed", c do
@@ -380,7 +344,17 @@ defmodule GoodBase.Runtime.Production.ReadsTest do
     boot = boot(c)
     for tenant <- [c.a, c.b], do: assert({:ok, :partial, _} = read(boot, tenant, :nodes))
     scope = Scope.for_user(Repo.get!(User, c.a.user.id))
+    # Approvals read the policy a running generation booted with.
     put_env_on_exit(:goodbase_runtime, GoodBase.Runtime.Production, c.config)
+
+    put_env_on_exit(:goodbase_runtime, Release,
+      trusted_tls: true,
+      release_id: "release",
+      cursor_key: :crypto.strong_rand_bytes(32)
+    )
+
+    start_supervised!(Release)
+    :sys.get_state(Release)
     {:ok, _} = Approvals.revoke(scope, c.a.access.grant.id, c.a.id)
     assert {:error, :forbidden} = read(boot, c.a, :nodes)
     assert {:ok, :partial, _} = read(boot, c.b, :nodes)

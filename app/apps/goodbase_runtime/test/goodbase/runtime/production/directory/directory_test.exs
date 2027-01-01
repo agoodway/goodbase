@@ -54,7 +54,7 @@ defmodule GoodBase.Runtime.Production.DirectoryTest do
         }
     }
 
-    for node <- [local, remote], do: :ok = Directory.heartbeat(node, principal.account_id)
+    for node <- [local, remote], do: :ok = Directory.heartbeat(node)
 
     binding =
       TenantGrant.bind(
@@ -101,19 +101,19 @@ defmodule GoodBase.Runtime.Production.DirectoryTest do
   defp store(table) do
     %{
       register: fn row ->
-        true = :ets.insert(table, {{:row, row.account_id, row.runtime_id}, row})
+        true = :ets.insert(table, {{:row, row.deployment, row.runtime_id}, row})
         :ok
       end,
       fetch: fn scope, id ->
-        case :ets.lookup(table, {:row, scope.account_id, id}) do
+        case :ets.lookup(table, {:row, scope.deployment, id}) do
           [{_, row}] -> {:ok, row}
           [] -> :not_found
         end
       end,
       list: fn scope, target, limit ->
         rows =
-          for {{:row, account, id}, row} <- :ets.tab2list(table),
-              account == scope.account_id,
+          for {{:row, deployment, id}, row} <- :ets.tab2list(table),
+              deployment == scope.deployment,
               target in [nil, id],
               do: row
 
@@ -148,14 +148,13 @@ defmodule GoodBase.Runtime.Production.DirectoryTest do
 
   defp via(c, callback), do: %{c.ingress | transport: %{c.ingress.transport | send: callback}}
 
-  test "registers bounded tenant rows and publishes only opaque identity, release and last seen",
+  test "registers one bounded row per boot and publishes only opaque identity, release and last seen",
        c do
     assert Directory.heartbeat_ms() == 5_000
-    assert {:error, :forbidden} = Directory.heartbeat(c.local, "*")
     assert {:ok, row} = c.local.store.fetch.(c.list.binding, c.remote.runtime_id)
     assert DateTime.diff(row.expires_at, c.now, :microsecond) == 15_000_000
     assert row.policy == c.list.policy
-    assert row.account_id == c.principal.account_id
+    refute Map.has_key?(row, :account_id)
     replace_row(c, %{hostname: "SECRET", route: "SECRET"})
     assert {:ok, %{partial: false, nodes: nodes}} = Directory.discover(c.ingress, c.nodes)
     assert Enum.map(nodes, & &1["runtime_id"]) == [c.remote.runtime_id, c.local.runtime_id]
@@ -166,7 +165,7 @@ defmodule GoodBase.Runtime.Production.DirectoryTest do
 
     assert {:error, :invalid_request} = Directory.discover(c.local, c.nodes, 26)
     :ets.insert(c.table, {:pin, %{c.list.policy | enabled: false}})
-    assert {:error, :forbidden} = Directory.heartbeat(c.local, c.principal.account_id)
+    assert {:error, :forbidden} = Directory.heartbeat(c.local)
     assert {:error, :forbidden} = Directory.discover(c.local, c.nodes)
   end
 
@@ -221,7 +220,7 @@ defmodule GoodBase.Runtime.Production.DirectoryTest do
     :ets.insert(c.table, {:now, DateTime.add(c.now, 15, :second)})
     assert {:error, :node_unavailable} = Directory.route(c.local, c.here, c.request_id, %{})
     assert {:ok, %{nodes: [], partial: true}} = Directory.discover(c.ingress, c.nodes)
-    :ok = Directory.heartbeat(c.local, c.principal.account_id)
+    :ok = Directory.heartbeat(c.local)
     assert {:ok, _} = Directory.route(c.local, c.here, c.request_id, %{})
     assert {:error, :node_unavailable} = Directory.route(c.ingress, c.list, c.request_id, %{})
   end
@@ -234,19 +233,18 @@ defmodule GoodBase.Runtime.Production.DirectoryTest do
           {%{projection: "dev"}, :incompatible_version},
           {%{policy: %{c.list.policy | generation: 8}}, :node_unavailable},
           {%{last_seen: DateTime.add(c.now, 1, :second)}, :node_unavailable},
-          {%{deployment: "elsewhere"}, :not_found},
-          {%{account_id: c.other.account_id}, :not_found}
+          {%{deployment: "elsewhere"}, :not_found}
         ] do
       :ets.insert(
         c.table,
-        {{:row, original.account_id, original.runtime_id}, Map.merge(original, changes)}
+        {{:row, original.deployment, original.runtime_id}, Map.merge(original, changes)}
       )
 
       assert {:error, ^reason} = Directory.route(c.ingress, c.list, c.request_id, %{})
       assert {:ok, %{nodes: [_], partial: true}} = Directory.discover(c.ingress, c.nodes)
     end
 
-    :ets.delete(c.table, {:row, original.account_id, original.runtime_id})
+    :ets.delete(c.table, {:row, original.deployment, original.runtime_id})
     assert {:error, :not_found} = Directory.route(c.ingress, c.list, c.request_id, %{})
     refute_received {:sent, _, _}
   end
@@ -437,7 +435,7 @@ defmodule GoodBase.Runtime.Production.DirectoryTest do
         end
     }
 
-    :ok = Directory.heartbeat(dir, c.principal.account_id)
+    :ok = Directory.heartbeat(dir)
 
     assert {:error, :deadline} =
              Directory.route(dir, grant(dir, c.here.binding), c.request_id, %{})
@@ -468,7 +466,7 @@ defmodule GoodBase.Runtime.Production.DirectoryTest do
     dir =
       via(c, fn _, packet ->
         response = Directory.accept(c.remote, packet)
-        :ets.delete(c.table, {:row, c.principal.account_id, c.remote.runtime_id})
+        :ets.delete(c.table, {:row, c.list.binding.deployment, c.remote.runtime_id})
         response
       end)
 

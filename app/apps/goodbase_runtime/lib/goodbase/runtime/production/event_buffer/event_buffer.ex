@@ -1,8 +1,13 @@
 defmodule GoodBase.Runtime.Production.EventBuffer do
   @moduledoc """
   Passive node writer for a single runtime and policy generation. Start only
-  in the production composition. Bind each authorized account's Access.Lease
-  once. A binding is private to the emitter and dies with either process.
+  in the production composition, with the node's Access.Lease. An account is
+  bound by its first event and forgotten once it has been idle for a history
+  window and the life of a page cursor. All bindings die with either process.
+
+  Each account's history has a deadline in an ordered table: when its next row
+  expires or its next observation is sealed. A pass looks only at deadlines that
+  have come, so accounts without recent events cost it nothing.
 
   HISTORY supplies trusted account context at the authenticated boundary and
   propagates it alongside the root. Reads take grants from Access.Gate inside
@@ -13,49 +18,50 @@ defmodule GoodBase.Runtime.Production.EventBuffer do
 
   alias GoodBase.Runtime.Observation.Store.Ingress
   alias GoodBase.Runtime.Production.Access.Lease
+  alias GoodBase.Runtime.Production.EventBuffer.{Admission, Capture, Draft, Reader, Ring}
   alias GoodBase.Runtime.Production.{Fields, Policy, TenantGrant}
-  alias GoodBase.Runtime.Production.EventBuffer.{Admission, Capture, Projection, Reader, Ring}
 
-  @type context :: %{
-          deployment: binary(),
-          account_id: binary(),
-          runtime_id: binary(),
-          epoch: binary(),
-          root_id: binary()
-        }
+  # A cursor stays valid for this long, and an evicted history would refuse it.
+  @cursor_us 60_000_000
+  # One pass never keeps staged events waiting for a long run of evictions.
+  @evictions 64
+
   @type binding_handle :: %{
           token: {:ets.tid(), reference()},
           epoch: binary(),
-          origin_native: integer(),
-          anchor_utc: DateTime.t()
+          anchor_us: integer()
+        }
+  @typedoc "What the node's collector shares with this writer."
+  @type source :: %{
+          bindings: :ets.tid(),
+          slots: :ets.tid(),
+          tables: [:ets.tid()],
+          node: Admission.node_state(),
+          clock: (-> integer()),
+          watch: Lease.watch(),
+          lease: pid(),
+          pin: Policy.pin(),
+          runtime_id: binary()
         }
   @type result :: {:ok, map()} | {:error, atom()}
 
-  @doc "Use one writer per node. The optional clock returns elapsed epoch microseconds."
+  @doc "Use one writer per node, with its :lease. The optional clock returns elapsed epoch microseconds."
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts)
 
-  @doc "Registers one live lease. Supply trusted {module, event} to action mappings."
-  @spec bind(pid(), binary(), pid(), map()) :: {:ok, binding_handle()} | {:error, atom()}
-  def bind(server, account_id, lease, aliases \\ %{}),
-    do: GenServer.call(server, {:bind, account_id, lease, aliases})
+  @doc "The tables and counters that producers share with this writer."
+  @spec source(pid()) :: source()
+  def source(server), do: GenServer.call(server, :source)
 
-  @doc "Projects only after matching the trusted context against the live partition."
-  @spec stage(binding_handle(), context(), (-> map())) :: :ok | {:error, atom()}
-  def stage(%{token: token}, context, producer), do: Admission.stage(token, context, producer)
-  def stage(_, _, _), do: {:error, :unbound}
+  @doc "Bind an account from the calling process, exactly as its first event does."
+  @spec bind(pid(), binary()) :: {:ok, binding_handle()} | {:error, :unbound}
+  def bind(server, account_id) do
+    %{bindings: table} = source(server)
 
-  @doc "Record an attributable upstream gap without manufacturing an event."
-  @spec record_loss(
-          binding_handle(),
-          context(),
-          :projection | :context_lost | :handler_down | :overload | :sampling
-        ) ::
-          :ok | {:error, atom()}
-  def record_loss(%{token: token}, context, reason),
-    do: Admission.record_loss(token, context, reason)
-
-  def record_loss(_, _, _), do: {:error, :unbound}
+    with {:ok, handle} <- Admission.fetch(table, account_id) do
+      {:ok, %{token: {table, handle.ref}, epoch: handle.epoch, anchor_us: handle.anchor_us}}
+    end
+  end
 
   @doc "Tenant keyset page. Pass :limit, :action and verified :before and :as_of fields."
   @spec list(pid(), TenantGrant.grant(), map()) :: result()
@@ -76,9 +82,11 @@ defmodule GoodBase.Runtime.Production.EventBuffer do
   def init(opts) do
     policy = Keyword.fetch!(opts, :policy)
     runtime_id = Keyword.fetch!(opts, :runtime_id)
+    lease = Keyword.fetch!(opts, :lease)
     grace = Keyword.get(opts, :grace_ms, 500)
 
-    if Fields.id?(runtime_id, "ri_") and grace in 0..5000 do
+    with true <- Fields.id?(runtime_id, "ri_") and grace in 0..5000,
+         {:ok, watch} <- Lease.watch(lease, Policy.pin(policy)) do
       ingress = Ingress.new(Keyword.get(opts, :capacity, 512), nil)
       origin = ingress.origin_native
 
@@ -88,54 +96,57 @@ defmodule GoodBase.Runtime.Production.EventBuffer do
             System.convert_time_unit(System.monotonic_time() - origin, :native, :microsecond)
           end
 
+      Process.monitor(lease)
       Process.send_after(self(), :drain, 10)
 
-      {:ok,
-       %{
-         ingress: ingress,
-         runtime_id: runtime_id,
-         policy: policy,
-         pin: Policy.pin(policy),
-         clock: clock,
-         utc: opts[:utc] || (&DateTime.utc_now/0),
-         grace: grace * 1000,
-         bindings: :ets.new(__MODULE__, [:protected, read_concurrency: true]),
-         rate: :atomics.new(1, []),
-         capture: nil,
-         rings: %{},
-         accounts: %{},
-         count: 0,
-         bytes: 0,
-         roots: 0
-       }}
+      state = %{
+        ingress: ingress,
+        runtime_id: runtime_id,
+        policy: policy,
+        pin: Policy.pin(policy),
+        lease: lease,
+        watch: watch,
+        clock: clock,
+        utc: opts[:utc] || (&DateTime.utc_now/0),
+        grace: grace * 1000,
+        keep: Policy.limits(policy).history_seconds * 1_000_000 + @cursor_us,
+        bindings: :ets.new(__MODULE__, [:public, read_concurrency: true]),
+        due: :ets.new(__MODULE__, [:ordered_set]),
+        idle: :ets.new(__MODULE__, [:ordered_set]),
+        node: Admission.node_state(),
+        shared: %{},
+        capture: nil,
+        rings: %{},
+        accounts: %{},
+        count: 0,
+        bytes: 0,
+        roots: 0,
+        empty: {true, true}
+      }
+
+      shared =
+        for {key, settings} <- Policy.settings(policy), into: %{} do
+          shared = Admission.shared(state, key, settings)
+          Admission.publish(shared, settings)
+          {key, shared}
+        end
+
+      {:ok, %{state | shared: shared}}
     else
-      {:stop, :invalid_configuration}
+      _ -> {:stop, :invalid_configuration}
     end
   end
 
   @impl true
-  def handle_call({:bind, id, lease, aliases}, _, state) do
-    with {:ok, _} <- Policy.account(state.policy, state.pin, id),
-         false <- Map.has_key?(state.accounts, id),
-         true <- Projection.aliases?(aliases),
-         true <- Lease.valid?(lease, state.pin, id) do
-      handle = Admission.new(state, id, lease, aliases)
-      :ets.insert(state.bindings, {handle.ref, handle})
+  def handle_call(:source, _, state) do
+    tables = [state.bindings, state.ingress.slots, state.due, state.idle]
 
-      binding =
-        state.ingress
-        |> Map.take([:epoch, :origin_native, :anchor_utc])
-        |> Map.put(:token, {state.bindings, handle.ref})
+    source =
+      state
+      |> Map.take([:bindings, :node, :clock, :watch, :lease, :pin, :runtime_id])
+      |> Map.merge(%{slots: state.ingress.slots, tables: tables})
 
-      {:reply, {:ok, binding},
-       %{
-         state
-         | rings: Map.put(state.rings, handle.ref, Ring.new(handle)),
-           accounts: Map.put(state.accounts, id, handle.ref)
-       }}
-    else
-      _ -> {:reply, {:error, :unbound}, state}
-    end
+    {:reply, source, state}
   end
 
   def handle_call({:capture, request}, {owner, _}, state) do
@@ -153,6 +164,7 @@ defmodule GoodBase.Runtime.Production.EventBuffer do
   @impl true
   def handle_info(:drain, state) do
     {state, count} = drain(state)
+    state = state |> evict(state.clock.(), @evictions) |> tidy()
     Process.send_after(self(), :drain, if(count == 128, do: 0, else: 10))
     {:noreply, state}
   end
@@ -160,7 +172,10 @@ defmodule GoodBase.Runtime.Production.EventBuffer do
   def handle_info({:DOWN, ref, :process, _, _}, %{capture: %{monitor: ref}} = state),
     do: {:noreply, %{state | capture: nil}}
 
-  def handle_info({:DOWN, ref, :process, _, _}, state), do: {:noreply, revoke(state, ref)}
+  def handle_info({:DOWN, _, :process, lease, _}, %{lease: lease} = state),
+    do: {:noreply, purge(state)}
+
+  def handle_info({:bound, id}, state), do: {:noreply, state |> adopt(id) |> elem(0)}
 
   @impl true
   def format_status(status), do: Map.new(status, fn {key, _} -> {key, :redacted} end)
@@ -172,50 +187,120 @@ defmodule GoodBase.Runtime.Production.EventBuffer do
          query
        )
        when deployment == pin.deployment do
-    ref = state.accounts[id]
-
-    case state.rings[ref] do
-      nil ->
-        {{:error, :not_found}, state}
-
-      ring ->
-        if valid?(ring, state) do
-          current = Ring.sweep(ring, state.clock.())
-          {Reader.read(current, state, grant, query), replace(state, ring, current)}
-        else
-          {{:error, :not_found}, revoke(state, ref)}
-        end
+    with true <- Lease.valid?(state.lease, pin, id),
+         {state, %{} = ring} <- adopt(state, id) do
+      current = Ring.sweep(ring, state.clock.())
+      {Reader.read(current, state, grant, query), replace(state, ring, current)}
+    else
+      false -> {{:error, :not_found}, state}
+      {state, nil} -> {Reader.read(unbound(state, id), state, grant, query), state}
     end
   end
 
   defp authorized(state, _, _), do: {{:error, :not_found}, state}
 
-  defp valid?(ring, state), do: Lease.valid?(ring.handle.lease, state.pin, ring.handle.account_id)
+  # A recorded account without recent events has an empty history, not an unknown one.
+  defp unbound(state, id),
+    do: Ring.new(Admission.new(state.shared[:all] || Map.fetch!(state.shared, id), id))
 
-  defp revoke(state, ref) do
-    case state.rings[ref] do
-      nil ->
+  # Producers publish bindings, so the writer finds one by its account or by a staged row.
+  defp adopt(state, key) do
+    ref = if is_reference(key), do: key, else: state.accounts[key]
+
+    with nil <- state.rings[ref],
+         %{} = handle <- Admission.adopt(state.bindings, state.shared, key) do
+      ring = Ring.new(handle)
+      :ets.insert(state.idle, {{state.clock.() + state.keep, handle.ref}})
+
+      state = %{
         state
+        | rings: Map.put(state.rings, handle.ref, ring),
+          accounts: Map.put(state.accounts, handle.account_id, handle.ref)
+      }
 
-      ring ->
-        :ets.delete(state.bindings, ref)
-        :ets.match_delete(state.ingress.slots, {:_, {:_, :_, {ref, :_, :_}}})
-        Process.demonitor(ref, [:flush])
-        state = replace(state, ring, Ring.new(ring.handle))
-
-        %{
-          state
-          | capture: Capture.cancel(state.capture, ring.handle.account_id),
-            accounts: Map.delete(state.accounts, ring.handle.account_id),
-            rings: Map.delete(state.rings, ref)
-        }
+      {state, ring}
+    else
+      nil -> {state, nil}
+      ring -> {state, ring}
     end
   end
 
-  defp replace(state, old, new) do
+  defp evict(state, _, 0), do: state
+
+  defp evict(state, now, left) do
+    case :ets.first(state.idle) do
+      {time, ref} = key when time <= now ->
+        :ets.delete(state.idle, key)
+        state |> retire(state.rings[ref], now) |> evict(now, left - 1)
+
+      _ ->
+        state
+    end
+  end
+
+  defp retire(state, %{count: 0, handle: handle}, now) do
+    case Admission.evict(handle, now - state.keep) do
+      :evicted ->
+        %{
+          state
+          | rings: Map.delete(state.rings, handle.ref),
+            accounts: Map.delete(state.accounts, handle.account_id)
+        }
+
+      {:used, at} ->
+        :ets.insert(state.idle, {{at + state.keep, handle.ref}})
+        state
+    end
+  end
+
+  defp retire(state, ring, now) do
+    :ets.insert(state.idle, {{now + state.keep, ring.handle.ref}})
+    state
+  end
+
+  # An idle writer allocates too little to collect what it dropped, and the collector
+  # would keep paying for that on every check. Collect once when the last event is
+  # gone and once when the last binding is. Both need a whole history window first.
+  # The minor pass moves the remaining bindings to the old heap, out of later passes.
+  defp tidy(state) do
+    empty = {state.count == 0, state.rings == %{}}
+
+    if empty > state.empty do
+      :erlang.garbage_collect()
+      :erlang.garbage_collect(self(), type: :minor)
+    end
+
+    %{state | empty: empty}
+  end
+
+  # Losing the lease ends this generation for every account at once.
+  defp purge(state) do
+    for table <- [state.bindings, state.ingress.slots, state.due, state.idle],
+        do: :ets.delete_all_objects(table)
+
     %{
       state
-      | rings: Map.put(state.rings, new.handle.ref, new),
+      | capture: Capture.cancel(state.capture),
+        rings: %{},
+        accounts: %{},
+        count: 0,
+        bytes: 0,
+        roots: 0
+    }
+  end
+
+  defp replace(state, old, new) do
+    ref = new.handle.ref
+    {before, next} = {Ring.due(old), Ring.due(new)}
+
+    if before != next do
+      if before, do: :ets.delete(state.due, {before, ref})
+      if next, do: :ets.insert(state.due, {{next, ref}})
+    end
+
+    %{
+      state
+      | rings: Map.put(state.rings, ref, new),
         count: state.count + new.count - old.count,
         bytes: state.bytes + new.bytes - old.bytes,
         roots: state.roots + map_size(new.roots) - map_size(old.roots)
@@ -225,42 +310,36 @@ defmodule GoodBase.Runtime.Production.EventBuffer do
   defp drain(state) do
     state = sweep(state)
     batch = Ingress.batch(state.ingress)
-    {Enum.reduce(batch, state, &write/2), length(batch)}
+
+    # Leave every remaining ticket in order until the renewal resolves.
+    Enum.reduce_while(batch, {state, length(batch)}, fn ticket, {state, count} ->
+      case write(ticket, state) do
+        :pending -> {:halt, {state, 0}}
+        state -> {:cont, {state, count}}
+      end
+    end)
   end
 
-  defp sweep(state) do
-    now = state.clock.()
+  defp sweep(state), do: sweep(state, state.clock.())
 
-    Enum.reduce(state.rings, state, fn {_, ring}, acc ->
-      replace(acc, ring, Ring.sweep(ring, now))
-    end)
+  defp sweep(state, now) do
+    case :ets.first(state.due) do
+      {time, ref} when time <= now ->
+        ring = Map.fetch!(state.rings, ref)
+        state |> replace(ring, Ring.sweep(ring, now)) |> sweep(now)
+
+      _ ->
+        state
+    end
   end
 
   defp write({ticket, slot}, state) do
     slots = state.ingress.slots
     match = [{{slot, {ticket, :_, :_}}, [], [true]}]
 
-    with [{_, {^ticket, event, {ref, {before, stamp}, staged}}}] <- :ets.lookup(slots, slot),
-         {:ok, ring} <- Map.fetch(state.rings, ref) do
-      cond do
-        not valid?(ring, state) ->
-          revoke(state, ref)
-
-        :ets.select_delete(slots, match) == 0 ->
-          state
-
-        :atomics.get(ring.handle.fence, 1) != stamp ->
-          Admission.drop(ring.handle, :overload)
-          state
-
-        true ->
-          now = state.clock.()
-          current = Ring.sweep(ring, now)
-          state = replace(state, ring, current)
-          next = commit(state, current, event, before, now, staged)
-          state = replace(state, current, next)
-          %{state | capture: Capture.commit(state.capture, current, next, event.payload, stamp)}
-      end
+    with [{_, {^ticket, event, {ref, stage, staged}}}] <- :ets.lookup(slots, slot),
+         {state, ring} <- adopt(state, ref) do
+      claim(state, ring, match, {event, stage, staged})
     else
       _ ->
         :ets.select_delete(slots, match)
@@ -268,12 +347,61 @@ defmodule GoodBase.Runtime.Production.EventBuffer do
     end
   end
 
-  defp commit(state, ring, event, before, now, staged) do
+  defp claim(state, %{handle: handle} = ring, match, {event, stage, staged}) do
+    {before, stamp, terminal} = stage
+    slots = state.ingress.slots
+    result = Draft.materialize(event, handle)
+
+    with :current <- Lease.status(handle.watch, handle.account_id),
+         1 <- :ets.select_delete(slots, match),
+         ^stamp <- :atomics.get(handle.node.fence, 1) do
+      append(state, ring, result, {before, stamp}, staged)
+    else
+      :pending ->
+        :pending
+
+      :expired ->
+        purge(state)
+
+      :inactive ->
+        if :ets.select_delete(slots, match) == 1, do: Admission.drop(handle, :context_lost)
+        state
+
+      0 ->
+        state
+
+      _changed ->
+        Admission.shed_row(handle, terminal)
+        state
+    end
+  end
+
+  defp append(state, ring, result, {before, stamp}, staged) do
+    case result do
+      {:ok, event} when event.bytes <= ring.handle.limits.event_bytes ->
+        now = state.clock.()
+        current = Ring.sweep(ring, now)
+        state = replace(state, ring, current)
+        next = commit(state, current, event, before, now, staged)
+        state = replace(state, current, next)
+        %{state | capture: Capture.commit(state.capture, current, next, event.payload, stamp)}
+
+      error ->
+        Admission.drop(
+          ring.handle,
+          if(error == {:error, :projection}, do: :projection, else: :oversize)
+        )
+
+        state
+    end
+  end
+
+  defp commit(state, ring, row, before, now, staged) do
     if now - staged >= ring.handle.limits.history_seconds * 1_000_000 do
       Admission.drop(ring.handle, :expired)
       ring
     else
-      Ring.append(ring, event, before, state, now)
+      Ring.append(ring, row, before, state, now)
     end
   end
 end

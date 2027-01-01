@@ -2,7 +2,7 @@ defmodule GoodBase.Runtime.Production.Collector.Memory do
   @moduledoc """
   Samples the collector and EventBuffer outside the emitter. Process memory
   excludes ref-counted binaries and ETS reports words. Count shared binaries
-  once across both processes and include the staging and both binding tables.
+  once across both processes and include the staging, binding and deadline tables.
   """
 
   @doc "Returns recorder bytes for this writer generation, tolerating concurrent teardown."

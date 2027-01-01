@@ -1,21 +1,80 @@
 defmodule GoodBase.Runtime.Production.Collector.Breaker do
   @moduledoc """
-  Collector-owned monotonic windows. Producers increment one of three buckets.
-  For nearest-rank p99 the tail must exceed one percent to cross the boundary.
-  A separate equality bucket keeps recovery strictly below the trip threshold.
+  Collector-owned monotonic windows of tracked callbacks (roots). A root's
+  terminal handler records the Runtime handler time it spent across all of its
+  events into the window its terminal entered. A window is above the limit when
+  at least three of its roots, and more than one percent of them, spent more
+  than `limit_ns/0`. Two
+  consecutive closed windows above the limit trip the breaker, and a probe
+  closes it only with a recorded window that is not above. Events outside a
+  tracked callback never reach a window.
   """
 
   @window 10_000_000_000
   @cooldown 60_000_000_000
-  @threshold 100_000
+  # The single per-root limit. Recalibrate from the Runtime handler baseline.
+  @limit 2_000_000
+  # At a few saves per second one slow save is already over 1% of a window.
+  @min_over 3
   @memory_limit 32 * 1024 * 1024
+  # Counter slots of one window bucket.
+  @roots 1
+  @over 2
+  @runtime_ns 3
 
   @type mode :: :closed | :open | :probe
+  @typedoc """
+  The roots one window recorded. :roots counts terminals, :roots_over_limit
+  those whose Runtime handler time exceeded `limit_ns/0`, and :runtime_ns sums
+  every recorded root's time. :verdict is :above when roots_over_limit >= 3 and
+  roots_over_limit * 100 > roots.
+  """
+  @type summary :: %{
+          roots: non_neg_integer(),
+          roots_over_limit: non_neg_integer(),
+          runtime_ns: non_neg_integer(),
+          verdict: :empty | :below | :above
+        }
+  @typedoc """
+  One finished window and the decision it caused. :deadline_ns is the monotonic
+  end of the recorded bucket and :mode is the mode before the decision. Skipped
+  windows have no entry, so they appear only as a gap between deadlines.
+  """
+  @type window :: %{
+          mode: :closed | :probe,
+          deadline_ns: integer(),
+          roots: non_neg_integer(),
+          roots_over_limit: non_neg_integer(),
+          runtime_ns: non_neg_integer(),
+          verdict: :empty | :below | :above,
+          decision: :advance | :cost | :probe_failed | :recovered,
+          consecutive: 0..2
+        }
+  @typedoc """
+  Operator data without bindings, counter references or timestamps. :limit_ns
+  is the per-root limit the windows were judged against.
+  """
+  @type status :: %{
+          mode: mode(),
+          reason: nil | :cost | :memory | :probe_failed,
+          memory_bytes: non_neg_integer(),
+          trips: non_neg_integer(),
+          consecutive: 0..1,
+          limit_ns: pos_integer(),
+          last_window: summary() | nil,
+          suppressed_callbacks: non_neg_integer(),
+          suppressed_events: non_neg_integer()
+        }
   @type t :: %{
           required(:trips) => non_neg_integer(),
           required(:deadline) => integer(),
+          required(:windows) => [window()],
           optional(atom()) => term()
         }
+
+  @doc "Runtime handler nanoseconds one root may spend before it counts against the window."
+  @spec limit_ns() :: pos_integer()
+  def limit_ns, do: @limit
 
   @doc "Starts a fresh generation at the supplied monotonic nanosecond timestamp."
   @spec new(integer()) :: t()
@@ -30,6 +89,7 @@ defmodule GoodBase.Runtime.Production.Collector.Breaker do
       trips: 0,
       consecutive: 0,
       last_window: nil,
+      windows: [],
       memory_bytes: 0,
       shed: :counters.new(1, [:atomics])
     }
@@ -37,7 +97,7 @@ defmodule GoodBase.Runtime.Production.Collector.Breaker do
 
   defp buckets, do: :counters.new(3, [:atomics])
 
-  @doc "Publishes one coherent gate and two adjacent sample windows to producers."
+  @doc "Publishes one coherent gate and two adjacent windows to producers."
   @spec publish(t(), :ets.tid()) :: true
   def publish(state, table) do
     :ets.insert(
@@ -68,54 +128,76 @@ defmodule GoodBase.Runtime.Production.Collector.Breaker do
     end
   end
 
-  @doc "Records a callback duration in nanoseconds without allocating a sample list."
-  @spec sample(:counters.counters_ref() | nil, integer()) :: :ok
-  def sample(nil, _), do: :ok
-  def sample(bucket, ns) when ns < @threshold, do: :counters.add(bucket, 1, 1)
-  def sample(bucket, @threshold), do: :counters.add(bucket, 2, 1)
-  def sample(bucket, _), do: :counters.add(bucket, 3, 1)
+  @doc """
+  Records one root's total Runtime handler time in nanoseconds. Only a tracked
+  callback's terminal handler calls this, once per root.
+  """
+  @spec record(:counters.counters_ref() | nil, integer()) :: :ok
+  def record(nil, _), do: :ok
 
-  @doc "Checks memory every tick and consumes only elapsed windows, including on delayed ticks."
+  def record(bucket, ns) do
+    :counters.add(bucket, @roots, 1)
+    :counters.add(bucket, @runtime_ns, ns)
+    if ns > @limit, do: :counters.add(bucket, @over, 1), else: :ok
+  end
+
+  @doc """
+  Checks memory every tick and consumes only elapsed windows, including on delayed ticks.
+  :windows holds the decisions of this check alone, oldest first and at most two.
+  """
   @spec check(t(), integer(), non_neg_integer()) :: t()
   def check(state, now, bytes) do
-    state = %{state | memory_bytes: bytes}
+    state = %{state | memory_bytes: bytes, windows: []}
 
     cond do
       state.mode == :open and now < state.deadline -> state
       bytes >= @memory_limit -> trip(state, now, :memory)
       now < state.deadline -> state
       state.mode == :open -> restart(state, now, :probe)
-      true -> finish(state, now)
+      true -> finish(state, now, state.deadline)
     end
   end
 
-  defp finish(state, now) do
+  defp finish(state, now, ended) do
     window = summary(state.current)
-    high = window.p99 == :above
-    state = %{state | last_window: window}
+    high = window.verdict == :above
 
-    cond do
-      state.mode == :probe and window.p99 == :below -> restart(state, now, :closed)
-      state.mode == :probe -> trip(state, now, :probe_failed)
-      high and state.consecutive == 1 -> trip(state, now, :cost)
-      true -> advance(state, now, high)
+    decision = decision(state.mode, window.verdict, state.consecutive)
+
+    entry =
+      Map.merge(window, %{
+        mode: state.mode,
+        deadline_ns: ended,
+        decision: decision,
+        consecutive: if(high, do: state.consecutive + 1, else: 0)
+      })
+
+    state = %{state | last_window: window, windows: state.windows ++ [entry]}
+
+    case decision do
+      :advance -> advance(state, now, high)
+      :recovered -> restart(state, now, :closed)
+      reason -> trip(state, now, reason)
     end
   end
+
+  defp decision(:probe, :below, _), do: :recovered
+  defp decision(:probe, _, _), do: :probe_failed
+  defp decision(:closed, :above, 1), do: :cost
+  defp decision(:closed, _, _), do: :advance
 
   defp summary(bucket) do
-    equal = :counters.get(bucket, 2)
-    above = :counters.get(bucket, 3)
-    count = :counters.get(bucket, 1) + equal + above
+    [roots, over, runtime_ns] =
+      for slot <- [@roots, @over, @runtime_ns], do: :counters.get(bucket, slot)
 
-    p99 =
+    verdict =
       cond do
-        count == 0 -> :empty
-        above * 100 > count -> :above
-        (above + equal) * 100 > count -> :equal
+        roots == 0 -> :empty
+        over >= @min_over and over * 100 > roots -> :above
         true -> :below
       end
 
-    %{samples: count, p99: p99}
+    %{roots: roots, roots_over_limit: over, runtime_ns: runtime_ns, verdict: verdict}
   end
 
   defp advance(state, now, high) do
@@ -129,7 +211,9 @@ defmodule GoodBase.Runtime.Production.Collector.Breaker do
 
     if now >= state.deadline do
       elapsed = div(now - state.deadline, @window)
-      state = finish(%{state | deadline: state.deadline + elapsed * @window}, now)
+      # The bucket was sampled until this deadline, before any skipped windows.
+      ended = state.deadline
+      state = finish(%{state | deadline: ended + elapsed * @window}, now, ended)
       if elapsed > 0, do: %{state | consecutive: 0}, else: state
     else
       state
@@ -160,11 +244,21 @@ defmodule GoodBase.Runtime.Production.Collector.Breaker do
     }
   end
 
-  @doc "Returns aggregate operator data without bindings, counter references or timestamps."
-  @spec status(t()) :: map()
+  @doc """
+  Returns aggregate operator data without bindings, counter references or timestamps.
+  Suppression counts telemetry events, so one callback can add several. The
+  :suppressed_callbacks key is the original name for :suppressed_events.
+  """
+  @spec status(t()) :: status()
   def status(state) do
+    suppressed = :counters.get(state.shed, 1)
+
     state
     |> Map.take([:mode, :reason, :memory_bytes, :trips, :consecutive, :last_window])
-    |> Map.put(:suppressed_callbacks, :counters.get(state.shed, 1))
+    |> Map.merge(%{
+      limit_ns: @limit,
+      suppressed_callbacks: suppressed,
+      suppressed_events: suppressed
+    })
   end
 end

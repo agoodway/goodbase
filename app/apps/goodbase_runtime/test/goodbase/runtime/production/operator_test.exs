@@ -4,7 +4,6 @@ defmodule GoodBase.Runtime.Production.OperatorTest do
   import Ecto.Query
   import ExUnit.CaptureLog
   alias Ecto.Adapters.SQL.Sandbox
-  alias GoodBase.Accounts.Account
   alias GoodBase.Repo
   alias GoodBase.Runtime.Production.Access.Lease
   alias GoodBase.Runtime.Production.{Audit, Operator, Policy}
@@ -116,11 +115,10 @@ defmodule GoodBase.Runtime.Production.OperatorTest do
 
     sources = %{
       pin: fn -> Storage.pin(c.deployment) end,
-      account: fn id -> %Account{id: id, status: :active} end,
       ledger_ready: &Audit.ready/0
     }
 
-    lease = start_supervised!({Lease, policy: policy, account_id: c.id, sources: sources})
+    lease = start_supervised!({Lease, policy: policy, sources: sources})
     ref = Process.monitor(lease)
     assert Lease.valid?(lease, Policy.pin(policy), c.id)
     assert {:ok, :applied} = Operator.disable(c.deployment, 7)

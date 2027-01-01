@@ -2,7 +2,7 @@ defmodule GoodBase.Runtime.Production.Reads do
   @moduledoc """
   Trusted production read composition. Start once per boot, after EventBuffer.
   Only the ingress process sees the authenticated caller. No handler sends bytes.
-  RELEASE renews each bound account with heartbeat/3 every Directory.heartbeat_ms/0.
+  RELEASE renews this boot with heartbeat/2 every Directory.heartbeat_ms/0.
   """
   use GenServer
 
@@ -15,15 +15,15 @@ defmodule GoodBase.Runtime.Production.Reads do
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts)
 
-  @doc "Renew only this boot's registration under its current tenant collection lease."
-  @spec heartbeat(pid(), binary(), pid()) :: :ok | {:error, atom()}
-  def heartbeat(server, account_id, lease) do
+  @doc "Renew only this boot's registration under its current collection lease."
+  @spec heartbeat(pid(), pid()) :: :ok | {:error, atom()}
+  def heartbeat(server, lease) do
     state = GenServer.call(server, :config)
 
     with true <- Process.alive?(state.buffer),
-         true <- Lease.valid?(lease, Policy.pin(state.policy), account_id),
-         :ok <- Directory.heartbeat(directory(state, lease), account_id) do
-      GenServer.call(server, {:registered, account_id, lease})
+         true <- Lease.valid?(lease, Policy.pin(state.policy)),
+         :ok <- Directory.heartbeat(directory(state, lease)) do
+      GenServer.call(server, {:registered, lease})
     else
       false -> {:error, :forbidden}
       error -> error
@@ -105,7 +105,7 @@ defmodule GoodBase.Runtime.Production.Reads do
         principal: opts[:principal] || (&Principal.resolve/1)
       }
 
-      {:ok, %{config: config, leases: %{}, busy: %{}}}
+      {:ok, %{config: config, lease: nil, busy: %{}}}
     else
       _ -> {:stop, :invalid_configuration}
     end
@@ -123,10 +123,8 @@ defmodule GoodBase.Runtime.Production.Reads do
   @impl true
   def handle_call(:config, _, state), do: {:reply, state.config, state}
 
-  def handle_call({:registered, id, lease}, _, state),
-    do: {:reply, :ok, put_in(state.leases[id], lease)}
-
-  def handle_call({:lease, id}, _, state), do: {:reply, state.leases[id], state}
+  def handle_call({:registered, lease}, _, state), do: {:reply, :ok, %{state | lease: lease}}
+  def handle_call(:lease, _, state), do: {:reply, state.lease, state}
 
   def handle_call({:checkout, ref}, {pid, _}, state) do
     if map_size(state.busy) < state.config.limits.node_reads do
@@ -181,8 +179,8 @@ defmodule GoodBase.Runtime.Production.Reads do
   defp check_registration(_, error), do: error
 
   defp serving?(%{runtime_id: boot} = state, %{runtime_id: boot} = row) do
-    lease = GenServer.call(state.server, {:lease, row.account_id}, 100)
-    Process.alive?(state.buffer) and Lease.valid?(lease, row.policy, row.account_id)
+    lease = GenServer.call(state.server, :lease, 100)
+    Process.alive?(state.buffer) and Lease.valid?(lease, row.policy)
   end
 
   defp serving?(_, _), do: true

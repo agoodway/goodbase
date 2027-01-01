@@ -80,6 +80,46 @@ defmodule GoodBase.Runtime.Production.ContractTest do
     end
   end
 
+  test "a policy for all accounts shares one set of settings with any valid ID", c do
+    [a, _] = c.config[:accounts]
+    base = Keyword.delete(c.config, :accounts)
+    settings = [rules: a.rules, aliases: %{{"App.OrderLive", "save"} => "orders.save"}]
+    all = base ++ [accounts: :all] ++ settings
+    assert {:ok, policy} = Policy.parse(all)
+    pin = Policy.pin(policy)
+    [x, y] = for _ <- 1..2, do: Ecto.UUID.generate()
+    assert {:ok, %{id: ^x} = shared} = Policy.account(policy, pin, x)
+    assert Policy.account(policy, pin, y) == {:ok, %{shared | id: y}}
+    assert shared.aliases == settings[:aliases]
+    assert [{:all, _}] = Policy.settings(policy)
+
+    for id <- ["*", :all, nil, String.upcase(x), a.id <> "\n"],
+        do: assert(:error = Policy.account(policy, pin, id))
+
+    assert :error = Policy.account(policy, %{pin | digest: "other"}, x)
+
+    # The same settings for a list are another generation.
+    assert {:ok, list} = Policy.parse(base ++ [accounts: [Map.new([id: x] ++ settings)]])
+    refute Policy.pin(list).digest == pin.digest
+    assert :error = Policy.account(list, Policy.pin(list), y)
+    assert [{^x, _}] = Policy.settings(list)
+
+    for invalid <- [
+          Keyword.delete(all, :rules),
+          Keyword.put(all, :rules, [%{kind: :other}]),
+          Keyword.put(all, :aliases, []),
+          Keyword.put(all, :accounts, :any),
+          Keyword.put(all, :accounts, [:all]),
+          all ++ [id: x]
+        ] do
+      assert {:error, :invalid_policy} = Policy.parse(invalid)
+    end
+
+    for key <- [rules: [], aliases: %{}] do
+      assert {:error, :invalid_policy} = Policy.parse([key | c.config])
+    end
+  end
+
   test "typed rules preserve order, default links off and constrain optional sinks", c do
     [_, b] = c.config[:accounts]
     [slow] = b.rules

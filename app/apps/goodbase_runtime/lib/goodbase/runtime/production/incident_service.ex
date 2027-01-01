@@ -1,8 +1,8 @@
 defmodule GoodBase.Runtime.Production.IncidentService do
   @moduledoc """
   One consumer per passive writer. Supply :policy, :runtime_id, :release_id,
-  :buffer, :leases (account ID to lease pid) and a deployment :cursor_key
-  of 32 random bytes. Optional :sources overrides account/1 and ledger_ready/0.
+  :buffer, the node's :lease and a deployment :cursor_key of 32 random bytes.
+  Optional :sources overrides account/1 and ledger_ready/0.
   The optional :links coordinator implements IncidentService.Links. No sink
   is selected by default. Use read/3 only inside authenticated Audit.read/5.
   """
@@ -18,7 +18,7 @@ defmodule GoodBase.Runtime.Production.IncidentService do
   @minute 60_000
   @db [log: false, telemetry_event: nil, timeout: 1000]
 
-  @doc "Subscribe to one boot after its account leases are bound."
+  @doc "Subscribe to one boot with the lease its history runs under."
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts)
 
@@ -38,15 +38,15 @@ defmodule GoodBase.Runtime.Production.IncidentService do
 
   @impl true
   def init(opts) do
-    leases = Keyword.fetch!(opts, :leases)
+    lease = Keyword.fetch!(opts, :lease)
     buffer = Keyword.fetch!(opts, :buffer)
     key = Keyword.fetch!(opts, :cursor_key)
-    ctx = context(opts, leases)
-    subscribe = {:subscribe, ctx.pin, ctx.runtime_id, opts[:release_id], leases}
+    ctx = context(opts, lease)
+    subscribe = {:subscribe, ctx.pin, ctx.runtime_id, opts[:release_id], lease}
 
     with <<_::256>> <- key,
          :ok <- Capture.request(buffer, subscribe) do
-      for {_, pid} <- leases, do: Process.monitor(pid)
+      Process.monitor(lease)
       Process.send_after(self(), :maintain, @minute)
       Links.wake(opts[:links], ctx.pin.deployment)
 
@@ -54,7 +54,7 @@ defmodule GoodBase.Runtime.Production.IncidentService do
        %{
          ctx: ctx,
          buffer: buffer,
-         leases: leases,
+         lease: lease,
          key: key,
          links: opts[:links],
          jobs: %{},
@@ -67,14 +67,14 @@ defmodule GoodBase.Runtime.Production.IncidentService do
     end
   end
 
-  defp context(opts, leases) do
+  defp context(opts, lease) do
     policy = Keyword.fetch!(opts, :policy)
     pin = Policy.pin(policy)
     sources = Keyword.get(opts, :sources, %{})
     account = Map.get(sources, :account, &Repo.get(Account, &1, @db))
 
     checked = fn id ->
-      if Lease.valid?(leases[id], pin, id), do: account.(id)
+      if Lease.valid?(lease, pin, id), do: account.(id)
     end
 
     sources = %{account: checked, ledger_ready: Map.get(sources, :ledger_ready, &Audit.ready/0)}
@@ -124,11 +124,9 @@ defmodule GoodBase.Runtime.Production.IncidentService do
     end
   end
 
-  def handle_info({:DOWN, _, :process, lease, _}, state) do
+  def handle_info({:DOWN, _, :process, lease, _}, %{lease: lease} = state) do
     next =
-      Enum.reduce(state.jobs, state, fn {ticket, job}, acc ->
-        if state.leases[job.event.account_id] == lease, do: finish(acc, ticket), else: acc
-      end)
+      Enum.reduce(state.jobs, state, fn {ticket, _}, acc -> finish(acc, ticket) end)
 
     {:noreply, next}
   end

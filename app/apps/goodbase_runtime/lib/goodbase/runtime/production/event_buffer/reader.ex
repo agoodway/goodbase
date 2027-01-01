@@ -4,8 +4,8 @@ defmodule GoodBase.Runtime.Production.EventBuffer.Reader do
   keyset, runs the reducer before trimming detail, and audits delivery.
   """
 
-  alias GoodBase.Runtime.Production.{Fields, TenantGrant}
   alias GoodBase.Runtime.Production.EventBuffer.{Admission, Ring}
+  alias GoodBase.Runtime.Production.{Fields, TenantGrant}
 
   @doc "Check the grant against the writer generation before selecting a sealed page or detail."
   def read(ring, state, grant, query) do

@@ -149,6 +149,48 @@ selected. Set
 `config :goodbase_runtime, :extra_runtime_incident_sinks, local: false`
 to disable the optional adapter.
 
+### Record every account
+
+Set `accounts: :all` to record every active account with one set of rules. A
+new account is recorded from its first event, without a configuration change or
+a restart.
+
+```elixir
+config :goodbase_runtime, GoodBase.Runtime.Production,
+  enabled: true,
+  deployment: "shop-prod",
+  policy_version: 2,
+  accounts: :all,
+  aliases: %{{"GoodBaseWeb.AccountSettingsLive", "save"} => "settings.save"},
+  rules: [
+    %{id: "save-v1", kind: :slow_liveview, action: "settings.save"}
+  ]
+```
+
+`rules` and `aliases` sit beside `accounts` here and apply to every account.
+`rules` is required. With a list of accounts, set them on each account instead. Runtime rejects a policy that mixes the two. Changing
+between a list and `:all` needs a higher `policy_version`, like any other
+policy change.
+
+- **Shared limits.** Each account keeps its own limits, such as 200 events a
+  second and 50 stored incidents. All accounts together share 60 new incidents
+  an hour and 500 stored ones. One busy account can use up to 6 of those 60.
+  Once a shared limit is reached, Runtime stores no new incident for any account
+  until there is room again.
+- **One at a time.** Runtime saves one incident per account at a time, which
+  takes about half a second. A second slow or crashed event in that time is
+  counted as dropped.
+- **Suspension.** A suspended account stops recording within five seconds on
+  every node, also when it is in a list. It resumes within about two seconds of
+  becoming active again. Until its events expire, at most 60 seconds later, they
+  stay in memory, but nobody can read them and Runtime stores nothing from them.
+  The same goes for events from a page still open on a deleted account.
+- **Access.** Recording an account gives nobody access to it. Each login still
+  needs [an approval](#give-access) for each account.
+
+No database grant changes. Each node reads the IDs of accounts that aren't
+active every two seconds, which the `SELECT` on `accounts` already allows.
+
 ## Provision, rotate and revoke
 
 Run a separate release eval with the operator database login and the intended
@@ -175,13 +217,12 @@ boots with that configuration. Mismatched pins fail closed.
 
 For emergency revocation, run `Production.Operator.disable("shop-prod", 1)`
 with the current generation in the wrapper. Readers recheck authorization at
-delivery. Each lease renews every two seconds and expires after five. A
-temporary store failure prompts a retry within that five-second window. A
-revoked or expired lease stops collection for that account, while other
-accounts keep collecting as long as their own leases stay valid. The generation
-stops when the last lease ends or a required service exits. A node retries
-registration on the next heartbeat and disappears from discovery after 15
-seconds without renewal. Remove the activation switch for later disabled boots.
+delivery. Each node holds one lease for all its accounts. The lease renews every
+two seconds and expires after five. A temporary store failure prompts a retry
+within that five-second window. A revoked or expired lease stops collection for
+every account on that node and ends the generation, as does the exit of a
+required service. A node registers once for all accounts, retries on the next
+heartbeat and disappears from discovery after 15 seconds without renewal. Remove the activation switch for later disabled boots.
 To restore access, provision a higher generation and restart with matching
 configuration. Restart after fixing a failed boot prerequisite as well.
 
@@ -229,7 +270,9 @@ responding boot. Pin requests to that boot at the ingress.
 Check coverage before drawing conclusions. History lasts at most 60 seconds,
 and the ring buffer can evict entries earlier. A missing timing sample can make
 a total unknown. Partial sources, sampling, or overload can leave gaps.
-Production omits SQL text, query equality, and workspace paths. Incident
+An event's `at` is when it was recorded, so a query or a finished handler ended
+then. `shape`, `top_shape` and the queue, decode and total times are always null
+for incidents, because Runtime doesn't store them. Production omits SQL text, query equality, and workspace paths. Incident
 evidence contains bounded counts and expires within 24 hours.
 
 ## Schedule maintenance and verify
@@ -246,7 +289,9 @@ evidence contains bounded counts and expires within 24 hours.
   maintenance login that has quota, incident, and ledger access. For a removed
   account, call `Production.Operator.sweep(options, account_id)` with the new
   active policy that omits that account and a login with permission to lock the
-  pin. Repeat full batches until drained. Each call processes up to 100
+  pin. It returns `:forbidden` for an account the policy still records. With
+  `accounts: :all` that is every account, so their incidents leave only when
+  they expire. Repeat full batches until drained. Each call processes up to 100
   incidents. Alert on errors.
 - Before rollout, test real ingress, restricted logins, load shedding, audit
   capacity, and retention on representative deployment hardware.

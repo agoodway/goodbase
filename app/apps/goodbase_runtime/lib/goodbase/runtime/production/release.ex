@@ -1,8 +1,12 @@
 defmodule GoodBase.Runtime.Production.Release do
   @moduledoc """
   Starts one linked production generation. Publish the read service only after
-  all bindings and initial heartbeats succeed. An unavailable store or a lost
+  the lease, the collector and the first heartbeat succeed. An unavailable store or a lost
   required service shuts down this generation without restarting the umbrella.
+
+  Boot parses the policy once. `active/0` returns it to pages that need the
+  captured units and limits, until this generation stops. It decides nothing
+  about access: every read still checks the lease, the pin and the reader.
   """
   use GenServer, restart: :temporary
   require Logger
@@ -15,8 +19,8 @@ defmodule GoodBase.Runtime.Production.Release do
     Audit,
     Collector,
     Directory,
-    Fields,
     EventBuffer,
+    Fields,
     IncidentService,
     Links,
     Policy,
@@ -30,9 +34,26 @@ defmodule GoodBase.Runtime.Production.Release do
   @spec start_link([]) :: GenServer.on_start()
   def start_link([]), do: GenServer.start_link(__MODULE__, [], name: __MODULE__)
 
+  @doc """
+  The policy this node booted with, with its captured units and limits, or
+  `:error` while no generation is running. Changing the configuration after
+  boot changes nothing here until the next boot.
+  """
+  @spec active() :: {:ok, Policy.t()} | :error
+  def active do
+    case :ets.lookup(__MODULE__, :policy) do
+      [{:policy, policy}] -> {:ok, policy}
+      [] -> :error
+    end
+  rescue
+    # The table goes with the generation that owned it.
+    ArgumentError -> :error
+  end
+
   @impl true
   def init([]) do
     Process.flag(:trap_exit, true)
+    :ets.new(__MODULE__, [:named_table, :protected, read_concurrency: true])
     {:ok, %{}, {:continue, :boot}}
   end
 
@@ -44,9 +65,10 @@ defmodule GoodBase.Runtime.Production.Release do
          ^pin <- Storage.pin(pin.deployment),
          :ok <- Audit.ready() do
       state = start(policy, pin, opts)
-      Enum.each(state.leases, fn {id, lease} -> :ok = Reads.heartbeat(state.reads, id, lease) end)
+      :ok = Reads.heartbeat(state.reads, state.lease)
       schedule()
       Admission.init()
+      true = :ets.insert(__MODULE__, {:policy, policy})
       true = Process.register(state.reads, Reads)
       {:noreply, state}
     else
@@ -72,19 +94,19 @@ defmodule GoodBase.Runtime.Production.Release do
 
   defp start(policy, pin, opts) do
     common = [policy: policy, runtime_id: Context.id("ri_")]
-    {:ok, buffer} = EventBuffer.start_link(common)
-    bindings = bind(policy, pin, buffer)
-    leases = Map.new(bindings, fn {id, {lease, _}} -> {id, lease} end)
-    links = links(policy, pin, leases)
+    sources = %{pin: fn -> Storage.pin(pin.deployment) end, ledger_ready: &Audit.ready/0}
+    {:ok, lease} = Lease.start_link(policy: policy, sources: sources)
+    {:ok, buffer} = EventBuffer.start_link(common ++ [lease: lease])
+    links = links(policy, lease)
 
     shared =
       common ++ [buffer: buffer, release_id: opts[:release_id], cursor_key: opts[:cursor_key]]
 
-    {:ok, service} = IncidentService.start_link(shared ++ [leases: leases, links: links])
+    {:ok, service} = IncidentService.start_link(shared ++ [lease: lease, links: links])
 
     {:ok, _} =
       Collector.start_link(
-        common ++ [bindings: bindings, on_shed: fn -> IncidentService.shed(service) end]
+        common ++ [buffer: buffer, on_shed: fn -> IncidentService.shed(service) end]
       )
 
     {:ok, reads} =
@@ -94,39 +116,25 @@ defmodule GoodBase.Runtime.Production.Release do
             transport: opts[:transport],
             incidents: &IncidentService.read(service, &1, &2),
             rule_enabled?: fn id, rule ->
-              Lease.valid?(leases[id], pin, id) and mapped?(policy, pin, id, rule)
+              Lease.valid?(lease, pin, id) and mapped?(policy, pin, id, rule)
             end,
             sink_available?: fn id -> available?(links, pin.deployment, id) end
           ]
       )
 
-    %{leases: leases, reads: reads}
+    %{lease: lease, reads: reads}
   end
 
-  defp bind(policy, pin, buffer) do
-    sources = %{pin: fn -> Storage.pin(pin.deployment) end, ledger_ready: &Audit.ready/0}
-
-    Map.new(Policy.account_ids(policy), fn id ->
-      {:ok, account} = Policy.account(policy, pin, id)
-      {:ok, lease} = Lease.start_link(policy: policy, account_id: id, sources: sources)
-      {:ok, binding} = EventBuffer.bind(buffer, id, lease, Map.get(account, :aliases, %{}))
-      {id, {lease, binding}}
-    end)
-  end
-
-  defp links(policy, pin, leases) do
+  defp links(policy, lease) do
     sinks = Application.get_env(:goodbase_runtime, :extra_runtime_incident_sinks, [])
 
-    if sinks[:local] && Enum.any?(Map.keys(leases), &requested?(policy, pin, &1)) do
-      {:ok, _} = Links.start_link(policy: policy, leases: leases, sink: sinks[:local])
+    if sinks[:local] && Enum.any?(Policy.settings(policy), &requested?/1) do
+      {:ok, _} = Links.start_link(policy: policy, lease: lease, sink: sinks[:local])
       Links
     end
   end
 
-  defp requested?(policy, pin, id) do
-    {:ok, account} = Policy.account(policy, pin, id)
-    Enum.any?(account.rules, &(&1.link != :off))
-  end
+  defp requested?({_, %{rules: rules}}), do: Enum.any?(rules, &(&1.link != :off))
 
   defp available?(nil, _, _), do: false
 
@@ -147,25 +155,17 @@ defmodule GoodBase.Runtime.Production.Release do
 
   @impl true
   def handle_info(:heartbeat, state) do
-    Enum.each(state.leases, fn {id, lease} ->
-      case Reads.heartbeat(state.reads, id, lease) do
-        :ok -> :ok
-        {:error, :forbidden} -> Process.exit(lease, :shutdown)
-        {:error, :store_unavailable} -> Logger.warning("Runtime registration unavailable")
-      end
-    end)
+    case Reads.heartbeat(state.reads, state.lease) do
+      :ok -> :ok
+      {:error, :forbidden} -> Process.exit(state.lease, :shutdown)
+      {:error, :store_unavailable} -> Logger.warning("Runtime registration unavailable")
+    end
 
     schedule()
     {:noreply, state}
   end
 
-  def handle_info({:EXIT, pid, _}, state) do
-    live = Map.reject(state.leases, fn {_, lease} -> lease == pid end)
-
-    if live == state.leases or map_size(live) == 0,
-      do: unavailable(),
-      else: {:noreply, %{state | leases: live}}
-  end
+  def handle_info({:EXIT, _, _}, _), do: unavailable()
 
   @impl true
   def format_status(status), do: Map.new(status, fn {k, _} -> {k, :redacted} end)

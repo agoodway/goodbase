@@ -27,7 +27,9 @@ On failure, the runner returns `{:error, code}`. Run `just deploy-status ENVIRON
 the pinned deployment. If preparation fails, `current.json` retains the preceding
 release in `previous_release` while recording the new dispatch counter. Only the
 current intent can resume. A rollback issues a new intent and never reverses SQL
-or business effects.
+or business effects. Roll back only to a supported release. Releases from before the first
+supported release, including those with the older account-scoped Runtime
+schema, are unsupported rollback targets.
 
 After postdeploy and final verification, the runner calls the adapter's optional
 `setup_check/2`, stores the classified result (`GoodBase.Deploy.Setup`) as `setup`

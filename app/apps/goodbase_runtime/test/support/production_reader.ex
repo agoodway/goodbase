@@ -5,8 +5,8 @@ defmodule GoodBase.Runtime.ProductionReader do
   """
 
   import GoodBase.AccountsFixtures, only: [oauth_access_fixture: 2]
-  alias GoodBase.Accounts.{Account, Scope, User}
   alias GoodBase.{Accounts, Repo}
+  alias GoodBase.Accounts.{Account, Scope, User}
   alias GoodBase.Oauth.GrantLifecycle
   alias GoodBase.Runtime.Production.Storage.Approval
   alias GoodBaseWeb.Plugs.ApiAuth
@@ -28,7 +28,7 @@ defmodule GoodBase.Runtime.ProductionReader do
   end
 
   @doc "Approves a login directly, from `at` for `seconds`. Replaces an earlier approval."
-  @spec approve(map(), Account.t(), DateTime.t(), pos_integer()) :: Approval.t()
+  @spec approve(map(), Account.t(), DateTime.t(), pos_integer()) :: struct()
   def approve(%{grant: grant}, account, at \\ DateTime.utc_now(), seconds \\ 3_600) do
     at = DateTime.truncate(at, :second)
 
