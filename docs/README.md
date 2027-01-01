@@ -29,6 +29,7 @@ Start with [DESIGN.md](../DESIGN.md) before changing UI pages or components. For
 - [Account hook delivery](extensibility/hooks-delivery.md). Configure durable projections, live subscriptions, and `hooks_deliver` operations.
 - [Account hook rules](extensibility/hook-rules.md). Use the `/dashboard/accounts/:account_slug/plugin-rules` UI, rule engine, and preview contract.
 - [Hex plugins and schema upgrades](extensibility/plugins.md). Admit plugins, declare manifests, run migrations, and retire plugins.
+- [Plugin testing](extensibility/plugin-testing.md). See the tests, budgets and units each plugin repository ships.
 - [Plugin activation](extensibility/plugin-activation.md). Manage installation, managed, and account activation modes, Vault namespaces, and drain budgets.
 
 ## Optional apps and features

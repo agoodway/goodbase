@@ -13,11 +13,11 @@ Use a trusted Linux checkout. The driver executes application and patch code in 
 cargo build --locked --manifest-path clients/cli/Cargo.toml
 gb=clients/cli/target/debug/goodbase
 driver=app/apps/goodbase_runtime/test/acceptance
-"$driver/browser.sh" list | jq '.[] | {id, root, fixture, action, oracle, trials}'
+"$driver/browser.sh" list | jq '.[] | {id, unit, root, fixture, action, oracle, trials}'
 work=$(mktemp -d)
 ```
 
-Match the actual action and independent database check. For an unregistered flow use [gb-runtime](../gb-runtime/SKILL.md) on a live tab, or [register adapters](../../../docs/runtime/README.md#register-another-action) if extending coverage is in scope. Never substitute a different workload silently.
+Starting from a slow unit, pick a workload with that `unit`. Match the actual action and independent database check. For an unregistered flow use [gb-runtime](../gb-runtime/SKILL.md) on a live tab, or [register adapters](../../../docs/runtime/README.md#register-another-action) if extending coverage is in scope. Never substitute a different workload silently.
 
 ## Reproduce and diagnose
 

@@ -146,7 +146,7 @@ Each 30-second database lease renews every 10 seconds independently of the tick,
 
 Run `GoodBase.Plugins.Reconciler.status/0` and `GoodBase.Plugins.Reconciler.repair/0` from a trusted host console. Repair scans active accounts in pages and restarts missing children, while PubSub hints speed up periodic sweeps. Monitor `[:goodbase, :plugins, event]` telemetry for `:sweep`, `:stale`, `:worker_failure`, and `:notification_failure`. A running worker process alone carries no authority.
 
-The [package tests](../../app/apps/goodbase/test/goodbase/plugins/package_test.exs) cover admission, account activation, the invitation pilot, and both transports together. Rule reservations and credential providers use host adapters.
+The [package tests](../../app/apps/goodbase/test/goodbase/plugins/package_test.exs) cover admission, account activation, the invitation pilot, and both transports together. Rule reservations and credential providers use host adapters. [Plugin testing](plugin-testing.md) lists the tests and budgets each plugin repository ships.
 
 ## Replacement and removal
 

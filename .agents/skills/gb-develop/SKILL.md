@@ -35,6 +35,7 @@ Goodbase is a base repository that downstream users clone and rebase on `upstrea
     - `apps/goodbase_realtime` — depends on `apps/goodbase` and `apps/goodbase_web`.
     - `apps/goodbase_search` — depends on `apps/goodbase` and `apps/goodbase_web`.
     - `apps/goodbase_cdc` — opt-in via [umbrella selection](../../../docs/core/umbrella.md#scoping-optional-apps). Depends on core and WalEx. Selection includes migrations and leaves capture disabled. Webhooks and Realtime implement its destination contract.
+    - `apps/goodbase_observability` — opt-in via umbrella selection. Depends on core. Stores per-minute counts for declared operations and stays off until a target is configured.
     - `apps/goodbase_payments` — opt-in via umbrella selection. Depends on core and `apps/goodbase_webhooks`.
   - First-party plugins (`agoodway/goodbase-plugin-{crm,chatgpt,flame,pgrest,routines,agent,webrtc,integrations}`) live in standalone repositories and register into core via `config :goodbase, :extra_plugins`.
   - Optional apps register into core exclusively through keyword-merged `:extra_*` config keys and generic `goodbase_web` hooks so user-app config in `user_app.exs` is never clobbered.
@@ -68,4 +69,5 @@ Run the relevant gates from the repo root before finishing a change:
 Read the reference file matching the surface you are changing:
 
 - **[`references/elixir.md`](references/elixir.md)** — Optional-app `:extra_*` registration contract, upstream CSS/asset rules, per-subsystem internal invariants (auth, MCP, OAuth, rate limits, webhooks, support, JSON API, templates, feature flags, settings, storage, Horde, Durex), and upstream test harnesses.
+- **[`references/testing-and-benchmarks.md`](references/testing-and-benchmarks.md)** — What tests and budgets each Elixir change ships: units in upstream apps, query budgets for callbacks that are not units, and benchmarks with reductions budgets for code on a caller's path such as telemetry handlers.
 - **[`references/js-and-cli.md`](references/js-and-cli.md)** — Package map and constraints for `@agoodway/goodbase-{theme,api-client,react,ui,search-react,webmcp,webmcp-react}`, and `clients/cli` maintenance rules.

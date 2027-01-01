@@ -16,9 +16,13 @@ This is an Elixir umbrella built on Goodbase using the Phoenix web framework. Pu
 
 - Scaffold a new user app (plus `config/user_app.exs`) from `app/` with `mix goodbase.gen.app <name>` (`--mcp`, or `--with-routines` when `goodbase-plugin-routines` is installed). Releases (`mix release goodbase`), `app/Dockerfile`, `app/fly.toml`, `PHX_SERVER=true`, and `MAILER_ADAPTER=disabled` work out of the box.
 - Generate an account-scoped record type with `mix goodbase.gen.resource Request title:string --app my_app` (`--api` for `/api/v1`, `--mcp` for MCP tools). It writes the migration, context, schema, permissions, dashboard page and tests, and prints the routes and config to add (navigation, permissions and the API router for `config/user_app.runtime.exs`, MCP components for `config/user_app.exs`); it never edits existing files.
-- An app with its own tables sets `config :my_app, ecto_repos: [GoodBase.Repo]` in `config/user_app.exs` and keeps migrations in its `priv/repo/migrations`; the umbrella `mix ecto.migrate` and `GoodBase.Release.migrate/0` run them.
+- An app with its own tables sets `config :my_app, ecto_repos: [GoodBase.Repo]` in `config/user_app.exs` and keeps migrations in its `priv/repo/migrations`; the umbrella `mix ecto.migrate` and `GoodBase.Release.migrate/0` run them. Generate each one from `app/` with `mix ecto.gen.migration create_orders --migrations-path apps/my_app/priv/repo/migrations`. Without `--migrations-path` it writes into `apps/goodbase`, from any directory, because `GoodBase.Repo` belongs to `:goodbase`.
+- In a worktree, `scripts/setup_branch_db.sh` creates its own databases and saves their name as `BRANCH_DB` in `.env.dev.local`; every `mix` command then uses them. To run a dev command on another database, such as a scratch one, write `BRANCH_DB= DATABASE_URL=ecto://postgres:postgres@localhost/scratch mix ecto.migrate`, and put the same prefix on `ecto.create`, `ecto.rollback` and `ecto.drop`. With `DATABASE_URL` alone the command stops and names both databases.
+- To roll back only your app's newest migration, run `mix ecto.rollback --migrations-path apps/<your_app>/priv/repo/migrations --step 1`. Without the path it rolls back the newest migration of any app.
+- Installing a plugin gives its permissions only to Owners and to accounts created later. Admins and Members of existing accounts get nothing until your app grants them, as in the next rule, with each permission's `default_roles` as the guide. A test that creates its account won't show this.
+- To give a new permission to roles that already exist, call `GoodBase.Authorization.grant_to_template_roles("member", ["orders:view"])` in a migration in your app; don't write SQL for it. [Giving a new permission to existing roles](../docs/auth/authentication.md#giving-a-new-permission-to-existing-roles) has the whole migration.
 - Layered user config (never shipped upstream): `config/user_app.exs` loads before `config/{dev,test,prod}.exs`, `config/user_app.{dev,test,prod}.exs` loads after the matching env file so per-env user overrides win, and `config/user_app.runtime.exs` is evaluated at the end of `config/runtime.exs` (and copied into OTP releases and `app/Dockerfile` automatically). Never edit upstream `config/runtime.exs` for product secrets or env vars.
-- `GoodBase.PgFlow` merges upstream jobs with keyword-merged `config :goodbase, :extra_pgflow_jobs` / `:extra_pgflow_flows` and user-app `config :goodbase, GoodBase.PgFlow, jobs: [...], flows: [...]` at boot. Apps that start workers dynamically after boot use `GoodBase.PgFlow.enabled?/0` and `GoodBase.PgFlow.start_worker/2`, which handles `NOTIFY` registration cleanly.
+- `GoodBase.PgFlow` merges upstream jobs with keyword-merged `config :goodbase, :extra_pgflow_jobs` / `:extra_pgflow_flows` and user-app `config :goodbase, GoodBase.PgFlow, jobs: [...], flows: [...]` at boot. See [Background and scheduled jobs](#background-and-scheduled-jobs) for adding one. Apps that start workers dynamically after boot use `GoodBase.PgFlow.enabled?/0` and `GoodBase.PgFlow.start_worker/2`, which handles `NOTIFY` registration cleanly.
 - `GoodBase.Release.migrate/0` discovers all configured Ecto repos (`GoodBase.Release.repos/0`, respecting `config :goodbase, GoodBase.Release, exclude_repos: [...]`), runs migrations, provisions OAuth, and executes post-migration `{Mod, :fun}` / `{Mod, :fun, args}` hooks from `:extra_release_tasks` and `config :goodbase, GoodBase.Release, post_migrate: [...]` inside `Ecto.Migrator.with_repo(GoodBase.Repo, ...)` (each hook must return `:ok` or `{:ok, _}` or deployment raises).
 - `apps/goodbase/priv/repo/seeds.exs` runs `GoodBase.Seeds.run_user_seeds/0`, executing `run/0` modules from `:extra_seeds` / `config :goodbase, GoodBase.Seeds, modules: [...]` and auto-discovered `priv/repo/seeds.exs` in loaded sibling apps whose `:ecto_repos` lists `GoodBase.Repo`.
 - Dev live reload watches sibling apps (`apps/*/lib/**/*.{ex,heex}`) automatically and appends `config :goodbase_web, :extra_live_reload_patterns`. `EndpointPlugs` and `BrowserPlugs` cache `plug.init/1` results in `:persistent_term` via `GoodBaseWeb.Plugs.PlugCache`.
@@ -28,7 +32,7 @@ This is an Elixir umbrella built on Goodbase using the Phoenix web framework. Pu
 
 ### Phoenix v1.8 guidelines
 
-- **Always** wrap page LiveView templates with `<Layouts.app flash={@flash} ...>` (or `<Layouts.admin ...>` for `/admin` pages).
+- **Always** wrap page LiveView templates with `<Layouts.app flash={@flash} ...>` (or `<Layouts.admin ...>` for `/admin` pages). Pages inside `account_scope` already get the dashboard layout, so they don't wrap.
 - `GoodBaseWeb.Layouts` is aliased when using `GoodBaseWeb, :live_view` / `:html`, so you can use `<Layouts.app>` without re-aliasing it.
 - Anytime you run into errors with no `current_scope` assign, you placed the route outside the right router scope/`live_session` or forgot to pass `current_scope` to `<Layouts.app>`.
 - You are **forbidden** from calling `<.flash_group>` outside of `Layouts`.
@@ -80,6 +84,79 @@ Register your handlers and metrics from your app's `Application.start/2`, before
 - `capture:` stores an event as-is; implement `GoodBase.DebugLog.Handler` when an entry needs a custom shape.
 - `MyApp.Metrics` exports `metrics/0`. To ship metrics, start your own reporter with `metrics: GoodBaseWeb.Telemetry.metrics()`.
 - Add `on_mount GoodBaseWeb.CorrelationHook` to your app's `live_view` macro.
+
+## Add a unit: wrap, declare, tag, check
+
+A unit is one thing your product does for someone through a page, an API route or a job, such as placing an order. Every unit takes the same four steps, all in `apps/<your_app>` and `config/user_app.runtime.exs`. They replace hand-written event tests, operation catalogs and drift tests, so don't write those.
+
+1. **Wrap the business call** in the context function every entry point calls: `GoodBase.Instrumentation.operation(scope, "orders.checkout", [classify: &checkout_outcome/1], fn -> ... end)`. Use a constant dotted name. `classify` maps each return value to `:success`, `:accepted`, `:invalid` (bad input, or the record's state doesn't allow it, such as cancelling a shipped order), `:rejected` (the person isn't permitted) or `:cancelled`, or to the faults `:failed` and `:unknown`. Without `classify`, `:ok` and `{:ok, _}` are `:success` and everything else is `:unknown`.
+2. **Declare the unit** in a `GoodBase.Features.Source` module, such as `apps/<your_app>/lib/<your_app>/features/orders.ex`, and list it in `config/user_app.runtime.exs` as `config :goodbase, :extra_feature_sources, <your_app>: [MyApp.Features.Orders]`. [members.ex](apps/goodbase_web/lib/goodbase_web/features/members.ex) is the worked example, about 15 lines per unit. Tests tag the unit's `id`; `operations` lists the names passed to `operation`, first the one the tests check, as `members.add` runs `members.invite`. Declare each outcome a caller can cause, with one sentence saying what is stored afterwards. Never declare faults. Declare `rejected` only when the operation itself can refuse: an API route's `access` rule refuses a caller before the operation starts, so prove that refusal with an ordinary test.
+3. **Tag one test per declared outcome**, run the entry point inside `run_unit`, then assert the stored state that the outcome's sentence promises. `GoodBase.DataCase` and `GoodBaseWeb.ConnCase` import `run_unit`:
+
+   ```elixir
+   @tag unit: "orders.checkout", outcome: :rejected
+   test "someone without the permission orders nothing", ctx do
+     run_unit(ctx, fn -> Orders.checkout(ctx.scope, attrs()) end)
+     assert Orders.list(ctx.account) == []
+   end
+   ```
+
+   `run_unit` fails unless the unit's first operation ended exactly once with the tagged outcome. It also counts the queries `fun` makes, including those of the LiveViews and tasks the test started, and the units report shows the count. Drive the entry point a person uses: submit the LiveView form, call the API route through `conn`, or run the job with `MyApp.NightlyReport.perform(%{}, %{})`. When a page turns someone away before it loads, prove `rejected` by calling the context function. End a LiveView `fun` with `render(view)` unless the save leaves the page, and keep other LiveViews on the same account closed during it. Read the stored state back from the database; a flash or a return value proves nothing. Give the person a second account with its own data and assert it is unchanged after every outcome, or code that writes to their other account passes.
+4. **Run the check** from `app/`: commit, because results belong to the commit they ran on, then `mix test`, then `mix goodbase.units` (`--json` for the same report as JSON). It lists every outcome without a passing test and every catalog or recipe problem, and exits 1 while any remain. `mix test apps/<your_app>/test` is a partial run, so other apps' outcomes show `not run`. Finish with a full `mix test` that exits 0; the report judges only tagged tests.
+
+- **To keep examples of a unit in production** with GoodBase Runtime, declare the page event that runs it on the unit, the LiveView or component module and its event:
+
+  ```elixir
+  entrypoints: [{GoodBaseWeb.AccountUserFormComponent, "save"}]
+  ```
+
+  Then name the unit in the Runtime policy, beside `accounts: :all` or in one account's settings, with the triggers that keep an example: a page event of at least `slow_ms`, an exception, or both.
+
+  ```elixir
+  capture: %{
+    "members.add" => [slow_ms: 750, exceptions: true]
+  }
+  ```
+
+  Name the event that runs the operation, such as `save`, not `validate`. Each page event belongs to one unit, and a unit with more than one operation can't be captured. A policy that names a module renamed since stops Runtime at boot and logs the unit. Rules you write yourself, aliases and `capture_units` remain for advanced cases; see [Capture a unit's operation](../docs/runtime/production.md#capture-a-units-operation).
+- **Prove each test can fail.** Before you commit, take each condition in the outcome's sentence in turn, such as which item, how many, whose account, which accounts and which night. Break the code for that condition alone, watch a test fail, and revert. When none fails, the test's data can't show the difference: submit values other than the form's defaults, add a row that each condition must leave out, and run a repeating job for two dates.
+- When you change code a unit's entry point calls, rerun step 4.
+- **Watch for one query per row.** When an entry point lists or works through many records, add an ordinary test that measures it with one record and with several, using `{_, queries} = GoodBase.QueryBudget.measure(fn -> ... end)`, and assert `length(queries)` is the same for both. To hold one call to a fixed limit as well, pass it: `run_unit(ctx, [max_queries: 15], fn -> ... end)`. An upstream update or a new plugin can then fail that test, so set a limit only where the count matters.
+- When an API route or a job reuses a page's operation, give it its own unit, so its outcomes are tested through that entry point. Production counts belong to the operation, so the two units share them, and each unit's page says so. A job that works through many accounts wraps the whole run in an operation of its own, because `run_unit` expects the operation to end once.
+- When an outcome's meaning changes, pass `revision: 2` to `operation` and declare `{"orders.checkout", 2}`, so old and new measurements never mix.
+- **Plugins can add units too.** To show an installed plugin's units, admit `:feature_source` in its `:extra_plugins` entry in `config/user_app.exs`. A full `mix test` copies the results the plugin ships while they match its installed code. The units pages mark those outcomes "Tested by plugin" in gray; green "Tested" means your own test passed. A plugin's missing test doesn't fail `mix goodbase.units`. To prove one of its outcomes yourself, tag your test with the plugin's unit ID; your result replaces the plugin's, and a failure fails your check. To write a plugin's units, see [plugin testing](../docs/extensibility/plugin-testing.md#units).
+- A test that needs a plugin's permissions needs the plugin installed in the test database, or its routes answer 403. After `ExUnit.start()` in `apps/<your_app>/test/test_helper.exs`, add `{:ok, _} = Ecto.Adapters.SQL.Sandbox.unboxed_run(GoodBase.Repo, &GoodBase.Plugins.Host.sync/0)`.
+- Never assert a duration in ExUnit.
+- A `:telemetry` handler runs in the caller's process. Do no I/O in it and never raise into the caller. Test that input it can't process returns `:ok` and leaves the caller's result unchanged.
+- **To prove a page in a real browser**, use the `verify-goodbase` skill. Product recipes live in `apps/<your_app>/verify/`. Name each one `<your-app>-<name>.md`, starting with your app's name and using `-` for `_`, such as `shop-checkout.md`. Label each step that proves an outcome, such as `(orders.checkout: success)`. When the code a recipe covers moves or is renamed, update the recipe's `paths` front matter. When a page's URL changes, also update the unit's `routes`, the sidebar item's `path` in `config/user_app.runtime.exs` and the recipe's steps; `mix test` fails on a unit route or sidebar path that no router serves, and names the file to change. The [recipe contract](../.claude/skills/verify-goodbase/features/README.md) has the format.
+
+Never edit upstream files to make a test pass. Propose an extension point with the `gb-rfc-issue-open` skill instead.
+
+## Background and scheduled jobs
+
+Every PgFlow job needs a migration that compiles it into the database. For a job with a `cron:` in `@job`, the same migration registers its schedule. Write the job in your app, then from `app/`:
+
+1. Generate the migration: `mix pgflow.gen.job_migration MyApp.NightlyReport --migrations-path apps/my_app/priv/repo/migrations`. Without `--migrations-path` it writes into `priv/repo/migrations`, which nothing migrates.
+2. List the job in `config/user_app.exs`: `config :goodbase, GoodBase.PgFlow, jobs: [MyApp.NightlyReport]`.
+3. Run `mix ecto.migrate`.
+
+- The job's slug is its `queue:` value, such as `:my_app_nightly_report`, and must differ from every other job's.
+- Schedules run with or without `pg_cron`, except in development and tests, where PgFlow's own scheduler is off. To see one fire in development, set `config :goodbase, GoodBase.PgFlow, cron_backend: :auto` in `config/user_app.dev.exs`.
+- To change a schedule, edit `cron:` and add a migration by hand. Generating the job's migration again gives a duplicate name, and `mix ecto.migrate` stops. Create the file with `mix ecto.gen.migration reschedule_nightly_report --migrations-path apps/my_app/priv/repo/migrations` and give it the new and the old schedule:
+
+  ```elixir
+  def change do
+    execute "SELECT pgflow.schedule_cron('my_app_nightly_report', '45 4 * * *', '{}'::jsonb, 'Etc/UTC', 'auto')",
+            "SELECT pgflow.schedule_cron('my_app_nightly_report', '30 2 * * *', '{}'::jsonb, 'Etc/UTC', 'auto')"
+  end
+  ```
+
+- Old runs stay until you delete them. To have Goodbase's daily prune job delete finished runs older than seven days, list the queue in `config/user_app.exs`: `config :goodbase, :extra_pgflow_prune, my_app: ~w(my_app_nightly_report)`.
+- Once a job has run, rolling back its migration fails on a foreign key. At the top of the generated `down`, delete the job's rows from `pgflow.step_tasks`, `pgflow.step_states` and `pgflow.runs`, in that order, each `WHERE flow_slug = 'my_app_nightly_report'`.
+
+## Is it working in production?
+
+When someone reports that a feature is failing, start at **Admin → System → Units** (`/admin/units`), then open the unit. Its page says when failures began and on which build, and whether the deployed commit's tests passed (see [test results](../docs/operations/deployment.md#test-results)). Counts need Observability: `mix goodbase.observability.setup` turns it on in development, and its [README](apps/goodbase_observability/README.md) covers releases. Read the metrics tables directly only for what the page doesn't show. To stop recording one operation, set `config :goodbase, GoodBase.Features, observe: %{"orders.checkout" => false}`.
 
 ## Error tracking
 
@@ -190,7 +267,7 @@ If `apps/goodbase_support` is enabled (see [Support](../docs/features/support.md
 
 ## CRM (Plugin: `agoodway/goodbase-plugin-crm`)
 
-Install `goodbase-plugin-crm` as a Mix dependency, admit it under `config :goodbase, :extra_plugins` in `app/config/user_app.exs`, then run `mix ecto.migrate` followed by `mix run -e '{:ok, _} = GoodBase.Plugins.Host.sync()'` from `app/` on install and upgrade before starting import workers. The dashboard lives under `/dashboard/accounts/:slug/crm` and the authenticated API under `/api/v1/crm`.
+Install `goodbase-plugin-crm` as a Mix dependency, admit it under `config :goodbase, :extra_plugins` in `app/config/user_app.exs` with `:feature_source` in `allowed_kinds` so its units show. If accounts already exist, add a migration in your app that grants `crm:view`, `crm:edit`, `crm:delete`, `crm:import` and `crm:export` to `"admin"` and `crm:view` and `crm:edit` to `"member"` with `GoodBase.Authorization.grant_to_template_roles/2`. Then run `mix ecto.migrate` followed by `mix run -e '{:ok, _} = GoodBase.Plugins.Host.sync()'` from `app/` on install and upgrade before starting import workers. The dashboard lives under `/dashboard/accounts/:slug/crm` and the authenticated API under `/api/v1/crm`.
 
 **Upgrading from flat contacts is a breaking change.** Back up the database and coordinate the application and client upgrade before migrating. Migration `20261215140000` keeps contact IDs and opt-outs, moves names and property values into the vCard model, then drops the old columns. Restoring the old schema and data requires the backup. Migration `20261215140100` marks existing queued imports as CSV.
 
@@ -327,7 +404,7 @@ end
 
 - Put your `/api/v1` routes in your own router (`use GoodBaseWeb.ApiRouter`, named by `config :goodbase_web, :api_router, MyAppWeb.ApiRouter`), never in `GoodBaseWeb.Router`.
 - Write paths in full (`scope "/api/v1", MyAppWeb.Api`) and pipe every route through `:api_authenticated` (do **not** pipe through `:api`; upstream already runs `:api` before forwarding).
-- Every API controller uses `use GoodBaseWeb.ApiAccess` and declares each action with `access :action, scope: :read | :write, permission: "feature:action" | nil` (or `superadmin: true` for installation-wide admin routes, or `cross_account: true` to opt into `X-Goodbase-Account: <slug>`). The token needs `api:read` or `api:write` (write does not imply read), and the caller needs the permission. A service account may call an action with a permission unless you add `service_account: false`, and an action with `permission: nil` only if you add `service_account: true`. `access` is the first gate; still guard writes in context functions.
+- Every API controller uses `use GoodBaseWeb.ApiAccess` and declares each action with `access :action, scope: :read | :write, permission: "feature:action" | nil` (or `superadmin: true` for installation-wide admin routes, `superadmin_login: true` to admit only a superadmin's own OAuth login for a named account, member or not, or `cross_account: true` to opt into `X-Goodbase-Account: <slug>`). The token needs `api:read` or `api:write` (write does not imply read), and the caller needs the permission. A service account may call an action with a permission unless you add `service_account: false`, and an action with `permission: nil` only if you add `service_account: true`. `access` is the first gate; still guard writes in context functions.
 - The auth plug assigns `current_auth`, `current_scope`, `current_account`, `current_user` and `current_account_user`, plus one of `current_service_credential`, `current_oauth_token` or `current_admin_api_key`. `current_user` is `nil` for a service account. Scope every query to `current_account`.
 - Declare each action with `operation` (`use OpenApiSpex.ControllerSpecs`), put response schemas in your app's schemas module, and test responses with `OpenApiSpex.TestAssertions.assert_schema/3`. Restart the dev server to see new routes in `/api/v1/openapi`, and run `just cli spec-app` (admin CLI) and `just export-client-contract <dir>` followed by `just spec-app <dir>` in the web checkout to refresh client specs.
 - Return `{:error, :not_found | :forbidden | :unauthorized | changeset}` and set `action_fallback GoodBaseWeb.FallbackController`.
@@ -548,7 +625,7 @@ Superadmin screens live under `/admin`.
 - `Ecto.Changeset.validate_number/2` **DOES NOT SUPPORT the `:allow_nil` option**. By default, Ecto validations only run if a change for the given field exists and the change value is not nil, so such as option is never needed
 - You **must** use `Ecto.Changeset.get_field(changeset, :field)` to access changeset fields
 - Fields which are set programmatically, such as `user_id`, must not be listed in `cast` calls or similar for security purposes. Instead they must be explicitly set when creating the struct
-- **Always** invoke `mix ecto.gen.migration migration_name_using_underscores` when generating migration files, so the correct timestamp and conventions are applied
+- **Always** invoke `mix ecto.gen.migration migration_name_using_underscores --migrations-path apps/<your_app>/priv/repo/migrations` when generating migration files, so the correct timestamp, conventions and folder are applied
 <!-- phoenix:ecto-end -->
 
 <!-- phoenix:html-start -->

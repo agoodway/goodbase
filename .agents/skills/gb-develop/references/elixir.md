@@ -70,6 +70,12 @@ Use these instead of writing another copy in an optional app. When a move leaves
 - `manage/2` in `GoodBase.ServiceAccounts` refuses nested transactions, so that permission broadcasts follow the commit.
 - See [Service accounts](../../../../docs/auth/service-accounts.md).
 
+### PgFlow Upgrades
+- Run `mix pgflow.setup --upgrade` from `app/apps/goodbase`; the umbrella root finds no repo.
+- Date the migration clear of Observability's own ledger versions (`20261227000000` to `20261227000500`), which the Observability storage matrix test checks never appear in core's `schema_migrations`.
+- Keep the newest core migration reversible, because the readiness checks roll it back. PgFlow generates a forward-only one, so give it a `down`, such as `PgFlow.HelpersMigration.down(version: 7)`.
+- Update every test that builds a database from named PgFlow migrations: `rg -l setup_pgflow apps/goodbase/test`.
+
 ### Notifications
 - Upstream Members source is registered in code (re-listing raises).
 - Digest delivery (`GoodBase.Notifications.Digest`, `DigestJob`, `SendDigestJob`) re-checks the kind's permission at send time so `render/2` always runs with the reader's current scope.
