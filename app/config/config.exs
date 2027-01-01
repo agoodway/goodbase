@@ -150,6 +150,13 @@ if app_enabled?.(:goodbase_cdc) do
   config :goodbase_cdc, GoodBase.CDC, enabled: false
 end
 
+if app_enabled?.(:goodbase_observability) do
+  config :goodbase_observability, GoodBase.Observability, enabled: false
+
+  config :goodbase, :extra_release_tasks,
+    observability: {GoodBase.Observability.Release, :post_migrate}
+end
+
 # Payments (opt-in app): add `[include: [:goodbase_payments]]` to `app/user_apps.exs`.
 # Configure plans in `config/user_app.exs` and `STRIPE_SECRET_KEY` in the environment
 # (see docs/features/payments.md).
