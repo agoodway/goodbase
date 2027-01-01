@@ -1,3 +1,0 @@
-- regex: 'FixtureBrowser/([0-9]+)'
-  name: 'FixtureBrowser'
-  version: '$1'

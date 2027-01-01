@@ -52,13 +52,24 @@ end
 
 Add `allowed_kinds: [:runtime]` to the host admission record for this example. The host validates each declared kind after compilation. Only modules belonging to the admitted OTP application can implement registrations, and a package cannot choose its own host grants. The plugin ID comes from the admission record. Give each declaration a stable string `key`. Set `owns: true` on one declaration for each new capability. Other declarations can reference that capability or an existing local capability. Infrastructure declarations use `capability: nil` and `owns: false`. Increment `revision` when callback semantics change, and review the resulting contract hash before rollout.
 
-The [native example](../../app/apps/goodbase/test/fixtures/plugins/acme_native/lib/entry.ex) and [host admission](../../app/apps/goodbase/test/fixtures/plugins/native_host/admit.exs.in) show the full setup. For a permission group, register `:permission_feature` with a feature module. For `:mcp_component`, declare an account permission on each tool. Discovery and invocation both check current authority. See [web registrations](web.md#native-plugin-routes) and [activation and execution](plugin-activation.md#activation-modes).
+The [native example](../../app/apps/goodbase/test/fixtures/plugins/acme_native/lib/entry.ex) shows the full setup. A host admits it with:
+
+```elixir
+config :goodbase, :extra_plugins,
+  consumer: [
+    %{id: "acme.native", app: :acme_native, entry: AcmeNative.Entry, activation: :account, grants: [],
+      migration: AcmeNative.Migration, owner: :shop,
+      allowed_kinds: ~w(browser_router navigation assets api_router channel mcp_component runtime settings)a}
+  ]
+```
+
+For a permission group, register `:permission_feature` with a feature module. For `:mcp_component`, declare an account permission on each tool. Discovery and invocation both check current authority. See [web registrations](web.md#native-plugin-routes) and [activation and execution](plugin-activation.md#activation-modes).
 
 ## Install CRM
 
 Back up existing databases before installing CRM, because the vCard migration `20261215140000` is irreversible. Keep one source of CRM code and one migration owner.
 
-Install [the CRM plugin](https://github.com/agoodway/goodbase-plugin-crm/blob/main/test/fixtures/package/README.md) as a Mix dependency. Its repository, like every `agoodway/goodbase-plugin-*` repository, is private, so you need access from agoodway to fetch it. Follow its migration instructions before registering it through `:extra_plugins`. Keep import thresholds and free-mail domains in host configuration.
+Install [the CRM plugin](https://github.com/agoodway/goodbase-plugin-crm) as a Mix dependency. Its repository, like every `agoodway/goodbase-plugin-*` repository, is private, so you need access from agoodway to fetch it. Register it through `:extra_plugins` and set `config :goodbase_crm, ecto_repos: [GoodBase.Repo]`, so `mix ecto.migrate` runs its migrations too. The CRM section of [AGENTS.md](../../app/AGENTS.md) has the permission grant for existing accounts and the sync that activates it. Keep import thresholds and free-mail domains in host configuration.
 
 Drain old import consumers before switching builds, and keep the same database and queue. Run the `goodbase_crm:imports` workload on consumer nodes. Verify existing contacts, grants, operation IDs, and completion of pending imports. To roll back, stop the new build and restore the backup with the previous build. To remove CRM, drain jobs, remove admission, routes, and the dependency together, and rebuild. Keep public migration history and data for recovery.
 
@@ -153,24 +164,9 @@ Prefer a forward fix over a rollback. Before rolling back, quiesce affected work
 
 To retire a plugin, block new enables, remove dependents first, disable active bindings, drain pending work, and remove rule and operation references. Keep the dependency in `mix.exs` and replace its admission entry with a `:retained_migrations` entry under `GoodBase.Plugins` containing `:id`, `:app`, `:owner`, `:migration`, `:prefix`, and the frozen `:target`. That entry reserves the plugin ID and replays SQL history without exposing handlers. Removing the dependency altogether requires a reviewed migration-only replacement or a verified history baseline.
 
-## Rehearsal
+## Database packages and workloads
 
-From `app/` with dependencies fetched, run `bash apps/goodbase/test/fixtures/plugins/rehearse.sh`. The script builds and unpacks Hex archives, exercises account activation, filters, live invitations, and durable delivery, and uses a disposable umbrella with isolated UTC PostgreSQL databases for release, upgrade, rollback, corruption, and retention checks. It requires local `postgres`/`postgres` credentials and database creation rights.
-
-### Native release rehearsal
-
-From `app/` with local PostgreSQL and fetched dependencies, run `bash apps/goodbase/test/fixtures/plugins/native_host.sh` to verify admission, activation, and retirement of a native Hex package.
-
-## Fresh archive consumer
-
-Run the [synthetic host](../../app/apps/goodbase/test/fixtures/plugins/app_packages/synthetic.sh) from `app/` with dependencies fetched and a private scratch directory.
-
-```bash
-export TMPDIR=$(mktemp -d "$HOME/gb-proof.XXXXXXXX")
-bash apps/goodbase/test/fixtures/plugins/app_packages/synthetic.sh
-```
-
-The script builds a library archive, selects Core, Web, and a consumer, installs the [host configuration](../../app/apps/goodbase/test/fixtures/plugins/app_packages/synthetic/host.exs), repeats with the optional umbrella apps, and rebuilds after removal. Compare the [package entry](../../app/apps/goodbase/test/fixtures/plugins/app_packages/synthetic/lib/proof.ex) with the host allowlist. Keep one startup owner per service. In a deployed host, configure measured shutdown settings and select the intended workloads. For database packages, configure the owning application's `ecto_repos`, retain existing migration versions, and include packaged `priv` files. Run release migrations before routing traffic and run post-deploy steps after readiness. See [workloads](platform.md#package-workload-selection), [providers](domain.md#installation-providers), and [removal](plugin-activation.md#replacement-and-removal).
+Keep one startup owner per service. In a deployed host, configure measured shutdown settings and select the intended workloads. For database packages, configure the owning application's `ecto_repos`, retain existing migration versions, and include packaged `priv` files. Run release migrations before routing traffic and run post-deploy steps after readiness. See [workloads](platform.md#package-workload-selection), [providers](domain.md#installation-providers), and [removal](plugin-activation.md#replacement-and-removal).
 
 ### Host-specific runtime settings
 

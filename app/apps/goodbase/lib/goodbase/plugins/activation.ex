@@ -1,7 +1,7 @@
 defmodule GoodBase.Plugins.Activation do
   @moduledoc """
   Account plugin state and execution gates. Callers authorize domain operations separately.
-  Configure the Phase 1 activation port as `{GoodBase.Plugins.Activation, nil}`.
+  Configure the hook activation port as `{GoodBase.Plugins.Activation, nil}`.
   """
   @behaviour GoodBase.Hooks.Activation
   alias GoodBase.Hooks

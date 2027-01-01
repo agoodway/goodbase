@@ -67,23 +67,10 @@ unstarted work from in-progress or interrupted work. A lost response can advance
 only on observed success. An ambiguous rollout or sync remains pending until
 verified. Inspect provider and ledger state before starting a new deployment.
 
-## Authorized live rehearsal only
+## Confirm on a disposable app first
 
 The test suite does not run against live Fly infrastructure. Before production,
 confirm registry credentials and tag format, release Machine environment
 propagation, single-platform digest and `config.image` representation, check
-names, exec timeout, and JSON output shape on a disposable app. Provision a
-dedicated `gb-smoke-*` app and a synthetic database, a single default `app`
-process group, and the release configuration above. Create a disposable
-`GOODBASE_DEPLOY_SIGNING_KEY` and matching release public key as described in the
-[deployment guide](deployment.md). Set the target's
-`GOODBASE_COORDINATED_ENVIRONMENT` to `development`. From
-`tools/goodbase_deploy_fly/`, run the smoke script with absolute paths and a
-private, persistent coordinator directory outside the build context.
-
-```sh
-AUTHORIZED_FLY_SMOKE_APP=gb-smoke-example test/smoke.sh gb-smoke-example /checkout/app /private/smoke
-```
-
-This command deploys the release, verifies a resume, may incur Fly charges, and
-leaves the app running. Remove the disposable app and database yourself when done.
+names, exec timeout, and JSON output shape on a disposable app with a synthetic
+database.

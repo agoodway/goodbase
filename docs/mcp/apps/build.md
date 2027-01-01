@@ -55,23 +55,3 @@ portable build would overwrite the staged HTML.
 If hosts already know the old URI, [package both versions](rollout.md) before
 changing the tool link. Keep the image that serves both versions and links the
 old one as your rollback target.
-
-## Test the release from a checkout
-
-Run `scripts/mcp_apps/release/check` with Docker running, Bun, OpenSSL, and the
-umbrella's Mix dependencies installed in `app/deps`. The check runs Mix in a
-temporary copy of the tracked starter files, so your product registrations and
-app selection do not affect generation. It builds a text-only image and checks
-that Docker rejects both missing and oversized HTML for the generated board. It
-then restores the browser build, builds the image, and starts it against a
-disposable PostgreSQL database.
-
-That image includes two views at the 960 KiB limit. One holds 983,034 bytes of
-plain text plus six bytes of Erlang external term overhead. The other holds
-491,519 double quotes, which double in JSON and fill the budget together with
-the two string delimiters.
-
-The check sends authenticated `resources/read` requests over HTTP to the running
-release's account endpoint. It compares the SHA-256 digest of each response's
-decoded HTML against its input file, including the original browser build. It
-publishes no ports and deletes the test containers and image tags on exit.

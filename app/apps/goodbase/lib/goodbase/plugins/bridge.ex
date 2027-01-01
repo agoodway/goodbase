@@ -1,5 +1,5 @@
 defmodule GoodBase.Plugins.Bridge do
-  @moduledoc "Invokes admitted callbacks after Phase 1 selection and generation checks."
+  @moduledoc "Invokes admitted callbacks after selection and generation checks."
   @behaviour GoodBase.Hooks.Callback
   @behaviour GoodBase.Hooks.Observer
   alias GoodBase.Hooks.{Binding, Event, Invocation, Target}

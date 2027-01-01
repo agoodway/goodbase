@@ -75,15 +75,7 @@ bin/goodbase rpc '
 
 Compare that report with the same cases on model A. Require full coverage, zero fallbacks, and acceptable retrieval quality and latency before approving model B. Repeat the comparison with `:hybrid` if the product will serve hybrid queries.
 
-Search ranks authorized chunks with exact vector distance instead of IVFFlat or HNSW indexes, because global approximate indexes drop exact neighbors and let denied rows consume candidate slots under account-scoped filters. To benchmark exact and approximate scans locally on a fresh disposable database with pgvector, run from `app/`:
-
-```sh
-export MIX_TEST_PARTITION=_vector_bench MIX_ENV=test GOODBASE_APPS=all
-mix ecto.create
-mix ecto.migrate
-(cd apps/goodbase_search && mix ecto.migrate --migrations-path priv/vector_migrations)
-SEARCH_VECTOR_TEST=1 SEARCH_VECTOR_BENCH=1 mix test apps/goodbase_search/test/vector_benchmark_test.exs
-```
+Search ranks authorized chunks with exact vector distance instead of IVFFlat or HNSW indexes, because global approximate indexes drop exact neighbors and let denied rows consume candidate slots under account-scoped filters.
 
 ## Retention requires an explicit policy
 
@@ -106,8 +98,6 @@ To preview expired retired embeddings and old change journal rows instead of doc
 2. On the surviving source, call `GoodBase.Search.Maintenance.deleted_since(MyApp.Search.Guides, backup_time)` with the UTC snapshot boundary. Transfer the `{account_id, id}` entries securely. If tombstones could be lost as well, keep an independent deletion log. Replay later writes and deletions in commit order, including account moves and recreations. Stop if the history has gaps.
 3. On the isolated release, call `GoodBase.Search.Maintenance.replay_deletions(MyApp.Search.Guides, entries)` before indexing. Compare originals, metadata, and tenant boundaries against the expected state. Reindex in bounded batches, drain pending work, and rebuild embeddings only after approval.
 4. Verify authorized hits, deleted misses, cross-account isolation, and unavailable retired citations. Compare coverage and evaluation scores against the expected corpus. Record elapsed recovery time and dispose of the drill database and dump under your backup policy.
-
-In a local PostgreSQL 17 drill, the packaged release restored four synthetic originals across two accounts. Replaying one deletion twice removed one original on the first pass and none on the second, while the same ID stayed searchable in the other account. Restoring through keyword verification took 2.3 seconds on a pre-migrated database, excluding backup creation and embedding work. Measure recovery time again with your own corpus and retention policy.
 
 ## Remove tracking before excluding Search
 

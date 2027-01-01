@@ -78,17 +78,15 @@ also receives the identity flags and `--proof`. After postdeploy, the
 unsupported, which only warns. Match the [runner contract](deploy-runner.md).
 
 From `tools/goodbase_deploy_ssh/` on Linux with Elixir 1.18+, GNU `timeout`,
-Python 3.10+, `flock`, and OpenSSH client and server installed, run:
+Python 3.10+ and `flock` installed, run:
 
 ```sh
 export HEX_OFFLINE=1
 mix test
 mix compile --warnings-as-errors
 mix format --check-formatted
-PORT=49106 test/rehearse.sh
 ```
 
-The rehearsal starts a temporary loopback `sshd` and an isolated SSH agent with
-fresh keys. It exercises the actual host script, a synthetic Docker CLI, a
-synthetic traffic switch, and shared runner fixtures. It does not verify a live
-Docker daemon, registry, production routing, worker shutdown, or packaged release.
+The tests run the actual host script against a synthetic Docker CLI and traffic
+switch. They do not verify SSH transport, a live Docker daemon, registry,
+production routing, worker shutdown, or packaged release.

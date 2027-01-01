@@ -714,7 +714,7 @@ defmodule GoodBase.FeatureFlagsTest do
     end
   end
 
-  describe "Phase 2 targeting precedence (6-step)" do
+  describe "targeting precedence (6-step)" do
     alias GoodBase.FeatureFlags.Rollout
 
     test "enforces strict precedence: User > Account > Group (deny-wins) > Global > Rollout > Default" do
@@ -896,7 +896,7 @@ defmodule GoodBase.FeatureFlagsTest do
     end
   end
 
-  describe "Phase 2 user, group, rollout CRUD, caching, authorization, and account console parity" do
+  describe "user, group, rollout CRUD, caching, authorization, and account console parity" do
     alias GoodBase.FeatureFlags.Rollout
 
     test "CRUD operations update list_flags counts, evict cache, and enforce superadmin auth" do

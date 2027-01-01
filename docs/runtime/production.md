@@ -239,12 +239,5 @@ evidence contains bounded counts and expires within 24 hours.
   active policy that omits that account and a login with permission to lock the
   pin. Repeat full batches until drained. Each call processes up to 100
   incidents. Alert on errors.
-- From the repository root, run
-  `app/apps/goodbase_runtime/test/acceptance/release.sh` on a development
-  machine with the release dependencies and PostgreSQL tools. It rebuilds the
-  local release, creates a private disposable cluster, checks pin privileges
-  with separate roles, and exercises disabled, authorized, and revoked requests
-  through the Phoenix endpoint in-process.
 - Before rollout, test real ingress, restricted logins, load shedding, audit
-  capacity, and retention on representative deployment hardware. The local
-  release test does not measure that capacity.
+  capacity, and retention on representative deployment hardware.

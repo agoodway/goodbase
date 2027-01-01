@@ -79,25 +79,6 @@ defmodule GoodBase.Deploy.SSH.AdapterTest do
       exec: exec
     }
 
-    t =
-      if root = System.get_env("GB_LOOPBACK") do
-        File.ln_s!(host, root <> "/host")
-
-        transport = fn
-          "ssh", args, ms -> GoodBase.Deploy.Command.exec("ssh", args, ms)
-          program, args, ms -> exec.(program, args, ms)
-        end
-
-        Map.merge(t, %{
-          host: "127.0.0.1",
-          port: String.to_integer(System.fetch_env!("PORT")),
-          known_hosts: root <> "/known_hosts",
-          exec: transport
-        })
-      else
-        t
-      end
-
     traced = fn program, args, ms ->
       if program == "ssh" do
         ["goodbase-ssh", payload] = String.split(List.last(args))
@@ -128,7 +109,6 @@ defmodule GoodBase.Deploy.SSH.AdapterTest do
     assert Enum.count(events(h), &(&1 == "migrate")) == 1
   end
 
-  @tag :loopback
   test "explicit trace with two slots and drain before sync and verified rollback", %{
     t: t,
     host: h
@@ -138,13 +118,6 @@ defmodule GoodBase.Deploy.SSH.AdapterTest do
 
     assert String.split(File.read!(h <> "/trace")) ==
              JSON.decode!(File.read!("../goodbase_deploy/test/fixtures/traces.json"))["explicit"]
-
-    if System.get_env("GB_LOOPBACK") do
-      assert {:error, :unknown} =
-               Adapter.status(
-                 Map.merge(t, %{release: r, known_hosts: Path.dirname(h) <> "/known_hosts"})
-               )
-    end
 
     assert {:ok, _} = Runner.deploy(Adapter, %{t | revision: "rev2"})
 

@@ -1,5 +1,5 @@
 defmodule GoodBase.Hooks.RuleEngine.Adapter do
-  @moduledoc "Static rule templates and the Phase 1 selection port."
+  @moduledoc "Static rule templates and the rule selection port."
   @behaviour GoodBase.Hooks.Rules
   @behaviour GoodBase.Hooks.Callback
   @behaviour GoodBase.Hooks.Observer

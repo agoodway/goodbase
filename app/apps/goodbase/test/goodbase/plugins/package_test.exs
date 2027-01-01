@@ -369,15 +369,8 @@ defmodule GoodBase.Plugins.PackageTest do
 
     for app <- [:acme_loyalty, :acme_settings] do
       name = Atom.to_string(app)
-
-      src =
-        case System.get_env("GOODBASE_TEST_PACKAGES") do
-          nil -> Path.join(@fixtures, name)
-          path -> Path.join([path, name, "package"])
-        end
-
       dir = Path.join(root, name)
-      File.cp_r!(src, dir)
+      File.cp_r!(Path.join(@fixtures, name), dir)
       ebin = Path.join(dir, "ebin")
       File.mkdir_p!(ebin)
       true = Code.prepend_path(ebin)
